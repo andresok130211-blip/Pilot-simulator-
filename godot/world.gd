@@ -711,6 +711,48 @@ func _glow_tex() -> Texture2D:
 		_gt.gradient = g
 	return _gt
 
+func _trees(n: Node3D, len: float) -> void:
+	# лесополосы вокруг аэродрома: конусные ели и круглые лиственные деревья, MultiMesh, без теней
+	var rnd := RandomNumberGenerator.new(); rnd.seed = int(len) * 7 + 3
+	var far_z := 560.0 if len >= 3600.0 else 440.0
+	var spots: Array = []
+	for i in range(520):
+		var side := rnd.randi() % 3
+		var x := rnd.randf_range(-350.0, len + 350.0)
+		var z := 0.0
+		if side == 0 or side == 1: z = -rnd.randf_range(170.0, 520.0)
+		else: z = far_z + rnd.randf_range(0.0, 260.0)
+		if x < -60.0 and z > -170.0 and z < 170.0: continue
+		spots.append(Vector3(x, 0.0, z))
+	var cone := CylinderMesh.new(); cone.top_radius = 0.0; cone.bottom_radius = 3.0; cone.height = 13.0; cone.radial_segments = 7; cone.rings = 1
+	var ball := SphereMesh.new(); ball.radius = 4.5; ball.height = 8.0; ball.radial_segments = 8; ball.rings = 4
+	var trunk := CylinderMesh.new(); trunk.top_radius = 0.35; trunk.bottom_radius = 0.5; trunk.height = 4.0; trunk.radial_segments = 5; trunk.rings = 1
+	var kinds := [[cone, 8.5, Color(0.10, 0.27, 0.14)], [ball, 8.5, Color(0.22, 0.38, 0.14)], [trunk, 2.0, Color(0.26, 0.19, 0.12)]]
+	var mms: Array = []
+	for k in range(3):
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = kinds[k][0]
+		mms.append(mm)
+	var cs := 0; var bs := 0
+	var tr: Array = []; var fo: Array = [[], []]
+	for p in spots:
+		var sc := rnd.randf_range(0.7, 1.5)
+		var kind := rnd.randi() % 2
+		var g := rnd.randf_range(0.8, 1.2)
+		fo[kind].append([Transform3D(Basis().scaled(Vector3(sc, sc, sc)), (p as Vector3) + Vector3(0, (4.0 + (6.5 if kind == 0 else 4.0)) * sc * 0.5 + 1.0 * sc, 0)), g])
+		tr.append(Transform3D(Basis().scaled(Vector3(sc, sc, sc)), (p as Vector3) + Vector3(0, 2.0 * sc, 0)))
+	var sets: Array = [fo[0], fo[1], tr]
+	for k in range(3):
+		var mm: MultiMesh = mms[k]; mm.instance_count = sets[k].size()
+		for i in range(sets[k].size()):
+			var it = sets[k][i]
+			if k < 2:
+				mm.set_instance_transform(i, it[0]); var c: Color = kinds[k][2]; mm.set_instance_color(i, Color(c.r * it[1], c.g * it[1], c.b * it[1]))
+			else:
+				mm.set_instance_transform(i, it); mm.set_instance_color(i, kinds[2][2])
+		var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 0.9
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mt; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.custom_aabb = AABB(Vector3(-400, -5, -700), Vector3(len + 800, 40, 1700)); n.add_child(mi)
+
 func set_airports(aps: Array, route_brg: float):
 	for a in airports: a.node.queue_free()
 	light_mats.clear()
@@ -720,6 +762,7 @@ func set_airports(aps: Array, route_brg: float):
 		var mi := MeshInstance3D.new(); mi.mesh = _airport_mesh(float(a.len)); n.add_child(mi)
 		n.add_child(_light_node(float(a.len)))   # терминал, башня и ангары строит _airport_details
 		_airport_details(n, float(a.len))
+		_trees(n, float(a.len))
 		var hd: float = float(a.hd) if a.has("hd") and a.hd != null else route_brg
 		airports.append({"node": n, "lat": a.lat, "lon": a.lon, "elev": a.elev, "len": a.len, "id": a.id, "hd": hd})
 		n.rotation.y = deg_to_rad(90.0 - hd)
