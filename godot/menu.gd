@@ -16,6 +16,7 @@ var body: VBoxContainer
 var sel_to := ""
 var scr := "hub"
 var rep_lbl: Label
+var shb_ref: Array = []
 var pre = {}
 var pf_i = {}
 var sc: ScrollContainer
@@ -269,6 +270,16 @@ func _settings():
 	b.add_child(_btn("Поставить точку и скачать здания вокруг (нужен интернет)", func():
 		Sim.g("game_opt", "\"poi\",%s" % JSON.stringify(poi_ed.text.strip_edges())); Sim.persist(); poi_request.emit(), 19))
 	b.add_child(_lbl("Модели самолётов: amvlab/aircraft-models (CC BY 4.0). Снимки Земли: Sentinel-2 cloudless 2020 by EOX (CC BY-NC 4.0), содержит изменённые данные Copernicus Sentinel.", 15, Color(0.5, 0.6, 0.75)))
+	var gcf := ConfigFile.new(); gcf.load("user://gfx.cfg")
+	var sh_on: bool = bool(gcf.get_value("gfx", "shadows", true))
+	var shb := _btn("Тени: " + ("включены" if sh_on else "выключены") + " (нажмите, чтобы переключить; выключите, если тормозит)", func():
+		sh_on = not sh_on
+		var w = get_parent().get("world")
+		if w != null: w.set_shadows(sh_on)
+		else:
+			gcf.set_value("gfx", "shadows", sh_on); gcf.save("user://gfx.cfg")
+		shb_ref[0].text = "Тени: " + ("включены" if sh_on else "выключены") + " (нажмите, чтобы переключить; выключите, если тормозит)", 17)
+	shb_ref.append(shb); b.add_child(shb)
 	rep_lbl = _lbl("", 16, Color(0.6, 1, 0.75))
 	b.add_child(_btn("Скопировать отчёт о работе игры (FPS, ошибки) — вставьте в чат разработчику", func():
 		var r = get_parent().get_node_or_null("Report")
