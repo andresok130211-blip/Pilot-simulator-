@@ -148,6 +148,26 @@ const MODELS := {"ssj": "A320", "crj2": "A320", "e190": "A320", "e175": "A320", 
 const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4}
 const MODEL_YAW := 90.0   # нос модели направлен по +X
 
+func _polish_plane(root: Node) -> void:
+	# металлический лак обшивки, блестящее остекление
+	var stk: Array = [root]
+	while not stk.is_empty():
+		var nd: Node = stk.pop_back()
+		for c in nd.get_children(): stk.append(c)
+		if not (nd is MeshInstance3D): continue
+		var mi := nd as MeshInstance3D
+		for i in mi.get_surface_override_material_count():
+			var src := mi.get_active_material(i) as StandardMaterial3D
+			if src == null: continue
+			var mt := src.duplicate() as StandardMaterial3D
+			var nm := (mt.resource_name + " " + String(mi.name)).to_lower()
+			var glassy := mt.albedo_color.a < 0.95 or nm.contains("glass") or nm.contains("window") or nm.contains("wind")
+			if glassy:
+				mt.metallic = 0.0; mt.roughness = 0.04; mt.metallic_specular = 1.0
+			else:
+				mt.metallic = 0.28; mt.roughness = 0.34; mt.metallic_specular = 0.7
+			mi.set_surface_override_material(i, mt)
+
 func build_plane(pid: String, color: Color):
 	if plane: plane.queue_free()
 	plane_id = pid
@@ -162,6 +182,7 @@ func build_plane(pid: String, color: Color):
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0)
 	plane.add_child(inst)
+	_polish_plane(inst)
 	# уровень земли: низ самой нижней детали модели (двигатели) минус дорожный просвет
 	var lowest := 0.0
 	var stk: Array = [inst]
