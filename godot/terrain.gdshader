@@ -161,10 +161,17 @@ void fragment(){
     if (abs(u) > Ln + 250.0 || w < -Wd - 40.0 || w > 300.0) continue;
     float aa = max(fwidth(w), fwidth(u)) * 0.7 + 0.001;
     float ul = u + Ln;                         // от торца
-    vec3 asp = vec3(0.20, 0.20, 0.21);
+    vec3 asp = vec3(0.20, 0.205, 0.215) * (0.88 + 0.24 * vnoise(vec2(ul, w) * 0.9)) * (0.94 + 0.12 * vnoise(vec2(ul, w) * 7.0));
     float tw = step(abs(ul - 0.06 * rwy[i].w - 12.0), 0.0);
     // перрон
-    if (ul > rwy[i].w * 0.28 && ul < rwy[i].w * 0.62 && w > 116.0 && w < 235.0) col = mix(col, vec3(0.42, 0.42, 0.43), 0.95);
+    if (ul > rwy[i].w * 0.28 && ul < rwy[i].w * 0.62 && w > 116.0 && w < 235.0) {
+      vec2 pq = vec2(ul, w) / 7.5; vec2 pf = fract(pq);
+      float seam = (1.0 - smoothstep(0.0, 0.035 + aa * 0.06, min(min(pf.x, 1.0 - pf.x), min(pf.y, 1.0 - pf.y)))) * (1.0 - smoothstep(0.5, 2.0, aa));
+      float pn = hashi(ivec2(floor(pq)));
+      vec3 conc = vec3(0.50, 0.495, 0.48) * (0.93 + 0.14 * pn) * (0.96 + 0.08 * vnoise(vec2(ul, w) * 0.35));
+      conc = mix(conc, conc * 0.62, seam);
+      col = mix(col, conc, 0.97);
+    }
     // рулёжная дорожка
     if (ul > -40.0 && ul < rwy[i].w + 40.0 && w > 95.0 && w < 117.0) col = mix(col, asp * 1.15, 0.95);
     for (int k = 0; k < 3; k++) {
@@ -176,6 +183,9 @@ void fragment(){
     if (abs(u) < Ln && abs(w) < Wd) {
       col = asp;
       float fade = 1.0 - smoothstep(0.6, 3.0, aa);
+      float ue0 = min(ul, rwy[i].w - ul);
+      float rub = smoothstep(500.0, 150.0, ue0) * smoothstep(1.5, 0.0, abs(abs(w) - 5.5)) * 0.55 + smoothstep(700.0, 100.0, ue0) * smoothstep(3.0, 0.0, abs(w)) * 0.25;
+      col *= 1.0 - 0.38 * clamp(rub, 0.0, 1.0);
       float edge = (1.0 - smoothstep(0.0, aa + 0.4, abs(abs(w) - (Wd - 1.5)))) ;
       float cl = 1.0 - smoothstep(0.3, 0.3 + aa, abs(w));
       float dash = smoothstep(0.0, aa / 60.0 + 0.001, fract(ul / 60.0)) * (1.0 - smoothstep(0.5, 0.5 + aa / 60.0 + 0.001, fract(ul / 60.0)));
