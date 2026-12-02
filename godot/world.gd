@@ -37,6 +37,14 @@ func _ready():
 	add_child(cam)
 	ckp = load("res://cockpit.gd").new(); add_child(ckp)
 
+func set_shadows(on: bool) -> void:
+	sun.shadow_enabled = on
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if false else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 220.0
+	sun.shadow_bias = 0.03; sun.shadow_normal_bias = 0.6; sun.shadow_blur = 1.0
+	RenderingServer.directional_shadow_atlas_set_size(2048, true)
+	var gfx := ConfigFile.new(); gfx.load("user://gfx.cfg"); gfx.set_value("gfx", "shadows", on); gfx.save("user://gfx.cfg")
+
 func set_tod(tod: int):
 	var tops := [Color(0.20, 0.42, 0.78), Color(0.16, 0.19, 0.44), Color(0.03, 0.06, 0.15)]
 	var hors := [Color(0.68, 0.80, 0.92), Color(0.95, 0.60, 0.40), Color(0.12, 0.19, 0.36)]
@@ -60,8 +68,12 @@ func _build_env(tod: int):
 	sky.sky_material = sky_mat; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.fog_enabled = true; env.fog_density = 0.000008; env.fog_sky_affect = 0.0
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.5; env.tonemap_white = 8.0
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.05; env.adjustment_contrast = 1.08
 	we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); add_child(sun)
+	var gfx := ConfigFile.new(); gfx.load("user://gfx.cfg")
+	set_shadows(bool(gfx.get_value("gfx", "shadows", true)))
 
 func mip_tex(path: String) -> ImageTexture:
 	var im: Image = (load(path) as Texture2D).get_image(); im.generate_mipmaps(); return ImageTexture.create_from_image(im)
@@ -823,7 +835,7 @@ func _bo() -> float:
 func _camera(s: Dictionary, hdg: float, alt: float):
 	if OS.get_cmdline_user_args().has("--top"):
 		var pt: Vector3 = plane.global_position
-		cam.position = pt + Vector3(0, 420, 0.1); cam.look_at(pt, Vector3.UP); cam.far = 6000; return
+		cam.position = pt + Vector3(0, 90, 0.1); cam.look_at(pt, Vector3.UP); cam.far = 6000; return
 	if cam_mode != 1: cam.fov = 62.0
 	var back := Vector3(0, 0, 1).rotated(Vector3.UP, -deg_to_rad(hdg))
 	var pp := plane.position
