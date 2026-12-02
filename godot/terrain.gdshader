@@ -161,7 +161,8 @@ void fragment(){
     if (abs(u) > Ln + 250.0 || w < -Wd - 40.0 || w > 300.0) continue;
     float aa = max(fwidth(w), fwidth(u)) * 0.7 + 0.001;
     float ul = u + Ln;                         // от торца
-    vec3 asp = vec3(0.20, 0.205, 0.215) * (0.88 + 0.24 * vnoise(vec2(ul, w) * 0.9)) * (0.94 + 0.12 * vnoise(vec2(ul, w) * 7.0));
+    float nf = 1.0 - smoothstep(0.05, 0.35, aa);
+    vec3 asp = vec3(0.20, 0.205, 0.215) * (1.0 + nf * (0.24 * (vnoise(vec2(ul, w) * 0.5) - 0.5) + 0.10 * (vnoise(vec2(ul, w) * 3.0) - 0.5)));
     float tw = step(abs(ul - 0.06 * rwy[i].w - 12.0), 0.0);
     // перрон
     if (ul > rwy[i].w * 0.28 && ul < rwy[i].w * 0.62 && w > 116.0 && w < 235.0) {
@@ -169,6 +170,7 @@ void fragment(){
       float seam = (1.0 - smoothstep(0.0, 0.035 + aa * 0.06, min(min(pf.x, 1.0 - pf.x), min(pf.y, 1.0 - pf.y)))) * (1.0 - smoothstep(0.5, 2.0, aa));
       float pn = hashi(ivec2(floor(pq)));
       vec3 conc = vec3(0.50, 0.495, 0.48) * (0.93 + 0.14 * pn) * (0.96 + 0.08 * vnoise(vec2(ul, w) * 0.35));
+      float cf = 1.0 - smoothstep(0.05, 0.4, aa); conc = mix(vec3(0.50, 0.495, 0.48), conc, cf);
       conc = mix(conc, conc * 0.62, seam);
       col = mix(col, conc, 0.97);
     }
