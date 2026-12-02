@@ -54,7 +54,8 @@ func set_tod(tod: int):
 	sun.light_energy = [1.25, 0.8, 0.22][tod]
 	sun.light_color = [Color(1, 1, 0.95), Color(1.0, 0.65, 0.4), Color(0.4, 0.5, 0.9)][tod]
 	sun.rotation_degrees = [Vector3(-48, 35, 0), Vector3(-9, 60, 0), Vector3(-60, 35, 0)][tod]
-	env.ambient_light_energy = [0.9, 0.55, 0.8][tod]
+	env.ambient_light_color = [Color(0.70, 0.72, 0.74), Color(0.78, 0.60, 0.54), Color(0.30, 0.35, 0.52)][tod]
+	env.ambient_light_energy = [1.0, 0.85, 0.9][tod]
 	mat.set_shader_parameter("night", [0.0, 0.25, 1.0][tod])
 	var lk: float = [1.0, 0.62, 0.10][tod]
 	for c in clouds: c.set_shader_parameter("lightk", lk); c.set_shader_parameter("tint", [Color(1, 1, 1), Color(1.0, 0.8, 0.7), Color(0.6, 0.7, 1.0)][tod])
@@ -66,9 +67,9 @@ func _build_env(tod: int):
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new(); sky_mat = ProceduralSkyMaterial.new()
 	sky.sky_material = sky_mat; env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.fog_enabled = true; env.fog_density = 0.000008; env.fog_sky_affect = 0.0
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.5; env.tonemap_white = 8.0
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.25; env.tonemap_white = 8.0
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.05; env.adjustment_contrast = 1.08
 	we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); add_child(sun)
