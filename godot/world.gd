@@ -716,13 +716,17 @@ func _trees(n: Node3D, len: float) -> void:
 	var rnd := RandomNumberGenerator.new(); rnd.seed = int(len) * 7 + 3
 	var far_z := 560.0 if len >= 3600.0 else 440.0
 	var spots: Array = []
-	for i in range(520):
-		var side := rnd.randi() % 3
-		var x := rnd.randf_range(-350.0, len + 350.0)
+	# вся территория аэропорта (с запасом) — зона без деревьев; леса только снаружи неё
+	var kx := 700.0; var kz0 := -700.0; var kz1 := far_z + 400.0
+	for i in range(700):
+		var side := rnd.randi() % 4
+		var x := rnd.randf_range(-kx - 700.0, len + kx + 700.0)
 		var z := 0.0
-		if side == 0 or side == 1: z = -rnd.randf_range(170.0, 520.0)
-		else: z = far_z + rnd.randf_range(0.0, 260.0)
-		if x < -60.0 and z > -170.0 and z < 170.0: continue
+		if side == 0: z = rnd.randf_range(kz0 - 800.0, kz0)
+		elif side == 1: z = rnd.randf_range(kz1, kz1 + 800.0)
+		else:
+			z = rnd.randf_range(kz0 - 400.0, kz1 + 400.0)
+			x = -kx - rnd.randf_range(0.0, 700.0) if side == 2 else len + kx + rnd.randf_range(0.0, 700.0)
 		spots.append(Vector3(x, 0.0, z))
 	var cone := CylinderMesh.new(); cone.top_radius = 0.0; cone.bottom_radius = 3.0; cone.height = 13.0; cone.radial_segments = 7; cone.rings = 1
 	var ball := SphereMesh.new(); ball.radius = 4.5; ball.height = 8.0; ball.radial_segments = 8; ball.rings = 4
@@ -751,7 +755,7 @@ func _trees(n: Node3D, len: float) -> void:
 				mm.set_instance_transform(i, it); mm.set_instance_color(i, kinds[2][2])
 		var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 0.9
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mt; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.custom_aabb = AABB(Vector3(-400, -5, -700), Vector3(len + 800, 40, 1700)); n.add_child(mi)
+		mi.custom_aabb = AABB(Vector3(-1500, -5, -1600), Vector3(len + 3000, 40, 3200)); n.add_child(mi)
 
 func set_airports(aps: Array, route_brg: float):
 	for a in airports: a.node.queue_free()
