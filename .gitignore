@@ -4,3 +4,4 @@ godot/ext/build-android/
 godot/ext/third_party/
 godot/bin/*.so
 godot/*.apk
+godot/tg.cfg
