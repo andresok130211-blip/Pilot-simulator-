@@ -214,7 +214,8 @@ var screen_arg := ""
 var last_atc := ""
 func _download_update() -> String:
 	var tag: String = menu.upd_url.get_file()
-	var url := "https://github.com/andresok130211-blip/Pilot-simulator-/releases/download/%s/pilot-sim-3d.apk" % tag
+	var bc := ConfigFile.new(); bc.load("res://build.cfg")
+	var url := "https://github.com/andresok130211-blip/Pilot-simulator-/releases/download/%s/%s" % [tag, str(bc.get_value("b", "apk", "pilot-sim-3d.apk"))]
 	if OS.get_name() == "Android" and Engine.has_singleton("AndroidRuntime"):
 		var act = Engine.get_singleton("AndroidRuntime").getActivity()
 		var uri_c = JavaClassWrapper.wrap("android.net.Uri")
