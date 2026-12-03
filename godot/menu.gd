@@ -261,8 +261,8 @@ func _feedback():
 		var has_key := tg.load("res://tg.cfg") == OK and str(tg.get_value("tg", "token", "")) != ""
 		if has_key:
 			var hr := HTTPRequest.new(); add_child(hr)
-			hr.request_completed.connect(func(_r, code, _h, _b):
-				fb_l.text = "Отзыв отправлен разработчику. Спасибо!" if code == 200 else "Не удалось отправить (код %d). Текст скопирован — перешлите вручную." % code
+			hr.request_completed.connect(func(_r, code, _h, rb):
+				fb_l.text = "Отзыв отправлен разработчику. Спасибо!" if code == 200 else "Не удалось отправить (код %d): %s. Текст скопирован — перешлите вручную." % [code, rb.get_string_from_utf8().left(160)]
 				hr.queue_free())
 			var body := JSON.stringify({"chat_id": str(tg.get_value("tg", "chat", "")), "text": txt.left(4000)})
 			var er := hr.request("https://api.telegram.org/bot%s/sendMessage" % str(tg.get_value("tg", "token", "")), ["Content-Type: application/json"], HTTPClient.METHOD_POST, body)
