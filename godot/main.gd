@@ -209,6 +209,22 @@ func _end_flight():
 
 var end_t := 0.0
 var screen_arg := ""
+var last_atc := ""
+var atc_voice_id := ""
+func _atc_voice(s: Dictionary) -> void:
+	var ms: Array = s.get("msgs", [])
+	var cur := ""
+	for m in ms:
+		if str(m).begins_with("📻"): cur = str(m)
+	if cur == "" or cur == last_atc: return
+	last_atc = cur
+	if not bool(Sim.g("game_hub").opts.get("atcVoice", true)) or "--auto" in OS.get_cmdline_user_args(): return
+	if atc_voice_id == "":
+		var vs := DisplayServer.tts_get_voices_for_language("ru")
+		atc_voice_id = str(vs[0]) if vs.size() > 0 else "-"
+	if atc_voice_id != "-":
+		DisplayServer.tts_stop()
+		DisplayServer.tts_speak(cur.substr(2).strip_edges(), atc_voice_id, 70, 1.0, 1.0)
 var board_left := 0.0
 var snd
 var endat := 2.0
@@ -247,6 +263,7 @@ func _process(delta: float):
 	elif board_left > 0.0: board_left -= delta
 	else: w = Sim.step(dt)
 	var s := Sim.state()
+	_atc_voice(s)
 	if is_instance_valid(world.push_tug): world.push_tug.visible = int(s.get("push", 0)) == 1
 	if s.is_empty(): return
 	world.update_state(s, dt)
