@@ -285,6 +285,21 @@ func _settings():
 		var r = get_parent().get_node_or_null("Report")
 		if r: r.copy(); rep_lbl.text = "Скопировано в буфер обмена. Откройте чат и вставьте.", 19))
 	b.add_child(rep_lbl)
+	b.add_child(_lbl("Нашли ошибку или есть идея? Опишите ниже — отчёт о работе добавится сам.", 18, Color(0.85, 0.9, 1)))
+	var fb := TextEdit.new(); fb.placeholder_text = "Что не так / что улучшить? (например: «во 2 кабине не работает кнопка …»)"
+	fb.custom_minimum_size = Vector2(0, 130); fb.add_theme_font_size_override("font_size", 19); fb.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	b.add_child(fb)
+	var fb_l := _lbl("", 16, Color(0.6, 1, 0.75))
+	b.add_child(_btn("Отправить отзыв (скопируется + откроется форма на GitHub)", func():
+		var r = get_parent().get_node_or_null("Report")
+		var txt: String = "ОТЗЫВ ТЕСТЕРА:\n" + fb.text.strip_edges() + "\n\n" + (r.build() if r else "")
+		DisplayServer.clipboard_set(txt)
+		var f := FileAccess.open("user://feedback.txt", FileAccess.WRITE)
+		if f: f.store_string(txt)
+		var title := fb.text.strip_edges().split("\n")[0].left(70) if fb.text.strip_edges() != "" else "Отзыв тестера"
+		OS.shell_open("https://github.com/andresok130211-blip/Pilot-simulator-/issues/new?title=%s&body=%s" % [title.uri_encode(), txt.left(3000).uri_encode()])
+		fb_l.text = "Текст скопирован. Если форма не открылась — вставьте его в чат разработчику.", 19))
+	b.add_child(fb_l)
 	b.add_child(_lbl("Версия: Godot-предпросмотр. Сохранение хранится на устройстве.", 16, Color(0.5, 0.6, 0.75)))
 
 func _toggle(b: VBoxContainer, text: String, key: String, val: bool):
