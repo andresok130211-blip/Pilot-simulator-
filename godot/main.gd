@@ -28,6 +28,7 @@ func _ready():
 	menu.view_plane.connect(_view)
 	menu.replay_request.connect(_replay)
 	_check_update()
+	menu.upd_cb = _download_update
 	menu.pf_status = func(): return world.tiles.pf_text()
 	menu.prefetch_request.connect(func():
 		var pts := []
@@ -211,6 +212,25 @@ func _end_flight():
 var end_t := 0.0
 var screen_arg := ""
 var last_atc := ""
+func _download_update() -> String:
+	var tag: String = menu.upd_url.get_file()
+	var url := "https://github.com/andresok130211-blip/Pilot-simulator-/releases/download/%s/pilot-sim-3d.apk" % tag
+	if OS.get_name() == "Android" and Engine.has_singleton("AndroidRuntime"):
+		var act = Engine.get_singleton("AndroidRuntime").getActivity()
+		var uri_c = JavaClassWrapper.wrap("android.net.Uri")
+		var req_c = JavaClassWrapper.wrap("android.app.DownloadManager$Request")
+		if act != null and uri_c != null and req_c != null:
+			var req = req_c.Request(uri_c.parse(url))
+			req.setTitle("Pilot Sim 3D — обновление")
+			req.setNotificationVisibility(1)
+			req.setMimeType("application/vnd.android.package-archive")
+			req.setDestinationInExternalPublicDir("Download", "PilotSim.apk")
+			var dm = act.getSystemService("download")
+			if dm != null:
+				dm.enqueue(req)
+				return "Скачивание началось. Когда загрузится — нажмите на уведомление «Pilot Sim 3D — обновление» и выберите «Установить»"
+	OS.shell_open(url)
+	return "Открыл загрузку в браузере. После скачивания откройте файл и установите"
 func _check_update() -> void:
 	var bc := ConfigFile.new()
 	if bc.load("res://build.cfg") != OK: return
