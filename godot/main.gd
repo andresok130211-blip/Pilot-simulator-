@@ -247,6 +247,7 @@ func _process(delta: float):
 	elif board_left > 0.0: board_left -= delta
 	else: w = Sim.step(dt)
 	var s := Sim.state()
+	if is_instance_valid(world.push_tug): world.push_tug.visible = int(s.get("push", 0)) == 1
 	if s.is_empty(): return
 	world.update_state(s, dt)
 	hud.cockpit = world.cam_mode == 1
