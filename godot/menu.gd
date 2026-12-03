@@ -290,12 +290,22 @@ func _settings():
 	fb.custom_minimum_size = Vector2(0, 130); fb.add_theme_font_size_override("font_size", 19); fb.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	b.add_child(fb)
 	var fb_l := _lbl("", 16, Color(0.6, 1, 0.75))
-	b.add_child(_btn("Отправить отзыв (скопируется + откроется форма на GitHub)", func():
+	b.add_child(_btn("Отправить отзыв разработчику", func():
 		var r = get_parent().get_node_or_null("Report")
 		var txt: String = "ОТЗЫВ ТЕСТЕРА:\n" + fb.text.strip_edges() + "\n\n" + (r.build() if r else "")
 		DisplayServer.clipboard_set(txt)
 		var f := FileAccess.open("user://feedback.txt", FileAccess.WRITE)
 		if f: f.store_string(txt)
+		var tg := ConfigFile.new()
+		if tg.load("res://tg.cfg") == OK and str(tg.get_value("tg", "token", "")) != "":
+			var hr := HTTPRequest.new(); add_child(hr)
+			hr.request_completed.connect(func(_r, code, _h, _b):
+				fb_l.text = "Отзыв отправлен разработчику. Спасибо!" if code == 200 else "Не удалось отправить (код %d). Текст скопирован — перешлите вручную." % code
+				hr.queue_free())
+			var body := JSON.stringify({"chat_id": str(tg.get_value("tg", "chat", "")), "text": txt.left(4000)})
+			var er := hr.request("https://api.telegram.org/bot%s/sendMessage" % str(tg.get_value("tg", "token", "")), ["Content-Type: application/json"], HTTPClient.METHOD_POST, body)
+			if er == OK:
+				fb_l.text = "Отправляю…"; return
 		var title := fb.text.strip_edges().split("\n")[0].left(70) if fb.text.strip_edges() != "" else "Отзыв тестера"
 		OS.shell_open("https://github.com/andresok130211-blip/Pilot-simulator-/issues/new?title=%s&body=%s" % [title.uri_encode(), txt.left(3000).uri_encode()])
 		fb_l.text = "Текст скопирован. Если форма не открылась — вставьте его в чат разработчику.", 19))

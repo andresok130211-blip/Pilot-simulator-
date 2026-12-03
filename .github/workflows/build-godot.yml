@@ -66,6 +66,13 @@ jobs:
         run: |
           sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/; s/^version\/name=.*/version\/name=\"0.${{ github.run_number }}\"/" godot/export_presets.cfg
 
+      - name: Ключи Telegram для отзывов (из секретов, если заданы)
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+        run: |
+          if [ -n "$TG_TOKEN" ]; then printf '[tg]\ntoken="%s"\nchat="%s"\n' "$TG_TOKEN" "$TG_CHAT" > godot/tg.cfg; fi
+
       - name: Импорт и экспорт
         run: |
           ./godot-bin --headless --path godot --import || true
