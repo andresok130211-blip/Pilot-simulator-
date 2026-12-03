@@ -39,6 +39,7 @@ jobs:
           sudo apt-get install -y ninja-build >/dev/null 2>&1 || true
           echo "NDK: $ANDROID_NDK_ROOT / $ANDROID_NDK_LATEST_HOME"
           bash tools/build_ext.sh android
+          bash tools/build_ext.sh android32 || echo "arm32 ext failed"
           ls -la godot/bin
 
       - name: Godot 4.3 и шаблоны экспорта
@@ -83,6 +84,11 @@ jobs:
           ./godot-bin --headless --path godot --import || true
           ./godot-bin --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/pilot-sim-3d.apk"
           ls -la pilot-sim-3d.apk
+          # 32-битная сборка (armeabi-v7a) для старых телефонов
+          sed -i 's/^architectures\/armeabi-v7a=false/architectures\/armeabi-v7a=true/; s/^architectures\/arm64-v8a=true/architectures\/arm64-v8a=false/' godot/export_presets.cfg
+          printf 'apk="pilot-sim-3d-arm32.apk"\n' >> godot/build.cfg
+          ./godot-bin --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/pilot-sim-3d-arm32.apk" || echo "arm32 export failed"
+          ls -la pilot-sim-3d-arm32.apk || true
 
       - uses: actions/upload-artifact@v4
         with:
@@ -96,4 +102,6 @@ jobs:
           prerelease: ${{ github.ref_name != 'main' }}
           name: ${{ github.ref_name == 'main' && 'Pilot Sim 3D (Godot, предпросмотр)' || format('Тест {0}', github.ref_name) }}
           body: "build ${{ github.run_number }}"
-          files: pilot-sim-3d.apk
+          files: |
+            pilot-sim-3d.apk
+            pilot-sim-3d-arm32.apk
