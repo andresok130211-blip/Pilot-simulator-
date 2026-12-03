@@ -175,10 +175,10 @@ void fragment(){
       col = conc;
     }
     // рулёжная дорожка
-    if (ul > -40.0 && ul < rwy[i].w + 40.0 && w > 95.0 && w < 117.0) col = mix(col, asp * 1.15, 1.0);
+    if (ul > -40.0 && ul < rwy[i].w + 40.0 && w > 88.0 && w < 124.0) col = mix(col, asp * 1.15, 1.0);
     for (int k = 0; k < 3; k++) {
       float cu = rwy[i].w * (k == 0 ? 0.06 : (k == 1 ? 0.5 : 0.93)) + 12.0;
-      if (abs(ul - cu) < 11.0 && w > Wd && w < 100.0) col = mix(col, asp * 1.15, 1.0);
+      if (abs(ul - cu) < 18.0 && w > Wd && w < 100.0) col = mix(col, asp * 1.15, 1.0);
     }
     // обочина и полоса
     if (abs(u) < Ln + 60.0 && abs(w) < Wd + 12.0) col = mix(col, vec3(0.45, 0.46, 0.42), 0.6);

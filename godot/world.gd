@@ -41,7 +41,7 @@ func set_shadows(on: bool) -> void:
 	sun.shadow_enabled = on
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if false else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 220.0
-	sun.shadow_bias = 0.03; sun.shadow_normal_bias = 0.6; sun.shadow_blur = 1.0
+	sun.shadow_bias = 0.12; sun.shadow_normal_bias = 1.6; sun.shadow_blur = 1.0
 	RenderingServer.directional_shadow_atlas_set_size(2048, true)
 	var gfx := ConfigFile.new(); gfx.load("user://gfx.cfg"); gfx.set_value("gfx", "shadows", on); gfx.save("user://gfx.cfg")
 
@@ -424,6 +424,8 @@ func _build_boarding(L: float):
 	# буксировщик заходит к носу
 	var tug := Node3D.new(); board.add_child(tug); bd["tug"] = tug
 	_veh_tug(tug, Vector3.ZERO, gs)
+	push_tug = Node3D.new(); plane.add_child(push_tug); push_tug.visible = false
+	_veh_tug(push_tug, Vector3(0, 0, -L * 0.5 - 5.2), gs)
 	# конусы
 	var cn := CylinderMesh.new(); cn.top_radius = 0.02; cn.bottom_radius = 0.22; cn.height = 0.6
 	for q in [[-5.5, -L * 0.5 - 3.0], [5.5, -L * 0.5 - 3.0], [-14.0, -L * 0.1], [14.0, L * 0.35], [-14.0, L * 0.4], [11.0, -L * 0.3]]:
@@ -535,6 +537,7 @@ func board_phase(t: float) -> String:
 
 # ---------- ручное меню наземных служб (режим осмотра самолёта) ----------
 var svc_manual := false
+var push_tug: Node3D
 var svc := {"jet": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0}
 var svc_goal := {"jet": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0}
 var walk_on := false
@@ -632,26 +635,26 @@ func _airport_mesh(len: float) -> ArrayMesh:
 	if len >= 3600.0:
 		# большой аэропорт: Альфа, Браво, связки, 5 съездов, большой перрон
 		var tz2 := 196.0; var gzb := 305.0
-		_quad(st, -40, len + 40, tz - 11, tz + 11, 0.30, tw)
+		_quad(st, -40, len + 40, tz - 18, tz + 18, 0.30, tw)
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
-			_quad(st, len * f, len * f + 24, 22, tz, 0.30, tw)
-		_quad(st, len * 0.2 - 11, len * 0.7 + 11, tz2 - 11, tz2 + 11, 0.30, tw)
+			_quad(st, len * f - 6, len * f + 30, 22, tz, 0.30, tw)
+		_quad(st, len * 0.2 - 18, len * 0.7 + 18, tz2 - 18, tz2 + 18, 0.30, tw)
 		for f in [0.2, 0.45, 0.7]:
-			_quad(st, len * f - 11, len * f + 11, tz, tz2, 0.30, tw)
-		_quad(st, len * 0.2, len * 0.7, tz2 + 11, 345, 0.30, asph.lightened(0.10))
+			_quad(st, len * f - 18, len * f + 18, tz, tz2, 0.30, tw)
+		_quad(st, len * 0.2, len * 0.7, tz2 + 18, 345, 0.30, asph.lightened(0.10))
 		# стоянки: жёлтые осевые к гейтам
 		var gk := 0
 		var gxp := len * 0.2 + 40.0
 		while gxp < len * 0.7 - 20.0:
-			_quad(st, gxp - 0.4, gxp + 0.4, tz2 + 11, gzb, 0.36, Color(0.9, 0.8, 0.2)); gxp += 60.0; gk += 1
-		_quad(st, len * 0.45 - 4, len * 0.45 + 4, tz2 + 11, gzb, 0.37, Color(0.95, 0.85, 0.25))
+			_quad(st, gxp - 0.4, gxp + 0.4, tz2 + 18, gzb, 0.36, Color(0.9, 0.8, 0.2)); gxp += 60.0; gk += 1
+		_quad(st, len * 0.45 - 4, len * 0.45 + 4, tz2 + 18, gzb, 0.37, Color(0.95, 0.85, 0.25))
 		_quad(st, len * 0.2, len * 0.7, tz2 - 0.4, tz2 + 0.4, 0.36, Color(0.9, 0.8, 0.2))
 	else:
-		_quad(st, -40, len + 40, tz - 11, tz + 11, 0.30, tw)   # рулёжная
+		_quad(st, -40, len + 40, tz - 18, tz + 18, 0.30, tw)   # рулёжная
 		for f in [0.06, 0.5, 0.93]:
-			_quad(st, len * f - 0.0, len * f + 24, 22, tz, 0.30, tw)
-		_quad(st, len * 0.28, len * 0.62, tz + 11, 235, 0.30, asph.lightened(0.10))  # перрон
-		_quad(st, len * 0.45 - 4, len * 0.45 + 4, tz + 11, gz, 0.36, Color(0.9, 0.8, 0.2))
+			_quad(st, len * f - 6, len * f + 30, 22, tz, 0.30, tw)
+		_quad(st, len * 0.28, len * 0.62, tz + 18, 235, 0.30, asph.lightened(0.10))  # перрон
+		_quad(st, len * 0.45 - 4, len * 0.45 + 4, tz + 18, gz, 0.36, Color(0.9, 0.8, 0.2))
 	var m := st.commit()
 	var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 1.0; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.surface_set_material(0, mt)
@@ -680,11 +683,11 @@ func _light_node(len: float) -> Node3D:
 		pts.append([Vector3(len - 300.0, 0.8, 32.0 + k * 5.0), Rr if k < 2 else W])
 	var tx := -40.0
 	while tx < len + 40.0:
-		pts.append([Vector3(tx, 0.6, 106.0 - 11.0), B]); pts.append([Vector3(tx, 0.6, 106.0 + 11.0), B]); tx += 45.0
+		pts.append([Vector3(tx, 0.6, 106.0 - 18.0), B]); pts.append([Vector3(tx, 0.6, 106.0 + 18.0), B]); tx += 45.0
 	if len >= 3600.0:
 		for k in range(10): pts.append([Vector3(len * 0.2 + k * len * 0.05, 12.0, 345.0), W])
 		var bx := len * 0.2
-		while bx <= len * 0.7: pts.append([Vector3(bx, 0.6, 196.0 - 11.0), B]); pts.append([Vector3(bx, 0.6, 196.0 + 11.0), B]); bx += 45.0
+		while bx <= len * 0.7: pts.append([Vector3(bx, 0.6, 196.0 - 18.0), B]); pts.append([Vector3(bx, 0.6, 196.0 + 18.0), B]); bx += 45.0
 	else:
 		for k in range(8): pts.append([Vector3(len * 0.28 + k * len * 0.045, 12.0, 235.0), W])
 	var qm := QuadMesh.new(); qm.size = Vector2(0.013, 0.013)
@@ -782,11 +785,23 @@ func _airport_details(par: Node3D, len: float) -> void:
 		(rf.mesh as CylinderMesh).height = 60.0; rf.scale = Vector3(0.28, 1, 1); rf.rotation_degrees = Vector3(90, 0, 90)
 		_box(n, Vector3(30, 11, 0.5), Color(0.25, 0.3, 0.38), Vector3(hx, 5.5, 306 + dz))
 	var hm := _m(Color(1, 0.9, 0.6)); hm.emission_enabled = true; hm.emission = Color(1, 0.85, 0.5); hm.emission_energy_multiplier = 1.2
-	var x := len * 0.2
-	while x < len * 0.72:   # фонари перрона
-		_box(n, Vector3(0.4, 14, 0.4), Color(0.3, 0.3, 0.33), Vector3(x, 7, 218))
-		var hd := _box(n, Vector3(2.4, 0.4, 0.8), Color(1, 1, 1), Vector3(x, 14.2, 218)); hd.material_override = hm
-		x += 70.0
+	# прожекторные мачты по краям перрона (вместо фонарей посередине)
+	var big := len >= 3600.0
+	var ax0 := len * (0.2 if big else 0.28); var ax1 := len * (0.7 if big else 0.62)
+	var azn := 211.0 if big else 121.0; var azf := 350.0 if big else 238.0
+	var masts: Array = []
+	for mz in [azn, azf]:
+		masts.append(Vector3(ax0 - 8.0, 0, mz)); masts.append(Vector3(ax1 + 8.0, 0, mz))
+	var mxx := ax0 + 120.0
+	while mxx < ax1 - 60.0:
+		masts.append(Vector3(mxx, 0, azf)); mxx += 130.0
+	for mp in masts:
+		var mv := mp as Vector3
+		_box(n, Vector3(0.7, 28, 0.7), Color(0.55, 0.56, 0.6), Vector3(mv.x, 14, mv.z))
+		var face := -1.0 if mv.z > (azn + azf) * 0.5 else 1.0
+		var hd := _box(n, Vector3(7.0, 2.6, 0.7), Color(0.3, 0.3, 0.34), Vector3(mv.x, 28.6, mv.z + face * 0.6)); hd.rotation_degrees = Vector3(-face * 18.0, 0, 0)
+		for li in range(6):
+			var lp := _box(n, Vector3(0.9, 0.7, 0.2), Color(1, 1, 1), Vector3(mv.x - 2.7 + li * 1.08, 28.9 + (li % 2) * 0.9, mv.z + face * 1.1)); lp.material_override = hm
 	var cols := [Color(0.95, 0.75, 0.1), Color(0.9, 0.9, 0.92), Color(0.85, 0.3, 0.2), Color(0.2, 0.5, 0.85)]
 	for i in range(14):   # наземная техника
 		var vx := len * (0.3 + 0.35 * rnd.randf()); var vz := 200.0 + rnd.randf() * 40.0
