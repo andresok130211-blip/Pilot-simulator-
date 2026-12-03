@@ -27,6 +27,7 @@ func _ready():
 	menu.walk_request.connect(_walk)
 	menu.view_plane.connect(_view)
 	menu.replay_request.connect(_replay)
+	_check_update()
 	menu.pf_status = func(): return world.tiles.pf_text()
 	menu.prefetch_request.connect(func():
 		var pts := []
@@ -210,6 +211,23 @@ func _end_flight():
 var end_t := 0.0
 var screen_arg := ""
 var last_atc := ""
+func _check_update() -> void:
+	var bc := ConfigFile.new()
+	if bc.load("res://build.cfg") != OK: return
+	var mine := int(bc.get_value("b", "num", 0)); var tag := str(bc.get_value("b", "tag", "godot-preview"))
+	var hr := HTTPRequest.new(); add_child(hr)
+	hr.request_completed.connect(func(_r, code, _h, rb):
+		hr.queue_free()
+		if code != 200: return
+		var j = JSON.parse_string(rb.get_string_from_utf8())
+		if typeof(j) != TYPE_DICTIONARY: return
+		var m := RegEx.create_from_string("build (\\d+)").search(str(j.get("body", "")))
+		if m == null: return
+		var n := int(m.get_string(1))
+		if n > mine:
+			menu.upd_num = n; menu.upd_url = "https://github.com/andresok130211-blip/Pilot-simulator-/releases/tag/" + tag
+			if menu.scr == "hub" and menu.root != null: menu._render())
+	hr.request("https://api.github.com/repos/andresok130211-blip/Pilot-simulator-/releases/tags/" + tag, ["User-Agent: PilotSim"])
 var atc_voice_id := ""
 func _atc_voice(s: Dictionary) -> void:
 	var ms: Array = s.get("msgs", [])
