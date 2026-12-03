@@ -93,9 +93,15 @@ func _render():
 		_: _hub()
 
 # ---------- главная ----------
+var upd_url := ""
+var upd_num := 0
 func _hub():
 	var h = Sim.g("game_hub")
 	var b := _frame("✈ Pilot Sim 3D")
+	if upd_url != "":
+		var ub := _btn("⬇ Вышло обновление (сборка %d). Нажмите, чтобы скачать" % upd_num, func(): OS.shell_open(upd_url), 22)
+		var us := StyleBoxFlat.new(); us.bg_color = Color(0.1, 0.55, 0.25); us.set_corner_radius_all(14); ub.add_theme_stylebox_override("normal", us)
+		b.add_child(ub)
 	b.add_child(_lbl("%s · %d XP     %s     %s (%s)     %s" % [h.rank.name, int(h.xp), h.moneyText, h.city, h.loc, h.short], 24))
 	b.add_child(_lbl("Рейсов: %d · Посадок: %d · Пассажиров: %d · Репутация: %d · Усталость: %d%%" % [int(h.flights), int(h.landings), int(h.pax), int(h.rep), int(h.fatigue)], 20, Color(0.7, 0.8, 0.95)))
 	var go := _btn("ВЫБРАТЬ РЕЙС ✈", func(): scr = "select"; _render(), 34); go.custom_minimum_size = Vector2(0, 96); var gs := StyleBoxFlat.new(); gs.bg_color = Color(0.13, 0.5, 0.9); gs.set_corner_radius_all(18); go.add_theme_stylebox_override("normal", gs); b.add_child(go)

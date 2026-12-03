@@ -66,6 +66,11 @@ jobs:
         run: |
           sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/; s/^version\/name=.*/version\/name=\"0.${{ github.run_number }}\"/" godot/export_presets.cfg
 
+      - name: Номер сборки для проверки обновлений
+        run: |
+          TAG=${{ github.ref_name == 'main' && 'godot-preview' || format('godot-test-{0}', github.ref_name) }}
+          printf '[b]\nnum=%s\ntag="%s"\n' "${{ github.run_number }}" "$TAG" > godot/build.cfg
+
       - name: Ключи Telegram для отзывов (из секретов, если заданы)
         env:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
@@ -90,4 +95,5 @@ jobs:
           tag_name: ${{ github.ref_name == 'main' && 'godot-preview' || format('godot-test-{0}', github.ref_name) }}
           prerelease: ${{ github.ref_name != 'main' }}
           name: ${{ github.ref_name == 'main' && 'Pilot Sim 3D (Godot, предпросмотр)' || format('Тест {0}', github.ref_name) }}
+          body: "build ${{ github.run_number }}"
           files: pilot-sim-3d.apk
