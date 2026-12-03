@@ -25,6 +25,22 @@ var orbit_d := 1.5
 var clouds := []        # материалы облачных слоёв
 var cloud_nodes := []
 var light_mats := []
+var pools: Array = []
+var _poolm: StandardMaterial3D
+var _poolc: StandardMaterial3D
+func _pool_mat(cone := false) -> StandardMaterial3D:
+	var m: StandardMaterial3D = _poolc if cone else _poolm
+	if m != null: return m
+	m = StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED; m.no_depth_test = false
+	var gt := GradientTexture2D.new(); gt.fill = GradientTexture2D.FILL_RADIAL; gt.fill_from = Vector2(0.5, 0.5); gt.fill_to = Vector2(1.0, 0.5); gt.width = 64; gt.height = 64
+	var g := Gradient.new(); g.set_color(0, Color(1, 0.9, 0.65, 0.55 if not cone else 0.5)); g.set_color(1, Color(1, 0.9, 0.65, 0.0)); gt.gradient = g
+	if cone: m.albedo_color = Color(1, 0.92, 0.7, 0.03)
+	else: m.albedo_texture = gt
+	if cone: _poolc = m
+	else: _poolm = m
+	return m
+
 var light_k := 0.3
 var cities := []        # [lon, lat, pop]
 
@@ -61,6 +77,7 @@ func set_tod(tod: int):
 	for c in clouds: c.set_shader_parameter("lightk", lk); c.set_shader_parameter("tint", [Color(1, 1, 1), Color(1.0, 0.8, 0.7), Color(0.6, 0.7, 1.0)][tod])
 	light_k = [0.3, 0.7, 1.0][tod]
 	for lm in light_mats: lm.albedo_color = Color(1, 1, 1, light_k)
+	for pl in pools: if is_instance_valid(pl): (pl as Node3D).visible = light_k > 0.5
 
 func _build_env(tod: int):
 	var we := WorldEnvironment.new(); env = Environment.new()
@@ -68,7 +85,7 @@ func _build_env(tod: int):
 	var sky := Sky.new(); sky_mat = ProceduralSkyMaterial.new()
 	sky.sky_material = sky_mat; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.fog_enabled = true; env.fog_density = 0.000008; env.fog_sky_affect = 0.0
+	env.fog_enabled = true; env.fog_density = 0.00003; env.fog_sky_affect = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.25; env.tonemap_white = 8.0
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.05; env.adjustment_contrast = 1.08
 	we.environment = env; add_child(we)
@@ -264,6 +281,7 @@ func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> No
 	var L: float = float(MODEL_LEN[m]) * 1.05
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0); root.add_child(inst)
+	_polish_plane(inst)
 	var lowest := 0.0
 	var stk: Array = [inst]
 	while not stk.is_empty():
@@ -385,9 +403,6 @@ func _build_boarding(L: float):
 	padm.material_override = sm
 	_box(board, Vector3(0.3, 0.02, 40), Color(0.95, 0.8, 0.1), Vector3(0, gs + 0.01, -L * 0.5 - 22))
 	build_stands(board, 170.0, 0.0)
-	# терминал
-	_box(board, Vector3(2.4, 4.6, 5.0), Color(0.62, 0.7, 0.8), Vector3(-22.2, gs + 4.1, zd))      # небольшой павильон у телетрапа
-	_box(board, Vector3(0.2, 3, 4), Color(0.15, 0.25, 0.35), Vector3(-20.95, gs + 3.5, zd))
 	# телетрап: стеклянный тоннель, выдвигается к двери
 	var br := Node3D.new(); br.name = "bridge"; board.add_child(br)
 	bd["bridge"] = br
@@ -397,6 +412,15 @@ func _build_boarding(L: float):
 	_box(br, Vector3(1, 2.6, 0.08), Color(0.35, 0.5, 0.6), Vector3(0, fl + 1.3, -1.3), 0.45)
 	_cyl(br, 1.7, 2.9, Color(0.85, 0.85, 0.88), Vector3(0, fl + 1.2, 0), Vector3(0, 0, 0))
 	_box(board, Vector3(0.6, fl - gs, 0.6), Color(0.3, 0.3, 0.34), Vector3(-6, gs + (fl - gs) * 0.5, zd))
+	# неподвижная часть телетрапа: от стены терминала вперёд от носа до угла у двери
+	var bD := 50.0 + zd; bd["D"] = bD
+	var bz := zd - bD * 0.5
+	_box(board, Vector3(2.6, 0.15, bD), Color(0.55, 0.56, 0.6), Vector3(-8.5, fl - 0.08, bz))
+	_box(board, Vector3(2.8, 0.15, bD), Color(0.8, 0.8, 0.84), Vector3(-8.5, fl + 2.6, bz))
+	_box(board, Vector3(0.08, 2.6, bD), Color(0.35, 0.5, 0.6), Vector3(-7.2, fl + 1.3, bz), 0.45)
+	_box(board, Vector3(0.08, 2.6, bD), Color(0.35, 0.5, 0.6), Vector3(-9.8, fl + 1.3, bz), 0.45)
+	_box(board, Vector3(0.7, fl - gs, 0.7), Color(0.3, 0.3, 0.34), Vector3(-8.5, gs + (fl - gs) * 0.5, zd - bD * 0.7))
+	_box(board, Vector3(3.6, 3.4, 0.3), Color(0.6, 0.66, 0.74), Vector3(-8.5, fl + 1.5, zd - bD - 0.1))   # переходная секция у терминала
 	# люди
 	var pax := []
 	var cols := [Color(0.8, 0.25, 0.2), Color(0.2, 0.45, 0.8), Color(0.9, 0.7, 0.2), Color(0.3, 0.65, 0.4), Color(0.6, 0.35, 0.7), Color(0.85, 0.85, 0.85), Color(0.25, 0.25, 0.3)]
@@ -553,7 +577,7 @@ func svc_tick(dt: float) -> void:
 	for k in svc: svc[k] = move_toward(float(svc[k]), float(svc_goal[k]), dt / 3.0)
 	if walk_on: orbit += dt * 16.0
 	var L := board_L; var gs := gnd; var zd := -L * 0.30; var fl := -0.05
-	var door_x := -2.55; var base_x := -20.9
+	var door_x := -2.55; var base_x := -8.5
 	for p in bd.pax: p.root.visible = false
 	for bg in bd.bags: bg.visible = false
 	var e := ease(float(svc.jet), 0.7)
@@ -576,7 +600,7 @@ func board_tick(on: bool, bt: float):
 	if not on: return
 	var t := bt
 	var L := board_L; var gs := gnd; var zd := -L * 0.30; var fl := -0.05
-	var door_x := -2.55; var base_x := -20.9
+	var door_x := -2.55; var base_x := -8.5
 	# телетрап: тоннель между терминалом и дверью, отъезжает после посадки
 	var ex := door_x - clampf((t - 9.0) / 1.2, 0.0, 1.0) * 5.0
 	var br: Node3D = bd.bridge; br.position = Vector3((base_x + ex) * 0.5, 0, zd)
@@ -589,9 +613,11 @@ func board_tick(on: bool, bt: float):
 		var vis: bool = u >= 0.0 and u < 1.0
 		p.root.visible = vis
 		if vis:
-			var x := lerpf(base_x + 0.5, door_x - 0.3, u)
-			p.root.position = Vector3(x, fl + absf(sin(t * 9.0 + float(p.t0) * 3.0)) * 0.04, zd + float(p.lane) * 0.9)
-			p.root.rotation.y = -PI * 0.5
+			var bD2: float = float(bd.D); var la := (door_x - 0.3) - (base_x + 0.0); var tot := bD2 + la; var sp := u * tot
+			if sp < bD2:
+				p.root.position = Vector3(base_x + float(p.lane) * 0.9, fl + absf(sin(t * 9.0 + float(p.t0) * 3.0)) * 0.04, zd - bD2 + sp); p.root.rotation.y = PI
+			else:
+				p.root.position = Vector3(base_x + (sp - bD2), fl + absf(sin(t * 9.0 + float(p.t0) * 3.0)) * 0.04, zd + float(p.lane) * 0.9); p.root.rotation.y = -PI * 0.5
 			_walk(p, t, float(p.t0) * 3.0)
 	# регулировщик с жезлами и рабочий у погрузчика
 	var m: Dictionary = bd.mar; m.al.rotation.z = -2.4 + sin(t * 5.0) * 0.5; m.ar.rotation.z = 2.4 - sin(t * 5.0) * 0.5
@@ -760,9 +786,36 @@ func _trees(n: Node3D, len: float) -> void:
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mt; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.custom_aabb = AABB(Vector3(-1500, -5, -1600), Vector3(len + 3000, 40, 3200)); n.add_child(mi)
 
+func _houses(n: Node3D, len: float) -> void:
+	# посёлки за лесом: коробки-дома с двускатными крышами, MultiMesh
+	var rnd := RandomNumberGenerator.new(); rnd.seed = int(len) * 13 + 5
+	var far_z := 560.0 if len >= 3600.0 else 440.0
+	var bodies: Array = []; var roofs: Array = []
+	for c in range(7):
+		var cx := rnd.randf_range(-500.0, len + 500.0)
+		var cz := -rnd.randf_range(900.0, 1500.0) if c % 2 == 0 else far_z + rnd.randf_range(500.0, 1000.0) + 400.0
+		var cols := rnd.randi_range(4, 7); var rows := rnd.randi_range(3, 5)
+		for i in range(cols):
+			for j in range(rows):
+				if rnd.randf() < 0.2: continue
+				var p := Vector3(cx + i * 26.0 + rnd.randf_range(-5, 5), 0, cz + j * 30.0 + rnd.randf_range(-5, 5))
+				var sc := Vector3(rnd.randf_range(9, 14), rnd.randf_range(5, 8), rnd.randf_range(9, 14))
+				var yaw := (PI * 0.5 if (c % 3 == 0) else 0.0)
+				bodies.append([Transform3D(Basis(Vector3.UP, yaw).scaled(sc), p + Vector3(0, sc.y * 0.5, 0)), Color(0.86, 0.82, 0.74).lerp(Color(0.7, 0.75, 0.82), rnd.randf())])
+				roofs.append([Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc.x * 1.08, 3.2, sc.z * 1.08)), p + Vector3(0, sc.y + 1.5, 0)), Color(0.55, 0.22, 0.16).lerp(Color(0.3, 0.28, 0.3), rnd.randf())])
+	var meshes := [BoxMesh.new(), PrismMesh.new()]
+	for k in range(2):
+		var set_: Array = bodies if k == 0 else roofs
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = meshes[k]; mm.instance_count = set_.size()
+		for i in range(set_.size()):
+			mm.set_instance_transform(i, set_[i][0]); mm.set_instance_color(i, set_[i][1])
+		var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 0.9
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mt; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.custom_aabb = AABB(Vector3(-1500, -5, -2500), Vector3(len + 3000, 60, 5000)); n.add_child(mi)
+
 func set_airports(aps: Array, route_brg: float):
 	for a in airports: a.node.queue_free()
-	light_mats.clear()
+	light_mats.clear(); pools.clear()
 	airports.clear(); brg = route_brg
 	for a in aps:
 		var n := Node3D.new(); add_child(n)
@@ -770,13 +823,14 @@ func set_airports(aps: Array, route_brg: float):
 		n.add_child(_light_node(float(a.len)))   # терминал, башня и ангары строит _airport_details
 		_airport_details(n, float(a.len))
 		_trees(n, float(a.len))
+		_houses(n, float(a.len))
 		var hd: float = float(a.hd) if a.has("hd") and a.hd != null else route_brg
 		airports.append({"node": n, "lat": a.lat, "lon": a.lon, "elev": a.elev, "len": a.len, "id": a.id, "hd": hd})
 		n.rotation.y = deg_to_rad(90.0 - hd)
 
 func _airport_details(par: Node3D, len: float) -> void:
 	var n := Node3D.new(); n.add_to_group("det"); par.add_child(n)
-	var dz := 100.0 if len >= 3600.0 else 0.0   # большой аэропорт: терминал за дальним краем перрона (гейт на z=305)
+	var dz := 73.0 if len >= 3600.0 else -27.0   # терминал в 50 м перед носом самолёта на гейте (гейт z=205 / 305)
 	var rnd := RandomNumberGenerator.new(); rnd.seed = int(len * 7.0)
 	for k in range(2):   # ангары
 		var hx := len * (0.22 + 0.07 * k)
@@ -788,7 +842,7 @@ func _airport_details(par: Node3D, len: float) -> void:
 	# прожекторные мачты по краям перрона (вместо фонарей посередине)
 	var big := len >= 3600.0
 	var ax0 := len * (0.2 if big else 0.28); var ax1 := len * (0.7 if big else 0.62)
-	var azn := 211.0 if big else 121.0; var azf := 350.0 if big else 238.0
+	var azn := 211.0 if big else 121.0; var azf := 346.0 if big else 238.0
 	var masts: Array = []
 	for mz in [azn, azf]:
 		masts.append(Vector3(ax0 - 8.0, 0, mz)); masts.append(Vector3(ax1 + 8.0, 0, mz))
@@ -800,6 +854,12 @@ func _airport_details(par: Node3D, len: float) -> void:
 		_box(n, Vector3(0.7, 28, 0.7), Color(0.55, 0.56, 0.6), Vector3(mv.x, 14, mv.z))
 		var face := -1.0 if mv.z > (azn + azf) * 0.5 else 1.0
 		var hd := _box(n, Vector3(7.0, 2.6, 0.7), Color(0.3, 0.3, 0.34), Vector3(mv.x, 28.6, mv.z + face * 0.6)); hd.rotation_degrees = Vector3(-face * 18.0, 0, 0)
+		var pool := MeshInstance3D.new(); var pq := QuadMesh.new(); pq.size = Vector2(90, 90); pool.mesh = pq
+		pool.rotation_degrees = Vector3(-90, 0, 0); pool.position = Vector3(mv.x, 0.5, mv.z + face * 28.0); pool.material_override = _pool_mat(); pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pool.visible = light_k > 0.5; n.add_child(pool); pools.append(pool)
+		var cn := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 1.5; cm.bottom_radius = 24.0; cm.height = 28.0; cm.radial_segments = 12; cm.rings = 1; cn.mesh = cm
+		cn.position = Vector3(mv.x, 14.0, mv.z + face * 14.0); cn.rotation_degrees = Vector3(face * 26.0, 0, 0); cn.material_override = _pool_mat(true); cn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cn.visible = light_k > 0.5; n.add_child(cn); pools.append(cn)
 		for li in range(6):
 			var lp := _box(n, Vector3(0.9, 0.7, 0.2), Color(1, 1, 1), Vector3(mv.x - 2.7 + li * 1.08, 28.9 + (li % 2) * 0.9, mv.z + face * 1.1)); lp.material_override = hm
 	var cols := [Color(0.95, 0.75, 0.1), Color(0.9, 0.9, 0.92), Color(0.85, 0.3, 0.2), Color(0.2, 0.5, 0.85)]
