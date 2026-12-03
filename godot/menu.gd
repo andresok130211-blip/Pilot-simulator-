@@ -88,6 +88,7 @@ func _render():
 		"pre": _pre()
 		"records": _records()
 		"settings": _settings()
+		"feedback": _feedback()
 		"credits": _credits()
 		_: _hub()
 
@@ -102,7 +103,7 @@ func _hub():
 	var dl := _btn("Испытание дня  ·  %s" % ("лучшая посадка %.2f м/с" % float(di.best) if di.best != null else "ещё не пройдено"), func(): close(); start_flight.emit("", "D:"), 24)
 	b.add_child(dl)
 	var r := _row(); b.add_child(r)
-	for it in [["Ангар", "hangar"], ["Школа", "school"], ["Тренажёр ЧП", "drill"], ["Рекорды", "records"], ["Настройки", "settings"], ["Авторы", "credits"]]:
+	for it in [["Ангар", "hangar"], ["Школа", "school"], ["Тренажёр ЧП", "drill"], ["Рекорды", "records"], ["Настройки", "settings"], ["Отзыв", "feedback"], ["Авторы", "credits"]]:
 		var bb := _btn(it[0], func(): scr = it[1]; _render()); bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(bb)
 	if int(h.fatigue) >= 25:
 		b.add_child(_btn("Отдых (−усталость) — 40 000 ₽", func(): Sim.g("game_rest"); Sim.persist(); _render()))
@@ -243,6 +244,35 @@ func _credits():
 			"Лицензия CC BY 4.0: https://creativecommons.org/licenses/by/4.0/"]:
 		var l := _lbl(t, 20, Color(0.85, 0.92, 1)); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; b.add_child(l)
 
+func _feedback():
+	var b := _frame("Отзыв и ошибки", "hub")
+	b.add_child(_lbl("Нашли ошибку или есть идея? Опишите ниже — отчёт о работе добавится сам.", 18, Color(0.85, 0.9, 1)))
+	var fb := TextEdit.new(); fb.placeholder_text = "Что не так / что улучшить? (например: «во 2 кабине не работает кнопка …»)"
+	fb.custom_minimum_size = Vector2(0, 260); fb.add_theme_font_size_override("font_size", 19); fb.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	b.add_child(fb)
+	var fb_l := _lbl("", 16, Color(0.6, 1, 0.75))
+	b.add_child(_btn("ОТПРАВИТЬ", func():
+		var r = get_parent().get_node_or_null("Report")
+		var txt: String = "ОТЗЫВ ТЕСТЕРА:\n" + fb.text.strip_edges() + "\n\n" + (r.build() if r else "")
+		DisplayServer.clipboard_set(txt)
+		var f := FileAccess.open("user://feedback.txt", FileAccess.WRITE)
+		if f: f.store_string(txt)
+		var tg := ConfigFile.new()
+		var has_key := tg.load("res://tg.cfg") == OK and str(tg.get_value("tg", "token", "")) != ""
+		if has_key:
+			var hr := HTTPRequest.new(); add_child(hr)
+			hr.request_completed.connect(func(_r, code, _h, _b):
+				fb_l.text = "Отзыв отправлен разработчику. Спасибо!" if code == 200 else "Не удалось отправить (код %d). Текст скопирован — перешлите вручную." % code
+				hr.queue_free())
+			var body := JSON.stringify({"chat_id": str(tg.get_value("tg", "chat", "")), "text": txt.left(4000)})
+			var er := hr.request("https://api.telegram.org/bot%s/sendMessage" % str(tg.get_value("tg", "token", "")), ["Content-Type: application/json"], HTTPClient.METHOD_POST, body)
+			if er == OK:
+				fb_l.text = "Отправляю…"; return
+		var title := fb.text.strip_edges().split("\n")[0].left(70) if fb.text.strip_edges() != "" else "Отзыв тестера"
+		OS.shell_open("https://github.com/andresok130211-blip/Pilot-simulator-/issues/new?title=%s&body=%s" % [title.uri_encode(), txt.left(3000).uri_encode()])
+		fb_l.text = "В этой сборке нет ключа бота: текст только скопирован. Установите свежую сборку или вставьте текст в чат.", 19))
+	b.add_child(fb_l)
+
 func _settings():
 	var h = Sim.g("game_hub")
 	var b := _frame("Настройки", "hub")
@@ -278,38 +308,13 @@ func _settings():
 		if w != null: w.set_shadows(sh_on)
 		else:
 			gcf.set_value("gfx", "shadows", sh_on); gcf.save("user://gfx.cfg")
-		shb_ref[0].text = "Тени: " + ("включены" if sh_on else "выключены") + " (нажмите, чтобы переключить; выключите, если тормозит)", 17)
-	shb_ref.append(shb); b.add_child(shb)
+		shb_ref[shb_ref.size() - 1].text = "Тени: " + ("включены" if sh_on else "выключены") + " (нажмите, чтобы переключить; выключите, если тормозит)", 17)
+	shb_ref.clear(); shb_ref.append(shb); b.add_child(shb)
 	rep_lbl = _lbl("", 16, Color(0.6, 1, 0.75))
 	b.add_child(_btn("Скопировать отчёт о работе игры (FPS, ошибки) — вставьте в чат разработчику", func():
 		var r = get_parent().get_node_or_null("Report")
 		if r: r.copy(); rep_lbl.text = "Скопировано в буфер обмена. Откройте чат и вставьте.", 19))
 	b.add_child(rep_lbl)
-	b.add_child(_lbl("Нашли ошибку или есть идея? Опишите ниже — отчёт о работе добавится сам.", 18, Color(0.85, 0.9, 1)))
-	var fb := TextEdit.new(); fb.placeholder_text = "Что не так / что улучшить? (например: «во 2 кабине не работает кнопка …»)"
-	fb.custom_minimum_size = Vector2(0, 130); fb.add_theme_font_size_override("font_size", 19); fb.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	b.add_child(fb)
-	var fb_l := _lbl("", 16, Color(0.6, 1, 0.75))
-	b.add_child(_btn("Отправить отзыв разработчику", func():
-		var r = get_parent().get_node_or_null("Report")
-		var txt: String = "ОТЗЫВ ТЕСТЕРА:\n" + fb.text.strip_edges() + "\n\n" + (r.build() if r else "")
-		DisplayServer.clipboard_set(txt)
-		var f := FileAccess.open("user://feedback.txt", FileAccess.WRITE)
-		if f: f.store_string(txt)
-		var tg := ConfigFile.new()
-		if tg.load("res://tg.cfg") == OK and str(tg.get_value("tg", "token", "")) != "":
-			var hr := HTTPRequest.new(); add_child(hr)
-			hr.request_completed.connect(func(_r, code, _h, _b):
-				fb_l.text = "Отзыв отправлен разработчику. Спасибо!" if code == 200 else "Не удалось отправить (код %d). Текст скопирован — перешлите вручную." % code
-				hr.queue_free())
-			var body := JSON.stringify({"chat_id": str(tg.get_value("tg", "chat", "")), "text": txt.left(4000)})
-			var er := hr.request("https://api.telegram.org/bot%s/sendMessage" % str(tg.get_value("tg", "token", "")), ["Content-Type: application/json"], HTTPClient.METHOD_POST, body)
-			if er == OK:
-				fb_l.text = "Отправляю…"; return
-		var title := fb.text.strip_edges().split("\n")[0].left(70) if fb.text.strip_edges() != "" else "Отзыв тестера"
-		OS.shell_open("https://github.com/andresok130211-blip/Pilot-simulator-/issues/new?title=%s&body=%s" % [title.uri_encode(), txt.left(3000).uri_encode()])
-		fb_l.text = "Текст скопирован. Если форма не открылась — вставьте его в чат разработчику.", 19))
-	b.add_child(fb_l)
 	b.add_child(_lbl("Версия: Godot-предпросмотр. Сохранение хранится на устройстве.", 16, Color(0.5, 0.6, 0.75)))
 
 func _toggle(b: VBoxContainer, text: String, key: String, val: bool):
