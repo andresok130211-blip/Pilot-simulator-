@@ -246,7 +246,7 @@ func _credits():
 
 func _feedback():
 	var b := _frame("Отзыв и ошибки", "hub")
-	b.add_child(_lbl("Нашли ошибку или есть идея? Опишите ниже — отчёт о работе добавится сам.", 18, Color(0.85, 0.9, 1)))
+	b.add_child(_lbl("Нашли ошибку или есть идея? Опишите ниже — отчёт о работе добавится сам. Отзыв уходит разработчику через Telegram-бота @Sim_Pilot_bot.", 18, Color(0.85, 0.9, 1)))
 	var fb := TextEdit.new(); fb.placeholder_text = "Что не так / что улучшить? (например: «во 2 кабине не работает кнопка …»)"
 	fb.custom_minimum_size = Vector2(0, 260); fb.add_theme_font_size_override("font_size", 19); fb.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	b.add_child(fb)
