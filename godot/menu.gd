@@ -254,7 +254,6 @@ func _feedback():
 	b.add_child(_btn("ОТПРАВИТЬ", func():
 		var r = get_parent().get_node_or_null("Report")
 		var txt: String = "ОТЗЫВ ТЕСТЕРА:\n" + fb.text.strip_edges() + "\n\n" + (r.build() if r else "")
-		DisplayServer.clipboard_set(txt)
 		var f := FileAccess.open("user://feedback.txt", FileAccess.WRITE)
 		if f: f.store_string(txt)
 		var tg := ConfigFile.new()
@@ -262,12 +261,14 @@ func _feedback():
 		if has_key:
 			var hr := HTTPRequest.new(); add_child(hr)
 			hr.request_completed.connect(func(_r, code, _h, rb):
+				if code != 200: DisplayServer.clipboard_set(txt)
 				fb_l.text = "Отзыв отправлен разработчику. Спасибо!" if code == 200 else "Не удалось отправить (код %d): %s. Текст скопирован — перешлите вручную." % [code, rb.get_string_from_utf8().left(160)]
 				hr.queue_free())
 			var body := JSON.stringify({"chat_id": str(tg.get_value("tg", "chat", "")), "text": txt.left(4000)})
 			var er := hr.request("https://api.telegram.org/bot%s/sendMessage" % str(tg.get_value("tg", "token", "")), ["Content-Type: application/json"], HTTPClient.METHOD_POST, body)
 			if er == OK:
 				fb_l.text = "Отправляю…"; return
+		DisplayServer.clipboard_set(txt)
 		var title := fb.text.strip_edges().split("\n")[0].left(70) if fb.text.strip_edges() != "" else "Отзыв тестера"
 		OS.shell_open("https://github.com/andresok130211-blip/Pilot-simulator-/issues/new?title=%s&body=%s" % [title.uri_encode(), txt.left(3000).uri_encode()])
 		fb_l.text = "В этой сборке нет ключа бота: текст только скопирован. Установите свежую сборку или вставьте текст в чат.", 19))
