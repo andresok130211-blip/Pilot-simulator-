@@ -95,11 +95,13 @@ func _render():
 # ---------- главная ----------
 var upd_url := ""
 var upd_num := 0
+var upd_cb: Callable = func(): return "Не удалось"
 func _hub():
 	var h = Sim.g("game_hub")
 	var b := _frame("✈ Pilot Sim 3D")
 	if upd_url != "":
-		var ub := _btn("⬇ Вышло обновление (сборка %d). Нажмите, чтобы скачать" % upd_num, func(): OS.shell_open(upd_url), 22)
+		var ub := _btn("⬇ Вышло обновление (сборка %d). Нажмите — скачаю и предложу установить" % upd_num, func():
+			ub.text = str(upd_cb.call()), 22)
 		var us := StyleBoxFlat.new(); us.bg_color = Color(0.1, 0.55, 0.25); us.set_corner_radius_all(14); ub.add_theme_stylebox_override("normal", us)
 		b.add_child(ub)
 	b.add_child(_lbl("%s · %d XP     %s     %s (%s)     %s" % [h.rank.name, int(h.xp), h.moneyText, h.city, h.loc, h.short], 24))
