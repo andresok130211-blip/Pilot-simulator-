@@ -295,6 +295,19 @@ func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> No
 	root.position = Vector3(pos.x, gnd - g_ + pos.y, pos.z); root.rotation_degrees.y = yaw_deg
 	return root
 
+var movers: Array = []
+func _movers_tick(t: float) -> void:
+	for m in movers:
+		var n: Node3D = m.n
+		if not is_instance_valid(n): continue
+		var len_: float = float(m.x1) - float(m.x0); var run := len_ / float(m.v); var cyc := 2.0 * (run + float(m.wait))
+		var u := fposmod(t + float(m.ph), cyc)
+		var fwd := u < run + float(m.wait)
+		var q := u if fwd else u - (run + float(m.wait))
+		var f := clampf(q / run, 0.0, 1.0)
+		var x := lerpf(float(m.x0), float(m.x1), f if fwd else 1.0 - f)
+		n.position = Vector3(x, n.position.y, float(m.z)); n.rotation.y = PI * 0.5 if fwd else -PI * 0.5
+
 func build_stands(parent: Node3D, x0: float, zs: float) -> void:
 	var gs := gnd
 	var slab := _box(parent, Vector3(190, 0.12, 150), Color(1, 1, 1), Vector3(x0 + 95, gs - 0.06, zs))
@@ -314,6 +327,13 @@ func build_stands(parent: Node3D, x0: float, zs: float) -> void:
 		else: _veh_stairs(parent, Vector3(bx - 9.0, gs, bz - 6.0), 0.0).rotation.y = PI * 0.5
 	_veh_bus(parent, Vector3(x0 + 20.0, gs, zs + 40.0), 0.0)
 	_veh_catering(parent, Vector3(x0 + 96.0, gs, zs + 34.0), 0.0)
+	# ездящие по служебной полосе: автобус и багажные поезда
+	movers.clear()
+	var bus := _veh_bus(parent, Vector3(x0 + 10.0, gs, zs + 52.0), 0.0)
+	movers.append({"n": bus, "x0": x0 + 10.0, "x1": x0 + 180.0, "z": zs + 52.0, "v": 6.0, "ph": 0.0, "wait": 4.0})
+	for k in range(2):
+		var tr := _veh_tractor(parent, Vector3(x0 + 20.0, gs, zs + 60.0), 0.0, 3)
+		movers.append({"n": tr, "x0": x0 + 15.0, "x1": x0 + 175.0, "z": zs + 60.0 + k * 4.0, "v": 4.0 + k * 1.5, "ph": 50.0 * k, "wait": 2.0})
 
 func _blink_light(pos: Vector3, col: Color, sz: float, strobe: bool, kind := "nav") -> void:
 	var sm := SphereMesh.new(); sm.radius = sz; sm.height = sz * 2.0
@@ -904,6 +924,7 @@ func _local(lat: float, lon: float, clat: float, clon: float) -> Vector2:
 
 # ---------- кадр ----------
 func update_state(s: Dictionary, delta: float):
+	_movers_tick(Time.get_ticks_msec() / 1000.0)
 	var lat: float = s.lat; var lon: float = s.lon
 	cur_ll = Vector2(lon, lat)
 	mat.set_shader_parameter("center_ll", cur_ll)
