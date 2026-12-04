@@ -61,13 +61,14 @@ func set_shadows(on: bool) -> void:
 	RenderingServer.directional_shadow_atlas_set_size(2048, true)
 	var gfx := ConfigFile.new(); gfx.load("user://gfx.cfg"); gfx.set_value("gfx", "shadows", on); gfx.save("user://gfx.cfg")
 
+var base_fog := Color(0.68, 0.80, 0.92)
 func set_tod(tod: int):
 	var tops := [Color(0.20, 0.42, 0.78), Color(0.16, 0.19, 0.44), Color(0.03, 0.06, 0.15)]
 	var hors := [Color(0.68, 0.80, 0.92), Color(0.95, 0.60, 0.40), Color(0.12, 0.19, 0.36)]
 	sky_mat.sky_top_color = tops[tod]; sky_mat.sky_horizon_color = hors[tod]; sky_mat.ground_horizon_color = hors[tod]
 	sky_mat.ground_bottom_color = hors[tod] * 0.8
-	env.fog_light_color = hors[tod]
-	sun.light_energy = [1.25, 0.8, 0.22][tod]
+	base_fog = hors[tod]; env.fog_light_color = hors[tod]
+	sun.light_energy = [1.0, 0.8, 0.22][tod]
 	sun.light_color = [Color(1, 1, 0.95), Color(1.0, 0.65, 0.4), Color(0.4, 0.5, 0.9)][tod]
 	sun.rotation_degrees = [Vector3(-48, 35, 0), Vector3(-9, 60, 0), Vector3(-60, 35, 0)][tod]
 	env.ambient_light_color = [Color(0.70, 0.72, 0.74), Color(0.78, 0.60, 0.54), Color(0.30, 0.35, 0.52)][tod]
@@ -311,7 +312,7 @@ func _movers_tick(t: float) -> void:
 func build_stands(parent: Node3D, x0: float, zs: float) -> void:
 	var gs := gnd
 	var slab := _box(parent, Vector3(190, 0.12, 150), Color(1, 1, 1), Vector3(x0 + 95, gs - 0.06, zs))
-	var sm := StandardMaterial3D.new(); sm.albedo_texture = mip_tex("res://assets/tex/det_r.png"); sm.albedo_color = Color(0.9, 0.91, 0.93); sm.uv1_triplanar = true; sm.uv1_scale = Vector3(0.18, 0.18, 0.18); sm.roughness = 0.95
+	var sm := StandardMaterial3D.new(); sm.albedo_texture = mip_tex("res://assets/tex/det_r.png"); sm.albedo_color = Color(0.72, 0.73, 0.75); sm.uv1_triplanar = true; sm.uv1_scale = Vector3(0.18, 0.18, 0.18); sm.roughness = 0.95
 	slab.material_override = sm
 	var mods := ["B737", "A350", "B787", "A320", "B737"]
 	var zz := [-6.0, 4.0, -10.0, 8.0, -4.0]
@@ -419,7 +420,7 @@ func _build_boarding(L: float):
 	var zd := -L * 0.30       # передняя левая дверь
 	var fl := -0.05           # пол телетрапа
 	var padm: MeshInstance3D = _box(board, Vector3(230, 0.12, L * 2.6), Color(1, 1, 1), Vector3(69, gs - 0.06, 0))
-	var sm := StandardMaterial3D.new(); sm.albedo_texture = mip_tex("res://assets/tex/det_r.png"); sm.albedo_color = Color(0.9, 0.91, 0.93); sm.uv1_triplanar = true; sm.uv1_scale = Vector3(0.18, 0.18, 0.18); sm.roughness = 0.95
+	var sm := StandardMaterial3D.new(); sm.albedo_texture = mip_tex("res://assets/tex/det_r.png"); sm.albedo_color = Color(0.72, 0.73, 0.75); sm.uv1_triplanar = true; sm.uv1_scale = Vector3(0.18, 0.18, 0.18); sm.roughness = 0.95
 	padm.material_override = sm
 	_box(board, Vector3(0.3, 0.02, 40), Color(0.95, 0.8, 0.1), Vector3(0, gs + 0.01, -L * 0.5 - 22))
 	build_stands(board, 170.0, 0.0)
@@ -923,7 +924,25 @@ func _local(lat: float, lon: float, clat: float, clon: float) -> Vector2:
 	return Vector2((lon - clon) * 111320.0 * cos(deg_to_rad(lat)), (clat - lat) * 110574.0)
 
 # ---------- кадр ----------
+var rain_fx: CPUParticles3D
+func _weather_fx(s: Dictionary) -> void:
+	var wx: Dictionary = s.get("wx", {})
+	var vis := float(wx.get("vis", 10000.0)); var rain := float(wx.get("rain", 0.0))
+	env.fog_density = maxf(0.00003, 2.6 / vis if vis < 9000.0 else 0.00003)
+	env.fog_light_color = base_fog.lerp(Color(0.62, 0.66, 0.7), 0.5) if vis < 9000.0 else base_fog
+	if rain_fx == null:
+		rain_fx = CPUParticles3D.new(); rain_fx.amount = 700; rain_fx.lifetime = 0.8; rain_fx.preprocess = 0.8
+		rain_fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; rain_fx.emission_box_extents = Vector3(30, 1, 30)
+		rain_fx.direction = Vector3(0.15, -1, 0); rain_fx.spread = 3.0; rain_fx.initial_velocity_min = 38.0; rain_fx.initial_velocity_max = 46.0; rain_fx.gravity = Vector3.ZERO
+		var qm := QuadMesh.new(); qm.size = Vector2(0.02, 0.9)
+		var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.8, 0.85, 0.95, 0.35); rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; rm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		qm.material = rm; rain_fx.mesh = qm; rain_fx.position = Vector3(0, 14, -8); rain_fx.local_coords = false; rain_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cam.add_child(rain_fx)
+	rain_fx.emitting = rain > 0.1
+	rain_fx.amount = int(300 + 700 * rain)
+
 func update_state(s: Dictionary, delta: float):
+	_weather_fx(s)
 	_movers_tick(Time.get_ticks_msec() / 1000.0)
 	var lat: float = s.lat; var lon: float = s.lon
 	cur_ll = Vector2(lon, lat)
