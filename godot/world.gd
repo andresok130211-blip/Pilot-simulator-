@@ -832,7 +832,7 @@ func _houses(n: Node3D, len: float) -> void:
 			mm.set_instance_transform(i, set_[i][0]); mm.set_instance_color(i, set_[i][1])
 		var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 0.9
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mt; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.custom_aabb = AABB(Vector3(-1500, -5, -2500), Vector3(len + 3000, 60, 5000)); n.add_child(mi)
+		mi.custom_aabb = AABB(Vector3(-1500, -5, -2500), Vector3(len + 3000, 60, 5000)); mi.add_to_group("det"); n.add_child(mi)
 
 func set_airports(aps: Array, route_brg: float):
 	for a in airports: a.node.queue_free()
