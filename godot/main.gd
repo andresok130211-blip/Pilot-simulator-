@@ -12,9 +12,19 @@ var t_all := 0.0
 var tod := -1
 var sel := {"plane": "a320", "from": "SVO", "to": "LED"}
 
+var ready_ok := false
 func _ready():
+	# сначала рисуем экран загрузки и отдаём системе кадры между тяжёлыми шагами (слабые телефоны: иначе «приложение не отвечает»)
+	var ld := CanvasLayer.new(); ld.layer = 100; add_child(ld)
+	var bg := ColorRect.new(); bg.color = Color(0.05, 0.09, 0.16); bg.set_anchors_preset(Control.PRESET_FULL_RECT); ld.add_child(bg)
+	var ll := Label.new(); ll.text = "Загрузка…\nПервый запуск на слабом телефоне может занять до минуты"; ll.add_theme_font_size_override("font_size", 28)
+	ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; ll.set_anchors_preset(Control.PRESET_FULL_RECT); ll.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; ld.add_child(ll)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	if not Sim.boot():
-		var l := Label.new(); l.text = "Ошибка запуска движка JS"; add_child(l); return
+		ll.text = "Ошибка запуска движка JS"; return
+	ll.text = "Загрузка мира…"
+	await get_tree().process_frame
 	world = load("res://world.gd").new(); world.name = "World"; add_child(world)
 	hud = load("res://hud.gd").new(); hud.name = "HUD"; add_child(hud); hud.visible = false
 	hud.exit_pressed.connect(_to_menu)
@@ -38,6 +48,7 @@ func _ready():
 		for a in Sim.data.airports:
 			if a.id == h.loc: world.bld.prefetch(float(a.lon), float(a.lat)); world.geo.prefetch(float(a.lon), float(a.lat)))
 	menu.poi_request.connect(func(): _apply_poi(true))
+	ld.queue_free(); ready_ok = true
 	if not _args(): _show_menu()
 	if screen_arg == "walk":
 		menu.sel_to = "LED"; menu.pre = Sim.g("game_preflight", "\"LED\""); menu.pf_i = {"f": 1, "c": 1, "flex": false, "ck": [false, false, false, false, false]}; _walk(); return
@@ -147,6 +158,7 @@ func _start(to := "", drill := ""):
 	snd_opt = bool(Sim.g("game_hub").opts.get("sound", true)); snd.on = snd_opt; hud.set_pause(false); hud.set_lefty(bool(Sim.g("game_hub").opts.get("lefty", false)))
 	hud.mode = int(Sim.g("game_hub").opts.get("mode", 0))
 	var qual: int = int(Sim.g("game_hub").opts.get("quality", 1))
+	if OS.has_feature("arm32"): qual = 0; world.set_shadows(false)
 	world.set_quality(qual)
 	world.geo.trees_on = qual >= 1
 	world.bld.procedural_on = bool(Sim.g("game_hub").opts.get("fakebld", false))
@@ -280,6 +292,7 @@ var snd_opt := true
 var taps := []   # отладка: --tap=x,y,t (касание), --drag=x,y,x2,y2,t
 
 func _process(delta: float):
+	if not ready_ok: return
 	t_all += delta
 	if t_all > 6.0 and "--report" in OS.get_cmdline_user_args():
 		print(get_node("Report").copy()); get_tree().quit()
