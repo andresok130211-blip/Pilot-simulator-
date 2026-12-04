@@ -100,8 +100,8 @@ func _hub():
 	var h = Sim.g("game_hub")
 	var b := _frame("✈ Pilot Sim 3D")
 	if upd_url != "":
-		var ub := _btn("⬇ Вышло обновление (сборка %d). Нажмите — скачаю и предложу установить" % upd_num, func():
-			ub.text = str(upd_cb.call()), 22)
+		var ub: Button = _btn("⬇ Вышло обновление (сборка %d). Нажмите — скачаю и предложу установить" % upd_num, func(): pass, 22)
+		ub.pressed.connect(func(): ub.text = str(upd_cb.call()))
 		var us := StyleBoxFlat.new(); us.bg_color = Color(0.1, 0.55, 0.25); us.set_corner_radius_all(14); ub.add_theme_stylebox_override("normal", us)
 		b.add_child(ub)
 	b.add_child(_lbl("%s · %d XP     %s     %s (%s)     %s" % [h.rank.name, int(h.xp), h.moneyText, h.city, h.loc, h.short], 24))
