@@ -157,7 +157,8 @@ func set_quality(q: int) -> void:
 	for n in get_tree().get_nodes_in_group("traffic"): (n as Node3D).visible = q >= 2
 	for d in get_tree().get_nodes_in_group("det"): (d as Node3D).visible = q >= 1
 	for i in range(cloud_nodes.size()): cloud_nodes[i].visible = q >= 1 or i == 0
-	get_viewport().msaa_3d = Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED
+	get_viewport().msaa_3d = Viewport.MSAA_4X if q >= 2 else Viewport.MSAA_DISABLED
+	sun.directional_shadow_max_distance = 320.0 if q >= 2 else 220.0
 	Engine.max_fps = 30 if q == 0 else 60
 	mat.set_shader_parameter("lite", 1.0 if q == 0 else 0.0)
 
@@ -244,8 +245,17 @@ func build_plane(pid: String, color: Color):
 
 # ---------- 3D-кабина: см. cockpit.gd ----------
 var ckp: Node
+var cab_glow: OmniLight3D
+func _cab_glow_tick() -> void:
+	if cab_glow == null:
+		cab_glow = OmniLight3D.new(); cab_glow.omni_range = 3.2; cab_glow.light_color = Color(1.0, 0.72, 0.4); cab_glow.shadow_enabled = false
+		cam.add_child(cab_glow); cab_glow.position = Vector3(0, -0.25, -0.5)
+	cab_glow.visible = cam_mode == 1 and light_k > 0.6
+	cab_glow.light_energy = 0.9 if light_k > 0.9 else 0.5
+	
 func cockpit_tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> void:
 	ckp.set_active(cam_mode == 1)
+	_cab_glow_tick()
 	if cam_mode == 1: ckp.tick(s, thr, roll, stick, dt)
 
 # ---------- шасси и огни (в моделях их нет) ----------
