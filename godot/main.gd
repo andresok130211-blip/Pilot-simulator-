@@ -157,7 +157,7 @@ func _start(to := "", drill := ""):
 	world.set_tod(int(r.tod) if tod < 0 else tod)
 	snd_opt = bool(Sim.g("game_hub").opts.get("sound", true)); snd.on = snd_opt; hud.set_pause(false); hud.set_lefty(bool(Sim.g("game_hub").opts.get("lefty", false)))
 	hud.mode = int(Sim.g("game_hub").opts.get("mode", 0))
-	var qual: int = int(Sim.g("game_hub").opts.get("quality", 1))
+	var qual: int = int(Sim.g("game_hub").opts.get("quality", 1)) if not "--low" in OS.get_cmdline_user_args() else 0
 	if OS.has_feature("arm32"): qual = 0; world.set_shadows(false)
 	world.set_quality(qual)
 	world.geo.trees_on = qual >= 1

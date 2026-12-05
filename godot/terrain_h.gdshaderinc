@@ -3,13 +3,14 @@ uniform sampler2D coast : filter_linear, repeat_disable;
 uniform vec2 center_ll = vec2(37.4, 55.9);
 uniform vec4 apt[4];   // lon, lat, высота (м), 0
 uniform int apt_n = 0;
+uniform float lite = 0.0;
 const float R_E = 6371000.0;
 
 float hashi(ivec2 q){ uint h = uint(q.x) * 747796405u + uint(q.y) * 2891336453u; h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u; h = (h >> 22u) ^ h; return float(h & 16777215u) / 16777215.0; }
 float hash(vec2 p){ return hashi(ivec2(floor(p + 0.5))); }
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); ivec2 q = ivec2(i);
   return mix(mix(hashi(q), hashi(q+ivec2(1,0)), f.x), mix(hashi(q+ivec2(0,1)), hashi(q+ivec2(1,1)), f.x), f.y); }
-float fbm(vec2 p){ float a = 0.5, s = 0.0; for(int i=0;i<4;i++){ s += a*vnoise(p); p *= 2.03; a *= 0.5; } return s; }
+float fbm(vec2 p){ float a = 0.5, s = 0.0; if (lite > 0.5) { s = 0.5 * vnoise(p) + 0.25 * vnoise(p * 2.03); return s * 1.2; } for(int i=0;i<4;i++){ s += a*vnoise(p); p *= 2.03; a *= 0.5; } return s; }
 
 vec2 ll_of(vec3 v){
   float lat = center_ll.y - v.z / 110574.0;
