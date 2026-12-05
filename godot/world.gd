@@ -130,7 +130,31 @@ func _build_terrain():
 
 
 # ---------- облака ----------
+var quality := 1
+var traffic: Array = []   # {n: Node3D, r, v, ph, cx, cz}
+func _traffic_build() -> void:
+	if not traffic.is_empty() or airports.is_empty(): return
+	var mods := ["A320", "B737", "B787", "A350"]
+	var k := 0
+	for a in airports:
+		if k >= 6: break
+		for j in range(2):
+			var n := parked_plane(a.node, mods[(k + j) % 4], Vector3(0, 1400.0 + j * 500.0, 0), 0.0)
+			n.add_to_group("traffic")
+			traffic.append({"n": n, "r": 5500.0 + j * 1500.0, "v": 85.0 + j * 15.0, "ph": float(k * 2 + j) * 1.7, "cx": float(a.len) * 0.5, "cz": 0.0, "dir": 1.0 if j == 0 else -1.0})
+		k += 1
+func _traffic_tick(t: float) -> void:
+	if quality < 2: return
+	_traffic_build()
+	for tr in traffic:
+		var n: Node3D = tr.n
+		if not is_instance_valid(n): continue
+		var u: float = float(tr.ph) + t * float(tr.v) / float(tr.r) * float(tr.dir)
+		n.position = Vector3(float(tr.cx) + cos(u) * float(tr.r), n.position.y, float(tr.cz) + sin(u) * float(tr.r))
+		n.rotation.y = -u - (PI * 0.5 if float(tr.dir) > 0.0 else -PI * 0.5)
 func set_quality(q: int) -> void:
+	quality = q
+	for n in get_tree().get_nodes_in_group("traffic"): (n as Node3D).visible = q >= 2
 	for d in get_tree().get_nodes_in_group("det"): (d as Node3D).visible = q >= 1
 	for i in range(cloud_nodes.size()): cloud_nodes[i].visible = q >= 1 or i == 0
 	get_viewport().msaa_3d = Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED
@@ -954,6 +978,7 @@ func _weather_fx(s: Dictionary) -> void:
 func update_state(s: Dictionary, delta: float):
 	_weather_fx(s)
 	_movers_tick(Time.get_ticks_msec() / 1000.0)
+	_traffic_tick(Time.get_ticks_msec() / 1000.0)
 	var lat: float = s.lat; var lon: float = s.lon
 	cur_ll = Vector2(lon, lat)
 	mat.set_shader_parameter("center_ll", cur_ll)
