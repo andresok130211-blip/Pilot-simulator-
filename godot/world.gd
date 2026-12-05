@@ -72,7 +72,7 @@ func set_tod(tod: int):
 	sun.light_color = [Color(1, 1, 0.95), Color(1.0, 0.65, 0.4), Color(0.4, 0.5, 0.9)][tod]
 	sun.rotation_degrees = [Vector3(-48, 35, 0), Vector3(-9, 60, 0), Vector3(-60, 35, 0)][tod]
 	env.ambient_light_color = [Color(0.70, 0.72, 0.74), Color(0.78, 0.60, 0.54), Color(0.30, 0.35, 0.52)][tod]
-	env.ambient_light_energy = [1.0, 0.85, 0.9][tod]
+	base_amb = [1.0, 0.85, 0.9][tod]; env.ambient_light_energy = base_amb
 	mat.set_shader_parameter("night", [0.0, 0.25, 1.0][tod])
 	var lk: float = [1.0, 0.62, 0.10][tod]
 	for c in clouds: c.set_shader_parameter("lightk", lk); c.set_shader_parameter("tint", [Color(1, 1, 1), Color(1.0, 0.8, 0.7), Color(0.6, 0.7, 1.0)][tod])
@@ -926,6 +926,8 @@ func _local(lat: float, lon: float, clat: float, clon: float) -> Vector2:
 
 # ---------- кадр ----------
 var rain_fx: CPUParticles3D
+var flash_t := -10.0
+var base_amb := 1.0
 func _weather_fx(s: Dictionary) -> void:
 	var wx: Dictionary = s.get("wx", {})
 	var vis := float(wx.get("vis", 10000.0)); var rain := float(wx.get("rain", 0.0))
@@ -939,6 +941,13 @@ func _weather_fx(s: Dictionary) -> void:
 		var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.8, 0.85, 0.95, 0.35); rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; rm.cull_mode = BaseMaterial3D.CULL_DISABLED
 		qm.material = rm; rain_fx.mesh = qm; rain_fx.position = Vector3(0, 14, -8); rain_fx.local_coords = false; rain_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cam.add_child(rain_fx)
+	mat.set_shader_parameter("wet", clampf(rain * 1.4, 0.0, 1.0))
+	# грозовые вспышки при сильном дожде
+	flash_t -= get_process_delta_time()
+	if rain > 0.7 and flash_t < -4.0 and randf() < 0.01:
+		flash_t = 0.14 + randf() * 0.1
+	var fl := clampf(flash_t / 0.12, 0.0, 1.0) if flash_t > 0.0 else 0.0
+	env.ambient_light_energy = base_amb + fl * 2.2
 	rain_fx.emitting = rain > 0.1
 	rain_fx.amount = int(300 + 700 * rain)
 

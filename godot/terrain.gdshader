@@ -13,6 +13,7 @@ uniform int ap_n = 0;
 uniform vec4 cty[8];   // lon, lat, радиус (м), население
 uniform int cty_n = 0;
 uniform float night = 0.0;
+uniform float wet = 0.0;
 uniform sampler2D sat_mid : source_color, filter_linear, repeat_disable;
 uniform sampler2D sat_near : source_color, filter_linear, repeat_disable;
 uniform vec2 sat_mid_org = vec2(0.0);
@@ -66,6 +67,7 @@ void vertex(){
   NORMAL = v_nrm;
 }
 void fragment(){
+  float pv = 0.0;
   vec2 uvm = vec2((v_ll.x + 180.0) / 360.0, (90.0 - v_ll.y) / 180.0);
   float cdist = length(VERTEX);
   float cr0 = texture(coast, uvm).r;
@@ -172,18 +174,18 @@ void fragment(){
       vec3 conc = vec3(0.50, 0.495, 0.48) * (0.93 + 0.14 * pn) * (0.96 + 0.08 * vnoise(vec2(ul, w) * 0.35));
       float cf = 1.0 - smoothstep(0.05, 0.4, aa); conc = mix(vec3(0.50, 0.495, 0.48), conc, cf);
       conc = mix(conc, conc * 0.62, seam);
-      col = conc;
+      col = conc; pv = 1.0;
     }
     // рулёжная дорожка
-    if (ul > -40.0 && ul < rwy[i].w + 40.0 && w > 88.0 && w < 124.0) col = mix(col, asp * 1.15, 1.0);
+    if (ul > -40.0 && ul < rwy[i].w + 40.0 && w > 88.0 && w < 124.0) { col = mix(col, asp * 1.15, 1.0); pv = 1.0; }
     for (int k = 0; k < 3; k++) {
       float cu = rwy[i].w * (k == 0 ? 0.06 : (k == 1 ? 0.5 : 0.93)) + 12.0;
-      if (abs(ul - cu) < 18.0 && w > Wd && w < 100.0) col = mix(col, asp * 1.15, 1.0);
+      if (abs(ul - cu) < 18.0 && w > Wd && w < 100.0) { col = mix(col, asp * 1.15, 1.0); pv = 1.0; }
     }
     // обочина и полоса
     if (abs(u) < Ln + 60.0 && abs(w) < Wd + 12.0) col = mix(col, vec3(0.45, 0.46, 0.42), 0.6);
     if (abs(u) < Ln && abs(w) < Wd) {
-      col = asp;
+      col = asp; pv = 1.0;
       float fade = 1.0 - smoothstep(0.6, 3.0, aa);
       float ue0 = min(ul, rwy[i].w - ul);
       float rub = smoothstep(500.0, 150.0, ue0) * smoothstep(1.5, 0.0, abs(abs(w) - 5.5)) * 0.55 + smoothstep(700.0, 100.0, ue0) * smoothstep(3.0, 0.0, abs(w)) * 0.25;
@@ -206,6 +208,8 @@ void fragment(){
     }
   }
   if (land > 0.5) NORMAL = normalize((VIEW_MATRIX * vec4(normalize(v_nrm), 0.0)).xyz);
+  col *= 1.0 - 0.38 * wet * pv;
   ALBEDO = col;
+  if (pv > 0.0) { ROUGHNESS = mix(0.95, 0.08, wet); SPECULAR = mix(0.05, 0.9, wet); }
   EMISSION = emis * 1.4;
 }
