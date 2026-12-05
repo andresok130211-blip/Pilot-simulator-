@@ -135,6 +135,7 @@ func set_quality(q: int) -> void:
 	for i in range(cloud_nodes.size()): cloud_nodes[i].visible = q >= 1 or i == 0
 	get_viewport().msaa_3d = Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED
 	Engine.max_fps = 30 if q == 0 else 60
+	mat.set_shader_parameter("lite", 1.0 if q == 0 else 0.0)
 
 func _build_clouds():
 	var pm := PlaneMesh.new(); pm.size = Vector2(320000, 320000); pm.subdivide_width = 64; pm.subdivide_depth = 64
