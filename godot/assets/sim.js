@@ -1542,6 +1542,110 @@ function planEvents(f, level, force, r, now) {
 
 return {EVENT_DEFS,EVENT_IDS,evWhen,planEvents};
 })();
+__m.damage = (function(){
+// Постоянные повреждения самолёта: копятся за рейс, влияют на управление и стоимость ремонта.
+const DEG = Math.PI / 180;
+
+const DMG_NAMES = {
+  tail: 'Хвост (касание) — разгерметизация', podL: 'Левый двигатель — касание гондолой', podR: 'Правый двигатель — касание гондолой',
+  nose: 'Носовая стойка', gear: 'Шасси / створки', tireL: 'Левая шина лопнула', tireR: 'Правая шина лопнула',
+  flaps: 'Закрылки (перескорость)', wing: 'Крыло (перегрузка)', struct: 'Конструкция (перескорость, флаттер)',
+  radome: 'Обтекатель (молния / град)', brakes: 'Тормоза перегреты',
+};
+
+function initDamage(f) {
+  f.dmg = {}; f.dmgRoll = 0; f.dmgLog = []; f.dmgScore = 0; f._brakeHeat = 0; f._storm = 0;
+}
+
+function setTire(f, k, v) { const n = (k === 'tireL' ? -1 : 1) * v; if (Math.abs(n) > Math.abs(f.fx.tire || 0)) f.fx.tire = n; }
+
+function hit(f, key, val, text, weight) {
+  const was = f.dmg[key] || 0;
+  if (val <= was) return false;
+  f.dmg[key] = Math.min(2, val);
+  if (was === 0) { f.dmgLog.push(key); f.dmgScore += 1; f.incident('dmg_' + key, 'ПОВРЕЖДЕНИЕ: ' + text, weight, 9999); }
+  return was === 0;
+}
+
+// вызывается из touchdown() с параметрами касания
+function touchdownDamage(f, i) {
+  const p = f.p;
+  if (Math.abs(i.phi) > 5.5 * DEG) {
+    const k = i.phi > 0 ? 1 : 0;
+    if (hit(f, k ? 'podR' : 'podL', Math.min(1.5, Math.abs(i.phi) / (9 * DEG)), 'крен при касании — задета гондола двигателя №' + (k + 1), 6)) { f.eng[k] = Math.min(f.eng[k], 0.55); f.fx.smoke = Math.max(f.fx.smoke, 0.15); }
+  }
+  if (i.theta < 0.3 * DEG && i.sink > 1.6) hit(f, 'nose', Math.min(1.5, i.sink / 3), 'жёсткое касание носовой стойкой — шимми, увод на пробеге', 4);
+  if (i.sink > 3.0) {
+    const sev = (i.sink - 3.0) / 2.4;
+    hit(f, 'gear', sev, 'жёсткая посадка, повреждены стойки шасси', 5);
+    if (i.sink > 3.8) { const k = f.rnd() < 0.5 ? 'tireL' : 'tireR'; hit(f, k, 1, 'лопнула шина при жёсткой посадке', 5); setTire(f, k, 1.6); }
+    if (i.sink > 4.8) f.fx.gearOne = Math.max(f.fx.gearOne, (f.rnd() < 0.5 ? -1 : 1));
+  }
+  if (Math.abs(i.lat) > 14 && i.v > 55 || Math.abs(i.psiD) > 7) {
+    const k = i.psiD > 0 ? 'tireR' : 'tireL';
+    if (hit(f, k, 0.8, 'боковая нагрузка при касании — лопнула шина', 4)) setTire(f, k, 1.2);
+  }
+  const mlw = p.mlw || p.mtow * 0.86 || 0;
+  if (mlw && f.mass > mlw * 1.03 && i.sink > 2.2) hit(f, 'gear', 0.6, 'посадка с перевесом — перегруз шасси', 4);
+}
+
+function updateDamage(f, dt) {
+  const p = f.p, c = f.c, d = f.dmg;
+  const air = !f.onGround;
+  // --- перескорость по числу Маха / скорости
+  const m = Math.max(f.mach - (p.cruiseM + 0.045), (f.ias - 175) / 50);
+  if (air && m > 0) {
+    d.struct = Math.min(2, (d.struct || 0) + m * dt * 0.06);
+    if (d.struct > 0.35) hit(f, 'struct', d.struct, 'перескорость — флаттер, повреждена обшивка', 6);
+    if (d.struct > 1.2 && !f.done) { f.finish('crash', 'Разрушение конструкции: слишком долгое превышение скорости.'); return; }
+  }
+  // --- закрылки: превышение ограничения по скорости
+  const lim = p.flapLim ? p.flapLim[Math.max(0, Math.min(4, f.flapAct != null ? f.flapAct : c.flaps))] : 999;
+  if (air && c.flaps > 0 && f.ias > lim + 6) {
+    d.flaps = Math.min(2, (d.flaps || 0) + (f.ias - lim) / 25 * dt * 0.3);
+    if (d.flaps > 0.4 && hit(f, 'flaps', d.flaps, 'выпущенные закрылки на слишком большой скорости — заклинило', 5)) f.fx.flapJam = true;
+  }
+  // --- шасси на большой скорости
+  if (air && c.gear && f.ias > (p.gearLim || 128) + 10) {
+    d.gear = Math.min(2, (d.gear || 0) + dt * 0.12);
+    if (d.gear > 0.6 && hit(f, 'gear', d.gear, 'шасси выпущено на большой скорости — створки повреждены, уборка невозможна', 5)) f.fx.noRetract = true;
+  }
+  // --- перегрузка
+  const n = f.nz || 1;
+  if (air && (n > 2.6 || n < -0.6)) {
+    d.wing = Math.min(2, (d.wing || 0) + (n > 0 ? n - 2.6 : -0.6 - n) * dt * 0.8);
+    if (d.wing > 0.25) hit(f, 'wing', d.wing, 'перегрузка выше допустимой — деформация крыла, самолёт кренит', 6);
+    if (n > 4.2 || d.wing > 1.6) { if (!f.done) f.finish('crash', 'Разрушение крыла: недопустимая перегрузка.'); return; }
+  }
+  // --- хвост: утечка герметичности после взлёта
+  if (d.tail && air && f.h > 2500 && !f._tailLeak && !f.ev) { f._tailLeak = true; if (f.startEvent) f.startEvent('decomp'); }
+  if (f.dmg.tail === undefined && f.stats && f.stats.tail) hit(f, 'tail', 1, 'касание хвостом — нарушена герметичность', 6);
+  // --- гроза: молния и град
+  if (air && f.wx && f.wx.rain > 0.7 && f.h > 500) {
+    f._storm += dt;
+    if (f._storm > 40 && f.rnd() < dt / 900) {
+      f._storm = 0;
+      if (hit(f, 'radome', 1, 'удар молнии: повреждён обтекатель, сбой приборов', 4) && !f.ev && f.startEvent) f.startEvent(f.rnd() < 0.5 ? 'adc' : 'indic');
+    }
+  }
+  // --- тормоза: перегрев при длинном торможении
+  if (!air) {
+    if (c.brake && f.v > 5) f._brakeHeat += f.v * f.v * dt * 1.0e-5; else f._brakeHeat = Math.max(0, f._brakeHeat - dt * 0.004);
+    if (f._brakeHeat > 0.9 && !d.brakes) { if (hit(f, 'brakes', 1, 'тормоза перегреты — лопнула шина, эффективность упала', 4)) { f.fx.brakeFail = Math.max(f.fx.brakeFail, 1); const k = f.rnd() < 0.5 ? 'tireL' : 'tireR'; hit(f, k, 1, 'лопнула шина от перегрева тормозов', 4); setTire(f, k, 1.2); } }
+  }
+  // --- последствия, действующие всё время
+  f.dmgRoll = ((d.wing || 0) * 4 + (d.struct || 0) * 3) * (f._dmgSide || (f._dmgSide = f.rnd() < 0.5 ? -1 : 1));
+  if (d.podL) f.eng[0] = Math.min(f.eng[0], 0.55);
+  if (d.podR) f.eng[1] = Math.min(f.eng[1], 0.55);
+  if (d.nose && !air && f.v > 3) f.psi += (f._dmgSide || 1) * d.nose * 0.03 * dt * Math.min(1, f.v / 20);
+}
+
+function damageList(f) {
+  return (f.dmgLog || []).map(k => DMG_NAMES[k] || k);
+}
+
+return {DMG_NAMES,initDamage,touchdownDamage,updateDamage,damageList};
+})();
 __m.terrain = (function(){
 // Ландшафт: процедурная высота местности, запасные аэродромы вдоль маршрута.
 // Мировая плоскость (метры): точка вылета — начало координат, ось X — вдоль маршрута, Z — вправо.
@@ -1671,6 +1775,7 @@ __m.sim = (function(){
 // Вся логика без графики — её можно гонять в node (см. tools/bot.mjs).
 const { PAX_KG, FUEL_PRICE } = __m.data;
 const { EVENT_DEFS, planEvents, evWhen } = __m.events;
+const { initDamage, updateDamage, touchdownDamage, damageList } = __m.damage;
 const { buildWorld, terrainAt, toWorld, toLocal } = __m.terrain;
 
 const DEG = Math.PI / 180;
@@ -1776,6 +1881,7 @@ class Flight {
     this.eng = o.cold ? [0, 0] : [1, 1]; this.fire = null; this.hyd = false; this.altGear = false; this.apLock = 0; this.atLock = 0;
     this.comfort = 100; this.comfortMsg = 0; this.declared = null; this.gate = { board: 0, fuel: 0, bags: 0, done: !(o.cold && o.taxi !== false) }; this.closedIds = new Set(); this.emDescent = false; this.rwyBlocked = false; this.ga = false; this.gaCount = 0; this.fade = 0; this.fadeText = ''; this.diverted = false;
     this.fx = { ice: 0, turb: 0, rollBias: 0, adc: false, iasErr: 0, altErr: 0, gps: false, fog: 0, smoke: 0, ws: 0, slick: 0, brakeFail: 0, ebrake: false, gearOne: 0, tire: 0, gearStuck: false, noRetract: false, flapJam: false, belts: false, anti: false, traffic: null, flash: 0, elec: false };
+    initDamage(this);
     this.ev = null; this.evLog = []; this.alerts = new Set(); this.drill = !!o.drill;
     this.rnd = o.rnd || Math.random;
     this.wx = o.wx || { dir: o.bearing || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0, temp: 14, qnh: 1013 };
@@ -2317,7 +2423,7 @@ class Flight {
         const psiT = (c.hdgSel - this.brg) * DEG - this.tf.a;
         phiT = clamp(2.2 * wrapPi(psiT - this.psi), -25 * DEG, 25 * DEG);
       }
-      if (Math.abs(roll) <= 0.04) phiT += this.fx.rollBias * DEG * clamp(this.h / 100, 0, 1) * (c.apOn ? 0.25 : 1);
+      if (Math.abs(roll) <= 0.04) phiT += (this.fx.rollBias + this.dmgRoll) * DEG * clamp(this.h / 100, 0, 1) * (c.apOn ? 0.25 : 1);
       this.phi += clamp(phiT - this.phi, -5 * DEG * dt, 5 * DEG * dt);
       this.phi = clamp(this.phi, -35 * DEG, 35 * DEG);
     } else this.phi = 0;
@@ -2348,6 +2454,7 @@ class Flight {
 
     // предупреждения
     this.updateWarnings(dt);
+    if (!this.done) updateDamage(this, dt);
   }
 
   // ветер в местной системе координат, видимость и дождь по маршруту
@@ -2523,6 +2630,7 @@ class Flight {
     if (Math.abs(this.psi) > 15 * DEG) { this.finish('crash', 'Боковой снос: самолёт приземлился не вдоль полосы.'); return; }
     if (sink > 5.5) { this.finish('crash', 'Слишком жёсткое приземление (' + sink.toFixed(1) + ' м/с): конструкция разрушена.'); return; }
     if (ias * 3.6 > 400) { this.finish('crash', 'Слишком высокая скорость при посадке.'); return; }
+    const phi0 = this.phi, th0 = this.theta, psi0 = this.psi;
     this.onGround = true; this.gamma = 0;
     this.td = { t: this.time, sink: Math.max(0, sink), v: this.v, ias, pitch: this.theta / DEG, x: tdx, onDest, onOrig, past: tdx - this.rwy1.s, lat };
     this.phi = 0;
@@ -2530,6 +2638,7 @@ class Flight {
     if (this.theta < 0.3 * DEG) this.incident('nose', 'Касание носовой стойкой', 4, 999);
     if (this.theta > 11.7 * DEG && !this.stats.tail) { this.stats.tail = true; this.incident('tail', 'Касание хвостом', 6, 999); }
     if (sink > 3.4) this.incident('hard', 'Жёсткая посадка', 0, 999);
+    touchdownDamage(this, { sink, phi: phi0, theta: th0, lat, v: this.v, psiD: psi0 / DEG });
     this.msg(onOrig && !onDest ? 'Вынужденная посадка на аэродроме вылета' : 'Касание: ' + sink.toFixed(1) + ' м/с');
     // вынужденная посадка в аэропорту вылета — сразу завершить рейс после остановки
   }
@@ -2922,6 +3031,8 @@ function settle(f, contract, career) {
   const evOkN = f.evLog.filter(e => e.outcome === 'ok').length, evLateN = f.evLog.filter(e => e.outcome === 'late').length, evFailN = f.evLog.filter(e => e.outcome === 'fail').length;
   out.evOk = evOkN; out.evLate = evLateN; out.evFail = evFailN;
   out.xp = res.kind === 'ok' ? Math.round(20 + out.stars * 12 + 80 * evOkN + 25 * evLateN + (f.declared ? 25 : 0) + Math.min(60, km / 15)) : (res.kind === 'abort' && evOkN ? 60 : 0);
+  if (f.dmgScore) repair += Math.round(p.value * 0.012 * f.dmgScore);
+  out.dmg = damageList(f);
   out.revenue = revenue; out.fuelCost = fuelCost; out.ops = ops; out.fee = fee; out.repair = repair;
   if (res.kind === 'abort') { out.fuelCost = 0; out.ops = 0; out.fee = 0; out.net = evOkN ? Math.round(contract.revenue * 0.08) : 0; out.evPrem = out.net; }
   else if (res.kind === 'crash') { out.ops = 0; out.fee = 0; out.fuelCost = 0; out.net = -repair; }
@@ -2933,6 +3044,7 @@ function settle(f, contract, career) {
 return {DEG,G,FLAP_DCL,FLAP_CD,FLAP_AS,FLAP_NAMES,GS_DEG,GS_TAN,APPR_ALT,AIM_OFFSET,TAXI_Z,BIG_LEN,frameOf,atmos,clmaxCfg,stallIAS,glideH,Flight,loadInfo,settle};
 })();
 __m.api = (function(){
+const { damageList } = __m.damage;
 // Программный интерфейс для Godot: вся логика (sim.js, events.js, data.js) остаётся прежней,
 // Godot вызывает эти функции через встроенный JS-движок и рисует результат.
 const { AIRPORTS, AP_BY, PLANES, PL_BY, bearing, distKm, contractsFor, makeContract, makeWeather, metarText, windComp, tripFuel, maxRangeKm, recommendedCruise, fmtRub } = __m.data;
@@ -3032,7 +3144,7 @@ function sim_state() {
   const rw0 = llOf(f, 0, 0), rw1 = llOf(f, f.D, 0);
   const ev = f.evView();
   return {
-    t: f.time, done: f.done, res: f.result, td: f.td ? { sink: f.td.sink, onDest: !!f.td.onDest } : null,
+    dmg: damageList(f), t: f.time, done: f.done, res: f.result, td: f.td ? { sink: f.td.sink, onDest: !!f.td.onDest } : null,
     lat: p[0], lon: p[1], hdg: f.heading, alt: f.h + ref, ref: ref, h: f.h, x: f.x, y: f.yPos, D: f.D, dist: f.dist, brg: f.brg,
     psi: f.psi, phi: f.phi, theta: f.theta, gamma: f.gamma, v: f.v, ias: f.ias, vs: f.vs, mach: f.mach,
     push: f.push && !f.push.done ? 1 : 0, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,

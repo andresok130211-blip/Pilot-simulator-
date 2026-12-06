@@ -11,6 +11,7 @@ var ap_lbl := {}
 var hint: Label
 var log_l: Label
 var evbox: Label
+var dmgbox: Label
 var alert: Label
 var knob_it := {}
 var knob_acc := {}
@@ -243,6 +244,7 @@ func _ready():
 	hint = _lbl(24); hint.position = Vector2(18, 66); hint.add_theme_color_override("font_color", Color(0.6, 1, 0.75)); add_child(hint)
 	alert = _lbl(34); alert.add_theme_color_override("font_color", Color(1, 0.35, 0.3)); alert.set_anchors_preset(Control.PRESET_CENTER_TOP); alert.position = Vector2(-220, 100); add_child(alert)
 	log_l = _lbl(18); log_l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); log_l.position = Vector2(230, -330); add_child(log_l)
+	dmgbox = _lbl(18); dmgbox.position = Vector2(10, 250); dmgbox.add_theme_color_override("font_color", Color(1, 0.35, 0.3)); add_child(dmgbox)
 	evbox = _lbl(20); evbox.set_anchors_preset(Control.PRESET_TOP_RIGHT); evbox.position = Vector2(-560, 10); evbox.size = Vector2(540, 200); evbox.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; add_child(evbox)
 	# рычаги газа и штурвал рисуются одним слоем, касания обрабатываются в _input (мультитач)
 	pads = Control.new(); pads.set_anchors_preset(Control.PRESET_FULL_RECT); pads.mouse_filter = Control.MOUSE_FILTER_IGNORE; pads.draw.connect(_draw_pads); add_child(pads)
@@ -442,6 +444,9 @@ func update_state(s: Dictionary):
 		if s.warnings.has(k) and not (k == "flaps" and s.warnings.has("gear")) and not (k == "lowfuel" and s.warnings.has("fuel0")): wt.append(WARN[k])
 	alert.text = "  ".join(s.alerts) if s.alerts.size() > 0 else "  ".join(wt.slice(0, 2))
 	log_l.text = "\n".join(s.msgs)
+	var dl: Array = s.get("dmg", [])
+	dmgbox.visible = dl.size() > 0 and not cockpit
+	dmgbox.text = "ПОВРЕЖДЕНИЯ:\n• " + "\n• ".join(dl) if dl.size() > 0 else ""
 	if s.ev:
 		var t := "⚠ " + str(s.ev.title) + "\n"
 		for st in s.ev.steps: t += ("✓ " if st.done else "• ") + str(st.t) + "\n"

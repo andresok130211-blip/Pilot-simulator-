@@ -295,7 +295,7 @@ func _settings():
 	_choice(b, "Режим пилотирования", "mode", ["лёгкий (помощники)", "нормальный (PFD, ручной заход)", "профи (все приборы, без помощи)"], int(o.get("mode", 0)))
 	b.add_child(_btn("Скачать карту для офлайна (спутник и здания, ~40 МБ, нужен интернет)", func(): prefetch_request.emit(), 19))
 	pf_lbl = _lbl("", 18, Color(0.6, 1, 0.75)); b.add_child(pf_lbl)
-	_choice(b, "Качество графики", "quality", ["низкое (для слабых)", "среднее", "высокое"], int(o.get("quality", 1)))
+	_choice(b, "Качество графики", "quality", ["низкое (для слабых)", "среднее", "высокое", "ультра (только мощные)"], int(o.get("quality", 1)))
 	_toggle(b, "Самолёт сам держит курс, пока вы не трогаете штурвал", "trackHold", bool(o.get("trackHold", true)))
 	_choice(b, "Снос ветром", "driftIdx", ["полный", "ослаблен", "минимальный", "нет"], int(o.get("driftIdx", 1)))
 	_toggle(b, "Для левши: газ справа, штурвал слева", "lefty", bool(o.get("lefty", false)))
@@ -348,6 +348,7 @@ func _choice(b: VBoxContainer, text: String, key: String, names: Array, cur: int
 func show_result(r: Dictionary):
 	var b := _frame(str(r.title))
 	scr = "result"
+	if r.get("dmg", []).size() > 0: b.add_child(_lbl("Повреждения: " + "; ".join(r.dmg), 20, Color(1, 0.4, 0.35)))
 	if r.kind == "ok": b.add_child(_lbl("★".repeat(int(r.stars)) + "☆".repeat(5 - int(r.stars)) + ("   Скорость снижения: %.2f м/с" % float(r.sink) if r.sink != null else ""), 28, Color(1, 0.85, 0.3)))
 	if str(r.reason) != "": b.add_child(_lbl(str(r.reason), 22, Color(1, 0.7, 0.6)))
 	if not r.drill and r.kind != "abort":
