@@ -109,6 +109,8 @@ export class Flight {
     this.comfort = 100; this.comfortMsg = 0; this.declared = null; this.gate = { board: 0, fuel: 0, bags: 0, done: !(o.cold && o.taxi !== false) }; this.closedIds = new Set(); this.emDescent = false; this.rwyBlocked = false; this.ga = false; this.gaCount = 0; this.fade = 0; this.fadeText = ''; this.diverted = false;
     this.fx = { ice: 0, turb: 0, rollBias: 0, adc: false, iasErr: 0, altErr: 0, gps: false, fog: 0, smoke: 0, ws: 0, slick: 0, brakeFail: 0, ebrake: false, gearOne: 0, tire: 0, gearStuck: false, noRetract: false, flapJam: false, belts: false, anti: false, traffic: null, flash: 0, elec: false };
     initDamage(this);
+    // инерция: тяжёлые самолёты реагируют на штурвал медленнее (A380 ≈ 0.5, A320 ≈ 0.9, CRJ ≈ 1.1)
+    this.agil = Math.max(0.42, Math.min(1.12, Math.pow(60000 / ((o.plane || {}).mtow || 60000), 0.32)));
     this.ev = null; this.evLog = []; this.alerts = new Set(); this.drill = !!o.drill;
     this.rnd = o.rnd || Math.random;
     this.wx = o.wx || { dir: o.bearing || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0, temp: 14, qnh: 1013 };
@@ -604,7 +606,7 @@ export class Flight {
     const stick = c.stick;
     if (this.onGround) {
       const auth = clamp((ias - 0.6 * this.vr) / (0.35 * this.vr), 0, 1);
-      if (stick > 0.04) rate = stick * 3 * DEG * auth;
+      if (stick > 0.04) rate = stick * 3 * DEG * auth * this.agil;
       else rate = (0 - this.theta) * 1.0; // опускание носа на стойку
       if (this.td && stick <= 0.04) rate = Math.max(-2.5 * DEG, Math.min(rate, 0));
       this.gHold = null;
@@ -615,7 +617,7 @@ export class Flight {
       rate = this.fpRate(gCmd, (flare ? 0.025 : 0.003) * (vsCmd - this.vs), flare ? 4 * DEG : 3 * DEG);
       this.gHold = null;
     } else if (Math.abs(stick) > 0.04) {
-      rate = stick * (stick > 0 ? 3.2 : 2.6) * DEG * clamp((ias - 25) / 40, 0, 1);
+      rate = stick * (stick > 0 ? 3.2 : 2.6) * DEG * this.agil * clamp((ias - 25) / 40, 0, 1);
       this.gHold = null;
     } else if (this.h > 15) {
       if (this.gHold === null) this.gHold = this.gamma;
@@ -638,7 +640,7 @@ export class Flight {
     if (!this.onGround) {
       const roll = c.roll || 0;
       let phiT = 0;
-      if (Math.abs(roll) > 0.04) phiT = roll * 33 * DEG;
+      if (Math.abs(roll) > 0.04) phiT = roll * 33 * (0.72 + 0.28 * this.agil) * DEG;
       else if (c.apOn && c.nav) {
         const aim = this.D + AIM_OFFSET - this.x;
         let psiC;
@@ -651,7 +653,8 @@ export class Flight {
         phiT = clamp(2.2 * wrapPi(psiT - this.psi), -25 * DEG, 25 * DEG);
       }
       if (Math.abs(roll) <= 0.04) phiT += (this.fx.rollBias + this.dmgRoll) * DEG * clamp(this.h / 100, 0, 1) * (c.apOn ? 0.25 : 1);
-      this.phi += clamp(phiT - this.phi, -5 * DEG * dt, 5 * DEG * dt);
+      const rr = 5 * (c.apOn ? Math.max(1, this.agil) : this.agil) * DEG * dt;
+      this.phi += clamp(phiT - this.phi, -rr, rr);
       this.phi = clamp(this.phi, -35 * DEG, 35 * DEG);
     } else this.phi = 0;
 
