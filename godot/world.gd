@@ -156,11 +156,61 @@ func set_quality(q: int) -> void:
 	quality = q
 	for n in get_tree().get_nodes_in_group("traffic"): (n as Node3D).visible = q >= 2
 	for d in get_tree().get_nodes_in_group("det"): (d as Node3D).visible = q >= 1
-	for i in range(cloud_nodes.size()): cloud_nodes[i].visible = q >= 1 or i == 0
+	for i in range(cloud_nodes.size()): cloud_nodes[i].visible = (q >= 1 or i == 0) and not (q >= 3 and i == 0)
 	get_viewport().msaa_3d = Viewport.MSAA_4X if q >= 2 else Viewport.MSAA_DISABLED
 	sun.directional_shadow_max_distance = 320.0 if q >= 2 else 220.0
 	Engine.max_fps = 30 if q == 0 else 60
 	mat.set_shader_parameter("lite", 1.0 if q == 0 else 0.0)
+
+var cloud_cover := 0.5
+var uc: MultiMeshInstance3D
+var uc_cell := Vector2i(1 << 30, 1 << 30)
+var uc_anchor := Vector2.ZERO
+const UC_S := 1500.0
+const UC_R := 11
+func _uc_hash(x: int, z: int, k: int) -> float:
+	var h: int = (x * 73856093) ^ (z * 19349663) ^ (k * 83492791)
+	h = ((h ^ (h >> 13)) & 0xffffffff) * 1274126177
+	return float((h ^ (h >> 16)) & 0xffff) / 65535.0
+func _uc_build() -> void:
+	var gt := GradientTexture2D.new(); gt.width = 128; gt.height = 128; gt.fill = GradientTexture2D.FILL_RADIAL; gt.fill_from = Vector2(0.5, 0.5); gt.fill_to = Vector2(1.0, 0.5)
+	var gr := Gradient.new(); gr.offsets = PackedFloat32Array([0.0, 0.45, 1.0]); gr.colors = PackedColorArray([Color(1, 1, 1, 0.85), Color(1, 1, 1, 0.5), Color(1, 1, 1, 0.0)]); gt.gradient = gr
+	var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mt.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED; mt.billboard_keep_scale = true
+	mt.albedo_texture = gt; mt.cull_mode = BaseMaterial3D.CULL_DISABLED; mt.no_depth_test = false; mt.disable_receive_shadows = true
+	mt.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA; mt.distance_fade_min_distance = 120.0; mt.distance_fade_max_distance = 500.0
+	var qm := QuadMesh.new(); qm.size = Vector2(1, 1); qm.material = mt
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = qm; mm.instance_count = 0
+	uc = MultiMeshInstance3D.new(); uc.multimesh = mm; uc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	uc.custom_aabb = AABB(Vector3(-30000, -2000, -30000), Vector3(60000, 12000, 60000)); uc.extra_cull_margin = 50000.0
+	add_child(uc)
+func _uc_update(gx: float, gz: float) -> void:
+	if uc == null: _uc_build()
+	uc.visible = quality >= 3
+	if quality < 3: return
+	var cx := int(floor(gx / UC_S)); var cz := int(floor(gz / UC_S))
+	if Vector2i(cx, cz) != uc_cell:
+		uc_cell = Vector2i(cx, cz); uc_anchor = Vector2(cx * UC_S, cz * UC_S)
+		var items: Array = []
+		for ix in range(cx - UC_R, cx + UC_R + 1):
+			for iz in range(cz - UC_R, cz + UC_R + 1):
+				if _uc_hash(ix, iz, 1) > cloud_cover * 0.75: continue
+				var base := 1500.0 + _uc_hash(ix, iz, 2) * 1400.0
+				var px := ix * UC_S + _uc_hash(ix, iz, 3) * UC_S - uc_anchor.x
+				var pz := iz * UC_S + _uc_hash(ix, iz, 4) * UC_S - uc_anchor.y
+				var n := 5 + int(_uc_hash(ix, iz, 5) * 6)
+				var tall := 300.0 + _uc_hash(ix, iz, 6) * 900.0
+				for k in range(n):
+					var f := float(k) / float(n)
+					var jx := (_uc_hash(ix, iz, 10 + k) - 0.5) * 900.0; var jz := (_uc_hash(ix, iz, 30 + k) - 0.5) * 900.0
+					var sz := (700.0 + _uc_hash(ix, iz, 50 + k) * 700.0) * (1.0 - f * 0.45)
+					var shade := 0.82 + f * 0.18
+					items.append([Vector3(px + jx, base + f * tall, pz + jz), sz, shade])
+		var mm := uc.multimesh; mm.instance_count = items.size()
+		for i in range(items.size()):
+			var it: Array = items[i]
+			mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * float(it[1])), it[0]))
+			var sh: float = it[2]; mm.set_instance_color(i, Color(sh, sh, sh, 1.0))
+	uc.position = Vector3(uc_anchor.x - gx, 0, uc_anchor.y - gz)
 
 func _build_clouds():
 	var pm := PlaneMesh.new(); pm.size = Vector2(320000, 320000); pm.subdivide_width = 64; pm.subdivide_depth = 64
@@ -177,6 +227,7 @@ func set_cities(arr: Array):
 	cities = arr
 
 func set_cloud_cover(c: float):
+	cloud_cover = c
 	if clouds.size() > 0: clouds[0].set_shader_parameter("cover", c)
 	if clouds.size() > 1: clouds[1].set_shader_parameter("cover", c * 0.7)
 
@@ -1056,12 +1107,15 @@ func update_state(s: Dictionary, delta: float):
 		var cn_: MeshInstance3D = cloud_nodes[i]
 		cn_.position = Vector3(0, float(cn_.get_meta("alt")), 0)
 		clouds[i].set_shader_parameter("ground_off", Vector2(gx, gz))
+	_uc_update(gx, gz)
 	_camera(s, hdg, alt)
 
 func _bo() -> float:
 	return 40.0 + sin(Time.get_ticks_msec() * 0.0004) * 22.0
 
 func _camera(s: Dictionary, hdg: float, alt: float):
+	if OS.get_cmdline_user_args().has("--sky"):
+		cam.position = Vector3(0, 1700, 0); cam.look_at(Vector3(0, 1750, -6000), Vector3.UP); cam.far = 60000; cam.fov = 70.0; return
 	if OS.get_cmdline_user_args().has("--top"):
 		var pt: Vector3 = plane.global_position
 		cam.position = pt + Vector3(0, 90, 0.1); cam.look_at(pt, Vector3.UP); cam.far = 6000; return

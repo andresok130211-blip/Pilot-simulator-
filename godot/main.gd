@@ -159,6 +159,7 @@ func _start(to := "", drill := ""):
 	hud.mode = int(Sim.g("game_hub").opts.get("mode", 0))
 	var qual: int = int(Sim.g("game_hub").opts.get("quality", 1)) if not "--low" in OS.get_cmdline_user_args() else 0
 	if "--high" in OS.get_cmdline_user_args(): qual = 2
+	if "--ultra" in OS.get_cmdline_user_args(): qual = 3
 	if OS.has_feature("arm32"): qual = 0; world.set_shadows(false)
 	world.set_quality(qual)
 	world.geo.trees_on = qual >= 1
