@@ -348,6 +348,7 @@ func _choice(b: VBoxContainer, text: String, key: String, names: Array, cur: int
 func show_result(r: Dictionary):
 	var b := _frame(str(r.title))
 	scr = "result"
+	if r.get("dmg", []).size() > 0: b.add_child(_lbl("Повреждения: " + "; ".join(r.dmg), 20, Color(1, 0.4, 0.35)))
 	if r.kind == "ok": b.add_child(_lbl("★".repeat(int(r.stars)) + "☆".repeat(5 - int(r.stars)) + ("   Скорость снижения: %.2f м/с" % float(r.sink) if r.sink != null else ""), 28, Color(1, 0.85, 0.3)))
 	if str(r.reason) != "": b.add_child(_lbl(str(r.reason), 22, Color(1, 0.7, 0.6)))
 	if not r.drill and r.kind != "abort":

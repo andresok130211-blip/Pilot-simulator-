@@ -2,6 +2,7 @@
 // Вся логика без графики — её можно гонять в node (см. tools/bot.mjs).
 import { PAX_KG, FUEL_PRICE } from './data.js';
 import { EVENT_DEFS, planEvents, evWhen } from './events.js';
+import { initDamage, updateDamage, touchdownDamage, damageList } from './damage.js';
 import { buildWorld, terrainAt, toWorld, toLocal } from './terrain.js';
 
 export const DEG = Math.PI / 180;
@@ -107,6 +108,7 @@ export class Flight {
     this.eng = o.cold ? [0, 0] : [1, 1]; this.fire = null; this.hyd = false; this.altGear = false; this.apLock = 0; this.atLock = 0;
     this.comfort = 100; this.comfortMsg = 0; this.declared = null; this.gate = { board: 0, fuel: 0, bags: 0, done: !(o.cold && o.taxi !== false) }; this.closedIds = new Set(); this.emDescent = false; this.rwyBlocked = false; this.ga = false; this.gaCount = 0; this.fade = 0; this.fadeText = ''; this.diverted = false;
     this.fx = { ice: 0, turb: 0, rollBias: 0, adc: false, iasErr: 0, altErr: 0, gps: false, fog: 0, smoke: 0, ws: 0, slick: 0, brakeFail: 0, ebrake: false, gearOne: 0, tire: 0, gearStuck: false, noRetract: false, flapJam: false, belts: false, anti: false, traffic: null, flash: 0, elec: false };
+    initDamage(this);
     this.ev = null; this.evLog = []; this.alerts = new Set(); this.drill = !!o.drill;
     this.rnd = o.rnd || Math.random;
     this.wx = o.wx || { dir: o.bearing || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0, temp: 14, qnh: 1013 };
@@ -648,7 +650,7 @@ export class Flight {
         const psiT = (c.hdgSel - this.brg) * DEG - this.tf.a;
         phiT = clamp(2.2 * wrapPi(psiT - this.psi), -25 * DEG, 25 * DEG);
       }
-      if (Math.abs(roll) <= 0.04) phiT += this.fx.rollBias * DEG * clamp(this.h / 100, 0, 1) * (c.apOn ? 0.25 : 1);
+      if (Math.abs(roll) <= 0.04) phiT += (this.fx.rollBias + this.dmgRoll) * DEG * clamp(this.h / 100, 0, 1) * (c.apOn ? 0.25 : 1);
       this.phi += clamp(phiT - this.phi, -5 * DEG * dt, 5 * DEG * dt);
       this.phi = clamp(this.phi, -35 * DEG, 35 * DEG);
     } else this.phi = 0;
@@ -679,6 +681,7 @@ export class Flight {
 
     // предупреждения
     this.updateWarnings(dt);
+    if (!this.done) updateDamage(this, dt);
   }
 
   // ветер в местной системе координат, видимость и дождь по маршруту
@@ -854,6 +857,7 @@ export class Flight {
     if (Math.abs(this.psi) > 15 * DEG) { this.finish('crash', 'Боковой снос: самолёт приземлился не вдоль полосы.'); return; }
     if (sink > 5.5) { this.finish('crash', 'Слишком жёсткое приземление (' + sink.toFixed(1) + ' м/с): конструкция разрушена.'); return; }
     if (ias * 3.6 > 400) { this.finish('crash', 'Слишком высокая скорость при посадке.'); return; }
+    const phi0 = this.phi, th0 = this.theta, psi0 = this.psi;
     this.onGround = true; this.gamma = 0;
     this.td = { t: this.time, sink: Math.max(0, sink), v: this.v, ias, pitch: this.theta / DEG, x: tdx, onDest, onOrig, past: tdx - this.rwy1.s, lat };
     this.phi = 0;
@@ -861,6 +865,7 @@ export class Flight {
     if (this.theta < 0.3 * DEG) this.incident('nose', 'Касание носовой стойкой', 4, 999);
     if (this.theta > 11.7 * DEG && !this.stats.tail) { this.stats.tail = true; this.incident('tail', 'Касание хвостом', 6, 999); }
     if (sink > 3.4) this.incident('hard', 'Жёсткая посадка', 0, 999);
+    touchdownDamage(this, { sink, phi: phi0, theta: th0, lat, v: this.v, psiD: psi0 / DEG });
     this.msg(onOrig && !onDest ? 'Вынужденная посадка на аэродроме вылета' : 'Касание: ' + sink.toFixed(1) + ' м/с');
     // вынужденная посадка в аэропорту вылета — сразу завершить рейс после остановки
   }
@@ -1253,6 +1258,8 @@ export function settle(f, contract, career) {
   const evOkN = f.evLog.filter(e => e.outcome === 'ok').length, evLateN = f.evLog.filter(e => e.outcome === 'late').length, evFailN = f.evLog.filter(e => e.outcome === 'fail').length;
   out.evOk = evOkN; out.evLate = evLateN; out.evFail = evFailN;
   out.xp = res.kind === 'ok' ? Math.round(20 + out.stars * 12 + 80 * evOkN + 25 * evLateN + (f.declared ? 25 : 0) + Math.min(60, km / 15)) : (res.kind === 'abort' && evOkN ? 60 : 0);
+  if (f.dmgScore) repair += Math.round(p.value * 0.012 * f.dmgScore);
+  out.dmg = damageList(f);
   out.revenue = revenue; out.fuelCost = fuelCost; out.ops = ops; out.fee = fee; out.repair = repair;
   if (res.kind === 'abort') { out.fuelCost = 0; out.ops = 0; out.fee = 0; out.net = evOkN ? Math.round(contract.revenue * 0.08) : 0; out.evPrem = out.net; }
   else if (res.kind === 'crash') { out.ops = 0; out.fee = 0; out.fuelCost = 0; out.net = -repair; }
