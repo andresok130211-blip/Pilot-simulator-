@@ -44,6 +44,16 @@ export function touchdownDamage(f, i) {
   if (mlw && f.mass > mlw * 1.03 && i.sink > 2.2) hit(f, 'gear', 0.6, 'посадка с перевесом — перегруз шасси', 4);
 }
 
+// шасси подломилось / посадка на брюхо — полёт продолжается: пробег на фюзеляже, дым, увод
+export function gearCollapse(f, belly, sink) {
+  hit(f, 'gear', 2, belly ? 'посадка без выпущенного шасси — скольжение на фюзеляже' : 'стойки шасси сломаны при жёсткой посадке (' + sink.toFixed(1) + ' м/с)', 8);
+  f.fx.slide = belly ? 1 : 0.55;
+  f.fx.gearOne = f.fx.gearOne || (f.rnd() < 0.5 ? -1 : 1) * (belly ? 0.4 : 1);
+  f.fx.smoke = Math.max(f.fx.smoke, belly ? 0.7 : 0.45);
+  f.collapsed = true;
+  for (let k = 0; k < 2; k++) if (belly) { hit(f, k ? 'podR' : 'podL', 1, 'гондола двигателя №' + (k + 1) + ' скребёт по полосе', 5); f.eng[k] = Math.min(f.eng[k], 0.5); }
+}
+
 export function updateDamage(f, dt) {
   const p = f.p, c = f.c, d = f.dmg;
   const air = !f.onGround;
