@@ -231,6 +231,15 @@ func _radar(c: Vector2, R: float):
 			var dh := float(t[2]) - float(s.alt)
 			var col := Color(1, 0.3, 0.3) if absf(dh) < 600.0 else Color(0.4, 0.8, 1)
 			draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), col); _t(p + Vector2(7, 4), "%+d" % (dh / 100.0), 13, col)
+	# запасные аэродромы: значок, код и расстояние (серые — недоступны)
+	for al in s.get("alts", []):
+		var ap_ := _rp(c, k, float(al[0]), float(al[1]), px, pz, cs, sn)
+		var oc := Color(0.4, 0.9, 1) if int(al[3]) == 1 else Color(0.55, 0.6, 0.65)
+		var cl := ap_
+		var inside := (ap_ - c).length() < R - 10.0
+		if not inside: cl = c + (ap_ - c).normalized() * (R - 10.0)
+		draw_arc(cl, 6, 0, TAU, 14, oc, 2.0); draw_line(cl - Vector2(4, 0), cl + Vector2(4, 0), oc, 1.5); draw_line(cl - Vector2(0, 4), cl + Vector2(0, 4), oc, 1.5)
+		_t(cl + Vector2(9, 4), str(al[2]) + ("" if inside else " ▸"), 12, oc)
 	# север: метка «С» на кольце
 	var na := -deg_to_rad(float(s.hdg))
 	_t(c + Vector2(0, -(R - 14)).rotated(na) + Vector2(-5, 5), "С", 15, Color(1, 0.5, 0.3))

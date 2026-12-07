@@ -383,6 +383,16 @@ func _build_787() -> void:
 				else: nm.albedo_color = Color(nm.albedo_color.r * 0.62 * tint.r, nm.albedo_color.g * 0.64 * tint.g, nm.albedo_color.b * 0.68 * tint.b, nm.albedo_color.a)
 				nm.cull_mode = BaseMaterial3D.CULL_DISABLED
 				(mi as MeshInstance3D).set_surface_override_material(i, nm)
+	# коричневые «подушки» с лямками (козырьки) закрывают обзор — убираем
+	for mi in _meshes(m):
+		var mm := mi as MeshInstance3D
+		if mm.mesh == null: continue
+		var bb: AABB = (root.global_transform.affine_inverse() * mm.global_transform) * mm.get_aabb()
+		var hid := false
+		for k in range(mm.mesh.get_surface_count()):
+			if str(mm.mesh.surface_get_material(k).resource_name) == "material_21": hid = true
+		if not hid and bb.get_center().y > 0.2 and bb.get_center().y < 0.5 and absf(absf(bb.get_center().x) - 0.46) < 0.2 and absf(bb.get_center().z + 0.545) < 0.06 and bb.size.length() < 0.6: hid = true
+		if hid: mm.visible = false
 	# живые экраны: PFD / ND / ND / PFD
 	var xs := [-0.575, -0.225, 0.225, 0.575]; var ks := ["pfd", "nd", "nd", "pfd"]
 	for i in range(4):
