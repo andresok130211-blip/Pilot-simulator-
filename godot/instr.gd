@@ -231,6 +231,13 @@ func _radar(c: Vector2, R: float):
 			var dh := float(t[2]) - float(s.alt)
 			var col := Color(1, 0.3, 0.3) if absf(dh) < 600.0 else Color(0.4, 0.8, 1)
 			draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), col); _t(p + Vector2(7, 4), "%+d" % (dh / 100.0), 13, col)
+	# манёвр выхода на посадочную прямую: путь к точке захода
+	if s.get("vec", null) != null:
+		var vp := _rp(c, k, float((s.vec as Array)[0]), float((s.vec as Array)[1]), px, pz, cs, sn)
+		var vd := vp - c
+		var vend := vp if vd.length() < R - 8.0 else c + vd.normalized() * (R - 8.0)
+		draw_dashed_line(c, vend, Color(1, 0.4, 1), 2.5, 8.0)
+		draw_rect(Rect2(vend - Vector2(6, 6), Vector2(12, 12)), Color(1, 0.4, 1), false, 2.5)
 	# запасные аэродромы: значок, код и расстояние (серые — недоступны)
 	for al in s.get("alts", []):
 		var ap_ := _rp(c, k, float(al[0]), float(al[1]), px, pz, cs, sn)
