@@ -2726,13 +2726,13 @@ class Flight {
     const dist = this.dist;
     // заход по глиссаде: если всё делает автоматика, можно слегка ускорить
     if (this.apprCap) {
-      if (!(this.assist.auto && this.assist.config) || this.h < 400 || dist < 9000) return 1;
-      return dist > 16000 ? 4 : 2;
+      if (this.h < 350 || dist < 6000) return 1;
+      return dist > 16000 && this.assist.auto && this.assist.config ? 4 : 2;
     }
     if (this.h < 250) return 1;
     if (this.h < 700) return dist > 60000 ? 2 : 1;
     // без помощника по механизации игроку нужно время на закрылки — ускорение выключаем раньше
-    if (dist < (this.assist.config ? 34000 : 50000)) return 1;
+    if (dist < (this.assist.config ? 34000 : 50000)) return dist > 12000 && this.h >= 700 && c.gear ? 2 : 1;
     let w = (dist - (this.assist.config ? 30000 : 45000)) / (Math.max(this.v, 100) * (this.assist.config ? 20 : 40));
     let r = 1; for (const k of [2, 4, 8, 16, 32]) if (w >= k) r = k;
     return r;

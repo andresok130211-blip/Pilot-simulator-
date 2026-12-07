@@ -34,7 +34,9 @@ func _topbar():
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.1, 0.13, 0.17, 0.82); sb.set_corner_radius_all(14); draw_style_box(sb, r)
 	_t(r.position + Vector2(10, 37), "%s → %s" % [str(s.rw0.id), str(s.rw1.id)], 26)
 	_t(r.position + Vector2(285, 40), "%d км" % (float(s.dist) / 1000.0), 34, Color(0.4, 1, 0.55))
-	var v := maxf(float(s.v), 60.0); var m := int(float(s.dist) / v / 60.0)
+	var dk := float(s.dist); var alt := float(s.alt)
+	var v := maxf(float(s.v), 120.0) if (alt > 4000.0 or dk < 120000.0) else maxf(float(s.v), 200.0)
+	var m := int(maxf(dk, 0.0) / v / 60.0)
 	_t(r.position + Vector2(500, 38), "◷ %d ч %02d мин" % [m / 60, m % 60], 24, Color(0.9, 0.95, 1))
 
 # ленты скорости и высоты по бокам от самолёта
