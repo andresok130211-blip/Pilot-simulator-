@@ -110,6 +110,8 @@ export function sim_state() {
     rw0: { lat: rw0[0], lon: rw0[1], len: f.fromAp.rwy, id: f.fromAp.id }, rw1: { lat: rw1[0], lon: rw1[1], len: f.toAp.rwy, id: f.toAp.id },
     tod: f.tod, cs: f.cs, plane: f.p.id, fade: f.fade, fadeText: f.fadeText,
     ground: { gx: f.fr0.gx, taxiZ: f.fr0.tz }, // схема аэродрома для отрисовки
+    alts: f.onGround ? [] : f.altList().slice(0, 6).map(o => [Math.round(o.lx), Math.round(o.lz), o.w.gen ? 'ЗАП' : o.w.id, o.ok ? 1 : 0]),
+    vec: f.vecLeg ? [Math.round(f.vecT().x), Math.round(f.vecT().y)] : null,
     hold: !!f.hold, ga: f.ga, trf: f.trf.filter(t => !t.gone).map(t => [Math.round(t.x), Math.round(t.y), Math.round(t.h)]),
   };
 }
@@ -124,6 +126,7 @@ export function sim_debug(o) {
   f.h = o.h; f.v = o.v || 150; f.x = o.x != null ? o.x : f.x; f.gearPos = o.gear ? 1 : 0; f.c.gear = !!o.gear; f.theta = o.theta || 0.03; f.c.brake = false;
   f.c.thr = 0.7; f.c.t1 = f.c.t2 = 0.7;
   for (let i = 0; i < 5; i++) f.step(1 / 30);
+  if (o.div) { const l = f.altList(), a = l.find(z => z.ok) || l[0]; if (a) f.divertTo(a.w); }
 }
 
 // ======================= карьера (то же, что в main.js, без DOM) =======================

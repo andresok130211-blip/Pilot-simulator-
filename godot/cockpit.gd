@@ -30,6 +30,7 @@ var tpitch := -0.24
 var seat := 0          # 0 — левое (капитан), 1 — правое
 var zoom := false
 var fov_now := 70.0
+var pinch := 1.0
 var active := false
 var items: Array = []
 var _st := {}
@@ -382,6 +383,16 @@ func _build_787() -> void:
 				else: nm.albedo_color = Color(nm.albedo_color.r * 0.62 * tint.r, nm.albedo_color.g * 0.64 * tint.g, nm.albedo_color.b * 0.68 * tint.b, nm.albedo_color.a)
 				nm.cull_mode = BaseMaterial3D.CULL_DISABLED
 				(mi as MeshInstance3D).set_surface_override_material(i, nm)
+	# коричневые «подушки» с лямками (козырьки) закрывают обзор — убираем
+	for mi in _meshes(m):
+		var mm := mi as MeshInstance3D
+		if mm.mesh == null: continue
+		var bb: AABB = (root.global_transform.affine_inverse() * mm.global_transform) * mm.get_aabb()
+		var hid := false
+		for k in range(mm.mesh.get_surface_count()):
+			if str(mm.mesh.surface_get_material(k).resource_name) == "material_21": hid = true
+		if not hid and bb.get_center().y > 0.2 and bb.get_center().y < 0.5 and absf(absf(bb.get_center().x) - 0.46) < 0.2 and absf(bb.get_center().z + 0.545) < 0.06 and bb.size.length() < 0.6: hid = true
+		if hid: mm.visible = false
 	# живые экраны: PFD / ND / ND / PFD
 	var xs := [-0.575, -0.225, 0.225, 0.575]; var ks := ["pfd", "nd", "nd", "pfd"]
 	for i in range(4):
@@ -578,7 +589,7 @@ func _pilots_glb() -> void:
 		var pm: Node3D = (load("res://assets/people/readyplayer.me.glb") as PackedScene).instantiate()
 		var sc := 0.95
 		pm.scale = Vector3(sc, sc, sc); pm.rotation.y = PI
-		pm.position = Vector3((-1.0 if i == 0 else 1.0) * SEAT_X, EYE_Y - 0.92 - 0.55, 0.12)
+		pm.position = Vector3((-1.0 if i == 0 else 1.0) * SEAT_X, EYE_Y - 0.92 - 0.55 + 0.09, 0.12)
 		root.add_child(pm); _dress(pm, i); pilots.append(pm)
 
 # ---------- сборка ----------
@@ -926,7 +937,7 @@ func _pilots() -> void:
 		var m: Node3D = (load("res://assets/people/readyplayer.me.glb") as PackedScene).instantiate()
 		var sc := 0.95
 		m.scale = Vector3(sc, sc, sc); m.rotation.y = PI
-		m.position = Vector3((-1.0 if i == 0 else 1.0) * SEAT_X, -0.73 - 0.97 * sc, 0.12)
+		m.position = Vector3((-1.0 if i == 0 else 1.0) * SEAT_X, -0.73 - 0.97 * sc + 0.09, 0.12)
 		root.add_child(m); _dress(m, i); pilots.append(m)
 
 func _skel(n: Node) -> Skeleton3D:
@@ -1029,7 +1040,7 @@ func apply(wcam: Camera3D, plane: Node3D) -> void:
 func tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> void:
 	if not active: return
 	yaw = lerpf(yaw, tyaw, minf(1.0, dt * 9.0)); pitch = lerpf(pitch, tpitch, minf(1.0, dt * 9.0))
-	fov_now = lerpf(fov_now, 38.0 if zoom else 72.0, minf(1.0, dt * 8.0))
+	fov_now = lerpf(fov_now, (38.0 if zoom else 72.0) * pinch, minf(1.0, dt * 8.0))
 	cam.fov = fov_now
 	var ex := -SEAT_X if seat == 0 else SEAT_X
 	cam.transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0), EULER_ORDER_YXZ), Vector3(ex, EYE_Y, 0) + head_off())

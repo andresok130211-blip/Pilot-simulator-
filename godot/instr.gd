@@ -34,7 +34,9 @@ func _topbar():
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.1, 0.13, 0.17, 0.82); sb.set_corner_radius_all(14); draw_style_box(sb, r)
 	_t(r.position + Vector2(10, 37), "%s → %s" % [str(s.rw0.id), str(s.rw1.id)], 26)
 	_t(r.position + Vector2(285, 40), "%d км" % (float(s.dist) / 1000.0), 34, Color(0.4, 1, 0.55))
-	var v := maxf(float(s.v), 60.0); var m := int(float(s.dist) / v / 60.0)
+	var dk := float(s.dist); var alt := float(s.alt)
+	var v := maxf(float(s.v), 120.0) if (alt > 4000.0 or dk < 120000.0) else maxf(float(s.v), 200.0)
+	var m := int(maxf(dk, 0.0) / v / 60.0)
 	_t(r.position + Vector2(500, 38), "◷ %d ч %02d мин" % [m / 60, m % 60], 24, Color(0.9, 0.95, 1))
 
 # ленты скорости и высоты по бокам от самолёта
@@ -231,6 +233,22 @@ func _radar(c: Vector2, R: float):
 			var dh := float(t[2]) - float(s.alt)
 			var col := Color(1, 0.3, 0.3) if absf(dh) < 600.0 else Color(0.4, 0.8, 1)
 			draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), col); _t(p + Vector2(7, 4), "%+d" % (dh / 100.0), 13, col)
+	# манёвр выхода на посадочную прямую: путь к точке захода
+	if s.get("vec", null) != null:
+		var vp := _rp(c, k, float((s.vec as Array)[0]), float((s.vec as Array)[1]), px, pz, cs, sn)
+		var vd := vp - c
+		var vend := vp if vd.length() < R - 8.0 else c + vd.normalized() * (R - 8.0)
+		draw_dashed_line(c, vend, Color(1, 0.4, 1), 2.5, 8.0)
+		draw_rect(Rect2(vend - Vector2(6, 6), Vector2(12, 12)), Color(1, 0.4, 1), false, 2.5)
+	# запасные аэродромы: значок, код и расстояние (серые — недоступны)
+	for al in s.get("alts", []):
+		var ap_ := _rp(c, k, float(al[0]), float(al[1]), px, pz, cs, sn)
+		var oc := Color(0.4, 0.9, 1) if int(al[3]) == 1 else Color(0.55, 0.6, 0.65)
+		var cl := ap_
+		var inside := (ap_ - c).length() < R - 10.0
+		if not inside: cl = c + (ap_ - c).normalized() * (R - 10.0)
+		draw_arc(cl, 6, 0, TAU, 14, oc, 2.0); draw_line(cl - Vector2(4, 0), cl + Vector2(4, 0), oc, 1.5); draw_line(cl - Vector2(0, 4), cl + Vector2(0, 4), oc, 1.5)
+		_t(cl + Vector2(9, 4), str(al[2]) + ("" if inside else " ▸"), 12, oc)
 	# север: метка «С» на кольце
 	var na := -deg_to_rad(float(s.hdg))
 	_t(c + Vector2(0, -(R - 14)).rotated(na) + Vector2(-5, 5), "С", 15, Color(1, 0.5, 0.3))

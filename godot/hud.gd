@@ -236,12 +236,12 @@ func _on_act(a: String):
 
 func _ready():
 	instr = Control.new(); instr.set_script(load("res://instr.gd")); add_child(instr)
-	info = _lbl(22); info.position = Vector2(18, 10); add_child(info)
+	info = _lbl(22); info.position = Vector2(420, 322); add_child(info)
 	wipers = WiperDraw.new(); wipers.visible = false; wipers.mouse_filter = Control.MOUSE_FILTER_IGNORE; wipers.size = Vector2(1280, 238); wipers.clip_contents = true; add_child(wipers); move_child(wipers, 0)
 	topbar = _lbl(17); topbar.set_anchors_preset(Control.PRESET_CENTER_TOP); topbar.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; topbar.size = Vector2(560, 30); topbar.position = Vector2(-280, 6)
 	var tsb := StyleBoxFlat.new(); tsb.bg_color = Color(0.04, 0.07, 0.12, 0.72); tsb.set_corner_radius_all(14); tsb.content_margin_left = 16; tsb.content_margin_right = 16; tsb.content_margin_top = 3; tsb.content_margin_bottom = 3
 	topbar.add_theme_stylebox_override("normal", tsb); topbar.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(topbar)
-	hint = _lbl(24); hint.position = Vector2(18, 66); hint.add_theme_color_override("font_color", Color(0.6, 1, 0.75)); add_child(hint)
+	hint = _lbl(24); hint.position = Vector2(300, 352); hint.add_theme_color_override("font_color", Color(0.6, 1, 0.75)); add_child(hint)
 	alert = _lbl(34); alert.add_theme_color_override("font_color", Color(1, 0.35, 0.3)); alert.set_anchors_preset(Control.PRESET_CENTER_TOP); alert.position = Vector2(-220, 100); add_child(alert)
 	log_l = _lbl(18); log_l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); log_l.position = Vector2(230, -330); add_child(log_l)
 	dmgbox = _lbl(18); dmgbox.position = Vector2(10, 250); dmgbox.add_theme_color_override("font_color", Color(1, 0.35, 0.3)); add_child(dmgbox)
@@ -331,8 +331,32 @@ func _all_buttons(n: Node, out: Array):
 		if c is Button and c.is_visible_in_tree() and not c.disabled: out.append(c)
 		_all_buttons(c, out)
 
+var tpos := {}
+var pinch_prev := 0.0
+var pinching := false
+func _pinch_track(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		if e.pressed: tpos[e.index] = e.position
+		else: tpos.erase(e.index); pinch_prev = 0.0; pinching = false
+	elif e is InputEventScreenDrag:
+		tpos[e.index] = e.position
+		var ids := []
+		for i in tpos.keys():
+			if fingers.get(i, "") in ["orb", "look"]: ids.append(i)
+		if ids.size() >= 2:
+			var d: float = (tpos[ids[0]] as Vector2).distance_to(tpos[ids[1]])
+			if pinch_prev > 0.0 and d > 4.0:
+				var k := clampf(pinch_prev / d, 0.9, 1.1)
+				var w: Node3D = get_parent().world
+				if cockpit: w.ckp.pinch = clampf(w.ckp.pinch * k, 0.4, 1.25)
+				else: w.orbit_d = clampf(w.orbit_d * k, 0.35, 5.0)
+			pinch_prev = d; pinching = true
+		else:
+			pinch_prev = 0.0; pinching = false
+
 func _input(e: InputEvent):
 	if not visible: return
+	_pinch_track(e)
 	if e is InputEventScreenTouch:
 		var idx: int = e.index
 		if e.pressed:
@@ -363,6 +387,7 @@ func _input(e: InputEvent):
 			fingers.erase(idx)
 	elif e is InputEventScreenDrag:
 		var f: String = fingers.get(e.index, "")
+		if pinching and f in ["orb", "look"]: return
 		if f == "orb":
 			var w3: Node3D = get_parent().world
 			w3.orbit -= e.relative.x * 0.35; w3.orbit_up = clampf(w3.orbit_up + e.relative.y * 0.004, -0.2, 1.4)
@@ -419,8 +444,8 @@ func _topbar(s: Dictionary) -> void:
 	var hd := fposmod(float(s.hdg), 360.0)
 	var tm := int(float(s.t))
 	var w: Dictionary = s.wx
-	topbar.text = "ВЕТЕР %03d°/%d   %02d:%02d   %03d° %s   %s %.0f км %03d°" % [
-		int(round(float(w.dir) / 10.0) * 10.0) % 360, int(round(float(w.spd))), tm / 60, tm % 60, int(hd), CARD[int(round(hd / 45.0)) % 8], str(s.rw1.id), float(s.dist) / 1000.0, int(fposmod(float(s.brg), 360.0))]
+	topbar.text = "ВЕТЕР %03d°/%d   %02d:%02d   КУРС %03d° %s" % [
+		int(round(float(w.dir) / 10.0) * 10.0) % 360, int(round(float(w.spd))), tm / 60, tm % 60, int(hd), CARD[int(round(hd / 45.0)) % 8]]
 	topbar.position.y = 46.0 if cockpit else 80.0
 
 func update_state(s: Dictionary):
@@ -431,13 +456,12 @@ func update_state(s: Dictionary):
 	instr.put(s, mode, cockpit)
 	info.visible = mode == 0 and not cockpit and not viewer
 	_topbar(s)
-	if lightp: lightp.visible = false
+	if lightp: lightp.visible = cockpit and not paused and not viewer and get_parent().world.ckp.pitch > 0.42
 	if viewer:
 		for n in [hint, alert, log_l, evbox]: n.visible = false
 	log_l.position = Vector2(130, -540) if cockpit else Vector2(300, -300)
 	evbox.position.y = 70.0 if cockpit else 10.0
-	info.text = "СК %d км/ч   ВЫС %d м   В/С %+d м/с   КУРС %03d°   М %.2f   до ВПП %.1f км   топливо %d кг   закр %s   шасси %s" % [
-		float(s.ias) * 3.6, float(s.h), float(s.vs), float(s.hdg), float(s.mach), float(s.dist) / 1000.0, float(s.fuel), str(s.flapName), "▼" if float(s.gear) > 0.98 else ("▲" if float(s.gear) < 0.02 else "…")]
+	info.text = "В/С %+d м/с   М %.2f   топливо %d кг" % [float(s.vs), float(s.mach), float(s.fuel)]
 	hint.text = str(s.hint)
 	var wt := []
 	for k in ["pullup", "gear", "sink", "terrain", "stall", "over", "flaps", "fuel0", "lowfuel"]:

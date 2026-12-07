@@ -122,7 +122,7 @@ func _uniform(m: Node3D) -> void:
 	var at := func(bone: String) -> BoneAttachment3D:
 		var a := BoneAttachment3D.new(); a.bone_name = bone; sk.add_child(a); return a
 	var hd: BoneAttachment3D = at.call("mixamorig_Head")
-	hd.add_child(_part(world._box(hd, Vector3(0.1, 0.1, 0.2), red, Vector3(0, 0.14, 0.0)), 0.0))
+	world._box(hd, Vector3(0.1, 0.1, 0.2), red, Vector3(0, 0.14, 0.0))
 	var hp: BoneAttachment3D = at.call("mixamorig_Hips")
 	var sk_m := CylinderMesh.new(); sk_m.top_radius = 0.19; sk_m.bottom_radius = 0.2; sk_m.height = 0.5
 	var skirt := MeshInstance3D.new(); skirt.mesh = sk_m; skirt.material_override = world._m(red); skirt.position = Vector3(0, -0.2, 0); hp.add_child(skirt)
