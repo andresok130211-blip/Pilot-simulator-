@@ -73,6 +73,7 @@ func _args() -> bool:
 		elif s.begins_with("--orbit="):
 			var q := s.substr(8).split(","); world.orbit = float(q[0]); world.orbit_up = float(q[1]); world.orbit_d = float(q[2])
 		elif s.begins_with("--mode="): Sim.g("game_opt", "\"mode\",%s" % s.substr(7))
+		elif s.begins_with("--loc="): Sim.g("game_opt", "\"loc\",%s" % JSON.stringify(s.substr(6)))
 		elif s.begins_with("--poi="): Sim.g("game_opt", "\"poi\",%s" % JSON.stringify(s.substr(6)))
 		elif s.begins_with("--tap="): taps.append(s.substr(6).split(","))
 		elif s.begins_with("--tod="): tod = int(s.substr(6))
