@@ -249,12 +249,16 @@ func _credits():
 			"Модели самолётов — amvlab/aircraft-models (CC BY 4.0)",
 			"Снимки Земли — Sentinel-2 cloudless 2020 by EOX (CC BY-NC 4.0), содержит изменённые данные Copernicus Sentinel",
 			"Рельеф, здания и водоёмы — данные OpenStreetMap contributors (ODbL)",
+			"Текстуры травы — «grasslight-big» (three.js / OpenGameArt «dark-grass», CC BY 3.0); текстуры камня и шерсти — godot-demo-projects (MIT)",
+			"Персонажи — Mixamo и Ready Player Me (по условиям использования сервисов)",
+			"Метеоданные METAR — aviationweather.gov (NOAA); игра на движке Godot (MIT) и QuickJS (MIT)",
 			"Лицензия CC BY 4.0: https://creativecommons.org/licenses/by/4.0/"]:
 		var l := _lbl(t, 20, Color(0.85, 0.92, 1)); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; b.add_child(l)
 
 func _feedback():
 	var b := _frame("Отзыв и ошибки", "hub")
 	b.add_child(_lbl("Нашли ошибку или есть идея? Опишите ниже — отчёт о работе добавится сам. Отзыв уходит разработчику через Telegram-бота @Sim_Pilot_bot.", 18, Color(0.85, 0.9, 1)))
+	b.add_child(_lbl("В отчёт входят: модель устройства, видеодрайвер, FPS, память, события полёта и ошибки движка. Имя, почта и другие личные данные не собираются. Подробнее — в PRIVACY.md в репозитории игры.", 15, Color(0.5, 0.6, 0.75)))
 	var fb := TextEdit.new(); fb.placeholder_text = "Что не так / что улучшить? (например: «во 2 кабине не работает кнопка …»)"
 	fb.custom_minimum_size = Vector2(0, 260); fb.add_theme_font_size_override("font_size", 19); fb.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	b.add_child(fb)
@@ -279,7 +283,7 @@ func _feedback():
 		DisplayServer.clipboard_set(txt)
 		var title := fb.text.strip_edges().split("\n")[0].left(70) if fb.text.strip_edges() != "" else "Отзыв тестера"
 		OS.shell_open("https://github.com/andresok130211-blip/Pilot-simulator-/issues/new?title=%s&body=%s" % [title.uri_encode(), txt.left(3000).uri_encode()])
-		fb_l.text = "В этой сборке нет ключа бота: текст только скопирован. Установите свежую сборку или вставьте текст в чат.", 19))
+		fb_l.text = "Текст отзыва скопирован. Открыта страница GitHub: нажмите «Submit new issue» или вставьте текст разработчику.", 19))
 	b.add_child(fb_l)
 
 func _settings():

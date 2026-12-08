@@ -240,6 +240,7 @@ func _mk(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO) -> MeshInsta
 # модели самолётов: amvlab/aircraft-models (CC BY 4.0), см. assets/planes/LICENSE-CC-BY-4.0.txt
 const MODELS := {"ssj": "A320", "crj2": "A320", "e190": "A320", "e175": "A320", "mc21": "A320", "t204": "B737", "a320": "A320", "b738": "B737",
 	"a223": "A320", "a321": "A320", "b763": "B787", "a333": "B787", "b789": "B787", "a359": "A350", "b77w": "A350"}
+const AP := preload("res://airport_profiles.gd")
 const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4}
 const MODEL_YAW := 90.0   # нос модели направлен по +X
 
@@ -847,7 +848,7 @@ func _glow_tex() -> Texture2D:
 		_gt.gradient = g
 	return _gt
 
-func _trees(n: Node3D, len: float) -> void:
+func _trees(n: Node3D, len: float, avoid := []) -> void:
 	# лесополосы вокруг аэродрома: конусные ели и круглые лиственные деревья, MultiMesh, без теней
 	var rnd := RandomNumberGenerator.new(); rnd.seed = int(len) * 7 + 3
 	var far_z := 560.0 if len >= 3600.0 else 440.0
@@ -863,6 +864,7 @@ func _trees(n: Node3D, len: float) -> void:
 		else:
 			z = rnd.randf_range(kz0 - 400.0, kz1 + 400.0)
 			x = -kx - rnd.randf_range(0.0, 700.0) if side == 2 else len + kx + rnd.randf_range(0.0, 700.0)
+		if _in_avoid(avoid, x, z): continue
 		spots.append(Vector3(x, 0.0, z))
 	var cone := CylinderMesh.new(); cone.top_radius = 0.0; cone.bottom_radius = 3.0; cone.height = 13.0; cone.radial_segments = 7; cone.rings = 1
 	var ball := SphereMesh.new(); ball.radius = 4.5; ball.height = 8.0; ball.radial_segments = 8; ball.rings = 4
@@ -893,7 +895,7 @@ func _trees(n: Node3D, len: float) -> void:
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mt; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.custom_aabb = AABB(Vector3(-1500, -5, -1600), Vector3(len + 3000, 40, 3200)); n.add_child(mi)
 
-func _houses(n: Node3D, len: float) -> void:
+func _houses(n: Node3D, len: float, avoid := []) -> void:
 	# посёлки за лесом: коробки-дома с двускатными крышами, MultiMesh
 	var rnd := RandomNumberGenerator.new(); rnd.seed = int(len) * 13 + 5
 	var far_z := 560.0 if len >= 3600.0 else 440.0
@@ -906,6 +908,7 @@ func _houses(n: Node3D, len: float) -> void:
 			for j in range(rows):
 				if rnd.randf() < 0.2: continue
 				var p := Vector3(cx + i * 26.0 + rnd.randf_range(-5, 5), 0, cz + j * 30.0 + rnd.randf_range(-5, 5))
+				if _in_avoid(avoid, p.x, p.z): continue
 				var sc := Vector3(rnd.randf_range(9, 14), rnd.randf_range(5, 8), rnd.randf_range(9, 14))
 				var yaw := (PI * 0.5 if (c % 3 == 0) else 0.0)
 				bodies.append([Transform3D(Basis(Vector3.UP, yaw).scaled(sc), p + Vector3(0, sc.y * 0.5, 0)), Color(0.86, 0.82, 0.74).lerp(Color(0.7, 0.75, 0.82), rnd.randf())])
@@ -928,15 +931,19 @@ func set_airports(aps: Array, route_brg: float):
 		var n := Node3D.new(); add_child(n)
 		var mi := MeshInstance3D.new(); mi.mesh = _airport_mesh(float(a.len)); n.add_child(mi)
 		n.add_child(_light_node(float(a.len)))   # терминал, башня и ангары строит _airport_details
-		_airport_details(n, float(a.len))
-		_trees(n, float(a.len))
-		_houses(n, float(a.len))
+		_airport_details(n, float(a.len), str(a.id))
+		_airport_profile(n, str(a.id), float(a.len))
+		var avoid := _profile_avoid(str(a.id), float(a.len))
+		_trees(n, float(a.len), avoid)
+		_houses(n, float(a.len), avoid)
 		var hd: float = float(a.hd) if a.has("hd") and a.hd != null else route_brg
 		airports.append({"node": n, "lat": a.lat, "lon": a.lon, "elev": a.elev, "len": a.len, "id": a.id, "hd": hd})
 		n.rotation.y = deg_to_rad(90.0 - hd)
 
-func _airport_details(par: Node3D, len: float) -> void:
+func _airport_details(par: Node3D, len: float, id := "") -> void:
 	var n := Node3D.new(); n.add_to_group("det"); par.add_child(n)
+	var pr: Dictionary = AP.P.get(id, {})
+	var tstyle: String = str(pr.get("t", "lin"))
 	var dz := 73.0 if len >= 3600.0 else -27.0   # терминал в 50 м перед носом самолёта на гейте (гейт z=205 / 305)
 	var rnd := RandomNumberGenerator.new(); rnd.seed = int(len * 7.0)
 	for k in range(2):   # ангары
@@ -978,23 +985,26 @@ func _airport_details(par: Node3D, len: float) -> void:
 		if i % 3 == 0:
 			for j in range(3): _box(n, Vector3(2.6, 1.0, 1.8), Color(0.35, 0.37, 0.4), Vector3(vx - 4.5 - j * 3.0, 0.9, vz))   # багажные тележки
 	# терминал со стеклом, телетрапы, припаркованные самолёты, диспетчерская башня, ветроуказатель
-	var tx0 := len * 0.30; var tlen := len * 0.30
-	_box(n, Vector3(tlen, 12, 36), Color(0.82, 0.84, 0.88), Vector3(tx0 + tlen * 0.5, 6, 300 + dz))
-	_box(n, Vector3(tlen + 4, 1.2, 40), Color(0.35, 0.38, 0.44), Vector3(tx0 + tlen * 0.5, 12.6, 300 + dz))
-	var gl := _box(n, Vector3(tlen - 4, 7, 0.4), Color(0.2, 0.3, 0.42), Vector3(tx0 + tlen * 0.5, 6.2, 281.6 + dz))
-	var gm := _m(Color(0.25, 0.4, 0.55)); gm.emission_enabled = true; gm.emission = Color(0.5, 0.7, 0.9); gm.emission_energy_multiplier = 0.35; gl.material_override = gm
+	var tx0 := len * 0.30; var tlen := len * 0.30 * float(pr.get("tl", 1.0))
+	if tstyle == "small": tx0 = len * 0.45 - 160.0; tlen = 120.0
+	if tstyle == "lin":
+		var tcol := Color.html(str(pr.get("tc", "d1d6dc")))
+		_box(n, Vector3(tlen, 12, 36), tcol, Vector3(tx0 + tlen * 0.5, 6, 300 + dz))
+		_box(n, Vector3(tlen + 4, 1.2, 40), Color(0.35, 0.38, 0.44), Vector3(tx0 + tlen * 0.5, 12.6, 300 + dz))
+		var gl := _box(n, Vector3(tlen - 4, 7, 0.4), Color(0.2, 0.3, 0.42), Vector3(tx0 + tlen * 0.5, 6.2, 281.6 + dz))
+		var gm := _m(Color(0.25, 0.4, 0.55)); gm.emission_enabled = true; gm.emission = Color(0.5, 0.7, 0.9); gm.emission_energy_multiplier = 0.35; gl.material_override = gm
+	else:
+		_terminal_style(n, tstyle, Color.html(str(pr.get("tc", "d1d6dc"))), tx0, tlen, dz)
 	var acs: PackedScene = load("res://assets/planes/A320_nologo.glb")
 	var nac := int(clampf(tlen / 62.0, 2.0, 8.0))
 	for i in range(nac):
 		var gx := tx0 + 40.0 + i * 62.0
 		if absf(gx - len * 0.45) < 50.0: continue
-		_jetway(n, Vector3(gx + 6.0, 0.0, 281.0 + dz), 252.0 + dz)
+		if tstyle != "small": _jetway(n, Vector3(gx + 6.0, 0.0, 281.0 + dz), 252.0 + dz)
 		var ac: Node3D = acs.instantiate(); n.add_child(ac)
 		var kk := 36.0 / float(MODEL_LEN["A320"])
 		ac.scale = Vector3.ONE * kk; ac.rotation_degrees = Vector3(0, -90.0, 0); ac.position = Vector3(gx, 3.0, 232.0 + dz)
-	_cyl(n, 4.0, 60.0, Color(0.8, 0.82, 0.85), Vector3(tx0 + tlen + 60.0, 30, 320 + dz))   # башня
-	_cyl(n, 8.0, 7.0, Color(0.25, 0.4, 0.5), Vector3(tx0 + tlen + 60.0, 63.5, 320 + dz))
-	_cyl(n, 9.0, 1.0, Color(0.3, 0.3, 0.34), Vector3(tx0 + tlen + 60.0, 67.5, 320 + dz))
+	_tower(n, str(pr.get("tw", "std")), Vector3(tx0 + tlen + 60.0, 0.0, 320 + dz))
 	_cyl(n, 0.12, 9.0, Color(0.85, 0.85, 0.88), Vector3(len * 0.12, 4.5, -70))   # ветроуказатель
 	var ws := CylinderMesh.new(); ws.top_radius = 0.2; ws.bottom_radius = 0.6; ws.height = 3.5
 	var wi := MeshInstance3D.new(); wi.mesh = ws; wi.material_override = _m(Color(1.0, 0.45, 0.1)); wi.position = Vector3(len * 0.12 + 1.8, 8.6, -70); wi.rotation_degrees = Vector3(0, 0, 90); n.add_child(wi)
@@ -1005,6 +1015,147 @@ func _airport_details(par: Node3D, len: float) -> void:
 		_cyl(n, 0.4, h * 0.4, Color(0.3, 0.2, 0.12), Vector3(tx, h * 0.2, tz))
 		var cone := CylinderMesh.new(); cone.top_radius = 0.1; cone.bottom_radius = 3.0 + rnd.randf() * 2.0; cone.height = h
 		var ci := MeshInstance3D.new(); ci.mesh = cone; ci.material_override = _m(Color(0.1, 0.3 + rnd.randf() * 0.1, 0.14)); ci.position = Vector3(tx, h * 0.55, tz); n.add_child(ci)
+
+func _tower(n: Node3D, style: String, p: Vector3) -> void:
+	match style:
+		"tulip":
+			var cm := CylinderMesh.new(); cm.top_radius = 11.0; cm.bottom_radius = 4.5; cm.height = 70.0; cm.radial_segments = 14
+			var mi := MeshInstance3D.new(); mi.mesh = cm; mi.material_override = _m(Color(0.86, 0.87, 0.9)); mi.position = p + Vector3(0, 35, 0); n.add_child(mi)
+			_cyl(n, 13.0, 6.0, Color(0.25, 0.4, 0.5), p + Vector3(0, 73, 0)); _cyl(n, 14.0, 1.2, Color(0.3, 0.3, 0.34), p + Vector3(0, 77, 0))
+		"needle":
+			_cyl(n, 3.0, 100.0, Color(0.85, 0.86, 0.88), p + Vector3(0, 50, 0)); _cyl(n, 7.0, 7.0, Color(0.25, 0.4, 0.5), p + Vector3(0, 103, 0))
+			_cyl(n, 0.5, 14.0, Color(0.8, 0.2, 0.2), p + Vector3(0, 114, 0))
+		"square":
+			_box(n, Vector3(14, 62, 14), Color(0.8, 0.82, 0.85), p + Vector3(0, 31, 0)); _box(n, Vector3(22, 9, 22), Color(0.25, 0.4, 0.5), p + Vector3(0, 66, 0)); _box(n, Vector3(24, 1.2, 24), Color(0.3, 0.3, 0.34), p + Vector3(0, 71, 0))
+		_:
+			_cyl(n, 4.0, 60.0, Color(0.8, 0.82, 0.85), p + Vector3(0, 30, 0))
+			_cyl(n, 8.0, 7.0, Color(0.25, 0.4, 0.5), p + Vector3(0, 63.5, 0))
+			_cyl(n, 9.0, 1.0, Color(0.3, 0.3, 0.34), p + Vector3(0, 67.5, 0))
+
+# вид терминала по профилю аэропорта (центр здания на z = 300 + dz, глубина 36 м)
+func _terminal_style(n: Node3D, style: String, col: Color, tx0: float, tlen: float, dz: float) -> void:
+	var zc := 300.0 + dz; var xc := tx0 + tlen * 0.5
+	var roof := col.darkened(0.45); var glass := Color(0.2, 0.3, 0.42)
+	var gm := _m(Color(0.25, 0.4, 0.55)); gm.emission_enabled = true; gm.emission = Color(0.5, 0.7, 0.9); gm.emission_energy_multiplier = 0.35
+	match style:
+		"wave":
+			_box(n, Vector3(tlen, 8, 36), col, Vector3(xc, 4, zc))
+			var segs := int(tlen / 20.0)
+			for i in range(segs):
+				var h := 5.0 + 5.0 * sin(float(i) * 0.5) + 2.0 * sin(float(i) * 1.3)
+				_box(n, Vector3(20.2, h, 42), roof.lerp(col, 0.5), Vector3(tx0 + 10.0 + i * 20.0, 8.0 + h * 0.5, zc))
+			var gl := _box(n, Vector3(tlen - 4, 7, 0.4), glass, Vector3(xc, 5.0, zc - 18.4)); gl.material_override = gm
+		"tent":
+			_box(n, Vector3(tlen, 9, 34), col, Vector3(xc, 4.5, zc))
+			var k := int(tlen / 44.0)
+			for i in range(k):
+				var cm := CylinderMesh.new(); cm.top_radius = 1.0; cm.bottom_radius = 24.0; cm.height = 22.0; cm.radial_segments = 4
+				var mi := MeshInstance3D.new(); mi.mesh = cm; mi.material_override = _m(Color(0.96, 0.97, 0.98)); mi.position = Vector3(tx0 + 22.0 + i * 44.0, 20.0, zc); mi.rotation_degrees = Vector3(0, 45, 0); n.add_child(mi)
+			var gl2 := _box(n, Vector3(tlen - 4, 7, 0.4), glass, Vector3(xc, 4.5, zc - 17.4)); gl2.material_override = gm
+		"round":
+			var cx := xc; var cr := 70.0
+			_cyl(n, cr, 16.0, col, Vector3(cx, 8, zc + 40.0)); _cyl(n, cr * 0.55, 3.0, roof, Vector3(cx, 17.5, zc + 40.0))
+			for i in range(7):
+				var a := TAU * float(i) / 7.0 + 0.4
+				var sp := Vector3(cx + cos(a) * (cr + 38.0), 6.0, zc + 40.0 + sin(a) * (cr + 38.0))
+				_cyl(n, 14.0, 12.0, col.darkened(0.08), sp); _cyl(n, 14.5, 1.2, roof, sp + Vector3(0, 6.4, 0))
+			_box(n, Vector3(tlen * 0.6, 10, 30), col, Vector3(xc, 5, zc - 10.0)); _box(n, Vector3(tlen * 0.6 + 4, 1.2, 34), roof, Vector3(xc, 10.6, zc - 10.0))
+		"u":
+			_box(n, Vector3(tlen, 14, 34), col, Vector3(xc, 7, zc + 30.0)); _box(n, Vector3(tlen + 4, 1.2, 38), roof, Vector3(xc, 14.6, zc + 30.0))
+			for wx in [tx0, tx0 + tlen]:
+				_box(n, Vector3(36, 14, 150), col, Vector3(float(wx), 7, zc - 40.0)); _box(n, Vector3(38, 1.2, 152), roof, Vector3(float(wx), 14.6, zc - 40.0))
+			var gl3 := _box(n, Vector3(tlen - 4, 7, 0.4), glass, Vector3(xc, 5.0, zc + 12.4)); gl3.material_override = gm
+		"pier":
+			_box(n, Vector3(tlen, 12, 36), col, Vector3(xc, 6, zc)); _box(n, Vector3(tlen + 4, 1.2, 40), roof, Vector3(xc, 12.6, zc))
+			var gl4 := _box(n, Vector3(tlen - 4, 7, 0.4), glass, Vector3(xc, 6.2, zc - 18.4)); gl4.material_override = gm
+			var acs: PackedScene = load("res://assets/planes/A320_nologo.glb")
+			var kk := 36.0 / float(MODEL_LEN["A320"])
+			for pi in range(2):
+				var px := tx0 + tlen - 70.0 - float(pi) * 150.0
+				_box(n, Vector3(24, 9, 150), col.darkened(0.04), Vector3(px, 4.5, zc - 100.0)); _box(n, Vector3(26, 1.0, 152), roof, Vector3(px, 9.5, zc - 100.0))
+				for side in [-1.0, 1.0]:
+					for q in range(2):
+						var ac: Node3D = acs.instantiate(); n.add_child(ac)
+						ac.scale = Vector3.ONE * kk; ac.rotation_degrees = Vector3(0, -90.0 if float(side) < 0.0 else 90.0, 0)
+						ac.position = Vector3(px + float(side) * 38.0, 3.0, zc - 140.0 + float(q) * 70.0)
+		_:   # small
+			_box(n, Vector3(tlen, 7, 22), col, Vector3(xc, 3.5, zc - 40.0)); _box(n, Vector3(tlen + 3, 0.9, 25), roof, Vector3(xc, 7.4, zc - 40.0))
+			var gl5 := _box(n, Vector3(tlen - 4, 4.5, 0.4), glass, Vector3(xc, 3.4, zc - 51.4)); gl5.material_override = gm
+
+# дополнительные полосы и особенности местности по профилю аэропорта
+func _profile_avoid(id: String, len: float) -> Array:
+	var out: Array = []
+	var pr: Dictionary = AP.P.get(id, {})
+	for r in pr.get("rw", []):
+		var rl := float(r[1]); var ang := deg_to_rad(float(r[3])); var cx := len * 0.5 + float(r[2]); var cz := float(r[0])
+		var hx := absf(cos(ang)) * rl * 0.5 + 120.0; var hz := absf(sin(ang)) * rl * 0.5 + 120.0
+		out.append(Rect2(cx - hx, cz - hz, hx * 2.0, hz * 2.0))
+	if "beach" in pr.get("ex", []): out.append(Rect2(-700, -400, 700, 800))
+	return out
+
+func _in_avoid(avoid: Array, x: float, z: float) -> bool:
+	for r in avoid:
+		if (r as Rect2).has_point(Vector2(x, z)): return true
+	return false
+
+func _rwy_mesh(rl: float) -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var asph := Color(0.17, 0.18, 0.20); var white := Color(0.93, 0.93, 0.93)
+	_quad(st, -60, rl + 60, -22, 22, 0.35, asph)
+	_quad(st, 0, rl, -22, -21.2, 0.40, white); _quad(st, 0, rl, 21.2, 22, 0.40, white)
+	var x := 80.0
+	while x < rl - 120.0:
+		_quad(st, x, x + 30, -0.5, 0.5, 0.40, white); x += 50.0
+	for k in range(-4, 5):
+		if k == 0: continue
+		_quad(st, 10, 55, k * 4.0 - 1.0, k * 4.0 + 1.0, 0.40, white); _quad(st, rl - 55, rl - 10, k * 4.0 - 1.0, k * 4.0 + 1.0, 0.40, white)
+	var m := st.commit()
+	var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 1.0; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.surface_set_material(0, mt)
+	return m
+
+func _airport_profile(n: Node3D, id: String, len: float) -> void:
+	var pr: Dictionary = AP.P.get(id, {})
+	var k := 0
+	for r in pr.get("rw", []):
+		var rl := float(r[1]); var rot := float(r[3])
+		var holder := Node3D.new(); holder.position = Vector3(len * 0.5 + float(r[2]), 0.03 * (1.0 + float(k)), float(r[0])); holder.rotation_degrees = Vector3(0, -rot, 0); n.add_child(holder)
+		var mi := MeshInstance3D.new(); mi.mesh = _rwy_mesh(rl); mi.position = Vector3(-rl * 0.5, 0, 0); holder.add_child(mi)
+		k += 1
+	var ex: Array = pr.get("ex", [])
+	var dz := 73.0 if len >= 3600.0 else -27.0
+	if "beach" in ex:
+		_box(n, Vector3(150, 0.3, 260), Color(0.93, 0.85, 0.62), Vector3(-85, 0.25, 0))
+		_box(n, Vector3(320, 0.2, 520), Color(0.1, 0.45, 0.68), Vector3(-320, 0.22, 0))
+		var rnd := RandomNumberGenerator.new(); rnd.seed = 77
+		for i in range(18):
+			var bp := Vector3(rnd.randf_range(-150.0, -20.0), 0.0, rnd.randf_range(-110.0, 110.0))
+			var ucs: Array = [Color(0.9, 0.2, 0.2), Color(0.2, 0.5, 0.9), Color(0.95, 0.8, 0.2), Color(0.95, 0.95, 0.95)]
+			var uc: Color = ucs[i % 4]
+			var cm := CylinderMesh.new(); cm.top_radius = 0.1; cm.bottom_radius = 1.8; cm.height = 0.8; cm.radial_segments = 8
+			var um := MeshInstance3D.new(); um.mesh = cm; um.material_override = _m(uc); um.position = bp + Vector3(0, 2.4, 0); n.add_child(um)
+			_cyl(n, 0.05, 2.4, Color(0.8, 0.8, 0.8), bp + Vector3(0, 1.2, 0)); _box(n, Vector3(0.5, 1.6, 0.4), Color(0.8, 0.6, 0.45), bp + Vector3(1.4, 0.8, 0.6))
+		_box(n, Vector3(0.4, 3.0, 240), Color(0.5, 0.5, 0.55), Vector3(-4, 1.5, 0))
+	if "road" in ex:
+		var rx := len * 0.62
+		_box(n, Vector3(14, 0.1, 180), Color(0.12, 0.12, 0.14), Vector3(rx, 0.43, 55))
+		for i in range(10): _box(n, Vector3(0.4, 0.05, 6), Color(0.95, 0.95, 0.95), Vector3(rx, 0.5, -30 + i * 16.0))
+		for cz in [-3.0, 20.0, 75.0, 120.0]:
+			var cc: Array = [Color(0.8, 0.15, 0.15), Color(0.2, 0.3, 0.7), Color(0.9, 0.9, 0.9)]
+			_box(n, Vector3(4.2, 1.5, 1.8), cc[int(cz) % 3] as Color, Vector3(rx + (2.5 if cz > 40.0 else -2.5), 0.9, cz))
+	if "jewel" in ex:
+		var sm := SphereMesh.new(); sm.radius = 46.0; sm.height = 92.0; sm.radial_segments = 24; sm.rings = 12
+		var sp := MeshInstance3D.new(); sp.mesh = sm; sp.material_override = _m(Color(0.7, 0.9, 0.95), 0.35); sp.position = Vector3(len * 0.30 - 120.0, 0, 300.0 + dz + 20.0); n.add_child(sp)
+		for i in range(8):
+			var a := TAU * float(i) / 8.0
+			var ct := CylinderMesh.new(); ct.top_radius = 0.3; ct.bottom_radius = 4.0; ct.height = 10.0
+			var cm2 := MeshInstance3D.new(); cm2.mesh = ct; cm2.material_override = _m(Color(0.1, 0.45, 0.2)); cm2.position = sp.position + Vector3(cos(a) * 20.0, 5.0, sin(a) * 20.0); n.add_child(cm2)
+	if "theme" in ex:
+		var tp := Vector3(len * 0.30 + len * 0.15, 0, 300.0 + dz - 60.0)
+		_cyl(n, 17.0, 3.0, Color(0.93, 0.94, 0.96), tp + Vector3(0, 31, 0)); _cyl(n, 8.0, 5.0, Color(0.3, 0.4, 0.5), tp + Vector3(0, 34.5, 0))
+		for lx in [-1.0, 1.0]:
+			for lz in [-1.0, 1.0]:
+				var lg := _box(n, Vector3(1.6, 34.0, 1.6), Color(0.9, 0.92, 0.95), tp + Vector3(float(lx) * 9.0, 15.0, float(lz) * 9.0)); lg.rotation_degrees = Vector3(float(lz) * 14.0, 0, -float(lx) * 14.0)
 
 func _local(lat: float, lon: float, clat: float, clon: float) -> Vector2:
 	return Vector2((lon - clon) * 111320.0 * cos(deg_to_rad(lat)), (clat - lat) * 110574.0)

@@ -1,0 +1,113 @@
+name: Build Store APK (signed release)
+
+# Сборка для магазинов (Uptodown и др.): релизная подпись вашим ключом, без токена Telegram и без самообновления.
+# Нужные секреты репозитория: KEYSTORE_B64 (ключ в base64), KEYSTORE_PASS, KEY_ALIAS.
+on:
+  workflow_dispatch:
+    inputs:
+      package_name:
+        description: Имя пакета (после публикации менять нельзя)
+        default: com.pilotsim.game
+      version_name:
+        description: Название версии
+        default: "1.0"
+      version_code:
+        description: Код версии (целое число, растёт с каждым выпуском)
+        default: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Логика игры для встроенного JS (sim.js)
+        run: node tools/buildsim.mjs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Проверка секретов подписи
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ]; then echo "::error::Не заданы секреты KEYSTORE_B64 / KEYSTORE_PASS / KEY_ALIAS"; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          keytool -list -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" > /dev/null
+
+      - name: Android SDK
+        run: |
+          export ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "build-tools;34.0.0" "platforms;android-34" "cmdline-tools;latest" >/dev/null
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+
+      - name: Расширение JSVM (QuickJS) для Android arm64
+        run: |
+          sudo apt-get install -y ninja-build >/dev/null 2>&1 || true
+          echo "NDK: $ANDROID_NDK_ROOT / $ANDROID_NDK_LATEST_HOME"
+          bash tools/build_ext.sh android
+          bash tools/build_ext.sh android32 || echo "arm32 ext failed"
+          ls -la godot/bin
+
+      - name: Godot 4.3 и шаблоны экспорта
+        run: |
+          V=4.3-stable
+          curl -sSL -o g.zip https://github.com/godotengine/godot/releases/download/$V/Godot_v${V}_linux.x86_64.zip
+          unzip -q g.zip && mv Godot_v${V}_linux.x86_64 godot-bin && chmod +x godot-bin
+          curl -sSL -o t.tpz https://github.com/godotengine/godot/releases/download/$V/Godot_v${V}_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
+          unzip -q t.tpz -d tpl && mv tpl/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.3.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$GITHUB_WORKSPACE/tools/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          sed -i 's/^          //' ~/.config/godot/editor_settings-4.3.tres
+          cat ~/.config/godot/editor_settings-4.3.tres
+
+      - name: Версия, пакет, архитектуры (одна универсальная сборка 32+64 бит)
+        run: |
+          sed -i "s/^version\/code=.*/version\/code=${{ inputs.version_code }}/; s/^version\/name=.*/version\/name=\"${{ inputs.version_name }}\"/; s/^package\/unique_name=.*/package\/unique_name=\"${{ inputs.package_name }}\"/" godot/export_presets.cfg
+          sed -i 's/^architectures\/armeabi-v7a=false/architectures\/armeabi-v7a=true/' godot/export_presets.cfg
+          printf '[b]\nnum=%s\ntag="store"\nstore=1\n' "${{ github.run_number }}" > godot/build.cfg
+          rm -f godot/tg.cfg
+
+      - name: Импорт и релизный экспорт
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/release.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.KEY_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          ./godot-bin --headless --path godot --import || true
+          ./godot-bin --headless --path godot --export-release "Android" "$GITHUB_WORKSPACE/pilot-sim-3d-store.apk"
+          ls -la pilot-sim-3d-store.apk
+
+      - name: Проверка подписи и отладочного флага
+        run: |
+          BT=$ANDROID_HOME/build-tools/34.0.0
+          $BT/apksigner verify --print-certs pilot-sim-3d-store.apk | head -5
+          if $BT/aapt dump badging pilot-sim-3d-store.apk | grep -q "application-debuggable"; then echo "::error::APK отладочный"; exit 1; fi
+          $BT/aapt dump badging pilot-sim-3d-store.apk | grep -E "^package|uses-permission|native-code"
+          if unzip -l pilot-sim-3d-store.apk | grep -q "tg.cfg"; then echo "::error::в APK попал tg.cfg"; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-sim-3d-store-apk
+          path: pilot-sim-3d-store.apk
