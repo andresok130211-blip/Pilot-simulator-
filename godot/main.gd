@@ -250,6 +250,7 @@ func _download_update() -> String:
 func _check_update() -> void:
 	var bc := ConfigFile.new()
 	if bc.load("res://build.cfg") != OK: return
+	if int(bc.get_value("b", "store", 0)) == 1: return   # сборка для магазина обновляется через магазин
 	var mine := int(bc.get_value("b", "num", 0)); var tag := str(bc.get_value("b", "tag", "godot-preview"))
 	var hr := HTTPRequest.new(); add_child(hr)
 	hr.request_completed.connect(func(_r, code, _h, rb):
