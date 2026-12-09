@@ -20,6 +20,7 @@ var orbit := 0.0
 var tiles
 var bld
 var geo
+var dem
 var orbit_up := 0.28
 var orbit_d := 1.5
 var clouds := []        # материалы облачных слоёв
@@ -127,6 +128,7 @@ func _build_terrain():
 	tiles = load("res://tiles.gd").new(); add_child(tiles); tiles.setup(mat)
 	bld = load("res://buildings.gd").new(); add_child(bld); bld.setup(mat)
 	geo = load("res://geo.gd").new(); add_child(geo); geo.setup(mat, bld.mat.shader)
+	dem = load("res://demtiles.gd").new(); add_child(dem); dem.setup([mat, bld.mat, bld.beam_mat, geo.mat])
 
 
 # ---------- облака ----------
@@ -1195,6 +1197,7 @@ func update_state(s: Dictionary, delta: float):
 	cur_ll = Vector2(lon, lat)
 	mat.set_shader_parameter("center_ll", cur_ll)
 	tiles.update_pos(lon, lat)
+	dem.update_pos(lon, lat)
 	bld.cities = cities
 	if bld.apts.size() != airports.size():
 		bld.apts = []
@@ -1240,7 +1243,7 @@ func update_state(s: Dictionary, delta: float):
 	var m := mini(4, ln.size())
 	for i in range(m):
 		var a = ln[i][1]
-		apt[i] = Vector4(float(a.lon), float(a.lat), float(a.elev), 0.0)
+		apt[i] = Vector4(float(a.lon), float(a.lat), float(a.elev), float(a.hd))
 	mat.set_shader_parameter("apt", apt); mat.set_shader_parameter("apt_n", m)
 	# города: 8 ближайших (по краю) -> шейдер
 	var cl := []

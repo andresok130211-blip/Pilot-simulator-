@@ -251,7 +251,7 @@ func _credits():
 			"Рельеф, здания и водоёмы — данные OpenStreetMap contributors (ODbL)",
 			"Текстуры травы — «grasslight-big» (three.js / OpenGameArt «dark-grass», CC BY 3.0); текстуры камня и шерсти — godot-demo-projects (MIT)",
 			"Персонажи — Mixamo и Ready Player Me (по условиям использования сервисов)",
-			"Метеоданные METAR — aviationweather.gov (NOAA); игра на движке Godot (MIT) и QuickJS (MIT)",
+			"Рельеф — Terrain Tiles (AWS Open Data: SRTM, GMTED, ETOPO1 и др.); метеоданные METAR — aviationweather.gov (NOAA); игра на движке Godot (MIT) и QuickJS (MIT)",
 			"Лицензия CC BY 4.0: https://creativecommons.org/licenses/by/4.0/"]:
 		var l := _lbl(t, 20, Color(0.85, 0.92, 1)); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; b.add_child(l)
 
