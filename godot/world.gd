@@ -1199,6 +1199,7 @@ func update_state(s: Dictionary, delta: float):
 	if bld.apts.size() != airports.size():
 		bld.apts = []
 		for a in airports: bld.apts.append([a.lon, a.lat])
+	bld.hdg = float(s.hdg)
 	bld.update(lon, lat, float(s.h), mat, float(mat.get_shader_parameter("night")))
 	geo.update(lon, lat, float(s.h), mat, float(mat.get_shader_parameter("night")))
 	var alt: float = s.alt
