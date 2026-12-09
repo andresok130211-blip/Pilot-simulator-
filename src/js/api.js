@@ -118,6 +118,8 @@ export function sim_state() {
 // положение точки локальной системы (x вдоль оси, z вправо) в широте/долготе — для отрисовки аэродромов
 // города (lon,lat,pop) в прямоугольнике вокруг маршрута — для рендера застройки
 export function sim_cities(o) { const out = []; for (const c of geoCities()) if (c.lon >= o.lo0 && c.lon <= o.lo1 && c.lat >= o.la0 && c.lat <= o.la1 && c.pop >= 40000) out.push([c.lon, c.lat, c.pop]); return out; }
+// рельеф и здания под самолётом (считает Godot): t — высота земли над уровнем моря под самолётом и впереди (1200/2600/4500 м), b — высота крыши здания (0 — нет)
+export function sim_terrain(o) { if (F) F.ext = o; }
 export function sim_ll(x, z) { return F ? llOf(F, x, z) : null; }
 // отладка: поставить самолёт в воздух (для скриншотов и тестов)
 export function sim_debug(o) {

@@ -147,6 +147,13 @@ func _finish(j: Dictionary) -> void:
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; mi.extra_cull_margin = 400.0; mi.custom_aabb = AABB(Vector3(-100, -200, -100), Vector3(3000, 600, 3000))
 	add_child(mi); cells[k].node = mi; cells[k].real = j.real
+	var rects: Array[Rect2] = []; var hs := PackedFloat32Array()
+	for e in j.list:
+		var pl: PackedVector2Array = e[1]
+		var mn := pl[0]; var mx := pl[0]
+		for q in pl: mn = mn.min(q); mx = mx.max(q)
+		rects.append(Rect2(mn, mx - mn)); hs.append(float(e[0]))
+	cells[k].rects = rects; cells[k].hs = hs; cells[k].polys = j.list
 
 # ---- данные ----
 func _from_real(k: String, data: Array) -> Array:
@@ -198,7 +205,7 @@ func _procedural(k: String) -> Array:
 			var core := clampf(1.0 - cdist / (1500.0 + 2500.0 * tall), 0.0, 1.0)
 			var hh := 7.0 + 9.0 * _hash(i, j + 5) + core * core * (30.0 + 55.0 * tall) * (0.4 + 0.6 * _hash(j, i + 9))
 			var sx := 24.0 + 26.0 * _hash(i + 3, j); var sy := 20.0 + 24.0 * _hash(i, j + 7)
-			var poly := PackedVector2Array([Vector2(px - sx * 0.5, py - sy * 0.5), Vector2(px + sx * 0.5, py - sy * 0.5), Vector2(px + sx * 0.5, py + sy * 0.5), Vector2(px - sx * 0.5, py + sy * 0.5)])
+			var poly := PackedVector2Array([Vector2(px - sx * 0.5, -(py - sy * 0.5)), Vector2(px + sx * 0.5, -(py - sy * 0.5)), Vector2(px + sx * 0.5, -(py + sy * 0.5)), Vector2(px - sx * 0.5, -(py + sy * 0.5))])
 			out.append([hh, poly])
 	return out
 
@@ -299,3 +306,16 @@ func set_poi(lon: float, lat: float) -> void:
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	poi_node = MeshInstance3D.new(); poi_node.mesh = m; poi_node.material_override = beam_mat; poi_node.extra_cull_margin = 2000.0; poi_node.custom_aabb = AABB(Vector3(-50, -200, -50), Vector3(100, 1200, 100))
 	add_child(poi_node)
+
+# высота крыши здания над землёй в точке (0, если здания нет) — для столкновений
+func roof_at(lon: float, lat: float) -> float:
+	var cx := int(floor(lon / STEP)); var cy := int(floor(lat / STEP))
+	var k := "%d_%d" % [cx, cy]
+	if not cells.has(k) or not cells[k].has("rects"): return 0.0
+	var o_lon := cx * STEP; var o_lat := cy * STEP
+	var p := Vector2((lon - o_lon) * 111320.0 * cos(deg_to_rad(o_lat)), (o_lat - lat) * 110574.0)
+	var rects: Array = cells[k].rects; var hs: PackedFloat32Array = cells[k].hs; var polys: Array = cells[k].polys
+	var best := 0.0
+	for i in range(rects.size()):
+		if (rects[i] as Rect2).grow(6.0).has_point(p) and hs[i] > best and Geometry2D.is_point_in_polygon(p, (polys[i] as Array)[1]): best = hs[i]
+	return best

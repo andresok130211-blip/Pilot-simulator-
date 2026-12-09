@@ -65,6 +65,7 @@ export const glideH = (distToTouch) => Math.max(0, distToTouch) * GS_TAN;
 
 const c0apOn = f => f.c.apOn;
 
+const _tw = { x: 0, z: 0 };
 export class Flight {
   constructor(o) {
     this.p = o.plane;
@@ -854,7 +855,11 @@ export class Flight {
     const n = this.L / (m * G);
     this.nz = n;
     if (n > this.stats.maxG) this.stats.maxG = n;
-    if (this.h < 1500 && this.h > 0.5 && this.airborneOnce && terrainAt(this, this.x, this.yPos) > this.h + 3) { this.finish('crash', 'Столкновение с землёй: самолёт врезался в гору.'); return; }
+    if (this.ext && this.airborneOnce && this.h > 0.5) {
+      toWorld(this.tf, this.x, this.yPos, _tw); const msl = this.h + this.world.ref(_tw.x), e = this.ext;
+      if (e.t[0] > msl + 4) { this.finish('crash', 'Столкновение с землёй: самолёт врезался в гору.'); return; }
+      if (e.b > 0 && e.b > msl + 1) { this.finish('crash', 'Столкновение со зданием.'); return; }
+    } else if (!this.ext && this.h < 1500 && this.h > 0.5 && this.airborneOnce && terrainAt(this, this.x, this.yPos) > this.h + 3) { this.finish('crash', 'Столкновение с землёй: самолёт врезался в гору.'); return; }
     if (this.h <= 0 && this.gamma <= 0.02) this.touchdown();
     else if (this.h < 0) this.h = 0;
     // пролетели
@@ -914,7 +919,8 @@ export class Flight {
       this._tw = 0.5; let th = false;
       if (!this.onGround && this.airborneOnce && this.h < 1800 && !this.ga) {
         const cp = Math.cos(this.psi), sp = Math.sin(this.psi);
-        for (const k of [1200, 2600, 4500]) { if (terrainAt(this, this.x + k * cp, this.yPos + k * sp) > this.h - 120 + (this.vs < -2 ? -this.vs * k / Math.max(this.v, 60) * 0.5 : 0)) { th = true; break; } }
+        toWorld(this.tf, this.x, this.yPos, _tw); const rf0 = this.world.ref(_tw.x);
+        for (const [ki, k] of [1200, 2600, 4500].entries()) { if ((this.ext ? this.ext.t[ki + 1] - rf0 : terrainAt(this, this.x + k * cp, this.yPos + k * sp)) > this.h - 120 + (this.vs < -2 ? -this.vs * k / Math.max(this.v, 60) * 0.5 : 0)) { th = true; break; } }
       }
       this._terrWarn = th;
     }

@@ -21,6 +21,8 @@ var tiles
 var bld
 var geo
 var dem
+var tcpu
+var _tc_n := 0
 var orbit_up := 0.28
 var orbit_d := 1.5
 var clouds := []        # материалы облачных слоёв
@@ -129,6 +131,7 @@ func _build_terrain():
 	bld = load("res://buildings.gd").new(); add_child(bld); bld.setup(mat)
 	geo = load("res://geo.gd").new(); add_child(geo); geo.setup(mat, bld.mat.shader)
 	dem = load("res://demtiles.gd").new(); add_child(dem); dem.setup([mat, bld.mat, bld.beam_mat, geo.mat])
+	tcpu = load("res://terrain_cpu.gd").new(); tcpu.setup(mat, dem)
 
 
 # ---------- облака ----------
@@ -1198,6 +1201,15 @@ func update_state(s: Dictionary, delta: float):
 	mat.set_shader_parameter("center_ll", cur_ll)
 	tiles.update_pos(lon, lat)
 	dem.update_pos(lon, lat)
+	_tc_n += 1
+	if tcpu != null and not bool(s.onGround) and (_tc_n % 3 == 0 or float(s.h) < 600.0):
+		var hr := deg_to_rad(float(s.hdg)); var cl := cos(deg_to_rad(lat))
+		var tt: Array = [snappedf(tcpu.height(lon, lat), 0.1)]
+		for kk in [1200.0, 2600.0, 4500.0]:
+			tt.append(snappedf(tcpu.height(lon + sin(hr) * kk / (111320.0 * cl), lat + cos(hr) * kk / 110574.0), 0.1))
+		var rf := 0.0
+		if float(s.h) < 400.0: rf = bld.roof_at(lon, lat)
+		Sim.g("sim_terrain", JSON.stringify({"t": tt, "b": (tt[0] + rf) if rf > 0.0 else 0.0}))
 	bld.cities = cities
 	if bld.apts.size() != airports.size():
 		bld.apts = []

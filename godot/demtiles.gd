@@ -106,3 +106,22 @@ func _compose() -> void:
 	for k in imgs.keys():
 		var p: PackedStringArray = (k as String).split("_")
 		if absi(int(p[0]) - cen.x) > 2 or absi(int(p[1]) - cen.y) > 2: imgs.erase(k)
+
+# высота в точке из подгруженных плиток: x — метры, y — вес (0 если плитки нет)
+func sample(lon: float, lat: float) -> Vector2:
+	if cen.x < 0 or comp == null: return Vector2.ZERO
+	var n := 1 << Z
+	var la := deg_to_rad(clampf(lat, -85.0, 85.0))
+	var mx := (lon + 180.0) / 360.0; var my := 0.5 - log(tan(PI / 4.0 + la / 2.0)) / (2.0 * PI)
+	var ux := (mx - float(cen.x - 1) / n) / (float(GRID) / n); var uy := (my - float(cen.y - 1) / n) / (float(GRID) / n)
+	var edge := minf(minf(ux, uy), minf(1.0 - ux, 1.0 - uy))
+	if edge <= 0.003: return Vector2.ZERO
+	var qx := ux * 768.0 - 0.5; var qy := uy * 768.0 - 0.5
+	var ix := floori(qx); var iy := floori(qy); var fx := qx - ix; var fy := qy - iy
+	var v: Array[float] = []
+	for o in [[0, 0], [1, 0], [0, 1], [1, 1]]:
+		var c := comp.get_pixel(clampi(ix + o[0], 0, 767), clampi(iy + o[1], 0, 767))
+		if c.a < 0.5: return Vector2.ZERO
+		v.append(c.r * 65280.0 + c.g * 255.0 + c.b * 0.99609375 - 32768.0)
+	var hv := maxf(0.0, lerpf(lerpf(v[0], v[1], fx), lerpf(v[2], v[3], fx), fy))
+	return Vector2(hv, smoothstep(0.003, 0.05, edge))
