@@ -307,7 +307,7 @@ func _settings():
 	_choice(b, "Погода", "wxLvl", ["штиль", "обычная", "сложная"], int(o.wxLvl))
 	_choice(b, "Время суток", "tod", ["случайно", "день", "закат", "ночь"], 0 if str(o.tod) == "rnd" else int(o.tod) + 1, true)
 	_choice(b, "Сезон", "season", ["лето", "осень", "зима"], int(o.season))
-	_toggle(b, "Придуманные дома в городах (если нет данных карты). Выкл — только настоящие здания", "fakebld", bool(o.get("fakebld", false)))
+	_toggle(b, "Придуманные дома в городах (если нет данных карты). Выкл — только настоящие здания", "fakebld", bool(o.get("fakebld", true)))
 	b.add_child(_lbl("Моя точка (дом, достопримечательность): широта, долгота — столб света и настоящие здания вокруг", 17, Color(0.8, 0.9, 1)))
 	poi_ed = LineEdit.new(); poi_ed.text = str(o.get("poi", "")); poi_ed.placeholder_text = "например 59.9343, 30.3351"
 	poi_ed.custom_minimum_size = Vector2(0, 52); poi_ed.add_theme_font_size_override("font_size", 22); b.add_child(poi_ed)

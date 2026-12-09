@@ -164,7 +164,7 @@ func _start(to := "", drill := ""):
 	if OS.has_feature("arm32"): qual = 0; world.set_shadows(false)
 	world.set_quality(qual)
 	world.geo.trees_on = qual >= 1
-	world.bld.procedural_on = bool(Sim.g("game_hub").opts.get("fakebld", false))
+	world.bld.procedural_on = bool(Sim.g("game_hub").opts.get("fakebld", true))
 	_apply_poi(false)
 	world.tiles.set_enabled(bool(Sim.g("game_hub").opts.get("sat", true)) and qual >= 1)
 	var lo0 := 999.0; var lo1 := -999.0; var la0 := 999.0; var la1 := -999.0
