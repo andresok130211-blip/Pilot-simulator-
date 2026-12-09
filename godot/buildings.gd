@@ -57,9 +57,19 @@ func update(lon: float, lat: float, alt: float, terrain_mat: ShaderMaterial, nig
 		var ay := int(floor(lat / STEP + uy * kk * 2000.0 / my))
 		for dx in range(-1, 2):
 			for dy in range(-1, 2): want["%d_%d" % [ax + dx, ay + dy]] = true
+	# вокруг ближайших аэропортов (до 30 км) всегда есть город: придуманная застройка, без сети
+	for a in apts:
+		var adx := (float(a[0]) - lon) * 111320.0 * cos(deg_to_rad(lat)); var ady := (float(a[1]) - lat) * 110574.0
+		if adx * adx + ady * ady > 30000.0 * 30000.0: continue
+		var ax0 := int(floor(float(a[0]) / STEP)); var ay0 := int(floor(float(a[1]) / STEP))
+		for dx in range(-5, 6):
+			for dy in range(-5, 6):
+				var kp := "%d_%d" % [ax0 + dx, ay0 + dy]
+				if not want.has(kp): want[kp] = false
 	for k in want.keys():
-		if not cells.has(k):
-			var q := (k as String).split("_"); _want(int(q[0]), int(q[1]), k)
+		var q := (k as String).split("_")
+		if not cells.has(k): _want(int(q[0]), int(q[1]), k, bool(want[k]))
+		elif bool(want[k]) and not cells[k].get("net", false): _upgrade(int(q[0]), int(q[1]), k)
 	for k in cells.keys():
 		var p: PackedStringArray = (k as String).split("_")
 		var keep := false
@@ -102,8 +112,18 @@ func _bounds(k: String) -> Array:
 	var p := k.split("_"); var x := int(p[0]); var y := int(p[1])
 	return [y * STEP, x * STEP, (y + 1) * STEP, (x + 1) * STEP]   # s, w, n, e
 
-func _want(x: int, y: int, k: String) -> void:
-	cells[k] = {"node": null, "real": false}
+func _upgrade(x: int, y: int, k: String) -> void:
+	# клетка была только придуманной, а теперь рядом самолёт — запрашиваем настоящие здания
+	cells[k].net = true
+	if FileAccess.file_exists("user://bld/%d_%d.json" % [x, y]):
+		var f := FileAccess.open("user://bld/%d_%d.json" % [x, y], FileAccess.READ)
+		var data = JSON.parse_string(f.get_as_text())
+		if data is Array and data.size() > 0: _queue(k, _from_real(k, data), true)
+		return
+	if online and not net_q.has(k): net_q.append(k)
+
+func _want(x: int, y: int, k: String, net := true) -> void:
+	cells[k] = {"node": null, "real": false, "net": net}
 	var path := "user://bld/%d_%d.json" % [x, y]
 	if FileAccess.file_exists(path):
 		var f := FileAccess.open(path, FileAccess.READ)
@@ -111,7 +131,7 @@ func _want(x: int, y: int, k: String) -> void:
 		if data is Array and data.size() > 0: _queue(k, _from_real(k, data), true); return
 		if data is Array: return   # кеш: в клетке зданий нет
 	if procedural_on: _queue(k, _procedural(k), false)
-	if online: net_q.append(k)
+	if online and net: net_q.append(k)
 
 func _queue(k: String, list: Array, real: bool) -> void:
 	if list.is_empty(): return
@@ -171,7 +191,7 @@ func _procedural(k: String) -> Array:
 			if r > best * 1.25: continue
 			var near_apt := false
 			for a in apts:
-				if Vector2((float(a[0]) - (o_lon + (float(i) + 0.5) * blk / (111320.0 * cl))) * 111320.0 * cl, (float(a[1]) - (o_lat + (float(j) + 0.5) * blk / 110574.0)) * 110574.0).length() < 4500.0: near_apt = true
+				if Vector2((float(a[0]) - (o_lon + (float(i) + 0.5) * blk / (111320.0 * cl))) * 111320.0 * cl, (float(a[1]) - (o_lat + (float(j) + 0.5) * blk / 110574.0)) * 110574.0).length() < 3000.0: near_apt = true
 			if near_apt: continue
 			var px := (float(i) + 0.5) * blk + (r - 0.5) * 12.0; var py := (float(j) + 0.5) * blk
 			var cdist := Vector2(px - w * 0.5 + cen.x * 0.0, py - h * 0.5).distance_to(cc)
