@@ -250,6 +250,18 @@ const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4}
 const MODEL_YAW := 90.0   # нос модели направлен по +X
 
 var ultra_on := true
+var snow_fx: GPUParticles3D
+var dust_fx: GPUParticles3D
+
+func _particles(sh: String, n: int, life: float, sz: float, col: Color) -> GPUParticles3D:
+	var g := GPUParticles3D.new(); g.amount = n; g.lifetime = life; g.preprocess = life; g.local_coords = false
+	g.visibility_aabb = AABB(Vector3(-60, -40, -60), Vector3(120, 80, 120)); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := ShaderMaterial.new(); pm.shader = load(sh); g.process_material = pm
+	var q := QuadMesh.new(); q.size = Vector2(sz, sz)
+	var m := StandardMaterial3D.new(); m.albedo_color = col; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	q.material = m; g.draw_pass_1 = q
+	g.position = Vector3(0, 6, -20); cam.add_child(g)
+	return g
 
 func _polish_plane(root: Node) -> void:
 	# металлический лак обшивки, блестящее остекление
@@ -317,6 +329,7 @@ func _cab_glow_tick() -> void:
 	cab_glow.light_energy = 0.9 if light_k > 0.9 else 0.5
 	
 func cockpit_tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> void:
+	_plumes_tick(thr)
 	ckp.set_active(cam_mode == 1)
 	_cab_glow_tick()
 	if cam_mode == 1: ckp.tick(s, thr, roll, stick, dt)
@@ -442,7 +455,29 @@ func _blink_light(pos: Vector3, col: Color, sz: float, strobe: bool, kind := "na
 	g.shaded = false; g.no_depth_test = false; g.transparent = true; mi.add_child(g)
 	if strobe: nav_blink.append(mi)
 
+var plumes: Array = []
+func _build_plumes(L: float) -> void:
+	plumes.clear()
+	var nt := NoiseTexture2D.new(); nt.noise = FastNoiseLite.new(); nt.width = 128; nt.height = 128; nt.seamless = true
+	var sh: Shader = load("res://shaders/packs/aircraft_physics_fx_pack_09/engine_exhaust_plume.gdshader")
+	for sd in [-1.0, 1.0]:
+		var mi := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(L * 0.05, L * 0.18)
+		mi.mesh = qm; mi.rotation_degrees = Vector3(90, 0, 0)
+		var sm := ShaderMaterial.new(); sm.shader = sh; sm.set_shader_parameter("plume_noise", nt); mi.material_override = sm
+		mi.position = Vector3(float(sd) * L * 0.125, -L * 0.03, L * 0.02 + L * 0.09); mi.visible = false
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plane.add_child(mi); plumes.append(mi)
+
+func _plumes_tick(thr0: Array) -> void:
+	var thr: Array = [0.9, 0.9] if "--thr" in OS.get_cmdline_user_args() else thr0
+	for i in range(plumes.size()):
+		var mi: MeshInstance3D = plumes[i]
+		var k := float(thr[mini(i, thr.size() - 1)]) if thr.size() > 0 else 0.0
+		mi.visible = ultra_on and k > 0.35
+		(mi.material_override as ShaderMaterial).set_shader_parameter("intensity", 0.5 + k * 2.5)
+
 func _build_lights(L: float) -> void:
+	_build_plumes(L)
 	nav_blink.clear(); lights_on = false
 	var ws := L * 0.44
 	_blink_light(Vector3(-ws, 0.1, L * 0.11), Color(1, 0.1, 0.1), 0.12, false)
@@ -1195,8 +1230,14 @@ func _weather_fx(s: Dictionary) -> void:
 		flash_t = 0.14 + randf() * 0.1
 	var fl := clampf(flash_t / 0.12, 0.0, 1.0) if flash_t > 0.0 else 0.0
 	env.ambient_light_energy = base_amb + fl * 2.2
-	rain_fx.emitting = rain > 0.1
+	var snowing := ("--snow" in OS.get_cmdline_user_args()) or (rain > 0.1 and float(wx.get("temp", 14.0)) <= 0.0)
+	rain_fx.emitting = rain > 0.1 and not snowing
 	rain_fx.amount = int(300 + 700 * rain)
+	if ultra_on:
+		if snow_fx == null: snow_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/snow_weather_particles.gdshader", 900, 9.0, 0.22, Color(1, 1, 1, 0.9))
+		snow_fx.emitting = snowing
+		if dust_fx == null: dust_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/windblown_dust_particles.gdshader", 250, 6.0, 0.25, Color(0.72, 0.64, 0.5, 0.25))
+		dust_fx.emitting = float(wx.get("spd", 0.0)) > 12.0 and rain < 0.1 and not snowing
 
 func update_state(s: Dictionary, delta: float):
 	_weather_fx(s)

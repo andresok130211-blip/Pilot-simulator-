@@ -8,6 +8,8 @@ uniform float turbulence : hint_range(0.0, 4.0) = 1.0;
 void start() {
     float seed = rand_from_seed(ivec2(NUMBER, RANDOM_SEED)).x;
     VELOCITY = normalize(wind_direction) * wind_strength + vec3(0.0, lift, 0.0);
+    uint s = RANDOM_SEED + uint(NUMBER) * 747796405u; s = (s ^ (s >> 16u)) * 2246822519u; uint s2 = (s ^ (s >> 13u)) * 3266489917u; uint s3 = (s2 ^ (s2 >> 16u)) * 668265263u;
+    TRANSFORM[3].xyz += vec3(float(s & 65535u) / 65535.0 - 0.5, float(s2 & 65535u) / 65535.0 * 4.0 - 4.0 * 0.5, float(s3 & 65535u) / 65535.0 - 0.5) * vec3(70.0, 1.0, 70.0);
     CUSTOM = vec4(seed, seed * 31.0, 0.0, 0.0);
 }
 
