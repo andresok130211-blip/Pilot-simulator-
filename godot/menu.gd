@@ -24,6 +24,12 @@ var t_id := -1
 var t_org := Vector2.ZERO
 var t_moved := false
 var t_sc := 0
+var hsc: ScrollContainer
+var t_h0 := 0
+var hg_i := -1
+var hg_scroll := 0
+var rec_mode := ""
+const UI := preload("res://ui.gd")
 
 func _ready():
 	layer = 5
@@ -83,6 +89,8 @@ func _render():
 		"hub": _hub()
 		"select": _select()
 		"hangar": _hangar()
+		"airports": _airports()
+		"more": _more()
 		"drill": _drill()
 		"school": _school()
 		"pre": _pre()
@@ -96,25 +104,107 @@ func _render():
 var upd_url := ""
 var upd_num := 0
 var upd_cb: Callable = func(): return "Не удалось"
+func _vs() -> Vector2:
+	return get_viewport().get_visible_rect().size
+
+func _scene(dim := 0.7, shift := 0.0) -> Control:
+	# полноэкранная сцена с фоном (без прокрутки): главная и ангар
+	if root: root.queue_free()
+	sc = null; hsc = null
+	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(root); root.theme = _theme()
+	var vs := _vs()
+	var pic := TextureRect.new(); pic.texture = load("res://assets/ui/menu_bg.jpg"); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_SCALE
+	var base := ColorRect.new(); base.color = Color(0.02, 0.05, 0.12); base.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(base)
+	root.add_child(pic); UI.cover(pic, vs, Vector2(1280, 640)); pic.position.x += shift
+	root.add_child(UI.side_shade(dim)); root.add_child(UI.shade(vs.y, 0.0, 0.55))
+	_fix.call_deferred()
+	return root
+
+func _at(c: Control, pos: Vector2, sz: Vector2) -> Control:
+	c.position = pos; c.size = sz; c.custom_minimum_size = sz; root.add_child(c); return c
+
+func _pill(parent: Control, text: String, col := Color(1, 0.82, 0.25)) -> void:
+	var l := Label.new(); l.text = text; l.add_theme_font_size_override("font_size", 24); l.add_theme_color_override("font_color", col); parent.add_child(l)
+
+func _topbar(h) -> void:
+	var vs := _vs()
+	var pn := PanelContainer.new(); pn.add_theme_stylebox_override("panel", UI.glass(Color(0.04, 0.09, 0.18, 0.7), 18))
+	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 18); pn.add_child(hb)
+	_pill(hb, "★ %d" % int(h.xp)); _pill(hb, str(h.moneyText), Color(1, 0.9, 0.5))
+	root.add_child(pn); pn.position = Vector2(vs.x - 430, 20); pn.size = Vector2(340, 56)
+
+func _tile(glyph: String, text: String, cb: Callable, gfs := 38, lfs := 19) -> Button:
+	var b := Button.new(); b.text = ""; b.mouse_filter = Control.MOUSE_FILTER_PASS; b.pressed.connect(cb)
+	var st := UI.glass(Color(0.06, 0.12, 0.24, 0.72), 18); b.add_theme_stylebox_override("normal", st); b.add_theme_stylebox_override("hover", st); b.add_theme_stylebox_override("pressed", UI.glass(Color(0.2, 0.4, 0.75, 0.85), 18))
+	var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(v)
+	var g := Label.new(); g.text = glyph; g.add_theme_font_size_override("font_size", gfs); g.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; g.add_theme_color_override("font_color", Color(0.85, 0.93, 1.0)); g.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(g)
+	var l := Label.new(); l.text = text; l.add_theme_font_size_override("font_size", lfs); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(l)
+	return b
+
+func _gold_btn(text: String, cb: Callable, fs := 32) -> Button:
+	var b := Button.new(); b.text = text; b.add_theme_font_size_override("font_size", fs); b.mouse_filter = Control.MOUSE_FILTER_PASS; b.pressed.connect(cb)
+	var g := UI.gold(); for n in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(n, g)
+	b.add_theme_color_override("font_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_pressed_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_disabled_color", Color(0.1, 0.07, 0.0, 0.6))
+	return b
+
 func _hub():
 	var h = Sim.g("game_hub")
-	var b := _frame("✈ Pilot Sim 3D")
+	_scene(0.72, 150.0)
+	var vs := _vs()
+	for i in range(2):
+		var t := Label.new(); t.text = "PILOT" if i == 0 else "SIMULATOR"; t.add_theme_font_override("font", UI.logo_font()); t.add_theme_font_size_override("font_size", 78)
+		t.add_theme_color_override("font_outline_color", Color(0.1, 0.25, 0.6)); t.add_theme_constant_override("outline_size", 7); t.position = Vector2(44, 6 + i * 78); root.add_child(t)
+	var tg := Label.new(); tg.text = "FLY  •  EXPLORE  •  ENJOY"; tg.add_theme_font_size_override("font_size", 20); tg.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0, 0.9)); tg.position = Vector2(50, 184); root.add_child(tg)
+	_topbar(h)
+	var gear := Button.new(); gear.text = "⚙"; gear.add_theme_font_size_override("font_size", 36); gear.mouse_filter = Control.MOUSE_FILTER_PASS; gear.pressed.connect(func(): scr = "settings"; _render())
+	var gst := UI.glass(Color(0.04, 0.09, 0.18, 0.7), 18); for n in ["normal", "hover", "pressed"]: gear.add_theme_stylebox_override(n, gst)
+	_at(gear, Vector2(vs.x - 76, 20), Vector2(56, 56))
+	# карточка приветствия
+	var card := PanelContainer.new(); card.add_theme_stylebox_override("panel", UI.glass(Color(0.04, 0.09, 0.18, 0.62), 20))
+	var cv := VBoxContainer.new(); card.add_child(cv)
+	var w := Label.new(); w.text = "Добро пожаловать, пилот!"; w.add_theme_font_size_override("font_size", 34); cv.add_child(w)
+	var sub := Label.new(); sub.text = "%s · %s (%s)  ·  рейсов %d, посадок %d" % [h.rank.name, h.city, h.loc, int(h.flights), int(h.landings)]; sub.add_theme_font_size_override("font_size", 20); sub.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0)); cv.add_child(sub)
+	_at(card, Vector2(40, 214), Vector2(580, 104))
+	_at(_gold_btn("✈   НАЧАТЬ ПОЛЁТ   ›", func(): scr = "select"; _render(), 34), Vector2(40, 330), Vector2(580, 84))
+	var di = Sim.g("game_daily_info")
+	var dl := _btn("Испытание дня  ·  %s" % ("лучшая посадка %.2f м/с" % float(di.best) if di.best != null else "ещё не пройдено"), func(): close(); start_flight.emit("", "daily"), 20)
+	_at(dl, Vector2(40, 424), Vector2(580, 46))
 	if upd_url != "":
-		var ub: Button = _btn("⬇ Вышло обновление (сборка %d). Нажмите — скачаю и предложу установить" % upd_num, func(): pass, 22)
+		var ub: Button = _btn("⬇ Вышло обновление (сборка %d). Нажмите — скачаю и предложу установить" % upd_num, func(): pass, 18)
 		ub.pressed.connect(func(): ub.text = str(upd_cb.call()))
 		var us := StyleBoxFlat.new(); us.bg_color = Color(0.1, 0.55, 0.25); us.set_corner_radius_all(14); ub.add_theme_stylebox_override("normal", us)
-		b.add_child(ub)
-	b.add_child(_lbl("%s · %d XP     %s     %s (%s)     %s" % [h.rank.name, int(h.xp), h.moneyText, h.city, h.loc, h.short], 24))
-	b.add_child(_lbl("Рейсов: %d · Посадок: %d · Пассажиров: %d · Репутация: %d · Усталость: %d%%" % [int(h.flights), int(h.landings), int(h.pax), int(h.rep), int(h.fatigue)], 20, Color(0.7, 0.8, 0.95)))
-	var go := _btn("ВЫБРАТЬ РЕЙС ✈", func(): scr = "select"; _render(), 34); go.custom_minimum_size = Vector2(0, 96); var gs := StyleBoxFlat.new(); gs.bg_color = Color(0.13, 0.5, 0.9); gs.set_corner_radius_all(18); go.add_theme_stylebox_override("normal", gs); b.add_child(go)
-	var di = Sim.g("game_daily_info")
-	var dl := _btn("Испытание дня  ·  %s" % ("лучшая посадка %.2f м/с" % float(di.best) if di.best != null else "ещё не пройдено"), func(): close(); start_flight.emit("", "D:"), 24)
-	b.add_child(dl)
+		_at(ub, Vector2(640, 214), Vector2(vs.x - 680, 56))
+	# плитки
+	var items := [["✈", "Выбор самолёта", "hangar"], ["◎", "Аэропорты", "airports"], ["➤", "Маршруты", "select"], ["✎", "Обучение", "school"], ["★", "Достижения", "ach"], ["◷", "История полётов", "hist"], ["•••", "Ещё", "more"]]
+	var gap := 10.0; var tw := (vs.x - 48.0 - gap * 6.0) / 7.0
+	for i in range(items.size()):
+		var it: Array = items[i]; var sc_to: String = it[2]
+		var t := _tile(str(it[0]), str(it[1]), func():
+			if sc_to == "ach" or sc_to == "hist": rec_mode = sc_to; scr = "records"
+			else: scr = sc_to
+			_render())
+		_at(t, Vector2(24.0 + i * (tw + gap), vs.y - 150.0), Vector2(tw, 106))
+	var ft := Label.new(); ft.text = "Andresok Games"; ft.add_theme_font_size_override("font_size", 20); ft.add_theme_color_override("font_color", Color(0.85, 0.92, 1, 0.9)); ft.position = Vector2(30, vs.y - 34); root.add_child(ft)
+	var fv := Label.new(); fv.text = "Pilot Simulator v1.0"; fv.add_theme_font_size_override("font_size", 18); fv.add_theme_color_override("font_color", Color(0.7, 0.8, 0.95, 0.8)); fv.position = Vector2(vs.x - 230, vs.y - 34); root.add_child(fv)
+
+func _more():
+	var h = Sim.g("game_hub")
+	var b := _frame("Ещё", "hub")
 	var r := _row(); b.add_child(r)
-	for it in [["Ангар", "hangar"], ["Школа", "school"], ["Тренажёр ЧП", "drill"], ["Рекорды", "records"], ["Настройки", "settings"], ["Отзыв", "feedback"], ["Авторы", "credits"]]:
-		var bb := _btn(it[0], func(): scr = it[1]; _render()); bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(bb)
+	for it in [["Тренажёр ЧП", "drill"], ["Настройки", "settings"], ["Отзыв", "feedback"], ["Авторы", "credits"]]:
+		var sc_to: String = it[1]
+		var bb := _btn(str(it[0]), func(): scr = sc_to; _render(), 24); bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(bb)
+	b.add_child(_lbl("Рейсов: %d · Посадок: %d · Пассажиров: %d · Репутация: %d · Усталость: %d%%" % [int(h.flights), int(h.landings), int(h.pax), int(h.rep), int(h.fatigue)], 22))
 	if int(h.fatigue) >= 25:
 		b.add_child(_btn("Отдых (−усталость) — 40 000 ₽", func(): Sim.g("game_rest"); Sim.persist(); _render()))
+
+func _airports():
+	var h = Sim.g("game_hub")
+	var b := _frame("Аэропорты", "hub")
+	b.add_child(_lbl("Вы находитесь: %s (%s). Новый аэропорт открывается рейсом: выберите маршрут." % [h.city, h.loc], 22))
+	for a in Sim.data.airports:
+		var cur: bool = a.id == h.loc
+		b.add_child(_lbl("%s%s (%s) — %s · полоса %d м · высота %d м" % ["▶ " if cur else "", a.name, a.id, a.city, int(a.rwy), int(a.elev)], 22, Color(1, 0.9, 0.5) if cur else Color(0.88, 0.93, 1.0)))
 
 # ---------- выбор рейса ----------
 func _select():
@@ -135,29 +225,101 @@ func _select():
 		var go := _btn("ЛЕТЕТЬ ✈", func(): pre = Sim.g("game_preflight", JSON.stringify(sel_to)); pf_i = {"f": 1, "c": 1, "flex": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; walk_request.emit(), 34); go.custom_minimum_size = Vector2(0, 80); b.add_child(go)
 
 # ---------- ангар ----------
+func _nav(active: String) -> void:
+	var vs := _vs()
+	var bar := PanelContainer.new(); bar.add_theme_stylebox_override("panel", UI.glass(Color(0.03, 0.07, 0.14, 0.82), 20))
+	_at(bar, Vector2(20, vs.y - 96), Vector2(vs.x - 40, 80))
+	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 6); hb.set_anchors_preset(Control.PRESET_FULL_RECT); bar.add_child(hb)
+	for it in [["⌂", "Главная", "hub"], ["✈", "Ангар", "hangar"], ["➤", "Полёты", "select"], ["★", "Карьера", "records"], ["⚙", "Настройки", "settings"]]:
+		var to: String = it[2]
+		var t := _tile(str(it[0]), str(it[1]), func(): rec_mode = ""; scr = to; _render(), 28, 17)
+		t.custom_minimum_size = Vector2(110, 60)
+		var sel: bool = to == active
+		var st := UI.glass(Color(0.99, 0.72, 0.1, 0.22) if sel else Color(0, 0, 0, 0), 14, Color(1, 0.8, 0.2, 0.9) if sel else Color(0, 0, 0, 0))
+		t.add_theme_stylebox_override("normal", st); t.add_theme_stylebox_override("hover", st)
+		hb.add_child(t)
+
 func _hangar():
 	var d = Sim.g("game_hangar")
-	var b := _frame("Ангар", "hub")
-	b.add_child(_lbl("%s   ⭐ репутация %d" % [_rub(d.money), int(d.rep)], 24))
-	var cr := _row(); b.add_child(cr)
-	var bc := _btn("Экипажи: %d/5 · нанять %s" % [int(d.crews), _rub(d.crewCost)], func(): Sim.g("game_crew"); Sim.persist(); _render(), 20); bc.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cr.add_child(bc)
-	var bp := _btn("Второй пилот: %s" % ("вкл" if d.copilot else "выкл"), func(): Sim.g("game_copilot"); Sim.persist(); _render(), 20); bp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cr.add_child(bp)
-	for p in d.planes:
-		var pn := PanelContainer.new(); b.add_child(pn)
-		var v := VBoxContainer.new(); pn.add_child(v)
-		v.add_child(_lbl("%s%s" % [p.name, "  ✔ выбран" if p.cur else ""], 26, Color(1, 1, 1)))
-		v.add_child(_lbl("%d мест · дальность ≈ %d км · полоса от %d м%s" % [int(p.seats), int(p.range), int(p.minRwy), ("  · износ %d%%" % int(p.wear)) if (p.own or p.leased) else ""], 19, Color(0.7, 0.8, 0.95)))
-		v.add_child(_lbl(str(p.desc), 18, Color(0.6, 0.7, 0.85)))
-		var r := _row(); v.add_child(r)
-		var pid_v: String = str(p.id)
-		r.add_child(_btn("👁 Осмотреть (снаружи и кабина)", func(): close(); view_plane.emit(pid_v), 20))
-		if p.own or p.leased:
-			if not p.cur: r.add_child(_btn("Выбрать", func(): Sim.g("game_set_plane", JSON.stringify(p.id)); Sim.persist(); _render(), 20))
-			if p.leased: r.add_child(_lbl("аренда: ещё %d рейс." % int(p.leaseLeft), 18))
-			if p.wear > 0: r.add_child(_btn("ТО %s" % _rub(p.maint), func(): Sim.g("game_maint", JSON.stringify(p.id)); Sim.persist(); _render(), 20))
+	var h = Sim.g("game_hub")
+	var vs := _vs()
+	if hg_i < 0 or hg_i >= d.planes.size():
+		hg_i = 0
+		for i in range(d.planes.size()):
+			if d.planes[i].cur: hg_i = i
+	var p = d.planes[hg_i]
+	if hsc: hg_scroll = hsc.scroll_horizontal
+	_scene(0.8)
+	var t := Label.new(); t.text = "Ангар"; t.add_theme_font_size_override("font_size", 46); t.position = Vector2(34, 8); root.add_child(t)
+	var st := Label.new(); st.text = "Выберите самолёт для полёта"; st.add_theme_font_size_override("font_size", 20); st.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0)); st.position = Vector2(38, 66); root.add_child(st)
+	_topbar(h)
+	# крупно выбранный самолёт
+	var nm := Label.new(); nm.text = str(p.name); nm.add_theme_font_override("font", UI.logo_font()); nm.add_theme_font_size_override("font_size", 50); nm.add_theme_color_override("font_outline_color", Color(0.05, 0.15, 0.4)); nm.add_theme_constant_override("outline_size", 6)
+	nm.position = Vector2(34, 100); root.add_child(nm)
+	var ds := Label.new(); ds.text = str(p.desc); ds.add_theme_font_size_override("font_size", 19); ds.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0)); ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_at(ds, Vector2(38, 170), Vector2(700, 46))
+	# три карточки
+	var wear := float(p.wear) if (p.own or p.leased) else 0.0
+	var cards := [["СОСТОЯНИЕ", "%d%%" % int(100.0 - wear), 1.0 - wear / 100.0, Color(0.3, 0.85, 0.4)], ["ДАЛЬНОСТЬ", "%s км" % _num(p.range), clampf(float(p.range) / 14000.0, 0.05, 1.0), Color(0.3, 0.6, 1.0)], ["ВМЕСТИМОСТЬ", "%d пасс." % int(p.seats), clampf(float(p.seats) / 400.0, 0.05, 1.0), Color(0.3, 0.6, 1.0)]]
+	var cw := minf(300.0, (vs.x - 80.0) / 3.0 - 10.0)
+	for i in range(3):
+		var c: Array = cards[i]
+		var pn := PanelContainer.new(); pn.add_theme_stylebox_override("panel", UI.glass(Color(0.04, 0.09, 0.18, 0.7), 16))
+		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 2); pn.add_child(v)
+		var l1 := Label.new(); l1.text = str(c[0]); l1.add_theme_font_size_override("font_size", 16); l1.add_theme_color_override("font_color", Color(0.7, 0.8, 0.95)); v.add_child(l1)
+		var l2 := Label.new(); l2.text = str(c[1]); l2.add_theme_font_size_override("font_size", 30); v.add_child(l2)
+		var pb := ProgressBar.new(); pb.min_value = 0.0; pb.max_value = 1.0; pb.value = float(c[2]); pb.show_percentage = false; pb.custom_minimum_size = Vector2(0, 8)
+		var fl := StyleBoxFlat.new(); fl.bg_color = c[3]; fl.set_corner_radius_all(4); pb.add_theme_stylebox_override("fill", fl)
+		var bgs := StyleBoxFlat.new(); bgs.bg_color = Color(1, 1, 1, 0.15); bgs.set_corner_radius_all(4); pb.add_theme_stylebox_override("background", bgs); v.add_child(pb)
+		_at(pn, Vector2(30.0 + i * (cw + 14.0), 222), Vector2(cw, 92))
+	# действия
+	var ar := HBoxContainer.new(); ar.add_theme_constant_override("separation", 8)
+	var pid_v: String = str(p.id)
+	ar.add_child(_btn("◉ Осмотреть", func(): close(); view_plane.emit(pid_v), 18))
+	if (p.own or p.leased) and p.wear > 0: ar.add_child(_btn("ТО %s" % _rub(p.maint), func(): Sim.g("game_maint", JSON.stringify(pid_v)); Sim.persist(); _render(), 18))
+	if not (p.own or p.leased):
+		var ls := _btn("Аренда 5 рейсов %s" % _rub(p.lease), func(): Sim.g("game_lease", JSON.stringify(pid_v)); Sim.persist(); _render(), 18); ls.disabled = d.money < p.lease; ar.add_child(ls)
+	ar.add_child(_btn("Экипажи %d/5 · %s" % [int(d.crews), _rub(d.crewCost)], func(): Sim.g("game_crew"); Sim.persist(); _render(), 18))
+	ar.add_child(_btn("Второй пилот: %s" % ("вкл" if d.copilot else "выкл"), func(): Sim.g("game_copilot"); Sim.persist(); _render(), 18))
+	for bb in ar.get_children(): (bb as Button).custom_minimum_size = Vector2(0, 46)
+	_at(ar, Vector2(30, 324), Vector2(vs.x - 60, 46))
+	# карточки самолётов
+	hsc = ScrollContainer.new(); hsc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; hsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); hsc.add_child(row)
+	for i in range(d.planes.size()):
+		var q = d.planes[i]; var idx := i
+		var cb := Button.new(); cb.mouse_filter = Control.MOUSE_FILTER_PASS; cb.custom_minimum_size = Vector2(206, 118); cb.pressed.connect(func(): hg_i = idx; _render())
+		var sel := i == hg_i
+		var sb := UI.glass(Color(0.06, 0.12, 0.24, 0.8), 16, Color(1, 0.8, 0.2, 0.95) if sel else Color(0.7, 0.8, 1.0, 0.25))
+		if sel: sb.set_border_width_all(3)
+		for n in ["normal", "hover", "pressed"]: cb.add_theme_stylebox_override(n, sb)
+		var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.offset_left = 12; v.offset_top = 8; v.offset_right = -8; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; cb.add_child(v)
+		var a1 := Label.new(); a1.text = str(q.short); a1.add_theme_font_size_override("font_size", 26); a1.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(a1)
+		var a2 := Label.new(); a2.add_theme_font_size_override("font_size", 17); a2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if q.own or q.leased:
+			a2.text = ("● Готов" if q.wear < 60 else "● Нужно ТО") + ("  ✔" if q.cur else ""); a2.add_theme_color_override("font_color", Color(0.4, 0.9, 0.5) if q.wear < 60 else Color(1, 0.8, 0.3))
 		else:
-			var by := _btn("Купить %s" % _rub(p.price), func(): Sim.g("game_buy", JSON.stringify(p.id)); Sim.persist(); _render(), 20); by.disabled = d.money < p.price; r.add_child(by)
-			var ls := _btn("Аренда на 5 рейсов %s" % _rub(p.lease), func(): Sim.g("game_lease", JSON.stringify(p.id)); Sim.persist(); _render(), 20); ls.disabled = d.money < p.lease; r.add_child(ls)
+			a2.text = "🔒 " + _rub(q.price); a2.add_theme_color_override("font_color", Color(1, 0.85, 0.4))
+		v.add_child(a2)
+		var a3 := Label.new(); a3.text = "%d мест · %s км" % [int(q.seats), _num(q.range)]; a3.add_theme_font_size_override("font_size", 16); a3.add_theme_color_override("font_color", Color(0.7, 0.8, 0.95)); a3.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(a3)
+		row.add_child(cb)
+	_at(hsc, Vector2(24, 380), Vector2(vs.x - 48, 124))
+	var sv := hg_scroll; hsc.set_deferred("scroll_horizontal", sv)
+	# нижняя панель: переходы и главная кнопка
+	_nav("hangar")
+	var act: Button
+	if p.own or p.leased:
+		act = _gold_btn("ВЫБРАН ✔" if p.cur else "ВЫБРАТЬ САМОЛЁТ", func(): Sim.g("game_set_plane", JSON.stringify(pid_v)); Sim.persist(); _render(), 26); act.disabled = p.cur
+	else:
+		act = _gold_btn("КУПИТЬ %s" % _rub(p.price), func(): Sim.g("game_buy", JSON.stringify(pid_v)); Sim.persist(); _render(), 24); act.disabled = d.money < p.price
+	_at(act, Vector2(vs.x - 340, vs.y - 90), Vector2(310, 68))
+
+func _num(n) -> String:
+	var s := str(int(n)); var out := ""; var c := 0
+	for i in range(s.length() - 1, -1, -1):
+		out = s[i] + out; c += 1
+		if c % 3 == 0 and i > 0: out = " " + out
+	return out
 
 func _rub(n) -> String:
 	var s := str(int(n)); var out := ""
@@ -227,17 +389,19 @@ func _drill():
 # ---------- рекорды ----------
 func _records():
 	var h = Sim.g("game_hub")
-	var b := _frame("Рекорды", "hub")
+	var b := _frame("Достижения" if rec_mode == "ach" else ("История полётов" if rec_mode == "hist" else "Рекорды"), "hub")
 	var st = h.stat
 	b.add_child(_lbl("Рейсов: %d · Налёт, ч: %.1f · Серия 4★+: %d (лучшая %d) · Дальше всего: %d км" % [int(h.flights), float(st.min) / 60.0, int(st.streak), int(st.best), int(st.maxKm)], 22))
-	b.add_child(_lbl("Лучшие посадки", 26, Color(1, 1, 1)))
-	if h.top.is_empty(): b.add_child(_lbl("Пока нет посадок."))
-	var i := 1
-	for t in h.top:
-		b.add_child(_lbl("%d. %s · %s — %.2f м/с" % [i, t.pl, t.ap, float(t.sink)], 22)); i += 1
-	b.add_child(_lbl("Журнал полётов", 26, Color(1, 1, 1)))
-	if h.journal.is_empty(): b.add_child(_lbl("Пока пусто."))
-	for j in h.journal:
+	if rec_mode != "hist":
+		b.add_child(_lbl("Лучшие посадки", 26, Color(1, 1, 1)))
+		if h.top.is_empty(): b.add_child(_lbl("Пока нет посадок."))
+		var i := 1
+		for t in h.top:
+			b.add_child(_lbl("%d. %s · %s — %.2f м/с" % [i, t.pl, t.ap, float(t.sink)], 22)); i += 1
+	if rec_mode != "ach":
+		b.add_child(_lbl("Журнал полётов", 26, Color(1, 1, 1)))
+		if h.journal.is_empty(): b.add_child(_lbl("Пока пусто."))
+	for j in (h.journal if rec_mode != "ach" else []):
 		var sk := "" if j.sink == null else " · %.2f м/с" % float(j.sink)
 		b.add_child(_lbl("%s → %s · %s · %s%s · %d км · %d мин · %s" % [j.a, j.b, j.pl, str(j.t), sk, int(j.km), int(j.min), str(j.net)], 18, Color(0.75, 0.85, 1)))
 
@@ -409,6 +573,7 @@ func _tap(p: Vector2) -> void:
 		var b: BaseButton = bs[i]
 		if not b.get_global_rect().has_point(p): continue
 		if sc and sc.is_ancestor_of(b) and not sc.get_global_rect().has_point(p): continue
+		if hsc and is_instance_valid(hsc) and hsc.is_ancestor_of(b) and not hsc.get_global_rect().has_point(p): continue
 		if b is OptionButton: (b as OptionButton).show_popup()
 		elif b.toggle_mode: b.button_pressed = not b.button_pressed
 		else: b.pressed.emit()
@@ -418,13 +583,14 @@ func _input(e: InputEvent) -> void:
 	if root == null or not is_instance_valid(root): return
 	if e is InputEventScreenTouch:
 		if e.pressed and t_id < 0:
-			t_id = e.index; t_org = e.position; t_moved = false; t_sc = sc.scroll_vertical if sc else 0
+			t_id = e.index; t_org = e.position; t_moved = false; t_sc = sc.scroll_vertical if sc else 0; t_h0 = hsc.scroll_horizontal if hsc and is_instance_valid(hsc) else 0
 		elif not e.pressed and e.index == t_id:
 			t_id = -1
 			if not t_moved: _tap(e.position)
 	elif e is InputEventScreenDrag and e.index == t_id:
 		if (e.position - t_org).length() > 16.0: t_moved = true
 		if t_moved and sc: sc.scroll_vertical = t_sc - int(e.position.y - t_org.y)
+		if t_moved and hsc and is_instance_valid(hsc) and hsc.get_global_rect().has_point(t_org): hsc.scroll_horizontal = t_h0 - int(e.position.x - t_org.x)
 
 var real_metar := ""
 func _fetch_metar() -> void:
