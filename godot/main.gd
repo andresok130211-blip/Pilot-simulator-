@@ -57,6 +57,7 @@ func _ready():
 	await get_tree().process_frame
 	menu = load("res://menu.gd").new(); menu.name = "Menu"; add_child(menu)
 	menu.start_flight.connect(func(to, drill): _start(to, drill))
+	menu.world_ref = world
 	menu.walk_request.connect(_walk)
 	menu.view_plane.connect(_view)
 	menu.replay_request.connect(_replay)
