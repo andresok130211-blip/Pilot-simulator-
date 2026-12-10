@@ -329,6 +329,7 @@ func _cab_glow_tick() -> void:
 	cab_glow.light_energy = 0.9 if light_k > 0.9 else 0.5
 	
 func cockpit_tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> void:
+	_plumes_tick(thr)
 	ckp.set_active(cam_mode == 1)
 	_cab_glow_tick()
 	if cam_mode == 1: ckp.tick(s, thr, roll, stick, dt)
@@ -454,7 +455,29 @@ func _blink_light(pos: Vector3, col: Color, sz: float, strobe: bool, kind := "na
 	g.shaded = false; g.no_depth_test = false; g.transparent = true; mi.add_child(g)
 	if strobe: nav_blink.append(mi)
 
+var plumes: Array = []
+func _build_plumes(L: float) -> void:
+	plumes.clear()
+	var nt := NoiseTexture2D.new(); nt.noise = FastNoiseLite.new(); nt.width = 128; nt.height = 128; nt.seamless = true
+	var sh: Shader = load("res://shaders/packs/aircraft_physics_fx_pack_09/engine_exhaust_plume.gdshader")
+	for sd in [-1.0, 1.0]:
+		var mi := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(L * 0.05, L * 0.18)
+		mi.mesh = qm; mi.rotation_degrees = Vector3(90, 0, 0)
+		var sm := ShaderMaterial.new(); sm.shader = sh; sm.set_shader_parameter("plume_noise", nt); mi.material_override = sm
+		mi.position = Vector3(float(sd) * L * 0.125, -L * 0.03, L * 0.02 + L * 0.09); mi.visible = false
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plane.add_child(mi); plumes.append(mi)
+
+func _plumes_tick(thr0: Array) -> void:
+	var thr: Array = [0.9, 0.9] if "--thr" in OS.get_cmdline_user_args() else thr0
+	for i in range(plumes.size()):
+		var mi: MeshInstance3D = plumes[i]
+		var k := float(thr[mini(i, thr.size() - 1)]) if thr.size() > 0 else 0.0
+		mi.visible = ultra_on and k > 0.35
+		(mi.material_override as ShaderMaterial).set_shader_parameter("intensity", 0.5 + k * 2.5)
+
 func _build_lights(L: float) -> void:
+	_build_plumes(L)
 	nav_blink.clear(); lights_on = false
 	var ws := L * 0.44
 	_blink_light(Vector3(-ws, 0.1, L * 0.11), Color(1, 0.1, 0.1), 0.12, false)
