@@ -250,6 +250,18 @@ const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4}
 const MODEL_YAW := 90.0   # нос модели направлен по +X
 
 var ultra_on := true
+var snow_fx: GPUParticles3D
+var dust_fx: GPUParticles3D
+
+func _particles(sh: String, n: int, life: float, sz: float, col: Color) -> GPUParticles3D:
+	var g := GPUParticles3D.new(); g.amount = n; g.lifetime = life; g.preprocess = life; g.local_coords = false
+	g.visibility_aabb = AABB(Vector3(-60, -40, -60), Vector3(120, 80, 120)); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := ShaderMaterial.new(); pm.shader = load(sh); g.process_material = pm
+	var q := QuadMesh.new(); q.size = Vector2(sz, sz)
+	var m := StandardMaterial3D.new(); m.albedo_color = col; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	q.material = m; g.draw_pass_1 = q
+	g.position = Vector3(0, 6, -20); cam.add_child(g)
+	return g
 
 func _polish_plane(root: Node) -> void:
 	# металлический лак обшивки, блестящее остекление
@@ -1195,8 +1207,14 @@ func _weather_fx(s: Dictionary) -> void:
 		flash_t = 0.14 + randf() * 0.1
 	var fl := clampf(flash_t / 0.12, 0.0, 1.0) if flash_t > 0.0 else 0.0
 	env.ambient_light_energy = base_amb + fl * 2.2
-	rain_fx.emitting = rain > 0.1
+	var snowing := ("--snow" in OS.get_cmdline_user_args()) or (rain > 0.1 and float(wx.get("temp", 14.0)) <= 0.0)
+	rain_fx.emitting = rain > 0.1 and not snowing
 	rain_fx.amount = int(300 + 700 * rain)
+	if ultra_on:
+		if snow_fx == null: snow_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/snow_weather_particles.gdshader", 900, 9.0, 0.22, Color(1, 1, 1, 0.9))
+		snow_fx.emitting = snowing
+		if dust_fx == null: dust_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/windblown_dust_particles.gdshader", 250, 6.0, 0.25, Color(0.72, 0.64, 0.5, 0.25))
+		dust_fx.emitting = float(wx.get("spd", 0.0)) > 12.0 and rain < 0.1 and not snowing
 
 func update_state(s: Dictionary, delta: float):
 	_weather_fx(s)
