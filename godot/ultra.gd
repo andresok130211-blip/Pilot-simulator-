@@ -1,0 +1,41 @@
+extends CanvasLayer
+# Ультра-графика: экранные шейдеры из паков (тонмап, motion blur, стекло кабины)
+var world: Node
+var tone: ColorRect
+var blur: ColorRect
+var glass: ColorRect
+var last_yaw := 0.0
+var bv := Vector2.ZERO
+
+func _init() -> void:
+	layer = 1
+
+func _rect(path: String) -> ColorRect:
+	var r := ColorRect.new(); r.set_anchors_preset(Control.PRESET_FULL_RECT); r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh: Shader = load(path)
+	if sh == null: return r
+	var m := ShaderMaterial.new(); m.shader = sh; r.material = m; add_child(r)
+	return r
+
+func _ready() -> void:
+	blur = _rect("res://shaders/packs/cinematic_camera_pack_08/camera_motion_blur.gdshader")
+	tone = _rect("res://shaders/packs/ultra_both_shader_pack_02/cinematic_tonemap.gdshader")
+	glass = _rect("res://shaders/packs/cinematic_camera_pack_08/cockpit_glass_overlay.gdshader")
+	if tone.material: (tone.material as ShaderMaterial).set_shader_parameter("exposure", 1.0)
+	if glass.material:
+		var nt := NoiseTexture2D.new(); nt.noise = FastNoiseLite.new(); nt.width = 256; nt.height = 256; nt.seamless = true
+		(glass.material as ShaderMaterial).set_shader_parameter("dirt_texture", nt)
+	if blur.material: (blur.material as ShaderMaterial).set_shader_parameter("intensity", 0.0)
+
+func set_on(on: bool) -> void:
+	visible = on
+
+func tick(cam_mode: int, yaw_rate: float, dt: float) -> void:
+	if not visible: return
+	if glass: glass.visible = cam_mode == 1
+	var target := Vector2(clampf(yaw_rate * 0.02, -0.02, 0.02), 0.0)
+	bv = bv.lerp(target, clampf(dt * 6.0, 0.0, 1.0))
+	if blur and blur.material:
+		var m := blur.material as ShaderMaterial
+		m.set_shader_parameter("blur_vector", bv)
+		m.set_shader_parameter("intensity", clampf(bv.length() * 40.0, 0.0, 0.8))

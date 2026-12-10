@@ -20,6 +20,9 @@ var orbit := 0.0
 var tiles
 var bld
 var geo
+var dem
+var tcpu
+var _tc_n := 0
 var orbit_up := 0.28
 var orbit_d := 1.5
 var clouds := []        # материалы облачных слоёв
@@ -127,6 +130,8 @@ func _build_terrain():
 	tiles = load("res://tiles.gd").new(); add_child(tiles); tiles.setup(mat)
 	bld = load("res://buildings.gd").new(); add_child(bld); bld.setup(mat)
 	geo = load("res://geo.gd").new(); add_child(geo); geo.setup(mat, bld.mat.shader)
+	dem = load("res://demtiles.gd").new(); add_child(dem); dem.setup([mat, bld.mat, bld.beam_mat, geo.mat])
+	tcpu = load("res://terrain_cpu.gd").new(); tcpu.setup(mat, dem)
 
 
 # ---------- облака ----------
@@ -244,6 +249,8 @@ const AP := preload("res://airport_profiles.gd")
 const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4}
 const MODEL_YAW := 90.0   # нос модели направлен по +X
 
+var ultra_on := true
+
 func _polish_plane(root: Node) -> void:
 	# металлический лак обшивки, блестящее остекление
 	var stk: Array = [root]
@@ -262,6 +269,10 @@ func _polish_plane(root: Node) -> void:
 				mt.metallic = 0.0; mt.roughness = 0.04; mt.metallic_specular = 1.0
 			else:
 				mt.metallic = 0.28; mt.roughness = 0.34; mt.metallic_specular = 0.7
+				if ultra_on and mt.albedo_texture != null:
+					var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/packs/ultra_materials_pack_03/aircraft_livery_clearcoat.gdshader")
+					sm.set_shader_parameter("livery_tex", mt.albedo_texture)
+					mi.set_surface_override_material(i, sm); continue
 			mi.set_surface_override_material(i, mt)
 
 func build_plane(pid: String, color: Color):
@@ -1195,10 +1206,21 @@ func update_state(s: Dictionary, delta: float):
 	cur_ll = Vector2(lon, lat)
 	mat.set_shader_parameter("center_ll", cur_ll)
 	tiles.update_pos(lon, lat)
+	dem.update_pos(lon, lat)
+	_tc_n += 1
+	if tcpu != null and not bool(s.onGround) and (_tc_n % 3 == 0 or float(s.h) < 600.0):
+		var hr := deg_to_rad(float(s.hdg)); var cl := cos(deg_to_rad(lat))
+		var tt: Array = [snappedf(tcpu.height(lon, lat), 0.1)]
+		for kk in [1200.0, 2600.0, 4500.0]:
+			tt.append(snappedf(tcpu.height(lon + sin(hr) * kk / (111320.0 * cl), lat + cos(hr) * kk / 110574.0), 0.1))
+		var rf := 0.0
+		if float(s.h) < 400.0: rf = bld.roof_at(lon, lat)
+		Sim.g("sim_terrain", JSON.stringify({"t": tt, "b": (tt[0] + rf) if rf > 0.0 else 0.0}))
 	bld.cities = cities
 	if bld.apts.size() != airports.size():
 		bld.apts = []
 		for a in airports: bld.apts.append([a.lon, a.lat])
+	bld.hdg = float(s.hdg)
 	bld.update(lon, lat, float(s.h), mat, float(mat.get_shader_parameter("night")))
 	geo.update(lon, lat, float(s.h), mat, float(mat.get_shader_parameter("night")))
 	var alt: float = s.alt
@@ -1239,7 +1261,7 @@ func update_state(s: Dictionary, delta: float):
 	var m := mini(4, ln.size())
 	for i in range(m):
 		var a = ln[i][1]
-		apt[i] = Vector4(float(a.lon), float(a.lat), float(a.elev), 0.0)
+		apt[i] = Vector4(float(a.lon), float(a.lat), float(a.elev), float(a.hd))
 	mat.set_shader_parameter("apt", apt); mat.set_shader_parameter("apt_n", m)
 	# города: 8 ближайших (по краю) -> шейдер
 	var cl := []

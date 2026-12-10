@@ -6,7 +6,11 @@ var mat: ShaderMaterial
 var cells := {}          # "x_y" -> {node, real}
 var jobs: Array = []     # очередь сборки мешей
 var net_q: Array = []
-var net_busy := false
+var net_n := 0               # запросов в полёте
+var hdg := 0.0               # курс самолёта, для подгрузки вперёд по полёту
+var fails := {}              # клетка -> число неудач
+var ep := 0
+const EPS := ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
 var net_t := 0.0
 var cities: Array = []
 var cur := Vector2.ZERO
@@ -42,21 +46,48 @@ func update(lon: float, lat: float, alt: float, terrain_mat: ShaderMaterial, nig
 		poi_node.position = Vector3((poi.x - lon) * 111320.0 * cos(deg_to_rad(poi.y)), 0.0, (lat - poi.y) * 110574.0)
 	var cx := int(floor(lon / STEP)); var cy := int(floor(lat / STEP))
 	var ring := 2 if alt < 700.0 else 1
+	var want := {}
 	for dx in range(-ring, ring + 1):
-		for dy in range(-ring, ring + 1):
-			var k := "%d_%d" % [cx + dx, cy + dy]
-			if not cells.has(k): _want(cx + dx, cy + dy, k)
+		for dy in range(-ring, ring + 1): want["%d_%d" % [cx + dx, cy + dy]] = true
+	# вперёд по курсу: города, над которыми пролетим, подгружаются заранее
+	var mx := 111320.0 * cos(deg_to_rad(lat_c(cy))) * STEP; var my := 110574.0 * STEP
+	var ux := sin(deg_to_rad(hdg)); var uy := cos(deg_to_rad(hdg))
+	for kk in range(1, 7):
+		var ax := int(floor(lon / STEP + ux * kk * 2000.0 / mx))
+		var ay := int(floor(lat / STEP + uy * kk * 2000.0 / my))
+		for dx in range(-1, 2):
+			for dy in range(-1, 2): want["%d_%d" % [ax + dx, ay + dy]] = true
+	# вокруг ближайших аэропортов (до 30 км) всегда есть город: придуманная застройка, без сети
+	for a in apts:
+		var adx := (float(a[0]) - lon) * 111320.0 * cos(deg_to_rad(lat)); var ady := (float(a[1]) - lat) * 110574.0
+		if adx * adx + ady * ady > 30000.0 * 30000.0: continue
+		var ax0 := int(floor(float(a[0]) / STEP)); var ay0 := int(floor(float(a[1]) / STEP))
+		for dx in range(-5, 6):
+			for dy in range(-5, 6):
+				var kp := "%d_%d" % [ax0 + dx, ay0 + dy]
+				if not want.has(kp): want[kp] = false
+	for k in want.keys():
+		var q := (k as String).split("_")
+		if not cells.has(k): _want(int(q[0]), int(q[1]), k, bool(want[k]))
+		elif bool(want[k]) and not cells[k].get("net", false): _upgrade(int(q[0]), int(q[1]), k)
 	for k in cells.keys():
 		var p: PackedStringArray = (k as String).split("_")
-		if absi(int(p[0]) - cx) > ring + 1 or absi(int(p[1]) - cy) > ring + 1:
+		var keep := false
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				if want.has("%d_%d" % [int(p[0]) + dx, int(p[1]) + dy]): keep = true
+		if not keep:
 			if cells[k].node: cells[k].node.queue_free()
-			cells.erase(k)
+			cells.erase(k); fails.erase(k)
 	for k in cells.keys():
 		var n: Node3D = cells[k].node
 		if n:
 			var p2: PackedStringArray = (k as String).split("_")
 			var o_lon := float(p2[0]) * STEP; var o_lat := float(p2[1]) * STEP
 			n.position = Vector3((o_lon - lon) * 111320.0 * cos(deg_to_rad(o_lat)), 0.0, (lat - o_lat) * 110574.0)
+
+static func lat_c(cy: int) -> float:
+	return (float(cy) + 0.5) * STEP
 
 func _process(dt: float) -> void:
 	var budget := 50
@@ -68,7 +99,7 @@ func _process(dt: float) -> void:
 		if j.i >= list.size():
 			jobs.pop_front(); _finish(j)
 	net_t += dt
-	if online and not net_busy and not net_q.is_empty() and net_t > 0.6:
+	if online and net_n < 2 and not net_q.is_empty() and net_t > 0.4:
 		net_t = 0.0
 		var bi := 0; var bd := 1e9
 		for qi in range(net_q.size()):
@@ -81,8 +112,18 @@ func _bounds(k: String) -> Array:
 	var p := k.split("_"); var x := int(p[0]); var y := int(p[1])
 	return [y * STEP, x * STEP, (y + 1) * STEP, (x + 1) * STEP]   # s, w, n, e
 
-func _want(x: int, y: int, k: String) -> void:
-	cells[k] = {"node": null, "real": false}
+func _upgrade(x: int, y: int, k: String) -> void:
+	# клетка была только придуманной, а теперь рядом самолёт — запрашиваем настоящие здания
+	cells[k].net = true
+	if FileAccess.file_exists("user://bld/%d_%d.json" % [x, y]):
+		var f := FileAccess.open("user://bld/%d_%d.json" % [x, y], FileAccess.READ)
+		var data = JSON.parse_string(f.get_as_text())
+		if data is Array and data.size() > 0: _queue(k, _from_real(k, data), true)
+		return
+	if online and not net_q.has(k): net_q.append(k)
+
+func _want(x: int, y: int, k: String, net := true) -> void:
+	cells[k] = {"node": null, "real": false, "net": net}
 	var path := "user://bld/%d_%d.json" % [x, y]
 	if FileAccess.file_exists(path):
 		var f := FileAccess.open(path, FileAccess.READ)
@@ -90,7 +131,7 @@ func _want(x: int, y: int, k: String) -> void:
 		if data is Array and data.size() > 0: _queue(k, _from_real(k, data), true); return
 		if data is Array: return   # кеш: в клетке зданий нет
 	if procedural_on: _queue(k, _procedural(k), false)
-	if online: net_q.append(k)
+	if online and net: net_q.append(k)
 
 func _queue(k: String, list: Array, real: bool) -> void:
 	if list.is_empty(): return
@@ -106,6 +147,13 @@ func _finish(j: Dictionary) -> void:
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; mi.extra_cull_margin = 400.0; mi.custom_aabb = AABB(Vector3(-100, -200, -100), Vector3(3000, 600, 3000))
 	add_child(mi); cells[k].node = mi; cells[k].real = j.real
+	var rects: Array[Rect2] = []; var hs := PackedFloat32Array()
+	for e in j.list:
+		var pl: PackedVector2Array = e[1]
+		var mn := pl[0]; var mx := pl[0]
+		for q in pl: mn = mn.min(q); mx = mx.max(q)
+		rects.append(Rect2(mn, mx - mn)); hs.append(float(e[0]))
+	cells[k].rects = rects; cells[k].hs = hs; cells[k].polys = j.list
 
 # ---- данные ----
 func _from_real(k: String, data: Array) -> Array:
@@ -150,14 +198,14 @@ func _procedural(k: String) -> Array:
 			if r > best * 1.25: continue
 			var near_apt := false
 			for a in apts:
-				if Vector2((float(a[0]) - (o_lon + (float(i) + 0.5) * blk / (111320.0 * cl))) * 111320.0 * cl, (float(a[1]) - (o_lat + (float(j) + 0.5) * blk / 110574.0)) * 110574.0).length() < 4500.0: near_apt = true
+				if Vector2((float(a[0]) - (o_lon + (float(i) + 0.5) * blk / (111320.0 * cl))) * 111320.0 * cl, (float(a[1]) - (o_lat + (float(j) + 0.5) * blk / 110574.0)) * 110574.0).length() < 3000.0: near_apt = true
 			if near_apt: continue
 			var px := (float(i) + 0.5) * blk + (r - 0.5) * 12.0; var py := (float(j) + 0.5) * blk
 			var cdist := Vector2(px - w * 0.5 + cen.x * 0.0, py - h * 0.5).distance_to(cc)
 			var core := clampf(1.0 - cdist / (1500.0 + 2500.0 * tall), 0.0, 1.0)
 			var hh := 7.0 + 9.0 * _hash(i, j + 5) + core * core * (30.0 + 55.0 * tall) * (0.4 + 0.6 * _hash(j, i + 9))
 			var sx := 24.0 + 26.0 * _hash(i + 3, j); var sy := 20.0 + 24.0 * _hash(i, j + 7)
-			var poly := PackedVector2Array([Vector2(px - sx * 0.5, py - sy * 0.5), Vector2(px + sx * 0.5, py - sy * 0.5), Vector2(px + sx * 0.5, py + sy * 0.5), Vector2(px - sx * 0.5, py + sy * 0.5)])
+			var poly := PackedVector2Array([Vector2(px - sx * 0.5, -(py - sy * 0.5)), Vector2(px + sx * 0.5, -(py - sy * 0.5)), Vector2(px + sx * 0.5, -(py + sy * 0.5)), Vector2(px - sx * 0.5, -(py + sy * 0.5))])
 			out.append([hh, poly])
 	return out
 
@@ -195,35 +243,54 @@ func _add_building(j: Dictionary, e: Array) -> void:
 		for t in range(0, tri.size(), 3): idx.append_array(PackedInt32Array([rb + tri[t], rb + tri[t + 2], rb + tri[t + 1]]))
 
 # ---- сеть ----
+func _height(tg: Dictionary, id: int) -> float:
+	# настоящая высота из карты; если её нет — по этажам, а если и их нет — по типу здания (как «этажность» в 2ГИС)
+	var hh := 0.0
+	if tg.has("height"): hh = float(str(tg.height).replace(",", ".").replace("m", "").strip_edges())
+	elif tg.has("building:levels"): hh = float(str(tg["building:levels"]).replace(",", ".")) * 3.1 + 1.5 + (float(str(tg["roof:levels"])) * 2.5 if tg.has("roof:levels") else 0.0)
+	if hh > 0.0: return hh
+	if tg.has("man_made"): return 40.0
+	var r := _hash(id % 9973, 7)
+	match str(tg.get("building", "yes")):
+		"house", "detached", "semidetached_house", "bungalow", "cabin", "hut", "shed", "garage", "garages", "carport", "static_caravan": return 4.0 + 3.0 * r
+		"residential", "apartments", "dormitory": return 15.0 + 30.0 * r * r
+		"commercial", "office", "hotel", "hospital": return 14.0 + 30.0 * r
+		"industrial", "warehouse", "retail", "supermarket", "factory", "hangar": return 7.0 + 6.0 * r
+		"church", "cathedral", "chapel": return 18.0 + 12.0 * r
+		"school", "kindergarten", "university", "public", "civic", "train_station", "transportation": return 10.0 + 8.0 * r
+	return 6.0 + 8.0 * r
+
 func _fetch(k: String) -> void:
 	if not cells.has(k): return
-	net_busy = true
+	net_n += 1
 	var b := _bounds(k)
 	var bb := "(%f,%f,%f,%f)" % [b[0], b[1], b[2], b[3]]
-	var q := "[out:json][timeout:25];(way[\"building\"]%s;way[\"man_made\"~\"^(tower|chimney|mast)$\"]%s;);out tags geom;" % [bb, bb]
+	var q := "[out:json][timeout:25];(way[\"building\"]%s;way[\"building:part\"]%s;way[\"man_made\"~\"^(tower|chimney|mast)$\"]%s;);out tags geom;" % [bb, bb, bb]
 	var rq := HTTPRequest.new(); rq.timeout = 30.0; rq.body_size_limit = 24 * 1024 * 1024; add_child(rq)
+	var fail := func() -> void:
+		var n: int = fails.get(k, 0) + 1; fails[k] = n
+		ep = (ep + 1) % EPS.size(); net_t = -1.5
+		if n < 5 and cells.has(k) and not net_q.has(k): net_q.append(k)
 	rq.request_completed.connect(func(res: int, code: int, _h: PackedStringArray, body: PackedByteArray):
-		rq.queue_free(); net_busy = false
-		if res != 0 or code != 200: return
+		rq.queue_free(); net_n -= 1
+		if res != 0 or code != 200: fail.call(); return
 		var js = JSON.parse_string(body.get_string_from_utf8())
-		if not (js is Dictionary) or not js.has("elements"): return
+		if not (js is Dictionary) or not js.has("elements"): fail.call(); return
 		var data := []
 		for el in js.elements:
 			if el.get("type", "") != "way" or not el.has("geometry"): continue
 			var tg: Dictionary = el.get("tags", {})
-			var hh := 0.0
-			if tg.has("height"): hh = float(str(tg.height).replace(",", "."))
-			elif tg.has("building:levels"): hh = float(str(tg["building:levels"])) * 3.3 + 1.5
-			if hh <= 0.0: hh = (40.0 if tg.has("man_made") else 6.0 + 8.0 * _hash(int(el.get("id", 0)) % 9973, 7))
+			var hh := _height(tg, int(el.get("id", 0)))
 			var pts := []
 			for g in el.geometry: pts.append(snappedf(float(g.lat), 0.000001)); pts.append(snappedf(float(g.lon), 0.000001))
 			data.append([snappedf(hh, 0.1), pts])
 		var p := k.split("_")
 		var f := FileAccess.open("user://bld/%d_%d.json" % [int(p[0]), int(p[1])], FileAccess.WRITE)
 		if f: f.store_string(JSON.stringify(data))
+		fails.erase(k)
 		if cells.has(k): _queue(k, _from_real(k, data), true))
-	if rq.request("https://overpass-api.de/api/interpreter?data=" + q.uri_encode()) != OK:
-		rq.queue_free(); net_busy = false
+	if rq.request(EPS[ep] + "?data=" + q.uri_encode()) != OK:
+		rq.queue_free(); net_n -= 1; fail.call()
 
 # ---- моя точка: световой столб над заданным местом ----
 func set_poi(lon: float, lat: float) -> void:
@@ -239,3 +306,16 @@ func set_poi(lon: float, lat: float) -> void:
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	poi_node = MeshInstance3D.new(); poi_node.mesh = m; poi_node.material_override = beam_mat; poi_node.extra_cull_margin = 2000.0; poi_node.custom_aabb = AABB(Vector3(-50, -200, -50), Vector3(100, 1200, 100))
 	add_child(poi_node)
+
+# высота крыши здания над землёй в точке (0, если здания нет) — для столкновений
+func roof_at(lon: float, lat: float) -> float:
+	var cx := int(floor(lon / STEP)); var cy := int(floor(lat / STEP))
+	var k := "%d_%d" % [cx, cy]
+	if not cells.has(k) or not cells[k].has("rects"): return 0.0
+	var o_lon := cx * STEP; var o_lat := cy * STEP
+	var p := Vector2((lon - o_lon) * 111320.0 * cos(deg_to_rad(o_lat)), (o_lat - lat) * 110574.0)
+	var rects: Array = cells[k].rects; var hs: PackedFloat32Array = cells[k].hs; var polys: Array = cells[k].polys
+	var best := 0.0
+	for i in range(rects.size()):
+		if (rects[i] as Rect2).grow(6.0).has_point(p) and hs[i] > best and Geometry2D.is_point_in_polygon(p, (polys[i] as Array)[1]): best = hs[i]
+	return best

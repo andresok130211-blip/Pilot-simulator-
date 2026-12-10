@@ -1848,6 +1848,7 @@ const glideH = (distToTouch) => Math.max(0, distToTouch) * GS_TAN;
 
 const c0apOn = f => f.c.apOn;
 
+const _tw = { x: 0, z: 0 };
 class Flight {
   constructor(o) {
     this.p = o.plane;
@@ -2637,7 +2638,11 @@ class Flight {
     const n = this.L / (m * G);
     this.nz = n;
     if (n > this.stats.maxG) this.stats.maxG = n;
-    if (this.h < 1500 && this.h > 0.5 && this.airborneOnce && terrainAt(this, this.x, this.yPos) > this.h + 3) { this.finish('crash', 'Столкновение с землёй: самолёт врезался в гору.'); return; }
+    if (this.ext && this.airborneOnce && this.h > 0.5) {
+      toWorld(this.tf, this.x, this.yPos, _tw); const msl = this.h + this.world.ref(_tw.x), e = this.ext;
+      if (e.t[0] > msl + 4) { this.finish('crash', 'Столкновение с землёй: самолёт врезался в гору.'); return; }
+      if (e.b > 0 && e.b > msl + 1) { this.finish('crash', 'Столкновение со зданием.'); return; }
+    } else if (!this.ext && this.h < 1500 && this.h > 0.5 && this.airborneOnce && terrainAt(this, this.x, this.yPos) > this.h + 3) { this.finish('crash', 'Столкновение с землёй: самолёт врезался в гору.'); return; }
     if (this.h <= 0 && this.gamma <= 0.02) this.touchdown();
     else if (this.h < 0) this.h = 0;
     // пролетели
@@ -2697,7 +2702,8 @@ class Flight {
       this._tw = 0.5; let th = false;
       if (!this.onGround && this.airborneOnce && this.h < 1800 && !this.ga) {
         const cp = Math.cos(this.psi), sp = Math.sin(this.psi);
-        for (const k of [1200, 2600, 4500]) { if (terrainAt(this, this.x + k * cp, this.yPos + k * sp) > this.h - 120 + (this.vs < -2 ? -this.vs * k / Math.max(this.v, 60) * 0.5 : 0)) { th = true; break; } }
+        toWorld(this.tf, this.x, this.yPos, _tw); const rf0 = this.world.ref(_tw.x);
+        for (const [ki, k] of [1200, 2600, 4500].entries()) { if ((this.ext ? this.ext.t[ki + 1] - rf0 : terrainAt(this, this.x + k * cp, this.yPos + k * sp)) > this.h - 120 + (this.vs < -2 ? -this.vs * k / Math.max(this.v, 60) * 0.5 : 0)) { th = true; break; } }
       }
       this._terrWarn = th;
     }
@@ -3208,6 +3214,8 @@ function sim_state() {
 // положение точки локальной системы (x вдоль оси, z вправо) в широте/долготе — для отрисовки аэродромов
 // города (lon,lat,pop) в прямоугольнике вокруг маршрута — для рендера застройки
 function sim_cities(o) { const out = []; for (const c of geoCities()) if (c.lon >= o.lo0 && c.lon <= o.lo1 && c.lat >= o.la0 && c.lat <= o.la1 && c.pop >= 40000) out.push([c.lon, c.lat, c.pop]); return out; }
+// рельеф и здания под самолётом (считает Godot): t — высота земли над уровнем моря под самолётом и впереди (1200/2600/4500 м), b — высота крыши здания (0 — нет)
+function sim_terrain(o) { if (F) F.ext = o; }
 function sim_ll(x, z) { return F ? llOf(F, x, z) : null; }
 // отладка: поставить самолёт в воздух (для скриншотов и тестов)
 function sim_debug(o) {
@@ -3241,7 +3249,7 @@ function game_hub() {
   const ap = AP_BY[save.loc], p = PL_BY[save.plane];
   return { money: save.money, moneyText: fmtRub(save.money), loc: ap.id, city: ap.city, locName: ap.name, plane: p.id, planeName: p.name, short: p.short, flights: save.flights, landings: save.landings, pax: save.pax,
     bestSink: save.bestSink, rank: rankOf(save.xp), xp: save.xp, fatigue: Math.round(save.fatigue || 0), rep: Math.round(save.rep), crews: save.crews || 0, copilot: !!save.copilot, fuelMul: save.fuelMul || 1,
-    opts: { assistAuto: save.assistAuto, assistCfg: save.assistCfg, taxiOps: save.taxiOps, hints: save.hints, sat: save.sat !== false, sound: save.sound !== false, mode: save.mode || 0, quality: save.quality == null ? 1 : save.quality, driftIdx: save.driftIdx == null ? 1 : save.driftIdx, trackHold: save.trackHold !== false, lefty: !!save.lefty, fakebld: !!save.fakebld, poi: save.poi || "", emerg: save.emerg, wxLvl: save.wxLvl, tod: save.tod, season: save.season },
+    opts: { assistAuto: save.assistAuto, assistCfg: save.assistCfg, taxiOps: save.taxiOps, hints: save.hints, sat: save.sat !== false, sound: save.sound !== false, mode: save.mode || 0, quality: save.quality == null ? 1 : save.quality, driftIdx: save.driftIdx == null ? 1 : save.driftIdx, trackHold: save.trackHold !== false, lefty: !!save.lefty, fakebld: save.fakebld !== false, poi: save.poi || "", emerg: save.emerg, wxLvl: save.wxLvl, tod: save.tod, season: save.season },
     stat: save.stat, journal: (save.journal || []).slice(0, 40), top: (save.top || []).slice(0, 10), fleet: fleetIds().map(id => ({ id, short: PL_BY[id].short, name: PL_BY[id].name })) };
 }
 function game_opt(k, v) { save[k] = v; return true; }
@@ -3385,7 +3393,7 @@ function game_finish() {
 function game_drills() { return EVENT_IDS.map(id => ({ id, short: EVENT_DEFS[id].short, desc: EVENT_DEFS[id].desc })); }
 function game_dump_json() { return JSON.stringify(save); }
 
-return {sim_data,sim_routes,sim_start,sim_step,sim_ctl,sim_act,sim_alts,sim_divert,sim_state,sim_cities,sim_ll,sim_debug,game_load,game_dump,game_hub,game_opt,game_view_plane,game_view_end,game_set_plane,game_rest,game_contracts,game_hangar,game_buy,game_lease,game_maint,game_crew,game_copilot,game_preflight,game_maint,game_lessons,game_daily_info,game_begin,game_finish,game_drills,game_dump_json};
+return {sim_data,sim_routes,sim_start,sim_step,sim_ctl,sim_act,sim_alts,sim_divert,sim_state,sim_cities,sim_terrain,sim_ll,sim_debug,game_load,game_dump,game_hub,game_opt,game_view_plane,game_view_end,game_set_plane,game_rest,game_contracts,game_hangar,game_buy,game_lease,game_maint,game_crew,game_copilot,game_preflight,game_maint,game_lessons,game_daily_info,game_begin,game_finish,game_drills,game_dump_json};
 })();
 var sim_data = __m.api.sim_data;
 var sim_routes = __m.api.sim_routes;
@@ -3397,6 +3405,7 @@ var sim_alts = __m.api.sim_alts;
 var sim_divert = __m.api.sim_divert;
 var sim_state = __m.api.sim_state;
 var sim_cities = __m.api.sim_cities;
+var sim_terrain = __m.api.sim_terrain;
 var sim_ll = __m.api.sim_ll;
 var sim_debug = __m.api.sim_debug;
 var game_load = __m.api.game_load;

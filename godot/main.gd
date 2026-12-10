@@ -3,6 +3,8 @@ extends Node
 var world: Node3D
 var hud: CanvasLayer
 var menu: CanvasLayer
+var ultra: CanvasLayer
+var _uh := 0.0
 var playing := false
 var acc := 0.0
 var shot := ""
@@ -15,25 +17,50 @@ var sel := {"plane": "a320", "from": "SVO", "to": "LED"}
 var ready_ok := false
 func _ready():
 	# сначала рисуем экран загрузки и отдаём системе кадры между тяжёлыми шагами (слабые телефоны: иначе «приложение не отвечает»)
+	var UI = load("res://ui.gd")
 	var ld := CanvasLayer.new(); ld.layer = 100; add_child(ld)
-	var bg := ColorRect.new(); bg.color = Color(0.05, 0.09, 0.16); bg.set_anchors_preset(Control.PRESET_FULL_RECT); ld.add_child(bg)
-	var ll := Label.new(); ll.text = "Загрузка…\nПервый запуск на слабом телефоне может занять до минуты"; ll.add_theme_font_size_override("font_size", 28)
-	ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; ll.set_anchors_preset(Control.PRESET_FULL_RECT); ll.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; ld.add_child(ll)
+	var bg := ColorRect.new(); bg.color = Color(0.03, 0.05, 0.1); bg.set_anchors_preset(Control.PRESET_FULL_RECT); ld.add_child(bg)
+	var vs := get_viewport().get_visible_rect().size
+	var vp := VideoStreamPlayer.new(); vp.stream = load("res://assets/ui/loading.ogv"); vp.loop = true; vp.expand = true; vp.volume_db = -80.0
+	vp.mouse_filter = Control.MOUSE_FILTER_IGNORE; ld.add_child(vp); UI.cover(vp, vs, Vector2(960, 480)); vp.play()
+	ld.add_child(UI.shade(vs.y, 0.35, 0.8))
+	var t1 := Label.new(); t1.text = "PILOT"; t1.add_theme_font_override("font", UI.logo_font()); t1.add_theme_font_size_override("font_size", 92)
+	var t2 := Label.new(); t2.text = "SIMULATOR"; t2.add_theme_font_override("font", UI.logo_font()); t2.add_theme_font_size_override("font_size", 92)
+	for t in [t1, t2]:
+		t.add_theme_color_override("font_outline_color", Color(0.1, 0.25, 0.6)); t.add_theme_constant_override("outline_size", 8); ld.add_child(t)
+	t1.position = Vector2(60, 28); t2.position = Vector2(60, 118)
+	var tg := Label.new(); tg.text = "FLY  •  EXPLORE  •  ENJOY"; tg.add_theme_font_size_override("font_size", 24); tg.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0, 0.9)); tg.position = Vector2(66, 226); ld.add_child(tg)
+	var ll := Label.new(); ll.text = "Загрузка…"; ll.add_theme_font_size_override("font_size", 26)
+	ll.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8)); ll.add_theme_constant_override("outline_size", 5)
+	ll.position = Vector2(60, vs.y - 118); ld.add_child(ll)
+	var pb := ProgressBar.new(); pb.min_value = 0.0; pb.max_value = 1.0; pb.value = 0.03; pb.show_percentage = false
+	pb.position = Vector2(60, vs.y - 64); pb.size = Vector2(vs.x - 120, 16)
+	var pbg := StyleBoxFlat.new(); pbg.bg_color = Color(1, 1, 1, 0.18); pbg.set_corner_radius_all(8); pb.add_theme_stylebox_override("background", pbg)
+	var pfl := StyleBoxFlat.new(); pfl.bg_color = Color(1.0, 0.76, 0.15); pfl.set_corner_radius_all(8); pb.add_theme_stylebox_override("fill", pfl)
+	ld.add_child(pb)
+	var hint := Label.new(); hint.text = "Первый запуск на слабом телефоне может занять до минуты"; hint.add_theme_font_size_override("font_size", 18)
+	hint.add_theme_color_override("font_color", Color(0.8, 0.88, 1.0, 0.75)); hint.position = Vector2(60, vs.y - 40); ld.add_child(hint)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if not Sim.boot():
 		ll.text = "Ошибка запуска движка JS"; return
-	ll.text = "Загрузка мира…"
+	ll.text = "Загрузка мира…"; pb.value = 0.25
 	await get_tree().process_frame
 	world = load("res://world.gd").new(); world.name = "World"; add_child(world)
+	ultra = load("res://ultra.gd").new(); ultra.name = "Ultra"; add_child(ultra); ultra.visible = false
+	ll.text = "Готовим кабину и приборы…"; pb.value = 0.7
+	await get_tree().process_frame
 	hud = load("res://hud.gd").new(); hud.name = "HUD"; add_child(hud); hud.visible = false
 	hud.exit_pressed.connect(_to_menu)
 	hud.cabin_pressed.connect(_cabin)
 	snd = load("res://sound.gd").new(); add_child(snd)
 	world.ckp.setup(world, hud, snd)
 	var rep := Node.new(); rep.set_script(load("res://report.gd")); rep.name = "Report"; add_child(rep)
+	ll.text = "Почти готово…"; pb.value = 0.92
+	await get_tree().process_frame
 	menu = load("res://menu.gd").new(); menu.name = "Menu"; add_child(menu)
 	menu.start_flight.connect(func(to, drill): _start(to, drill))
+	menu.world_ref = world
 	menu.walk_request.connect(_walk)
 	menu.view_plane.connect(_view)
 	menu.replay_request.connect(_replay)
@@ -164,7 +191,7 @@ func _start(to := "", drill := ""):
 	if OS.has_feature("arm32"): qual = 0; world.set_shadows(false)
 	world.set_quality(qual)
 	world.geo.trees_on = qual >= 1
-	world.bld.procedural_on = bool(Sim.g("game_hub").opts.get("fakebld", false))
+	world.bld.procedural_on = bool(Sim.g("game_hub").opts.get("fakebld", true))
 	_apply_poi(false)
 	world.tiles.set_enabled(bool(Sim.g("game_hub").opts.get("sat", true)) and qual >= 1)
 	var lo0 := 999.0; var lo1 := -999.0; var la0 := 999.0; var la1 := -999.0
@@ -323,6 +350,10 @@ func _process(delta: float):
 	if is_instance_valid(world.push_tug): world.push_tug.visible = int(s.get("push", 0)) == 1
 	if s.is_empty(): return
 	world.update_state(s, dt)
+	if is_instance_valid(ultra):
+		ultra.visible = bool(Sim.g("game_hub").opts.get("ultra", true)) and hud.visible
+		var hh := float(s.get("hdg", 0.0)); var dh := wrapf(hh - _uh, -180.0, 180.0); _uh = hh
+		ultra.tick(world.cam_mode, dh / maxf(dt, 0.001), dt)
 	hud.cockpit = world.cam_mode == 1
 	snd.on = snd_opt and not hud.paused
 	snd.put(s)
