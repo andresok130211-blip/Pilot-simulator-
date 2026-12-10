@@ -3,6 +3,8 @@ extends Node
 var world: Node3D
 var hud: CanvasLayer
 var menu: CanvasLayer
+var ultra: CanvasLayer
+var _uh := 0.0
 var playing := false
 var acc := 0.0
 var shot := ""
@@ -45,6 +47,7 @@ func _ready():
 	ll.text = "Загрузка мира…"; pb.value = 0.25
 	await get_tree().process_frame
 	world = load("res://world.gd").new(); world.name = "World"; add_child(world)
+	ultra = load("res://ultra.gd").new(); ultra.name = "Ultra"; add_child(ultra); ultra.visible = false
 	ll.text = "Готовим кабину и приборы…"; pb.value = 0.7
 	await get_tree().process_frame
 	hud = load("res://hud.gd").new(); hud.name = "HUD"; add_child(hud); hud.visible = false
@@ -347,6 +350,10 @@ func _process(delta: float):
 	if is_instance_valid(world.push_tug): world.push_tug.visible = int(s.get("push", 0)) == 1
 	if s.is_empty(): return
 	world.update_state(s, dt)
+	if is_instance_valid(ultra):
+		ultra.visible = bool(Sim.g("game_hub").opts.get("ultra", true)) and hud.visible
+		var hh := float(s.get("hdg", 0.0)); var dh := wrapf(hh - _uh, -180.0, 180.0); _uh = hh
+		ultra.tick(world.cam_mode, dh / maxf(dt, 0.001), dt)
 	hud.cockpit = world.cam_mode == 1
 	snd.on = snd_opt and not hud.paused
 	snd.put(s)

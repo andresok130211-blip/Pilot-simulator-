@@ -249,6 +249,8 @@ const AP := preload("res://airport_profiles.gd")
 const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4}
 const MODEL_YAW := 90.0   # нос модели направлен по +X
 
+var ultra_on := true
+
 func _polish_plane(root: Node) -> void:
 	# металлический лак обшивки, блестящее остекление
 	var stk: Array = [root]
@@ -267,6 +269,10 @@ func _polish_plane(root: Node) -> void:
 				mt.metallic = 0.0; mt.roughness = 0.04; mt.metallic_specular = 1.0
 			else:
 				mt.metallic = 0.28; mt.roughness = 0.34; mt.metallic_specular = 0.7
+				if ultra_on and mt.albedo_texture != null:
+					var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/packs/ultra_materials_pack_03/aircraft_livery_clearcoat.gdshader")
+					sm.set_shader_parameter("livery_tex", mt.albedo_texture)
+					mi.set_surface_override_material(i, sm); continue
 			mi.set_surface_override_material(i, mt)
 
 func build_plane(pid: String, color: Color):
