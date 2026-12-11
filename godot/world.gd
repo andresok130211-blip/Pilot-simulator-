@@ -251,6 +251,7 @@ const MODEL_YAW := 90.0   # нос модели направлен по +X
 
 var ultra_on := true
 var snow_fx: GPUParticles3D
+var ground_mats: Array = []
 var dust_fx: GPUParticles3D
 
 func _particles(sh: String, n: int, life: float, sz: float, col: Color) -> GPUParticles3D:
@@ -330,6 +331,9 @@ func _cab_glow_tick() -> void:
 	
 func cockpit_tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> void:
 	_plumes_tick(thr)
+	_fx2_tick(s, thr)
+	_fx3_tick(s, thr, 0.0)
+	_fx4_tick(s, thr, dt)
 	ckp.set_active(cam_mode == 1)
 	_cab_glow_tick()
 	if cam_mode == 1: ckp.tick(s, thr, roll, stick, dt)
@@ -468,6 +472,110 @@ func _build_plumes(L: float) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		plane.add_child(mi); plumes.append(mi)
 
+
+var pfx: Dictionary = {}
+var _soft: GradientTexture2D
+func _soft_tex() -> GradientTexture2D:
+	if _soft == null:
+		_soft = GradientTexture2D.new(); _soft.fill = GradientTexture2D.FILL_RADIAL; _soft.fill_from = Vector2(0.5, 0.5); _soft.fill_to = Vector2(1.0, 0.5)
+		var g := Gradient.new(); g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)]); g.offsets = PackedFloat32Array([0.0, 1.0]); _soft.gradient = g
+		_soft.width = 64; _soft.height = 64
+	return _soft
+
+func _emitter(key: String, sh: String, parent: Node3D, pos: Vector3, amount: int, life: float, size: float, col: Color, params: Dictionary = {}) -> void:
+	if pfx.has(key) and is_instance_valid(pfx[key]): (pfx[key] as Node).queue_free()
+	var g := GPUParticles3D.new(); g.amount = amount; g.lifetime = life; g.local_coords = false; g.emitting = false
+	g.visibility_aabb = AABB(Vector3(-300, -100, -300), Vector3(600, 200, 600)); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := ShaderMaterial.new(); pm.shader = load(sh)
+	for k in params: pm.set_shader_parameter(k, params[k])
+	g.process_material = pm
+	var q := QuadMesh.new(); q.size = Vector2(size, size)
+	var m := StandardMaterial3D.new(); m.albedo_texture = _soft_tex(); m.albedo_color = col; m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	q.material = m; g.draw_pass_1 = q; g.position = pos; parent.add_child(g); pfx[key] = g
+
+var shocks: Array = []
+var heats: Array = []
+var brake_heat := 0.0
+func _build_fx4(L: float) -> void:
+	shocks.clear(); heats.clear(); brake_heat = 0.0
+	var P2 := "res://shaders/packs2/pilot_sim_flight_engine_effects_pack_19/"
+	for sd in [-1.0, 1.0]:
+		var mi := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(L * 0.03, L * 0.1); mi.mesh = qm
+		mi.rotation_degrees = Vector3(90, 0, 0); mi.position = Vector3(float(sd) * L * 0.125, -L * 0.03, L * 0.02 + L * 0.065)
+		var sm := ShaderMaterial.new(); sm.shader = load(P2 + "jet_exhaust_shock_diamonds.gdshader"); mi.material_override = sm; mi.visible = false
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(mi); shocks.append(mi)
+		var hi := MeshInstance3D.new(); var hq := QuadMesh.new(); hq.size = Vector2(3.2, 3.2); hi.mesh = hq
+		hi.rotation_degrees = Vector3(0, 90, 0); hi.position = Vector3(float(sd) * (L * 0.07 + 0.9), -L * 0.075, L * 0.02)
+		var hm := ShaderMaterial.new(); hm.shader = load(P2 + "landing_gear_tire_heat.gdshader"); hi.material_override = hm; hi.visible = false
+		hi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(hi); heats.append(hi)
+
+func _fx4_tick(s: Dictionary, thr: Array, dt: float) -> void:
+	var tmax := 0.0
+	for x in thr: tmax = maxf(tmax, float(x))
+	for m in shocks: (m as MeshInstance3D).visible = ultra_on and tmax > 0.6
+	var c: Dictionary = s.get("c", {})
+	var gnd := bool(s.get("onGround", false))
+	if gnd and float(c.get("brake", 0.0)) > 0.5 and float(s.get("v", 0.0)) > 15.0: brake_heat = minf(1.0, brake_heat + dt * 0.12)
+	else: brake_heat = maxf(0.0, brake_heat - dt * 0.03)
+	for h in heats:
+		var hi: MeshInstance3D = h
+		hi.visible = ultra_on and brake_heat > 0.15
+		(hi.material_override as ShaderMaterial).set_shader_parameter("brake_temperature", brake_heat)
+
+func _build_fx3(L: float) -> void:
+	var P2 := "res://shaders/packs2/"
+	for i in 2:
+		var sd := -1.0 if i == 0 else 1.0
+		_emitter("ct%d" % i, P2 + "pilot_sim_high_altitude_atmosphere_pack_23/contrail_particle_motion.gdshader", plane, Vector3(sd * L * 0.125, -L * 0.03, L * 0.12), 500, 45.0, 5.0, Color(1, 1, 1, 0.55))
+		_emitter("jb%d" % i, P2 + "pilot_sim_dust_dirt_pack_22/jet_blast_ground_dust_particles.gdshader", plane, Vector3(sd * L * 0.125, -L * 0.075, L * 0.1), 120, 5.0, 4.0, Color(0.7, 0.64, 0.55, 0.35), {"blast_direction": Vector3(0, 0.08, 1.0)})
+		_emitter("tk%d" % i, P2 + "pilot_sim_dust_dirt_pack_22/tire_kickup_particles.gdshader", plane, Vector3(sd * L * 0.07, -L * 0.085, L * 0.02), 120, 2.5, 1.2, Color(0.8, 0.8, 0.8, 0.5), {"local_direction": Vector3(0, 0.35, 1.0)})
+
+func _fx3_tick(s: Dictionary, thr: Array, wxrain: float) -> void:
+	var gnd := bool(s.get("onGround", false)); var v := float(s.get("v", 0.0)); var alt := float(s.get("alt", 0.0))
+	var tmax := 0.0
+	for x in thr: tmax = maxf(tmax, float(x))
+	for i in 2:
+		if pfx.has("ct%d" % i): (pfx["ct%d" % i] as GPUParticles3D).emitting = ultra_on and not gnd and alt > 8000.0 and tmax > 0.2
+		if pfx.has("jb%d" % i): (pfx["jb%d" % i] as GPUParticles3D).emitting = ultra_on and gnd and tmax > 0.55 and v < 35.0
+		if pfx.has("tk%d" % i): (pfx["tk%d" % i] as GPUParticles3D).emitting = ultra_on and gnd and v > 30.0
+
+var beams: Array = []
+var smokes: Array = []
+var hazes: Array = []
+func _build_fx2(L: float) -> void:
+	beams.clear(); smokes.clear(); hazes.clear()
+	var nt := NoiseTexture2D.new(); nt.noise = FastNoiseLite.new(); nt.width = 128; nt.height = 128; nt.seamless = true
+	var bsh: Shader = load("res://shaders/packs/airport_lighting_pack_07/aircraft_landing_light_beam.gdshader")
+	for rz in [0.0, 90.0]:
+		var mi := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(60, 420); mi.mesh = qm
+		mi.rotation_degrees = Vector3(90, 0, rz); mi.position = Vector3(0, -1.8, -L * 0.34 - 210)
+		var sm := ShaderMaterial.new(); sm.shader = bsh; mi.material_override = sm; mi.visible = false
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(mi); beams.append(mi)
+	var ssh: Shader = load("res://shaders/packs/aircraft_physics_fx_pack_09/brake_smoke_surface.gdshader")
+	for sd in [-1.0, 1.0]:
+		var mi2 := MeshInstance3D.new(); var q2 := QuadMesh.new(); q2.size = Vector2(5, 5); mi2.mesh = q2
+		mi2.rotation_degrees = Vector3(0, 0, 0); mi2.position = Vector3(float(sd) * L * 0.07, -L * 0.075, L * 0.0)
+		var m2 := ShaderMaterial.new(); m2.shader = ssh; m2.set_shader_parameter("smoke_noise", nt); mi2.material_override = m2; mi2.visible = false
+		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(mi2); smokes.append(mi2)
+	var gt := GradientTexture2D.new(); gt.fill = GradientTexture2D.FILL_RADIAL; gt.fill_from = Vector2(0.5, 0.5); gt.fill_to = Vector2(1.0, 0.5)
+	var hsh: Shader = load("res://shaders/packs/aircraft_physics_fx_pack_09/engine_heat_haze.gdshader")
+	for sd in [-1.0, 1.0]:
+		var mi3 := MeshInstance3D.new(); var q3 := QuadMesh.new(); q3.size = Vector2(L * 0.07, L * 0.2); mi3.mesh = q3
+		mi3.rotation_degrees = Vector3(90, 0, 0); mi3.position = Vector3(float(sd) * L * 0.125, -L * 0.03, L * 0.02 + L * 0.2)
+		var m3 := ShaderMaterial.new(); m3.shader = hsh; m3.set_shader_parameter("heat_mask", gt); mi3.material_override = m3; mi3.visible = false
+		mi3.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(mi3); hazes.append(mi3)
+
+func _fx2_tick(s: Dictionary, thr: Array) -> void:
+	var on := ultra_on and lland != null and lland.visible
+	for b in beams: (b as MeshInstance3D).visible = on
+	var c: Dictionary = s.get("c", {})
+	var sm := ultra_on and bool(s.get("onGround", false)) and float(c.get("brake", 0.0)) > 0.5 and float(s.get("v", 0.0)) > 25.0
+	for m in smokes: (m as MeshInstance3D).visible = sm
+	var tmax := 0.0
+	for x in thr: tmax = maxf(tmax, float(x))
+	for h in hazes: (h as MeshInstance3D).visible = ultra_on and tmax > 0.4
+
 func _plumes_tick(thr0: Array) -> void:
 	var thr: Array = [0.9, 0.9] if "--thr" in OS.get_cmdline_user_args() else thr0
 	for i in range(plumes.size()):
@@ -478,6 +586,9 @@ func _plumes_tick(thr0: Array) -> void:
 
 func _build_lights(L: float) -> void:
 	_build_plumes(L)
+	_build_fx2(L)
+	_build_fx3(L)
+	_build_fx4(L)
 	nav_blink.clear(); lights_on = false
 	var ws := L * 0.44
 	_blink_light(Vector3(-ws, 0.1, L * 0.11), Color(1, 0.1, 0.1), 0.12, false)
@@ -815,29 +926,37 @@ func _airport_mesh(len: float) -> ArrayMesh:
 	if len >= 3600.0:
 		# большой аэропорт: Альфа, Браво, связки, 5 съездов, большой перрон
 		var tz2 := 196.0; var gzb := 305.0
-		_quad(st, -40, len + 40, tz - 18, tz + 18, 0.30, tw)
+		_quad(st, -40, len + 40, tz - 24, tz + 24, 0.30, tw)
+		_quad(st, -40, len + 40, tz - 0.3, tz + 0.3, 0.33, Color(0.9, 0.8, 0.2))
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
-			_quad(st, len * f - 6, len * f + 30, 22, tz, 0.30, tw)
-		_quad(st, len * 0.2 - 18, len * 0.7 + 18, tz2 - 18, tz2 + 18, 0.30, tw)
+			_quad(st, len * f - 10, len * f + 40, 22, tz, 0.30, tw)
+		_quad(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 24, tz2 + 24, 0.30, tw)
 		for f in [0.2, 0.45, 0.7]:
-			_quad(st, len * f - 18, len * f + 18, tz, tz2, 0.30, tw)
-		_quad(st, len * 0.2, len * 0.7, tz2 + 18, 345, 0.30, asph.lightened(0.10))
+			_quad(st, len * f - 24, len * f + 24, tz, tz2, 0.30, tw)
+		_quad(st, len * 0.2, len * 0.7, tz2 + 24, 345, 0.30, asph.lightened(0.10))
 		# стоянки: жёлтые осевые к гейтам
 		var gk := 0
 		var gxp := len * 0.2 + 40.0
 		while gxp < len * 0.7 - 20.0:
-			_quad(st, gxp - 0.4, gxp + 0.4, tz2 + 18, gzb, 0.36, Color(0.9, 0.8, 0.2)); gxp += 60.0; gk += 1
-		_quad(st, len * 0.45 - 4, len * 0.45 + 4, tz2 + 18, gzb, 0.37, Color(0.95, 0.85, 0.25))
-		_quad(st, len * 0.2, len * 0.7, tz2 - 0.4, tz2 + 0.4, 0.36, Color(0.9, 0.8, 0.2))
+			_quad(st, gxp - 0.35, gxp + 0.35, tz2 + 24, gzb, 0.36, Color(0.9, 0.8, 0.2)); gxp += 60.0; gk += 1
+		_quad(st, len * 0.45 - 20, len * 0.45 + 20, tz2 + 24, gzb, 0.34, tw)
+		_quad(st, len * 0.45 - 0.5, len * 0.45 + 0.5, tz2 + 24, gzb, 0.37, Color(0.95, 0.85, 0.25))
+		_quad(st, len * 0.2, len * 0.7, tz2 - 0.35, tz2 + 0.35, 0.36, Color(0.9, 0.8, 0.2))
 	else:
-		_quad(st, -40, len + 40, tz - 18, tz + 18, 0.30, tw)   # рулёжная
+		_quad(st, -40, len + 40, tz - 24, tz + 24, 0.30, tw)   # рулёжная
+		_quad(st, -40, len + 40, tz - 0.3, tz + 0.3, 0.33, Color(0.9, 0.8, 0.2))   # осевая
 		for f in [0.06, 0.5, 0.93]:
-			_quad(st, len * f - 6, len * f + 30, 22, tz, 0.30, tw)
-		_quad(st, len * 0.28, len * 0.62, tz + 18, 235, 0.30, asph.lightened(0.10))  # перрон
-		_quad(st, len * 0.45 - 4, len * 0.45 + 4, tz + 18, gz, 0.36, Color(0.9, 0.8, 0.2))
+			_quad(st, len * f - 10, len * f + 40, 22, tz, 0.30, tw)
+		_quad(st, len * 0.28, len * 0.62, tz + 24, 235, 0.30, asph.lightened(0.10))  # перрон
+		_quad(st, len * 0.45 - 20, len * 0.45 + 20, tz + 24, gz, 0.33, tw)
+		_quad(st, len * 0.45 - 0.5, len * 0.45 + 0.5, tz + 24, gz, 0.36, Color(0.9, 0.8, 0.2))
 	var m := st.commit()
-	var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 1.0; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.surface_set_material(0, mt)
+	if ultra_on:
+		var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/airport_ground.gdshader"); gm.set_shader_parameter("detail", load("res://assets/tex/asphalt.jpg"))
+		m.surface_set_material(0, gm); ground_mats.append(gm)
+	else:
+		var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 1.0; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.surface_set_material(0, mt)
 	# терминал
 	var tb := BoxMesh.new(); tb.size = Vector3(len * 0.16, 14, 40)
 	var tmi := MeshInstance3D.new(); tmi.mesh = tb
@@ -976,6 +1095,15 @@ func set_airports(aps: Array, route_brg: float):
 	for a in aps:
 		var n := Node3D.new(); add_child(n)
 		var mi := MeshInstance3D.new(); mi.mesh = _airport_mesh(float(a.len)); n.add_child(mi)
+		if ultra_on:
+			var tsh: Shader = load("res://shaders/packs/airport_ground_pbr_pack_10/rubber_tire_marks_decal.gdshader"); var ttx: Texture2D = load("res://assets/tex/tire_marks.png")
+			for e in [0, 1]:
+				var pm := PlaneMesh.new(); pm.size = Vector2(700.0, 20.0)
+				var tm := MeshInstance3D.new(); tm.mesh = pm
+				var tmat := ShaderMaterial.new(); tmat.shader = tsh; tmat.set_shader_parameter("tire_mark_tex", ttx); tmat.set_shader_parameter("opacity", 0.75)
+				tm.material_override = tmat; tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				tm.position = Vector3(600.0 if e == 0 else float(a.len) - 600.0, 0.37, 0.0); tm.rotation_degrees = Vector3(0, 0 if e == 0 else 180, 0)
+				n.add_child(tm)
 		n.add_child(_light_node(float(a.len)))   # терминал, башня и ангары строит _airport_details
 		_airport_details(n, float(a.len), str(a.id))
 		_airport_profile(n, str(a.id), float(a.len))
@@ -1040,7 +1168,9 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		var gl := _box(n, Vector3(tlen - 4, 7, 0.4), Color(0.2, 0.3, 0.42), Vector3(tx0 + tlen * 0.5, 6.2, 281.6 + dz))
 		var gm := _m(Color(0.25, 0.4, 0.55)); gm.emission_enabled = true; gm.emission = Color(0.5, 0.7, 0.9); gm.emission_energy_multiplier = 0.35; gl.material_override = gm
 	else:
+		var c0 := n.get_child_count()
 		_terminal_style(n, tstyle, Color.html(str(pr.get("tc", "d1d6dc"))), tx0, tlen, dz)
+		_concretize(n, c0)
 	var acs: PackedScene = load("res://assets/planes/A320_nologo.glb")
 	var nac := int(clampf(tlen / 62.0, 2.0, 8.0))
 	for i in range(nac):
@@ -1050,7 +1180,9 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		var ac: Node3D = acs.instantiate(); n.add_child(ac)
 		var kk := 36.0 / float(MODEL_LEN["A320"])
 		ac.scale = Vector3.ONE * kk; ac.rotation_degrees = Vector3(0, -90.0, 0); ac.position = Vector3(gx, 3.0, 232.0 + dz)
+	var c1 := n.get_child_count()
 	_tower(n, str(pr.get("tw", "std")), Vector3(tx0 + tlen + 60.0, 0.0, 320 + dz))
+	_concretize(n, c1)
 	_cyl(n, 0.12, 9.0, Color(0.85, 0.85, 0.88), Vector3(len * 0.12, 4.5, -70))   # ветроуказатель
 	var ws := CylinderMesh.new(); ws.top_radius = 0.2; ws.bottom_radius = 0.6; ws.height = 3.5
 	var wi := MeshInstance3D.new(); wi.mesh = ws; wi.material_override = _m(Color(1.0, 0.45, 0.1)); wi.position = Vector3(len * 0.12 + 1.8, 8.6, -70); wi.rotation_degrees = Vector3(0, 0, 90); n.add_child(wi)
@@ -1079,6 +1211,23 @@ func _tower(n: Node3D, style: String, p: Vector3) -> void:
 			_cyl(n, 9.0, 1.0, Color(0.3, 0.3, 0.34), p + Vector3(0, 67.5, 0))
 
 # вид терминала по профилю аэропорта (центр здания на z = 300 + dz, глубина 36 м)
+var _cm: Dictionary = {}
+func _concretize(n: Node3D, from: int) -> void:
+	if not ultra_on: return
+	var tex: Texture2D = load("res://assets/tex/concrete.jpg")
+	for i in range(from, n.get_child_count()):
+		var mi := n.get_child(i) as MeshInstance3D
+		if mi == null: continue
+		var sm := mi.material_override as StandardMaterial3D
+		if sm == null or sm.emission_enabled or sm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: continue
+		var k := str(sm.albedo_color)
+		if not _cm.has(k):
+			var nm := StandardMaterial3D.new(); nm.albedo_texture = tex; nm.roughness = 0.78
+			nm.albedo_color = Color(minf(sm.albedo_color.r * 1.9, 1.6), minf(sm.albedo_color.g * 1.9, 1.6), minf(sm.albedo_color.b * 1.9, 1.6))
+			nm.uv1_triplanar = true; nm.uv1_world_triplanar = true; nm.uv1_scale = Vector3(0.09, 0.09, 0.09)
+			_cm[k] = nm
+		mi.material_override = _cm[k]
+
 func _terminal_style(n: Node3D, style: String, col: Color, tx0: float, tlen: float, dz: float) -> void:
 	var zc := 300.0 + dz; var xc := tx0 + tlen * 0.5
 	var roof := col.darkened(0.45); var glass := Color(0.2, 0.3, 0.42)
@@ -1230,11 +1379,12 @@ func _weather_fx(s: Dictionary) -> void:
 		flash_t = 0.14 + randf() * 0.1
 	var fl := clampf(flash_t / 0.12, 0.0, 1.0) if flash_t > 0.0 else 0.0
 	env.ambient_light_energy = base_amb + fl * 2.2
+	for gm in ground_mats: if is_instance_valid(gm): (gm as ShaderMaterial).set_shader_parameter("wetness", clampf(rain * 1.5, 0.0, 1.0))
 	var snowing := ("--snow" in OS.get_cmdline_user_args()) or (rain > 0.1 and float(wx.get("temp", 14.0)) <= 0.0)
 	rain_fx.emitting = rain > 0.1 and not snowing
 	rain_fx.amount = int(300 + 700 * rain)
 	if ultra_on:
-		if snow_fx == null: snow_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/snow_weather_particles.gdshader", 900, 9.0, 0.22, Color(1, 1, 1, 0.9))
+		if snow_fx == null: snow_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/snow_weather_particles.gdshader", 700, 9.0, 0.14, Color(1, 1, 1, 0.9))
 		snow_fx.emitting = snowing
 		if dust_fx == null: dust_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/windblown_dust_particles.gdshader", 250, 6.0, 0.25, Color(0.72, 0.64, 0.5, 0.25))
 		dust_fx.emitting = float(wx.get("spd", 0.0)) > 12.0 and rain < 0.1 and not snowing
