@@ -330,6 +330,7 @@ func _cab_glow_tick() -> void:
 	
 func cockpit_tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> void:
 	_plumes_tick(thr)
+	_fx2_tick(s, thr)
 	ckp.set_active(cam_mode == 1)
 	_cab_glow_tick()
 	if cam_mode == 1: ckp.tick(s, thr, roll, stick, dt)
@@ -468,6 +469,42 @@ func _build_plumes(L: float) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		plane.add_child(mi); plumes.append(mi)
 
+var beams: Array = []
+var smokes: Array = []
+var hazes: Array = []
+func _build_fx2(L: float) -> void:
+	beams.clear(); smokes.clear(); hazes.clear()
+	var nt := NoiseTexture2D.new(); nt.noise = FastNoiseLite.new(); nt.width = 128; nt.height = 128; nt.seamless = true
+	var bsh: Shader = load("res://shaders/packs/airport_lighting_pack_07/aircraft_landing_light_beam.gdshader")
+	for rz in [0.0, 90.0]:
+		var mi := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(60, 420); mi.mesh = qm
+		mi.rotation_degrees = Vector3(90, 0, rz); mi.position = Vector3(0, -1.8, -L * 0.34 - 210)
+		var sm := ShaderMaterial.new(); sm.shader = bsh; mi.material_override = sm; mi.visible = false
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(mi); beams.append(mi)
+	var ssh: Shader = load("res://shaders/packs/aircraft_physics_fx_pack_09/brake_smoke_surface.gdshader")
+	for sd in [-1.0, 1.0]:
+		var mi2 := MeshInstance3D.new(); var q2 := QuadMesh.new(); q2.size = Vector2(5, 5); mi2.mesh = q2
+		mi2.rotation_degrees = Vector3(0, 0, 0); mi2.position = Vector3(float(sd) * L * 0.07, -L * 0.075, L * 0.0)
+		var m2 := ShaderMaterial.new(); m2.shader = ssh; m2.set_shader_parameter("smoke_noise", nt); mi2.material_override = m2; mi2.visible = false
+		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(mi2); smokes.append(mi2)
+	var gt := GradientTexture2D.new(); gt.fill = GradientTexture2D.FILL_RADIAL; gt.fill_from = Vector2(0.5, 0.5); gt.fill_to = Vector2(1.0, 0.5)
+	var hsh: Shader = load("res://shaders/packs/aircraft_physics_fx_pack_09/engine_heat_haze.gdshader")
+	for sd in [-1.0, 1.0]:
+		var mi3 := MeshInstance3D.new(); var q3 := QuadMesh.new(); q3.size = Vector2(L * 0.07, L * 0.2); mi3.mesh = q3
+		mi3.rotation_degrees = Vector3(90, 0, 0); mi3.position = Vector3(float(sd) * L * 0.125, -L * 0.03, L * 0.02 + L * 0.2)
+		var m3 := ShaderMaterial.new(); m3.shader = hsh; m3.set_shader_parameter("heat_mask", gt); mi3.material_override = m3; mi3.visible = false
+		mi3.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(mi3); hazes.append(mi3)
+
+func _fx2_tick(s: Dictionary, thr: Array) -> void:
+	var on := ultra_on and lland != null and lland.visible
+	for b in beams: (b as MeshInstance3D).visible = on
+	var c: Dictionary = s.get("c", {})
+	var sm := ultra_on and bool(s.get("onGround", false)) and float(c.get("brake", 0.0)) > 0.5 and float(s.get("v", 0.0)) > 25.0
+	for m in smokes: (m as MeshInstance3D).visible = sm
+	var tmax := 0.0
+	for x in thr: tmax = maxf(tmax, float(x))
+	for h in hazes: (h as MeshInstance3D).visible = ultra_on and tmax > 0.4
+
 func _plumes_tick(thr0: Array) -> void:
 	var thr: Array = [0.9, 0.9] if "--thr" in OS.get_cmdline_user_args() else thr0
 	for i in range(plumes.size()):
@@ -478,6 +515,7 @@ func _plumes_tick(thr0: Array) -> void:
 
 func _build_lights(L: float) -> void:
 	_build_plumes(L)
+	_build_fx2(L)
 	nav_blink.clear(); lights_on = false
 	var ws := L * 0.44
 	_blink_light(Vector3(-ws, 0.1, L * 0.11), Color(1, 0.1, 0.1), 0.12, false)
