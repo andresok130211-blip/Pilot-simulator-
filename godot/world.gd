@@ -1168,7 +1168,9 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		var gl := _box(n, Vector3(tlen - 4, 7, 0.4), Color(0.2, 0.3, 0.42), Vector3(tx0 + tlen * 0.5, 6.2, 281.6 + dz))
 		var gm := _m(Color(0.25, 0.4, 0.55)); gm.emission_enabled = true; gm.emission = Color(0.5, 0.7, 0.9); gm.emission_energy_multiplier = 0.35; gl.material_override = gm
 	else:
+		var c0 := n.get_child_count()
 		_terminal_style(n, tstyle, Color.html(str(pr.get("tc", "d1d6dc"))), tx0, tlen, dz)
+		_concretize(n, c0)
 	var acs: PackedScene = load("res://assets/planes/A320_nologo.glb")
 	var nac := int(clampf(tlen / 62.0, 2.0, 8.0))
 	for i in range(nac):
@@ -1178,7 +1180,9 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		var ac: Node3D = acs.instantiate(); n.add_child(ac)
 		var kk := 36.0 / float(MODEL_LEN["A320"])
 		ac.scale = Vector3.ONE * kk; ac.rotation_degrees = Vector3(0, -90.0, 0); ac.position = Vector3(gx, 3.0, 232.0 + dz)
+	var c1 := n.get_child_count()
 	_tower(n, str(pr.get("tw", "std")), Vector3(tx0 + tlen + 60.0, 0.0, 320 + dz))
+	_concretize(n, c1)
 	_cyl(n, 0.12, 9.0, Color(0.85, 0.85, 0.88), Vector3(len * 0.12, 4.5, -70))   # ветроуказатель
 	var ws := CylinderMesh.new(); ws.top_radius = 0.2; ws.bottom_radius = 0.6; ws.height = 3.5
 	var wi := MeshInstance3D.new(); wi.mesh = ws; wi.material_override = _m(Color(1.0, 0.45, 0.1)); wi.position = Vector3(len * 0.12 + 1.8, 8.6, -70); wi.rotation_degrees = Vector3(0, 0, 90); n.add_child(wi)
@@ -1207,6 +1211,23 @@ func _tower(n: Node3D, style: String, p: Vector3) -> void:
 			_cyl(n, 9.0, 1.0, Color(0.3, 0.3, 0.34), p + Vector3(0, 67.5, 0))
 
 # вид терминала по профилю аэропорта (центр здания на z = 300 + dz, глубина 36 м)
+var _cm: Dictionary = {}
+func _concretize(n: Node3D, from: int) -> void:
+	if not ultra_on: return
+	var tex: Texture2D = load("res://assets/tex/concrete.jpg")
+	for i in range(from, n.get_child_count()):
+		var mi := n.get_child(i) as MeshInstance3D
+		if mi == null: continue
+		var sm := mi.material_override as StandardMaterial3D
+		if sm == null or sm.emission_enabled or sm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: continue
+		var k := str(sm.albedo_color)
+		if not _cm.has(k):
+			var nm := StandardMaterial3D.new(); nm.albedo_texture = tex; nm.roughness = 0.78
+			nm.albedo_color = Color(minf(sm.albedo_color.r * 1.9, 1.6), minf(sm.albedo_color.g * 1.9, 1.6), minf(sm.albedo_color.b * 1.9, 1.6))
+			nm.uv1_triplanar = true; nm.uv1_world_triplanar = true; nm.uv1_scale = Vector3(0.09, 0.09, 0.09)
+			_cm[k] = nm
+		mi.material_override = _cm[k]
+
 func _terminal_style(n: Node3D, style: String, col: Color, tx0: float, tlen: float, dz: float) -> void:
 	var zc := 300.0 + dz; var xc := tx0 + tlen * 0.5
 	var roof := col.darkened(0.45); var glass := Color(0.2, 0.3, 0.42)
