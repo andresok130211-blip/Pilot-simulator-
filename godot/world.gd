@@ -251,6 +251,7 @@ const MODEL_YAW := 90.0   # нос модели направлен по +X
 
 var ultra_on := true
 var snow_fx: GPUParticles3D
+var ground_mats: Array = []
 var dust_fx: GPUParticles3D
 
 func _particles(sh: String, n: int, life: float, sz: float, col: Color) -> GPUParticles3D:
@@ -874,8 +875,12 @@ func _airport_mesh(len: float) -> ArrayMesh:
 		_quad(st, len * 0.28, len * 0.62, tz + 18, 235, 0.30, asph.lightened(0.10))  # перрон
 		_quad(st, len * 0.45 - 4, len * 0.45 + 4, tz + 18, gz, 0.36, Color(0.9, 0.8, 0.2))
 	var m := st.commit()
-	var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 1.0; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.surface_set_material(0, mt)
+	if ultra_on:
+		var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/airport_ground.gdshader"); gm.set_shader_parameter("detail", load("res://assets/tex/asphalt.jpg"))
+		m.surface_set_material(0, gm); ground_mats.append(gm)
+	else:
+		var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 1.0; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.surface_set_material(0, mt)
 	# терминал
 	var tb := BoxMesh.new(); tb.size = Vector3(len * 0.16, 14, 40)
 	var tmi := MeshInstance3D.new(); tmi.mesh = tb
@@ -1268,6 +1273,7 @@ func _weather_fx(s: Dictionary) -> void:
 		flash_t = 0.14 + randf() * 0.1
 	var fl := clampf(flash_t / 0.12, 0.0, 1.0) if flash_t > 0.0 else 0.0
 	env.ambient_light_energy = base_amb + fl * 2.2
+	for gm in ground_mats: if is_instance_valid(gm): (gm as ShaderMaterial).set_shader_parameter("wetness", clampf(rain * 1.5, 0.0, 1.0))
 	var snowing := ("--snow" in OS.get_cmdline_user_args()) or (rain > 0.1 and float(wx.get("temp", 14.0)) <= 0.0)
 	rain_fx.emitting = rain > 0.1 and not snowing
 	rain_fx.amount = int(300 + 700 * rain)
