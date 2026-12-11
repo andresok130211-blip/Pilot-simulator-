@@ -854,26 +854,28 @@ func _airport_mesh(len: float) -> ArrayMesh:
 	if len >= 3600.0:
 		# большой аэропорт: Альфа, Браво, связки, 5 съездов, большой перрон
 		var tz2 := 196.0; var gzb := 305.0
-		_quad(st, -40, len + 40, tz - 18, tz + 18, 0.30, tw)
+		_quad(st, -40, len + 40, tz - 24, tz + 24, 0.30, tw)
+		_quad(st, -40, len + 40, tz - 0.6, tz + 0.6, 0.33, Color(0.9, 0.8, 0.2))
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
-			_quad(st, len * f - 6, len * f + 30, 22, tz, 0.30, tw)
-		_quad(st, len * 0.2 - 18, len * 0.7 + 18, tz2 - 18, tz2 + 18, 0.30, tw)
+			_quad(st, len * f - 10, len * f + 40, 22, tz, 0.30, tw)
+		_quad(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 24, tz2 + 24, 0.30, tw)
 		for f in [0.2, 0.45, 0.7]:
-			_quad(st, len * f - 18, len * f + 18, tz, tz2, 0.30, tw)
-		_quad(st, len * 0.2, len * 0.7, tz2 + 18, 345, 0.30, asph.lightened(0.10))
+			_quad(st, len * f - 24, len * f + 24, tz, tz2, 0.30, tw)
+		_quad(st, len * 0.2, len * 0.7, tz2 + 24, 345, 0.30, asph.lightened(0.10))
 		# стоянки: жёлтые осевые к гейтам
 		var gk := 0
 		var gxp := len * 0.2 + 40.0
 		while gxp < len * 0.7 - 20.0:
-			_quad(st, gxp - 0.4, gxp + 0.4, tz2 + 18, gzb, 0.36, Color(0.9, 0.8, 0.2)); gxp += 60.0; gk += 1
-		_quad(st, len * 0.45 - 4, len * 0.45 + 4, tz2 + 18, gzb, 0.37, Color(0.95, 0.85, 0.25))
-		_quad(st, len * 0.2, len * 0.7, tz2 - 0.4, tz2 + 0.4, 0.36, Color(0.9, 0.8, 0.2))
+			_quad(st, gxp - 0.7, gxp + 0.7, tz2 + 24, gzb, 0.36, Color(0.9, 0.8, 0.2)); gxp += 60.0; gk += 1
+		_quad(st, len * 0.45 - 7, len * 0.45 + 7, tz2 + 24, gzb, 0.37, Color(0.95, 0.85, 0.25))
+		_quad(st, len * 0.2, len * 0.7, tz2 - 0.7, tz2 + 0.7, 0.36, Color(0.9, 0.8, 0.2))
 	else:
-		_quad(st, -40, len + 40, tz - 18, tz + 18, 0.30, tw)   # рулёжная
+		_quad(st, -40, len + 40, tz - 24, tz + 24, 0.30, tw)   # рулёжная
+		_quad(st, -40, len + 40, tz - 0.6, tz + 0.6, 0.33, Color(0.9, 0.8, 0.2))   # осевая
 		for f in [0.06, 0.5, 0.93]:
-			_quad(st, len * f - 6, len * f + 30, 22, tz, 0.30, tw)
-		_quad(st, len * 0.28, len * 0.62, tz + 18, 235, 0.30, asph.lightened(0.10))  # перрон
-		_quad(st, len * 0.45 - 4, len * 0.45 + 4, tz + 18, gz, 0.36, Color(0.9, 0.8, 0.2))
+			_quad(st, len * f - 10, len * f + 40, 22, tz, 0.30, tw)
+		_quad(st, len * 0.28, len * 0.62, tz + 24, 235, 0.30, asph.lightened(0.10))  # перрон
+		_quad(st, len * 0.45 - 7, len * 0.45 + 7, tz + 24, gz, 0.36, Color(0.9, 0.8, 0.2))
 	var m := st.commit()
 	if ultra_on:
 		var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/airport_ground.gdshader"); gm.set_shader_parameter("detail", load("res://assets/tex/asphalt.jpg"))
