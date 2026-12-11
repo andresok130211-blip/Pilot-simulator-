@@ -1234,7 +1234,7 @@ func _weather_fx(s: Dictionary) -> void:
 	rain_fx.emitting = rain > 0.1 and not snowing
 	rain_fx.amount = int(300 + 700 * rain)
 	if ultra_on:
-		if snow_fx == null: snow_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/snow_weather_particles.gdshader", 900, 9.0, 0.22, Color(1, 1, 1, 0.9))
+		if snow_fx == null: snow_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/snow_weather_particles.gdshader", 700, 9.0, 0.14, Color(1, 1, 1, 0.9))
 		snow_fx.emitting = snowing
 		if dust_fx == null: dust_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/windblown_dust_particles.gdshader", 250, 6.0, 0.25, Color(0.72, 0.64, 0.5, 0.25))
 		dust_fx.emitting = float(wx.get("spd", 0.0)) > 12.0 and rain < 0.1 and not snowing
