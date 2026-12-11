@@ -74,8 +74,9 @@ func height(lon: float, lat: float) -> float:
 	det *= 1.0 - 0.85 * hw
 	h = maxf(0.0, h + det * _ss(0.0, 400.0, h))
 	var apt = mat.get_shader_parameter("apt")
-	var apt_n: int = int(mat.get_shader_parameter("apt_n"))
-	var ready := float(mat.get_shader_parameter("hi_ready"))
+	var an = mat.get_shader_parameter("apt_n"); var rd = mat.get_shader_parameter("hi_ready")
+	var apt_n: int = int(an) if an != null else 0
+	var ready := float(rd) if rd != null else 0.0
 	if apt_n > 0 and apt is PackedVector4Array:
 		var k := 1.0; var kr_old := 1.0; var best := 1e9; var ae := 0.0
 		for i in range(mini(apt_n, 4)):

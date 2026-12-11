@@ -1095,6 +1095,15 @@ func set_airports(aps: Array, route_brg: float):
 	for a in aps:
 		var n := Node3D.new(); add_child(n)
 		var mi := MeshInstance3D.new(); mi.mesh = _airport_mesh(float(a.len)); n.add_child(mi)
+		if ultra_on:
+			var tsh: Shader = load("res://shaders/packs/airport_ground_pbr_pack_10/rubber_tire_marks_decal.gdshader"); var ttx: Texture2D = load("res://assets/tex/tire_marks.png")
+			for e in [0, 1]:
+				var pm := PlaneMesh.new(); pm.size = Vector2(700.0, 20.0)
+				var tm := MeshInstance3D.new(); tm.mesh = pm
+				var tmat := ShaderMaterial.new(); tmat.shader = tsh; tmat.set_shader_parameter("tire_mark_tex", ttx); tmat.set_shader_parameter("opacity", 0.75)
+				tm.material_override = tmat; tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				tm.position = Vector3(600.0 if e == 0 else float(a.len) - 600.0, 0.37, 0.0); tm.rotation_degrees = Vector3(0, 0 if e == 0 else 180, 0)
+				n.add_child(tm)
 		n.add_child(_light_node(float(a.len)))   # терминал, башня и ангары строит _airport_details
 		_airport_details(n, float(a.len), str(a.id))
 		_airport_profile(n, str(a.id), float(a.len))
