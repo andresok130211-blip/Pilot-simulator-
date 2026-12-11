@@ -333,6 +333,7 @@ func cockpit_tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: floa
 	_plumes_tick(thr)
 	_fx2_tick(s, thr)
 	_fx3_tick(s, thr, 0.0)
+	_fx4_tick(s, thr, dt)
 	ckp.set_active(cam_mode == 1)
 	_cab_glow_tick()
 	if cam_mode == 1: ckp.tick(s, thr, roll, stick, dt)
@@ -493,6 +494,35 @@ func _emitter(key: String, sh: String, parent: Node3D, pos: Vector3, amount: int
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	q.material = m; g.draw_pass_1 = q; g.position = pos; parent.add_child(g); pfx[key] = g
 
+var shocks: Array = []
+var heats: Array = []
+var brake_heat := 0.0
+func _build_fx4(L: float) -> void:
+	shocks.clear(); heats.clear(); brake_heat = 0.0
+	var P2 := "res://shaders/packs2/pilot_sim_flight_engine_effects_pack_19/"
+	for sd in [-1.0, 1.0]:
+		var mi := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(L * 0.03, L * 0.1); mi.mesh = qm
+		mi.rotation_degrees = Vector3(90, 0, 0); mi.position = Vector3(float(sd) * L * 0.125, -L * 0.03, L * 0.02 + L * 0.065)
+		var sm := ShaderMaterial.new(); sm.shader = load(P2 + "jet_exhaust_shock_diamonds.gdshader"); mi.material_override = sm; mi.visible = false
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(mi); shocks.append(mi)
+		var hi := MeshInstance3D.new(); var hq := QuadMesh.new(); hq.size = Vector2(3.2, 3.2); hi.mesh = hq
+		hi.rotation_degrees = Vector3(0, 90, 0); hi.position = Vector3(float(sd) * (L * 0.07 + 0.9), -L * 0.075, L * 0.02)
+		var hm := ShaderMaterial.new(); hm.shader = load(P2 + "landing_gear_tire_heat.gdshader"); hi.material_override = hm; hi.visible = false
+		hi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(hi); heats.append(hi)
+
+func _fx4_tick(s: Dictionary, thr: Array, dt: float) -> void:
+	var tmax := 0.0
+	for x in thr: tmax = maxf(tmax, float(x))
+	for m in shocks: (m as MeshInstance3D).visible = ultra_on and tmax > 0.6
+	var c: Dictionary = s.get("c", {})
+	var gnd := bool(s.get("onGround", false))
+	if gnd and float(c.get("brake", 0.0)) > 0.5 and float(s.get("v", 0.0)) > 15.0: brake_heat = minf(1.0, brake_heat + dt * 0.12)
+	else: brake_heat = maxf(0.0, brake_heat - dt * 0.03)
+	for h in heats:
+		var hi: MeshInstance3D = h
+		hi.visible = ultra_on and brake_heat > 0.15
+		(hi.material_override as ShaderMaterial).set_shader_parameter("brake_temperature", brake_heat)
+
 func _build_fx3(L: float) -> void:
 	var P2 := "res://shaders/packs2/"
 	for i in 2:
@@ -558,6 +588,7 @@ func _build_lights(L: float) -> void:
 	_build_plumes(L)
 	_build_fx2(L)
 	_build_fx3(L)
+	_build_fx4(L)
 	nav_blink.clear(); lights_on = false
 	var ws := L * 0.44
 	_blink_light(Vector3(-ws, 0.1, L * 0.11), Color(1, 0.1, 0.1), 0.12, false)
