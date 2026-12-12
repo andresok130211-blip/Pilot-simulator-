@@ -501,10 +501,6 @@ func _build_fx4(L: float) -> void:
 	shocks.clear(); heats.clear(); brake_heat = 0.0
 	var P2 := "res://shaders/packs2/pilot_sim_flight_engine_effects_pack_19/"
 	for sd in [-1.0, 1.0]:
-		var mi := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(L * 0.03, L * 0.1); mi.mesh = qm
-		mi.rotation_degrees = Vector3(90, 0, 0); mi.position = Vector3(float(sd) * L * 0.125, -L * 0.03, L * 0.02 + L * 0.065)
-		var sm := ShaderMaterial.new(); sm.shader = load(P2 + "jet_exhaust_shock_diamonds.gdshader"); mi.material_override = sm; mi.visible = false
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(mi); shocks.append(mi)
 		var hi := MeshInstance3D.new(); var hq := QuadMesh.new(); hq.size = Vector2(3.2, 3.2); hi.mesh = hq
 		hi.rotation_degrees = Vector3(0, 90, 0); hi.position = Vector3(float(sd) * (L * 0.07 + 0.9), -L * 0.075, L * 0.02)
 		var hm := ShaderMaterial.new(); hm.shader = load(P2 + "landing_gear_tire_heat.gdshader"); hi.material_override = hm; hi.visible = false
@@ -513,7 +509,6 @@ func _build_fx4(L: float) -> void:
 func _fx4_tick(s: Dictionary, thr: Array, dt: float) -> void:
 	var tmax := 0.0
 	for x in thr: tmax = maxf(tmax, float(x))
-	for m in shocks: (m as MeshInstance3D).visible = ultra_on and tmax > 0.6
 	var c: Dictionary = s.get("c", {})
 	var gnd := bool(s.get("onGround", false))
 	if gnd and float(c.get("brake", 0.0)) > 0.5 and float(s.get("v", 0.0)) > 15.0: brake_heat = minf(1.0, brake_heat + dt * 0.12)
@@ -536,8 +531,8 @@ func _fx3_tick(s: Dictionary, thr: Array, wxrain: float) -> void:
 	var tmax := 0.0
 	for x in thr: tmax = maxf(tmax, float(x))
 	for i in 2:
-		if pfx.has("ct%d" % i): (pfx["ct%d" % i] as GPUParticles3D).emitting = ultra_on and not gnd and alt > 8000.0 and tmax > 0.2
-		if pfx.has("jb%d" % i): (pfx["jb%d" % i] as GPUParticles3D).emitting = ultra_on and gnd and tmax > 0.55 and v < 35.0
+		if pfx.has("ct%d" % i): (pfx["ct%d" % i] as GPUParticles3D).emitting = ultra_on and not gnd and alt > 8000.0 and tmax > 0.2 and _eng_on(s)
+		if pfx.has("jb%d" % i): (pfx["jb%d" % i] as GPUParticles3D).emitting = ultra_on and gnd and tmax > 0.55 and v < 35.0 and _eng_on(s)
 		if pfx.has("tk%d" % i): (pfx["tk%d" % i] as GPUParticles3D).emitting = ultra_on and gnd and v > 30.0
 
 var beams: Array = []
@@ -546,12 +541,6 @@ var hazes: Array = []
 func _build_fx2(L: float) -> void:
 	beams.clear(); smokes.clear(); hazes.clear()
 	var nt := NoiseTexture2D.new(); nt.noise = FastNoiseLite.new(); nt.width = 128; nt.height = 128; nt.seamless = true
-	var bsh: Shader = load("res://shaders/packs/airport_lighting_pack_07/aircraft_landing_light_beam.gdshader")
-	for rz in [0.0, 90.0]:
-		var mi := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(60, 420); mi.mesh = qm
-		mi.rotation_degrees = Vector3(90, 0, rz); mi.position = Vector3(0, -1.8, -L * 0.34 - 210)
-		var sm := ShaderMaterial.new(); sm.shader = bsh; mi.material_override = sm; mi.visible = false
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(mi); beams.append(mi)
 	var ssh: Shader = load("res://shaders/packs/aircraft_physics_fx_pack_09/brake_smoke_surface.gdshader")
 	for sd in [-1.0, 1.0]:
 		var mi2 := MeshInstance3D.new(); var q2 := QuadMesh.new(); q2.size = Vector2(5, 5); mi2.mesh = q2
@@ -566,15 +555,17 @@ func _build_fx2(L: float) -> void:
 		var m3 := ShaderMaterial.new(); m3.shader = hsh; m3.set_shader_parameter("heat_mask", gt); mi3.material_override = m3; mi3.visible = false
 		mi3.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(mi3); hazes.append(mi3)
 
+func _eng_on(s: Dictionary) -> bool:
+	var e = s.get("eng", [1, 1])
+	return float(e[0]) > 0.5 or float(e[1]) > 0.5
+
 func _fx2_tick(s: Dictionary, thr: Array) -> void:
-	var on := ultra_on and lland != null and lland.visible
-	for b in beams: (b as MeshInstance3D).visible = on
 	var c: Dictionary = s.get("c", {})
 	var sm := ultra_on and bool(s.get("onGround", false)) and float(c.get("brake", 0.0)) > 0.5 and float(s.get("v", 0.0)) > 25.0
 	for m in smokes: (m as MeshInstance3D).visible = sm
 	var tmax := 0.0
 	for x in thr: tmax = maxf(tmax, float(x))
-	for h in hazes: (h as MeshInstance3D).visible = ultra_on and tmax > 0.4
+	for h in hazes: (h as MeshInstance3D).visible = ultra_on and tmax > 0.4 and _eng_on(s)
 
 func _plumes_tick(thr0: Array) -> void:
 	var thr: Array = [0.9, 0.9] if "--thr" in OS.get_cmdline_user_args() else thr0
@@ -585,7 +576,7 @@ func _plumes_tick(thr0: Array) -> void:
 		(mi.material_override as ShaderMaterial).set_shader_parameter("intensity", 0.5 + k * 2.5)
 
 func _build_lights(L: float) -> void:
-	_build_plumes(L)
+	plumes.clear()
 	_build_fx2(L)
 	_build_fx3(L)
 	_build_fx4(L)
@@ -1410,7 +1401,7 @@ func update_state(s: Dictionary, delta: float):
 	bld.cities = cities
 	if bld.apts.size() != airports.size():
 		bld.apts = []
-		for a in airports: bld.apts.append([a.lon, a.lat])
+		for a in airports: bld.apts.append([a.lon, a.lat, float(a.hd), float(a.len)])
 	bld.hdg = float(s.hdg)
 	bld.update(lon, lat, float(s.h), mat, float(mat.get_shader_parameter("night")))
 	geo.update(lon, lat, float(s.h), mat, float(mat.get_shader_parameter("night")))

@@ -24,8 +24,6 @@ func _draw():
 	if panel: draw_set_transform(Vector2(0, -300)); _panel(); return
 	if cockpit: return
 	_topbar()
-	_tapes()
-	if mode == 2: _eng(Vector2(1030, 24))
 	_radar(radar_rect().get_center(), 112.0)
 
 # верхняя плашка: маршрут, остаток, время
@@ -198,7 +196,8 @@ func _radar(c: Vector2, R: float):
 	for q in [0.33, 0.66]: draw_arc(c, R * q, 0, TAU, 48, Color(0.35, 0.65, 0.4, 0.7), 1.5)
 	var gcol := Color(0.3, 0.55, 0.35, 0.45)
 	for g in range(-3, 4):
-		draw_line(c + Vector2(g * R / 3.2, -R), c + Vector2(g * R / 3.2, R), gcol, 1.0); draw_line(c + Vector2(-R, g * R / 3.2), c + Vector2(R, g * R / 3.2), gcol, 1.0)
+		var gx := g * R / 3.2; var hl := sqrt(maxf(R * R - gx * gx, 0.0)) - 1.0
+		draw_line(c + Vector2(gx, -hl), c + Vector2(gx, hl), gcol, 1.0); draw_line(c + Vector2(-hl, gx), c + Vector2(hl, gx), gcol, 1.0)
 	draw_line(c, c + Vector2(0, -R).rotated(sweep), Color(0.5, 1, 0.6, 0.5), 2.0)
 	var k := R / rng; var psi := float(s.psi); var cs := cos(psi); var sn := sin(psi)
 	var px := float(s.x); var pz := float(s.y)
@@ -253,7 +252,7 @@ func _radar(c: Vector2, R: float):
 	var na := -deg_to_rad(float(s.hdg))
 	_t(c + Vector2(0, -(R - 14)).rotated(na) + Vector2(-5, 5), "С", 15, Color(1, 0.5, 0.3))
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -17), c + Vector2(11, 14), c + Vector2(0, 8), c + Vector2(-11, 14)]), Color.WHITE)
-	_t(r.position + Vector2(R * 1.3, R * 1.95), "%d км" % (rng / 1000.0), 14 if R > 80 else 11, Color(0.7, 1, 0.8))
+	_t(c + Vector2(-R * 0.12, R * 0.8), "%d км" % (rng / 1000.0), 14 if R > 80 else 11, Color(0.7, 1, 0.8))
 	var tb := _rp(c, 1.0, float(s.D), 0.0, px, pz, cs, sn)
 	var ang := rad_to_deg(atan2(tb.x - c.x, -(tb.y - c.y)))
 	if absf(ang) > 2.0: _t(r.position + Vector2(R * 0.5, 26), "%s %d°" % ["ВПРАВО" if ang > 0 else "ВЛЕВО", int(absf(ang))], 20 if R > 80 else 11, Color(1, 0.75, 0.3))

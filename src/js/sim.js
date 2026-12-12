@@ -920,7 +920,7 @@ export class Flight {
       if (!this.onGround && this.airborneOnce && this.h < 1800 && !this.ga) {
         const cp = Math.cos(this.psi), sp = Math.sin(this.psi);
         toWorld(this.tf, this.x, this.yPos, _tw); const rf0 = this.world.ref(_tw.x);
-        for (const [ki, k] of [1200, 2600, 4500].entries()) { if ((this.ext ? this.ext.t[ki + 1] - rf0 : terrainAt(this, this.x + k * cp, this.yPos + k * sp)) > this.h - 120 + (this.vs < -2 ? -this.vs * k / Math.max(this.v, 60) * 0.5 : 0)) { th = true; break; } }
+        for (const [ki, k] of [1200, 2600, 4500].entries()) { if (this.ext && !(this.ext.t[ki + 1] - this.ext.t[0] > 25)) continue; if ((this.ext ? this.ext.t[ki + 1] - rf0 : terrainAt(this, this.x + k * cp, this.yPos + k * sp)) > this.h - 120 + (this.vs < -2 ? -this.vs * k / Math.max(this.v, 60) * 0.5 : 0)) { th = true; break; } }
       }
       this._terrWarn = th;
     }
