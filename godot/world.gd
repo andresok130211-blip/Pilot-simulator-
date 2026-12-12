@@ -283,8 +283,12 @@ func _polish_plane(root: Node) -> void:
 			else:
 				mt.metallic = 0.28; mt.roughness = 0.34; mt.metallic_specular = 0.7
 				if ultra_on and mt.albedo_texture != null:
-					var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/packs/ultra_materials_pack_03/aircraft_livery_clearcoat.gdshader")
+					var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/plane_skin.gdshader")
 					sm.set_shader_parameter("livery_tex", mt.albedo_texture)
+					var bb := mi.get_aabb(); var sz := bb.size
+					var axv := Vector3(1, 0, 0) if (sz.x >= sz.y and sz.x >= sz.z) else (Vector3(0, 0, 1) if sz.z >= sz.y else Vector3(0, 1, 0))
+					sm.set_shader_parameter("bmin", bb.position); sm.set_shader_parameter("bsize", sz); sm.set_shader_parameter("ax", axv)
+					sm.set_shader_parameter("mpu", (root as Node3D).scale.x)
 					mi.set_surface_override_material(i, sm); continue
 			mi.set_surface_override_material(i, mt)
 
