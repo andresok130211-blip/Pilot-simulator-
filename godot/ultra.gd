@@ -4,6 +4,10 @@ var world: Node
 var tone: ColorRect
 var blur: ColorRect
 var glass: ColorRect
+var vig: ColorRect
+var grain: ColorRect
+var chroma: ColorRect
+var tm := 0.0
 var last_yaw := 0.0
 var bv := Vector2.ZERO
 
@@ -20,6 +24,10 @@ func _rect(path: String) -> ColorRect:
 func _ready() -> void:
 	blur = _rect("res://shaders/packs/cinematic_camera_pack_08/camera_motion_blur.gdshader")
 	tone = _rect("res://shaders/packs/ultra_both_shader_pack_02/cinematic_tonemap.gdshader")
+	var P3 := "res://shaders/packs3/pilot_sim_shader_packs_30_31_32_33/30_postprocessing/"
+	vig = _rect(P3 + "02_lens_vignette.gdshader")
+	chroma = _rect(P3 + "04_chromatic_aberration.gdshader")
+	grain = _rect(P3 + "03_film_grain.gdshader")
 	glass = _rect("res://shaders/packs/cinematic_camera_pack_08/cockpit_glass_overlay.gdshader")
 	if tone.material: (tone.material as ShaderMaterial).set_shader_parameter("exposure", 1.0)
 	if glass.material:
@@ -32,6 +40,8 @@ func set_on(on: bool) -> void:
 
 func tick(cam_mode: int, yaw_rate: float, dt: float) -> void:
 	if not visible: return
+	tm += dt
+	if grain and grain.material: (grain.material as ShaderMaterial).set_shader_parameter("time_value", tm)
 	if glass: glass.visible = cam_mode == 1
 	var target := Vector2(clampf(yaw_rate * 0.02, -0.02, 0.02), 0.0)
 	bv = bv.lerp(target, clampf(dt * 6.0, 0.0, 1.0))
