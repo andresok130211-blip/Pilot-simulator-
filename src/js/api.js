@@ -76,7 +76,11 @@ export function sim_act(a) {
     case 'spd+': case 'spd-': if (c.spdSel == null) c.spdSel = Math.round(f.ias / 5) * 5; c.spdSel = Math.max(60, Math.min(300, c.spdSel + (a === 'spd+' ? 5 : -5))); c.atOn = f.atLock > 0 ? c.atOn : true; break;
     case 'spda': c.spdSel = c.spdSel == null ? Math.round(f.ias / 5) * 5 : null; break;
     case 'taxi': if (f.onGround && f.taxiOps) c.taxiAuto = !c.taxiAuto; break;
-    case 'start': if (f.cold) { if (f.gate.done) f.startReq = true; else f.msg('Дождитесь окончания обслуживания'); } break;
+    case 'start':
+      if (f.cold) { if (f.startReq) break; if (f.gate.done) f.startReq = true; else f.msg('Дождитесь окончания обслуживания'); }
+      else if (f.onGround && f.v < 2.5 && c.thr < 0.02) { f.eng = [0, 0]; f.cold = true; f.startReq = false; f.startT = 0; f.apu = false; f.c.apOn = false; f.c.atOn = false; f.msg('Двигатели выключены'); }
+      else f.msg('Выключить двигатели можно только на стоянке при остановленном самолёте и малом газе');
+      break;
     case 'warp': { const w = [1, 2, 4, 8, 16, 32]; const i = w.indexOf(c.warp); c.warp = w[(i + 1) % w.length]; if (c.warp > f.allowedWarp()) c.warp = 1; break; }
     case 'ga': f.goAround(); break;
     case 'ext': f.extinguish(); break;

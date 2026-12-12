@@ -156,6 +156,16 @@ func _finish(j: Dictionary) -> void:
 	cells[k].rects = rects; cells[k].hs = hs; cells[k].polys = j.list
 
 # ---- данные ----
+# зона аэродрома: полоса с запасом 1.5 км вдоль и 1.4 км в стороны — домов там нет
+func _in_apt_zone(lon: float, lat: float) -> bool:
+	for a in apts:
+		if a.size() < 4: continue
+		var dx := (lon - float(a[0])) * 111320.0 * cos(deg_to_rad(lat)); var dn := (lat - float(a[1])) * 110574.0
+		var hd := deg_to_rad(float(a[2]))
+		var along := dx * sin(hd) + dn * cos(hd); var across := dx * cos(hd) - dn * sin(hd)
+		if along > -1500.0 and along < float(a[3]) + 1500.0 and absf(across) < 1400.0: return true
+	return false
+
 func _from_real(k: String, data: Array) -> Array:
 	# data: [[высота, [lat, lon, lat, lon, ...]], ...] -> [высота, контур в метрах, цвет]
 	var b := _bounds(k); var o_lat: float = b[0]; var o_lon: float = b[1]; var cl := cos(deg_to_rad(o_lat))
@@ -165,6 +175,7 @@ func _from_real(k: String, data: Array) -> Array:
 		for i in range(0, pts.size() - 1, 2): poly.append(Vector2((float(pts[i + 1]) - o_lon) * 111320.0 * cl, (o_lat - float(pts[i])) * 110574.0))
 		if poly.size() > 3 and poly[0].distance_to(poly[poly.size() - 1]) < 0.5: poly.remove_at(poly.size() - 1)
 		if poly.size() < 3: continue
+		if _in_apt_zone(float(pts[1]), float(pts[0])): continue
 		out.append([float(e[0]), poly])
 	return out
 
@@ -200,6 +211,7 @@ func _procedural(k: String) -> Array:
 			for a in apts:
 				if Vector2((float(a[0]) - (o_lon + (float(i) + 0.5) * blk / (111320.0 * cl))) * 111320.0 * cl, (float(a[1]) - (o_lat + (float(j) + 0.5) * blk / 110574.0)) * 110574.0).length() < 3000.0: near_apt = true
 			if near_apt: continue
+			if _in_apt_zone(o_lon + (float(i) + 0.5) * blk / (111320.0 * cl), o_lat + (float(j) + 0.5) * blk / 110574.0): continue
 			var px := (float(i) + 0.5) * blk + (r - 0.5) * 12.0; var py := (float(j) + 0.5) * blk
 			var cdist := Vector2(px - w * 0.5 + cen.x * 0.0, py - h * 0.5).distance_to(cc)
 			var core := clampf(1.0 - cdist / (1500.0 + 2500.0 * tall), 0.0, 1.0)

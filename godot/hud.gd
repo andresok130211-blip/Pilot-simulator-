@@ -32,7 +32,7 @@ var yoke_knob := Vector2.ZERO
 var stick := 0.0
 var roll := 0.0
 var btn := {}
-var rows: VBoxContainer
+var rows: Control
 var ev_row: HBoxContainer
 var last_ev_keys := ""
 var instr: Control
@@ -236,7 +236,7 @@ func _on_act(a: String):
 
 func _ready():
 	instr = Control.new(); instr.set_script(load("res://instr.gd")); add_child(instr)
-	info = _lbl(22); info.position = Vector2(420, 322); add_child(info)
+	info = _lbl(22); info.position = Vector2(420, 322); info.modulate = Color(1, 1, 1, 0); add_child(info)
 	wipers = WiperDraw.new(); wipers.visible = false; wipers.mouse_filter = Control.MOUSE_FILTER_IGNORE; wipers.size = Vector2(1280, 238); wipers.clip_contents = true; add_child(wipers); move_child(wipers, 0)
 	topbar = _lbl(17); topbar.set_anchors_preset(Control.PRESET_CENTER_TOP); topbar.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; topbar.size = Vector2(560, 30); topbar.position = Vector2(-280, 6)
 	var tsb := StyleBoxFlat.new(); tsb.bg_color = Color(0.04, 0.07, 0.12, 0.72); tsb.set_corner_radius_all(14); tsb.content_margin_left = 16; tsb.content_margin_right = 16; tsb.content_margin_top = 3; tsb.content_margin_bottom = 3
@@ -251,12 +251,16 @@ func _ready():
 	var lk := _button("СВЯЗАНЫ", "link", 118); lk.position = Vector2(33, 536); lk.add_theme_font_size_override("font_size", 14); lk.name = "link"; add_child(lk); _link_look()
 	var cb := _button("САЛОН", "cabin", 114); cb.position = Vector2(157, 536); cb.add_theme_font_size_override("font_size", 16); cb.name = "cabin"; add_child(cb)
 	# кнопки (ряды)
-	rows = VBoxContainer.new(); rows.add_theme_constant_override("separation", 5); rows.position = Vector2(298, 452); add_child(rows)
-	var r1 := HBoxContainer.new(); var r2 := HBoxContainer.new(); r1.add_theme_constant_override("separation", 5); r2.add_theme_constant_override("separation", 5); rows.add_child(r1); rows.add_child(r2)
-	var defs1 := [["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"], ["ТОРМОЗ", "brake"], ["×1", "warp"], ["А/П", "ap"], ["А/Т", "at"], ["НАВ", "nav"], ["ВЫС −", "altd"]]
-	var defs2 := [["ВЫС +", "altu"], ["ПОСАДКА", "appr"], ["АВТО\nРУЛ", "taxi"], ["РЕВЕРС", "rev"], ["АВТОТОРМ", "abrk"], ["ВИД", "view"], ["РАДИО", "radio"], ["ЗАПАСН.", "altp"], ["ПАУЗА", "pause"]]
-	for d in defs1: var b := _button(d[0], d[1], 74); btn[d[1]] = b; r1.add_child(b)
-	for d in defs2: var b2 := _button(d[0], d[1], 74); btn[d[1]] = b2; r2.add_child(b2)
+	rows = Control.new(); rows.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(rows)
+	# кнопки у краёв: слева блок 3×3 (правее рычагов газа), справа блок у штурвала, центр свободен
+	var blocks := [
+		[Vector2(272, 452), [[["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"]], [["ТОРМОЗ", "brake"], ["РЕВЕРС", "rev"], ["АВТОТОРМ", "abrk"]], [["ПОСАДКА", "appr"], ["АВТО\nРУЛ", "taxi"], ["×1", "warp"]]]],
+		[Vector2(745, 452), [[["ВИД", "view"], ["РАДИО", "radio"], ["ЗАПАСН.", "altp"]], [["ПАУЗА", "pause"]]]]]
+	for bl in blocks:
+		var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 5); vb.position = bl[0]; rows.add_child(vb)
+		for rw in bl[1]:
+			var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 5); vb.add_child(hb)
+			for d in rw: var bt := _button(d[0], d[1], 74); btn[d[1]] = bt; hb.add_child(bt)
 	ckbar = HBoxContainer.new(); ckbar.add_theme_constant_override("separation", 4); ckbar.position = Vector2(1000, 4); ckbar.visible = false; add_child(ckbar)
 	for d in [["СБРОС\nГОЛОВЫ", "ck:fwd"], ["ДРУГОЙ\nПИЛОТ", "ck:other"], ["МЕСТО\nКАП/2П", "ck:seat"], ["ЗУМ", "ck:zoom"], ["×1", "warp"], ["ЗАПАСН.", "altp"], ["ВИД", "view"], ["ПАУЗА", "pause"]]:
 		var kb := _button(d[0], d[1], 86); kb.add_theme_font_size_override("font_size", 13)
@@ -454,8 +458,8 @@ func update_state(s: Dictionary):
 	last_s = s
 	if cockpit != _ck_prev: _ck_prev = cockpit; pads.queue_redraw()
 	instr.put(s, mode, cockpit)
-	info.visible = mode == 0 and not cockpit and not viewer
-	_topbar(s)
+	info.visible = false
+	topbar.visible = false
 	if lightp: lightp.visible = cockpit and not paused and not viewer and get_parent().world.ckp.pitch > 0.42
 	if viewer:
 		for n in [hint, alert, log_l, evbox]: n.visible = false
@@ -485,7 +489,13 @@ func update_state(s: Dictionary):
 			var bb := _button(str(b.t), "ev:" + str(b.k), 200); ev_row.add_child(bb)
 	_labels(s, c)
 	_mark("gear", c.gear); _mark("brake", c.brake); _mark("ap", c.apOn); _mark("at", c.atOn); _mark("appr", c.appr); _mark("rev", c.rev)
-	var st = get_node_or_null("start"); var bl = get_node_or_null("board_l"); if st: st.visible = not viewer and not (bl != null and bl.visible) and not cockpit and not s.air and float(s.thr) < 0.01 and s.eng[0] == 0 and s.eng[1] == 0
+	var st = get_node_or_null("start"); var bl = get_node_or_null("board_l")
+	if st:
+		var run: bool = float(s.eng[0]) > 0.5 or float(s.eng[1]) > 0.5
+		var stopped: bool = bool(s.onGround) and float(s.v) < 2.5 and float(s.thr) < 0.02
+		var free: bool = not viewer and not (bl != null and bl.visible) and not cockpit
+		st.visible = free and (stopped if run else (not s.air and float(s.thr) < 0.01))
+		(st as Button).text = "ВЫКЛЮЧИТЬ ДВИГАТЕЛИ" if run else "ЗАПУСК ДВИГАТЕЛЕЙ"
 	if c.atOn and not fingers.values().has("t0") and not fingers.values().has("t1"): thr = [float(c.thr), float(c.thr)]; pads.queue_redraw()
 
 func _labels(s: Dictionary, c: Dictionary):
