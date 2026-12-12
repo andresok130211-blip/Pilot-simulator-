@@ -243,10 +243,18 @@ func _mk(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO) -> MeshInsta
 	mi.position = pos; mi.rotation_degrees = rot; return mi
 
 # модели самолётов: amvlab/aircraft-models (CC BY 4.0), см. assets/planes/LICENSE-CC-BY-4.0.txt
-const MODELS := {"ssj": "A320", "crj2": "A320", "e190": "A320", "e175": "A320", "mc21": "A320", "t204": "B737", "a320": "A320", "b738": "B737",
-	"a223": "A320", "a321": "A320", "b763": "B787", "a333": "B787", "b789": "B787", "a359": "A350", "b77w": "A350"}
+const MODELS := {"ssj": "A320", "crj2": "CRJ200", "e190": "A320", "e175": "A320", "mc21": "A320", "t204": "TU204", "a320": "A320", "b738": "B737",
+	"a223": "A320", "a321": "A321", "b763": "B767", "a333": "A330", "b789": "B787", "a359": "A350", "b77w": "B77W"}
 const AP := preload("res://airport_profiles.gd")
-const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4}
+const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4,
+	"A321": 44.51, "TU204": 46.14, "CRJ200": 26.77, "A330": 63.69, "B767": 54.94, "B77W": 73.86}
+const REAL_SIZE := ["A321", "TU204", "CRJ200", "A330", "B767", "B77W"]   # модели уже в метрах, в натуральную величину
+# длина модели в игре: настоящие модели — как есть, остальные подгоняются под число мест
+static func model_len(m: String, seats: float) -> float:
+	if REAL_SIZE.has(m): return float(MODEL_LEN[m])
+	var L := clampf(28.0 + seats * 0.075, 26.0, 62.0)
+	if m == "B787" or m == "A350": L = maxf(L, float(MODEL_LEN[m]) * 0.95)
+	return L
 const MODEL_YAW := 90.0   # нос модели направлен по +X
 
 var ultra_on := true
@@ -301,8 +309,7 @@ func build_plane(pid: String, color: Color):
 		if p.id == pid: seats = float(p.get("seats", 150))
 	var m: String = MODELS.get(pid, "A320")
 	var inst: Node3D = load("res://assets/planes/%s_nologo.glb" % m).instantiate()
-	var L := clampf(28.0 + seats * 0.075, 26.0, 62.0)
-	if m == "B787" or m == "A350": L = maxf(L, MODEL_LEN[m] * 0.95)
+	var L := model_len(m, seats)
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0)
 	plane.add_child(inst)
@@ -398,7 +405,7 @@ func _gear_into(par: Node3D, L: float, gnd_: float) -> Node3D:
 func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> Node3D:
 	var root := Node3D.new(); parent.add_child(root)
 	var inst: Node3D = load("res://assets/planes/%s_nologo.glb" % m).instantiate()
-	var L: float = float(MODEL_LEN[m]) * 1.05
+	var L: float = float(MODEL_LEN[m]) * (1.0 if REAL_SIZE.has(m) else 1.05)
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0); root.add_child(inst)
 	_polish_plane(inst)
