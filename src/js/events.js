@@ -652,7 +652,7 @@ export const EVENT_DEFS = {
     extra: f => Math.abs(f.vs) < 2.5 && f.h > 4000,
     start(f, ev) {
       ev.ra = (f.h > f.ceilLim - 700 || f.rnd() < 0.5) ? -1 : 1;
-      ev.hAc = f.h - ev.ra * 50;
+      ev.hAc = f.h - ev.ra * 30;
       f.fx.traffic = { d: 8000, dh: ev.hAc - f.h, ra: 0 };
       f.msg('ТРАФИК! ТРАФИК!');
     },

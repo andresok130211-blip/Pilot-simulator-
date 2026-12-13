@@ -326,9 +326,153 @@ func build_plane(pid: String, color: Color):
 			lowest = minf(lowest, bt)
 	gnd = lowest * k * 1.0 - 0.7 * (L / 39.0) if lowest < 0.0 else -2.3
 	_build_gear(L)
+	_build_surfaces(inst, L)
+	if OS.get_cmdline_user_args().has("--surfdbg"): _surf_dbg()
 	_build_lights(L)
 	_lights_ready()
 	_build_boarding(L)
+
+
+# ---------- рули и закрылки: подвижные накладки по задней кромке крыла и оперения ----------
+var surf := {}          # name -> {n: Node3D, kind, side}
+var _sv_prev := Vector2.ZERO   # прошлые тангаж/крен для оценки скоростей
+var _sv_a := 0.0; var _sv_e := 0.0
+func _plane_verts(inst: Node3D) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var stk: Array = [inst]
+	while not stk.is_empty():
+		var nd: Node = stk.pop_back()
+		for c in nd.get_children(): stk.append(c)
+		if nd is MeshInstance3D and (nd as MeshInstance3D).mesh:
+			var t: Transform3D = (nd as Node3D).transform
+			var par := nd.get_parent()
+			while par != plane and par != null:
+				t = (par as Node3D).transform * t; par = par.get_parent()
+			var mesh: Mesh = (nd as MeshInstance3D).mesh
+			for si in range(mesh.get_surface_count()):
+				var vs: PackedVector3Array = mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+				var i := 0
+				while i < vs.size():
+					out.append(t * vs[i]); i += 3
+	return out
+
+func _surf_plate(name_: String, kind: String, pos: Vector3, size: Vector3, side: float) -> void:
+	# pivot в передней кромке накладки; сама накладка уходит назад (+z)
+	var piv := Node3D.new(); piv.position = pos; plane.add_child(piv)
+	var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = size; mi.mesh = bm
+	var mt := StandardMaterial3D.new(); mt.albedo_color = Color(0.7, 0.72, 0.76); mt.roughness = 0.5
+	mi.material_override = mt; mi.position = Vector3(0, 0, size.z * 0.5)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	piv.add_child(mi); piv.visible = false
+	surf[name_] = {"n": piv, "kind": kind, "side": side, "base": pos, "d": size.z}
+
+func _build_surfaces(inst: Node3D, L: float) -> void:
+	for k in surf: if is_instance_valid(surf[k].n): surf[k].n.queue_free()
+	surf = {}
+	var vs := _plane_verts(inst)
+	if vs.size() < 100: return
+	var hs := 0.0; var ymax := -1e9; var zmax := -1e9
+	for v in vs:
+		hs = maxf(hs, absf(v.x)); ymax = maxf(ymax, v.y); zmax = maxf(zmax, v.z)
+	# задняя кромка крыла: максимум z по корзинам |x|, затем прямая (в крыле мало вершин)
+	var nb := 14
+	var bz := PackedFloat32Array(); var by := PackedFloat32Array(); bz.resize(nb); by.resize(nb)
+	for i in range(nb): bz[i] = -1e9
+	for v in vs:
+		if v.z > L * 0.28: continue
+		var ax := absf(v.x)
+		var bi := int((ax / hs) * nb)
+		if bi < 0 or bi >= nb or ax < hs * 0.12: continue
+		if v.z > bz[bi]: bz[bi] = v.z; by[bi] = v.y
+	var n_ := 0.0; var sx_ := 0.0; var sz_ := 0.0; var sxx := 0.0; var sxz := 0.0; var sy_ := 0.0; var sxy := 0.0
+	for i in range(nb):
+		if bz[i] < -1e8: continue
+		var xx := (float(i) + 0.5) / float(nb) * hs
+		n_ += 1.0; sx_ += xx; sz_ += bz[i]; sxx += xx * xx; sxz += xx * bz[i]; sy_ += by[i]; sxy += xx * by[i]
+	if n_ < 3.0: return
+	var den := n_ * sxx - sx_ * sx_
+	var zb := (n_ * sxz - sx_ * sz_) / den if absf(den) > 1e-6 else 0.0
+	var za := (sz_ - zb * sx_) / n_
+	var yb := (n_ * sxy - sx_ * sy_) / den if absf(den) > 1e-6 else 0.0
+	var ya := (sy_ - yb * sx_) / n_
+	var te := func(fr: float, sx: float, zlo: float, zhi: float) -> Vector3:
+		var xx: float = fr * hs
+		return Vector3(sx * xx, ya + yb * xx, clampf(za + zb * xx, zlo, zhi))
+	var chord := hs * 0.2
+	for sx in [-1.0, 1.0]:
+		var sn := "L" if sx < 0 else "R"
+		# закрылки: две секции; элерон: внешняя; интерцептор: средняя
+		for def in [["fi", 0.2, 0.42, 0.26], ["fo", 0.46, 0.68, 0.22], ["ail", 0.74, 0.93, 0.2], ["spl", 0.44, 0.70, 0.30]]:
+			var f0: float = def[1]; var f1: float = def[2]; var fm := (f0 + f1) * 0.5
+			var t: Vector3 = te.call(fm, sx, -L * 0.2, L * 0.28)
+			if t.z < -1e8: continue
+			var cd := chord * float(def[3]) * (1.5 - fm)
+			var tz := t.z
+			var kind: String = def[0]
+			var piv_z := tz - cd * (0.35 if kind != "spl" else 0.55)
+			var sz := Vector3((f1 - f0) * hs, 0.05, cd)
+			_surf_plate(kind + sn, kind, Vector3(t.x, t.y - 0.02, piv_z), sz, sx)
+	# горизонтальное оперение: самые дальние назад вершины
+	var hx := 0.0
+	for v in vs:
+		if v.z > L * 0.28 and v.y < ymax * 0.97: hx = maxf(hx, absf(v.x))
+	hx = minf(hx, hs * 0.6)
+	for sx in [-1.0, 1.0]:
+		var sn := "L" if sx < 0 else "R"
+		var best := Vector3(sx * hx * 0.55, 0, -1e9)
+		for v in vs:
+			if v.z > L * 0.25 and absf(v.x - sx * hx * 0.55) < hx * 0.06 and v.y < ymax * 0.93 and v.z > best.z: best = v
+		if best.z > -1e8:
+			var cd := maxf(1.0, hx * 0.3)
+			_surf_plate("el" + sn, "el", Vector3(best.x, best.y - 0.02, best.z - cd * 0.4), Vector3(hx * 0.6, 0.05, cd), sx)
+	# руль направления
+	var fin := Vector3(0, 0, -1e9)
+	for v in vs:
+		if v.z > L * 0.25 and absf(v.x) < 0.6 and v.y > ymax * 0.72 and v.y < ymax * 0.9 and v.z > fin.z: fin = v
+	if fin.z > -1e8:
+		var fh := ymax * 0.3; var cd := maxf(1.2, L * 0.04)
+		_surf_plate("rud", "rud", Vector3(0, fin.y - fh * 0.2, fin.z - cd * 0.4), Vector3(0.05, fh, cd), 0.0)
+
+func _surf_dbg() -> void:
+	for k in surf: print("SURF ", k, " ", surf[k].base, " ", surf[k].d)
+
+func _surf_tick(s: Dictionary, delta: float) -> void:
+	if surf.is_empty(): return
+	var c: Dictionary = s.c
+	var dt := maxf(delta, 0.001)
+	var th: float = float(s.theta); var ph: float = float(s.phi)
+	var dth := clampf((th - _sv_prev.x) / dt, -0.4, 0.4); var dph := clampf((ph - _sv_prev.y) / dt, -0.8, 0.8)
+	_sv_prev = Vector2(th, ph)
+	# пилот/автопилот: тангаж и крен выражаются через скорости изменения + ручной ввод
+	_sv_e = lerpf(_sv_e, clampf(-float(c.stick) * 0.8 - dth * 6.0, -1.0, 1.0), minf(1.0, dt * 6.0))
+	_sv_a = lerpf(_sv_a, clampf(float(c.get("roll", 0.0)) * 0.9 + dph * 2.5, -1.0, 1.0), minf(1.0, dt * 6.0))
+	var rudv := clampf(float(c.get("rud", 0.0)), -1.0, 1.0)
+	steer_vis = float(c.get("steer", 0.0)) * 55.0
+	var fl: float = clampf(float(s.flaps) / 4.0, 0.0, 1.0)
+	var gnd_roll: bool = bool(s.onGround) and float(s.v) > 35.0 and float(c.thr) < 0.25
+	var spl_t := 1.0 if gnd_roll else 0.0
+	for k in surf:
+		var d: Dictionary = surf[k]; var n: Node3D = d.n; var kind: String = d.kind; var sd: float = d.side
+		var ang := 0.0; var show := false; var shift := 0.0
+		match kind:
+			"fi", "fo":
+				ang = 38.0 * fl; show = fl > 0.04; shift = float(d.d) * 0.5 * fl
+				if gnd_roll: ang = 38.0 * fl + 6.0
+			"ail":
+				ang = -sd * _sv_a * 22.0 + fl * 6.0
+				show = absf(ang) > 1.5
+			"spl":
+				var lift := spl_t * 55.0 + maxf(0.0, absf(_sv_a) * 25.0) * (1.0 if sd * _sv_a > 0 else 0.0)
+				ang = -lift; show = lift > 2.0
+			"el":
+				ang = _sv_e * 24.0; show = absf(ang) > 1.5
+		if kind == "rud":
+			n.rotation = Vector3(0, deg_to_rad(-rudv * 28.0 - clampf(float(c.get("steer", 0.0)), -1.0, 1.0) * 10.0), 0)
+			n.visible = absf(rudv) > 0.05 or absf(float(c.get("steer", 0.0))) > 0.1
+		else:
+			n.rotation = Vector3(deg_to_rad(ang), 0, 0)
+			n.position = Vector3(d.base.x, d.base.y, d.base.z + shift)
+			n.visible = show
 
 # ---------- 3D-кабина: см. cockpit.gd ----------
 var ckp: Node
@@ -380,13 +524,61 @@ func _wheel(parent: Node3D, r: float, wd: float, pos: Vector3) -> void:
 	_cyl(parent, r, wd, Color(0.07, 0.07, 0.08), pos, Vector3(0, 0, 90))
 	_cyl(parent, r * 0.55, wd + 0.02, Color(0.6, 0.62, 0.66), pos, Vector3(0, 0, 90))
 
-func _leg(parent: Node3D, x: float, z: float, top: float, bot: float, twin: float, r: float) -> void:
+const GEAR_SHADER := """
+shader_type spatial;
+uniform float zc = 0.0;
+uniform float R = 0.5;
+uniform vec3 ys = vec3(0.0, 1e4, 1e4);
+varying vec3 lp;
+void vertex() { lp = VERTEX; }
+void fragment() {
+	float r = 1e3;
+	for (int i = 0; i < 3; i++) r = min(r, length(vec2(lp.y - ys[i], lp.z - zc)));
+	vec3 c = vec3(0.66, 0.68, 0.72);
+	if (r < R) {
+		if (r > R * 0.58 && abs(lp.x) > 0.13) c = vec3(0.035);
+		else c = vec3(0.78, 0.8, 0.84);
+	}
+	ALBEDO = c; ROUGHNESS = 0.55; METALLIC = 0.35;
+}
+"""
+var _gear_sh: Shader
+var steer_vis := 0.0
+# тип стойки: [файл, zmin, zmax, радиус колеса, оси колёс по y]
+const GEAR_T := {
+	"nose": ["6d26bb41-nose_landing_gear", -1.13, 1.44, 0.5, [0.0]],
+	"main2": ["c307d7ad-main_landing_gear", -1.63, 1.46, 0.6, [0.0]],
+	"main6": ["811b15e3-main_landing_gear_6wheel", -1.85, 1.365, 0.55, [-0.85, 0.0, 0.85]],
+}
+func _gear_part(parent: Node3D, kind: String, x: float, z: float, top: float, bot: float, k: float) -> Node3D:
+	var d: Array = GEAR_T[kind]
 	var leg := Node3D.new(); leg.position = Vector3(x, 0, z); parent.add_child(leg)
-	_cyl(leg, 0.13, top - bot, Color(0.75, 0.77, 0.8), Vector3(0, (top + bot) * 0.5 - top, 0))
-	_cyl(leg, 0.07, (top - bot) * 0.5, Color(0.9, 0.9, 0.92), Vector3(0.0, -(top - bot) * 0.25, 0.22))   # шлиц-шарнир
-	_box(leg, Vector3(0.1, 0.1, twin * 2.0 + 0.2), Color(0.3, 0.3, 0.33), Vector3(0, bot - top + r, 0))
-	for sz in [-1.0, 1.0]:
-		_wheel(leg, r, 0.34, Vector3(0, bot - top + r, sz * twin))
+	var mi := MeshInstance3D.new()
+	mi.mesh = _gear_mesh(str(d[0]))
+	if _gear_sh == null:
+		_gear_sh = Shader.new(); _gear_sh.code = GEAR_SHADER
+	var sm := ShaderMaterial.new(); sm.shader = _gear_sh
+	sm.set_shader_parameter("zc", float(d[1]) + float(d[3])); sm.set_shader_parameter("R", float(d[3]))
+	var ya: Array = d[4]
+	sm.set_shader_parameter("ys", Vector3(float(ya[0]), float(ya[1]) if ya.size() > 1 else 1e4, float(ya[2]) if ya.size() > 2 else 1e4))
+	mi.material_override = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.rotation_degrees = Vector3(-90, 0, 0); mi.scale = Vector3.ONE * k
+	mi.position = Vector3(0, (bot - top) - float(d[1]) * k, 0)
+	leg.add_child(mi)
+	return leg
+var _gear_meshes := {}
+func _gear_mesh(n: String) -> Mesh:
+	if not _gear_meshes.has(n):
+		var inst: Node = (load("res://assets/gear/%s.glb" % n) as PackedScene).instantiate()
+		var stk: Array = [inst]; var found: Mesh = null
+		while not stk.is_empty() and found == null:
+			var nd: Node = stk.pop_back()
+			for c in nd.get_children(): stk.append(c)
+			if nd is MeshInstance3D: found = (nd as MeshInstance3D).mesh
+		_gear_meshes[n] = found
+		inst.free()
+	return _gear_meshes[n]
 
 func _build_gear(L: float) -> void:
 	gear = _gear_into(plane, L, gnd)
@@ -395,11 +587,23 @@ func _gear_into(par: Node3D, L: float, gnd_: float) -> Node3D:
 	var gear := Node3D.new(); gear.position = Vector3(0, -1.1, 0); par.add_child(gear)
 	var top := minf(-1.1, gnd_ * 0.5); var bot := gnd_
 	var gx := L * 0.068
-	_leg(gear, 0.0, -L * 0.36, top, bot, 0.2, 0.42)
-	for sx in [-1.0, 1.0]:
-		_leg(gear, sx * gx, L * 0.04, top, bot, 0.45, 0.55)
-		_box(gear, Vector3(0.05, 1.3, 1.6), Color(0.85, 0.86, 0.88), Vector3(sx * (gx - 0.55), -0.1, L * 0.04))   # створка
+	var k := clampf(L / 42.0, 0.9, 1.3)
+	var big := L >= 62.0
+	var nose := _gear_part(gear, "nose", 0.0, -L * 0.36, top, bot, clampf(L / 50.0, 0.8, 1.15))
+	var ml := _gear_part(gear, "main6" if big else "main2", -gx, L * 0.04, top, bot, k)
+	var mr := _gear_part(gear, "main6" if big else "main2", gx, L * 0.04, top, bot, k)
+	gear.set_meta("legs", [nose, ml, mr])
 	return gear
+
+# убор/выпуск: носовая стойка уходит вперёд, основные — внутрь; при рулении носовая поворачивается
+func _gear_anim(g: Node3D, gp: float, steer: float) -> void:
+	var legs: Array = g.get_meta("legs", [])
+	if legs.size() < 3: return
+	var t := 1.0 - gp
+	var nz := legs[0] as Node3D; var lz := legs[1] as Node3D; var rz := legs[2] as Node3D
+	nz.rotation = Vector3(deg_to_rad(95.0) * t, deg_to_rad(steer) * gp, 0)
+	lz.rotation = Vector3(0, 0, deg_to_rad(95.0) * t)
+	rz.rotation = Vector3(0, 0, -deg_to_rad(95.0) * t)
 
 # стоящие на стоянке самолёты (для осмотра и погрузки): модель + шасси, земля на уровне gnd текущего самолёта
 func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> Node3D:
@@ -1444,7 +1648,12 @@ func update_state(s: Dictionary, delta: float):
 	plane.visible = cam_mode != 1
 	_tcas_tick(s)
 	var gp: float = clampf(float(s.get("gear", 1.0)), 0.0, 1.0)
-	if gear: gear.visible = gp > 0.03; gear.scale = Vector3(1, gp, 1)
+	for ua in OS.get_cmdline_user_args():
+		if ua.begins_with("--gp="): gp = float(ua.substr(5))
+	_surf_tick(s, delta)
+	if gear:
+		gear.visible = gp > 0.03
+		_gear_anim(gear, gp, steer_vis)
 	if lland: lland.visible = gp > 0.5 and light_k > 0.5 and lights_on and bool(lg["land"])
 	if ltaxi: ltaxi.visible = gp > 0.5 and light_k > 0.5 and bool(lg["taxi"])
 	if llogo: llogo.visible = bool(lg["logo"]) and light_k > 0.2; logo_m.visible = llogo.visible
@@ -1522,10 +1731,17 @@ func _camera(s: Dictionary, hdg: float, alt: float):
 	elif cam_mode >= 3:
 		var ln: float = board_L
 		var loc := Vector3.ZERO; var tg := Vector3.ZERO
+		cam.fov = 62.0
 		match cam_mode:
-			3: loc = Vector3(-ln * 0.2 - 3.0, 3.2, -ln * 0.1); tg = Vector3(-ln * 0.2 - 40.0, -2.0, -ln * 0.2)
-			4: loc = Vector3(0, ln * 0.12, ln * 0.55); tg = Vector3(0, ln * 0.1, ln * 0.55 + 100.0)
-			5: loc = Vector3(0, -1.0, -ln * 0.4); tg = Vector3(0, -1.2, -ln * 0.4 - 100.0)
+			3:   # крыло: закрылки и элерон
+				var wb: Vector3 = surf["foL"].base if surf.has("foL") else Vector3(-ln * 0.2, 0, ln * 0.06)
+				var wa: Vector3 = surf["ailL"].base if surf.has("ailL") else wb + Vector3(-5, 0, 0)
+				tg = (wb + wa) * 0.5 + Vector3(0, 0, 0.6); loc = tg + Vector3(5.5, 3.2, 5.0); cam.fov = 55.0
+			4:   # хвост: стабилизатор и руль
+				var rb: Vector3 = surf["rud"].base if surf.has("rud") else Vector3(0, ln * 0.12, ln * 0.45)
+				var eb: Vector3 = surf["elL"].base if surf.has("elL") else rb
+				tg = Vector3(eb.x * 0.5, rb.y * 0.5 + eb.y * 0.5 + 0.8, rb.z + 0.5); loc = tg + Vector3(7.0, 2.5, 7.5); cam.fov = 58.0
+			5: loc = Vector3(-3.6, gnd + 1.4, -ln * 0.34 - 3.4); tg = Vector3(0, gnd + 0.6, -ln * 0.36); cam.fov = 60.0   # шасси: носовая стойка
 			6: loc = Vector3(0, ln * 0.32, ln * 0.75); tg = Vector3(0, 2.0, -ln * 0.2)
 			7: loc = Vector3(-ln * 0.55, 2.5, -ln * 0.75); tg = Vector3(0, 1.0, 0)
 		cam.position = plane.to_global(loc)
