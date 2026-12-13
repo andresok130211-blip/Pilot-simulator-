@@ -22,7 +22,6 @@ func _draw():
 	if s.is_empty(): return
 	if kind != "": _screen(); return
 	if panel: draw_set_transform(Vector2(0, -300)); _panel(); return
-	if cockpit: return
 	_topbar()
 	_radar(radar_rect().get_center(), 112.0)
 
@@ -187,7 +186,7 @@ func _eng(o: Vector2):
 
 var rng := 40000.0
 var sweep := 0.0
-func radar_rect() -> Rect2: return Rect2(42, 45, 224, 224) if not cockpit else Rect2(412, 352, 112, 112)
+func radar_rect() -> Rect2: return Rect2(42, 45, 224, 224)
 
 func _radar(c: Vector2, R: float):
 	var r := Rect2(c - Vector2(R, R), Vector2(R, R) * 2.0)
@@ -226,6 +225,12 @@ func _radar(c: Vector2, R: float):
 				_t(fp + Vector2(10, 2), str(fx[1]), 14, fx[2])
 	if b.distance_to(c) < R: _t(b + Vector2(8, -8), str(s.rw1.id), 17, Color.WHITE)
 	if a.distance_to(c) < R: draw_circle(a, 4, Color(0.5, 1, 0.6)); _t(a + Vector2(6, -6), str(s.rw0.id), 13, Color(0.5, 1, 0.6))
+	var tc: Variant = s.get("tcas", null)
+	if tc != null:
+		var tp := c + Vector2(0, -float((tc as Dictionary).d) * k)
+		if tp.distance_to(c) < R - 6.0:
+			var tcol := Color(1, 0.25, 0.2)
+			draw_rect(Rect2(tp - Vector2(6, 6), Vector2(12, 12)), tcol); _t(tp + Vector2(9, 4), "%+d" % (float((tc as Dictionary).dh) / 100.0), 14, tcol)
 	for t in s.get("trf", []):
 		var p := _rp(c, k, float(t[0]), float(t[1]), px, pz, cs, sn)
 		if p.distance_to(c) < R:

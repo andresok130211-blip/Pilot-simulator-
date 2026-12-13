@@ -126,6 +126,21 @@ export const PLANES = [
     fuelPerKm: 8.5, burnHr: 7500, opPerKm: 1600, price: 85000000, value: 85000000, minRwy: 3000,
     flapLim: [999, 122, 114, 104, 100], gearLim: 128, color: '#8a4bd1',
     desc: 'Флагман. Огромная вместимость и дальность.' },
+  { id: 'b748', name: 'Boeing 747-8 Intercontinental', short: 'B747-8', seats: 410, oew: 220100, mtow: 447700, fuelCap: 180000,
+    S: 554.0, T0: 4 * 296000, cd0: 0.0205, ar: 8.5, e: 0.8, ceiling: 13100, cruiseM: 0.855,
+    fuelPerKm: 12.0, burnHr: 10500, opPerKm: 2300, price: 135000000, value: 135000000, minRwy: 3100,
+    flapLim: [999, 122, 114, 104, 100], gearLim: 128, color: '#c0392b',
+    desc: '«Королева небес» в новой версии: четыре двигателя, два яруса и огромная инерция. Для длинных полос.' },
+  { id: 'a388', name: 'Airbus A380-800', short: 'A380', seats: 520, oew: 277000, mtow: 575000, fuelCap: 253000,
+    S: 845.0, T0: 4 * 311000, cd0: 0.0185, ar: 9.5, e: 0.8, ceiling: 13100, cruiseM: 0.85,
+    fuelPerKm: 13.5, burnHr: 11500, opPerKm: 2600, price: 160000000, value: 160000000, minRwy: 3000,
+    flapLim: [999, 122, 114, 104, 100], gearLim: 128, color: '#1f4f9a',
+    desc: 'Самый большой пассажирский лайнер: два яруса, 520 мест, плавный и очень тяжёлый.' },
+  { id: 'a3st', name: 'Airbus A300-600ST Beluga', short: 'Белуга', seats: 100, oew: 86000, mtow: 155000, fuelCap: 62000,
+    S: 260.0, T0: 2 * 257000, cd0: 0.03, ar: 7.7, e: 0.75, ceiling: 11000, cruiseM: 0.70,
+    fuelPerKm: 6.0, burnHr: 4800, opPerKm: 1000, price: 35000000, value: 35000000, minRwy: 2500,
+    flapLim: [999, 120, 112, 102, 98], gearLim: 128, color: '#e8e8f0',
+    desc: 'Грузовой «кит» с огромным фюзеляжем: возит негабарит (здесь — как 100 условных мест). Тихоходный и устойчивый.' },
 ];
 export const PL_BY = Object.fromEntries(PLANES.map(p => [p.id, p]));
 

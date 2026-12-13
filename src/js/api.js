@@ -116,6 +116,7 @@ export function sim_state() {
     ground: { gx: f.fr0.gx, taxiZ: f.fr0.tz }, // схема аэродрома для отрисовки
     alts: f.onGround ? [] : f.altList().slice(0, 6).map(o => [Math.round(o.lx), Math.round(o.lz), o.w.gen ? 'ЗАП' : o.w.id, o.ok ? 1 : 0]),
     vec: f.vecLeg ? [Math.round(f.vecT().x), Math.round(f.vecT().y)] : null,
+    tcas: f.fx.traffic ? { d: Math.round(Math.max(0, f.fx.traffic.d)), dh: Math.round(f.fx.traffic.dh) } : null,
     hold: !!f.hold, ga: f.ga, trf: f.trf.filter(t => !t.gone).map(t => [Math.round(t.x), Math.round(t.y), Math.round(t.h)]),
   };
 }

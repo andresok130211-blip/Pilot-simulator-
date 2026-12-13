@@ -56,7 +56,7 @@ var tint := Color(1, 1, 1)
 var adash := Color(0.13, 0.19, 0.31)
 const TINT := {"b738": Color(1.0, 0.92, 0.80), "b763": Color(0.88, 0.92, 0.76), "b77w": Color(0.84, 0.92, 1.08), "crj2": Color(0.78, 0.8, 0.78), "e190": Color(1.0, 0.84, 0.84), "e175": Color(0.86, 1.0, 0.9), "t204": Color(1.0, 0.78, 0.58)}
 const ADASH := {"a321": Color(0.2, 0.2, 0.23), "a223": Color(0.1, 0.25, 0.23), "a333": Color(0.22, 0.15, 0.1), "a359": Color(0.08, 0.1, 0.2), "ssj": Color(0.25, 0.17, 0.2), "mc21": Color(0.14, 0.24, 0.14)}
-const AIRBUS := ["ssj", "mc21", "a320", "a321", "a223", "a333", "a359"]
+const AIRBUS := ["ssj", "mc21", "a320", "a321", "a223", "a333", "a359", "a388", "a3st"]
 
 func setup(w: Node3D, h: Node, sn: Node) -> void:
 	world = w; hud = h; snd = sn

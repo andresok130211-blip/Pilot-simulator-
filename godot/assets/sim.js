@@ -129,6 +129,21 @@ const PLANES = [
     fuelPerKm: 8.5, burnHr: 7500, opPerKm: 1600, price: 85000000, value: 85000000, minRwy: 3000,
     flapLim: [999, 122, 114, 104, 100], gearLim: 128, color: '#8a4bd1',
     desc: 'Флагман. Огромная вместимость и дальность.' },
+  { id: 'b748', name: 'Boeing 747-8 Intercontinental', short: 'B747-8', seats: 410, oew: 220100, mtow: 447700, fuelCap: 180000,
+    S: 554.0, T0: 4 * 296000, cd0: 0.0205, ar: 8.5, e: 0.8, ceiling: 13100, cruiseM: 0.855,
+    fuelPerKm: 12.0, burnHr: 10500, opPerKm: 2300, price: 135000000, value: 135000000, minRwy: 3100,
+    flapLim: [999, 122, 114, 104, 100], gearLim: 128, color: '#c0392b',
+    desc: '«Королева небес» в новой версии: четыре двигателя, два яруса и огромная инерция. Для длинных полос.' },
+  { id: 'a388', name: 'Airbus A380-800', short: 'A380', seats: 520, oew: 277000, mtow: 575000, fuelCap: 253000,
+    S: 845.0, T0: 4 * 311000, cd0: 0.0185, ar: 9.5, e: 0.8, ceiling: 13100, cruiseM: 0.85,
+    fuelPerKm: 13.5, burnHr: 11500, opPerKm: 2600, price: 160000000, value: 160000000, minRwy: 3000,
+    flapLim: [999, 122, 114, 104, 100], gearLim: 128, color: '#1f4f9a',
+    desc: 'Самый большой пассажирский лайнер: два яруса, 520 мест, плавный и очень тяжёлый.' },
+  { id: 'a3st', name: 'Airbus A300-600ST Beluga', short: 'Белуга', seats: 100, oew: 86000, mtow: 155000, fuelCap: 62000,
+    S: 260.0, T0: 2 * 257000, cd0: 0.03, ar: 7.7, e: 0.75, ceiling: 11000, cruiseM: 0.70,
+    fuelPerKm: 6.0, burnHr: 4800, opPerKm: 1000, price: 35000000, value: 35000000, minRwy: 2500,
+    flapLim: [999, 120, 112, 102, 98], gearLim: 128, color: '#e8e8f0',
+    desc: 'Грузовой «кит» с огромным фюзеляжем: возит негабарит (здесь — как 100 условных мест). Тихоходный и устойчивый.' },
 ];
 const PL_BY = Object.fromEntries(PLANES.map(p => [p.id, p]));
 
@@ -789,16 +804,26 @@ const EVENT_DEFS = {
     start(f, ev) {
       f.apLock = 90; f.msg('ОТКЛЮЧЕНИЕ АВТОПИЛОТА! Пилотируйте вручную');
       const c = f.c; c.apOn = false; c.appr = false; f.apprCap = false;
+      // самолёт «уходит из руки»: крен сам нарастает, пока его не парируют штурвалом
+      ev.h0 = f.h; ev.y0 = f.yPos; ev.psi0 = f.psi; ev.dir = f.rnd() < 0.5 ? -1 : 1; ev.maxDh = 0; ev.maxDy = 0;
+      f.fx.rollBias = ev.dir * 6;
     },
     steps(f, ev) {
+      const dh = Math.abs(f.h - ev.h0), dy = Math.abs(f.yPos - ev.y0);
       return [
-        { t: 'Пилотируйте вручную: высота ' + Math.round(f.c.apAlt) + ' м, держите курс на аэродром', done: false },
+        { t: 'Пилотируйте вручную: высота ' + Math.round(ev.h0) + ' м (сейчас ' + Math.round(f.h) + '), курс на аэродром', done: dh < 150 && dy < 3000 },
+        { t: 'Уход с курса: ' + (dy / 1000).toFixed(1) + ' км, по высоте ' + Math.round(dh) + ' м', done: dh < 300 && dy < 6000 },
         { t: 'Автопилот снова доступен через ' + Math.ceil(Math.max(0, f.apLock)) + ' с', done: f.apLock <= 0 },
       ];
     },
     tick(f, ev, dt) {
+      const dh = Math.abs(f.h - ev.h0), dy = Math.abs(f.yPos - ev.y0);
+      ev.maxDh = Math.max(ev.maxDh, dh); ev.maxDy = Math.max(ev.maxDy, dy);
       if (f.apLock <= 0) {
-        f.resolveEvent(ev, 'ok', 'Автопилот восстановлен — можно включить А/П');
+        f.fx.rollBias = 0;
+        if (ev.maxDh > 1200 || ev.maxDy > 12000) { f.incident('apdev', 'Потеря контроля при отказе автопилота', 10, 999); f.resolveEvent(ev, 'fail', 'Самолёт сильно ушёл с эшелона и курса (' + Math.round(ev.maxDh) + ' м, ' + (ev.maxDy / 1000).toFixed(1) + ' км)'); }
+        else if (ev.maxDh > 400 || ev.maxDy > 4000) { f.incident('apdev', 'Отклонение от эшелона/курса при ручном пилотировании', 4, 999); f.resolveEvent(ev, 'late', 'Автопилот восстановлен, но вы ушли с эшелона/курса — вернитесь на маршрут'); }
+        else f.resolveEvent(ev, 'ok', 'Удержали самолёт вручную — автопилот восстановлен');
       }
     },
   },
@@ -1229,13 +1254,15 @@ const EVENT_DEFS = {
     alert: (f, ev) => f.time - ev.t0 > 3 ? (ev.ra > 0 ? 'TCAS: КЛИМБ! КЛИМБ!' : 'TCAS: СНИЖАЙСЯ! СНИЖАЙСЯ!') : 'TCAS: ТРАФИК',
     tick(f, ev, dt) {
       const age = f.time - ev.t0, tr = f.fx.traffic;
+      if (age > 8 && age < 17 && Math.abs(f.h - ev.hAc) < 90 && f.vs * ev.ra < 3 && (age | 0) % 4 === 0 && ev.warnT !== (age | 0)) { ev.warnT = age | 0; f.msg('TCAS: ВЫПОЛНЯЙТЕ КОМАНДУ! СТОЛКНОВЕНИЕ!'); }
       if (tr) { tr.d = 8000 - 400 * age; tr.dh = ev.hAc - f.h; tr.ra = age > 3 ? ev.ra : 0; }
       if (age > 6 && !ev.auto && f.assist.auto && f.c.apOn && f.apLock <= 0) { ev.auto = true; f.c.apAlt = Math.max(300, Math.min(f.ceilLim - 250, f.h + ev.ra * 500)); f.msg('А/П выполняет команду TCAS'); }
       if (age >= 20) {
         const sep = Math.abs(f.h - ev.hAc); f.fx.traffic = null;
         if (sep >= 120) f.resolveEvent(ev, 'ok', 'Разошлись безопасно (' + Math.round(sep) + ' м по вертикали)');
-        else if (sep >= 70) { f.incident('tcas', 'Опасное сближение с бортом', 4, 999); f.resolveEvent(ev, 'late', 'Разошлись впритык (' + Math.round(sep) + ' м)'); }
-        else { f.incident('nmac', 'Опасное сближение (NMAC)', 15, 999); f.resolveEvent(ev, 'fail', 'Чудом разошлись: ' + Math.round(sep) + ' м'); }
+        else if (sep >= 90) { f.incident('tcas', 'Опасное сближение с бортом', 4, 999); f.resolveEvent(ev, 'late', 'Разошлись впритык (' + Math.round(sep) + ' м)'); }
+        else if (sep >= 60) { f.incident('nmac', 'Опасное сближение (NMAC)', 15, 999); f.resolveEvent(ev, 'fail', 'Чудом разошлись: ' + Math.round(sep) + ' м'); }
+        else { f.resolveEvent(ev, 'fail', 'Столкновение в воздухе'); f.finish('crash', 'Столкновение в воздухе: вы не выполнили команду TCAS, борта столкнулись.'); }
       }
     },
   },
@@ -2140,9 +2167,13 @@ class Flight {
       this.atc('cr', cs + ', встречный борт ' + (side > 0 ? 'справа' : 'слева') + ', ' + (dh > 0 ? 'выше' : 'ниже') + ' на 600 метров, сохраняйте эшелон.');
     }
     if (this.airborneOnce && this.h > 300 && dist > 60000) this.atc('dep', cs + ', набор разрешён, следуйте по маршруту.');
-    if (this.airborneOnce && dist < 120000 && dist > 60000 && !this.diverted && !this.hold) this.atc('desc', cs + ', ' + this.toAp.id + ' подход, снижайтесь, ожидайте заход.');
-    if (this.airborneOnce && dist < 45000 && dist > 5000 && !this.diverted) this.atc('app', cs + ', выход на посадочную прямую, ветер ' + wind + ', видимость ' + Math.round(((this.wx && this.wx.visD) || 10000) / 100) / 10 + ' км.');
-    if (this.airborneOnce && dist < 9000 && dist > 0 && this.h < 900 && !this.onGround && !this.diverted && !this.rwyBlocked) this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
+    const clsd = this.closedIds.has(this.toAp.id) && !this.diverted;
+    if (clsd && this.airborneOnce && dist < 150000 && dist > 5000) this.atc('cl1', cs + ', ' + this.toAp.id + ' ЗАКРЫТ. Заход и посадка запрещены. Выберите запасной аэродром (кнопка ЗАПАСНЫЕ).');
+    if (clsd && this.airborneOnce && dist < 60000 && dist > 5000) this.atc('cl2', cs + ', повторяю: ' + this.toAp.id + ' закрыт, разрешение на посадку НЕ ДАНО. Следуйте на запасной.');
+    if (clsd && this.airborneOnce && dist < 20000 && dist > 3000) this.atc('cl3', cs + ', посадку не разрешаю! Аэропорт закрыт. Немедленно на запасной, иначе уход на второй круг.');
+    if (this.airborneOnce && dist < 120000 && dist > 60000 && !this.diverted && !this.hold && !clsd) this.atc('desc', cs + ', ' + this.toAp.id + ' подход, снижайтесь, ожидайте заход.');
+    if (this.airborneOnce && dist < 45000 && dist > 5000 && !this.diverted && !clsd) this.atc('app', cs + ', выход на посадочную прямую, ветер ' + wind + ', видимость ' + Math.round(((this.wx && this.wx.visD) || 10000) / 100) / 10 + ' км.');
+    if (this.airborneOnce && dist < 9000 && dist > 0 && this.h < 900 && !this.onGround && !this.diverted && !this.rwyBlocked && !clsd) this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
     if (this.copilot) { if (this.onGround && !this.airborneOnce && this.ias >= this.vr - 1 && this.ias > 40) this.atc('co1', 'Второй пилот: Ротейт.'); if (this.airborneOnce && !this.onGround && this.h > 5 && this.vs > 2 && this.h < 80) this.atc('co2', 'Второй пилот: Положительный набор.'); if (this.airborneOnce && !this.onGround && this.dist < 8000 && this.h < 130 && this.h > 40 && this.vs < 0) this.atc('co3', 'Второй пилот: Сто футов.'); }
     if (this.td && this.v < 60) this.atc('vac', cs + ', освободите полосу, на стоянку следуйте за машиной.');
     if (this.diverted) this.atc('div', cs + ', следуйте на запасной, заход разрешён.');
@@ -2647,7 +2678,11 @@ class Flight {
     else if (this.h < 0) this.h = 0;
     // пролетели
     if (!this.done && !this.vecLeg && this.x > this.rwy1.e + 20000 && Math.hypot(this.x - this.D, this.yPos) > 40000) this.finish('missed', 'Вы пролетели аэропорт назначения.');
-    if (!this.done && Math.abs(this.yPos) > 70000) this.finish('missed', 'Вы слишком далеко ушли от маршрута.');
+    if (!this.done && this.airborneOnce && !this.vecLeg) {
+      const ay = Math.abs(this.yPos);
+      for (const [lim, key] of [[15000, 'of1'], [35000, 'of2'], [55000, 'of3']]) if (ay > lim) this.atc(key, this.cs + ', вы ушли от маршрута на ' + Math.round(ay / 1000) + ' км. Возвращайтесь на линию пути' + (lim >= 35000 ? ' немедленно, иначе полёт будет прекращён!' : '.'));
+    }
+    if (!this.done && Math.abs(this.yPos) > 70000) this.finish('missed', 'Вы слишком далеко ушли от маршрута (' + Math.round(Math.abs(this.yPos) / 1000) + ' км от линии пути).');
   }
 
   touchdown() {
@@ -2792,6 +2827,7 @@ class Flight {
     if (this.decomp && this.ev && this.ev.id === 'decomp') a.add('РАЗГЕРМЕТИЗАЦИЯ');
     if (this.rwyBlocked && !this.td) a.add('ПОЛОСА ЗАНЯТА — УХОД!');
     if (this.hyd) a.add('ОТКАЗ ГИДРАВЛИКИ');
+    if (this.airborneOnce && !this.vecLeg && !this.done && Math.abs(this.yPos) > 15000) a.add('УХОД С МАРШРУТА ' + Math.round(Math.abs(this.yPos) / 1000) + ' КМ');
     if (this.apLock > 0) a.add('ОТКАЗ АВТОПИЛОТА');
     if (this.atLock > 0) a.add('ОТКАЗ АВТОМАТА ТЯГИ');
     if (this.ev) { const al = EVENT_DEFS[this.ev.id].alert; if (al) { const x = al(this, this.ev); if (x) for (const y of [].concat(x)) a.add(y); } }
@@ -3212,6 +3248,7 @@ function sim_state() {
     ground: { gx: f.fr0.gx, taxiZ: f.fr0.tz }, // схема аэродрома для отрисовки
     alts: f.onGround ? [] : f.altList().slice(0, 6).map(o => [Math.round(o.lx), Math.round(o.lz), o.w.gen ? 'ЗАП' : o.w.id, o.ok ? 1 : 0]),
     vec: f.vecLeg ? [Math.round(f.vecT().x), Math.round(f.vecT().y)] : null,
+    tcas: f.fx.traffic ? { d: Math.round(Math.max(0, f.fx.traffic.d)), dh: Math.round(f.fx.traffic.dh) } : null,
     hold: !!f.hold, ga: f.ga, trf: f.trf.filter(t => !t.gone).map(t => [Math.round(t.x), Math.round(t.y), Math.round(t.h)]),
   };
 }
