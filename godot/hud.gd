@@ -369,7 +369,7 @@ func _input(e: InputEvent):
 				if b.get_global_rect().has_point(e.position): b.pressed.emit(); return
 			if paused: return
 			if cockpit and e.position.y < 40.0: get_parent().world.toggle_lights(); return
-			if instr.mode > 0 and not cockpit and instr.radar_rect().has_point(e.position): instr.cycle_range(); return
+			if instr.mode > 0 and instr.radar_rect().has_point(e.position): instr.cycle_range(); return
 			if viewer:
 				if cockpit: fingers[idx] = "look"; look_mv[idx] = 0.0; look_p0[idx] = e.position
 				else: fingers[idx] = "orb"
@@ -450,7 +450,7 @@ func _topbar(s: Dictionary) -> void:
 	var w: Dictionary = s.wx
 	topbar.text = "ВЕТЕР %03d°/%d   %02d:%02d   КУРС %03d° %s" % [
 		int(round(float(w.dir) / 10.0) * 10.0) % 360, int(round(float(w.spd))), tm / 60, tm % 60, int(hd), CARD[int(round(hd / 45.0)) % 8]]
-	topbar.position.y = 46.0 if cockpit else 80.0
+	topbar.position.y = 80.0
 
 func update_state(s: Dictionary):
 	if s.is_empty(): return

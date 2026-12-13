@@ -357,9 +357,13 @@ export class Flight {
       this.atc('cr', cs + ', встречный борт ' + (side > 0 ? 'справа' : 'слева') + ', ' + (dh > 0 ? 'выше' : 'ниже') + ' на 600 метров, сохраняйте эшелон.');
     }
     if (this.airborneOnce && this.h > 300 && dist > 60000) this.atc('dep', cs + ', набор разрешён, следуйте по маршруту.');
-    if (this.airborneOnce && dist < 120000 && dist > 60000 && !this.diverted && !this.hold) this.atc('desc', cs + ', ' + this.toAp.id + ' подход, снижайтесь, ожидайте заход.');
-    if (this.airborneOnce && dist < 45000 && dist > 5000 && !this.diverted) this.atc('app', cs + ', выход на посадочную прямую, ветер ' + wind + ', видимость ' + Math.round(((this.wx && this.wx.visD) || 10000) / 100) / 10 + ' км.');
-    if (this.airborneOnce && dist < 9000 && dist > 0 && this.h < 900 && !this.onGround && !this.diverted && !this.rwyBlocked) this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
+    const clsd = this.closedIds.has(this.toAp.id) && !this.diverted;
+    if (clsd && this.airborneOnce && dist < 150000 && dist > 5000) this.atc('cl1', cs + ', ' + this.toAp.id + ' ЗАКРЫТ. Заход и посадка запрещены. Выберите запасной аэродром (кнопка ЗАПАСНЫЕ).');
+    if (clsd && this.airborneOnce && dist < 60000 && dist > 5000) this.atc('cl2', cs + ', повторяю: ' + this.toAp.id + ' закрыт, разрешение на посадку НЕ ДАНО. Следуйте на запасной.');
+    if (clsd && this.airborneOnce && dist < 20000 && dist > 3000) this.atc('cl3', cs + ', посадку не разрешаю! Аэропорт закрыт. Немедленно на запасной, иначе уход на второй круг.');
+    if (this.airborneOnce && dist < 120000 && dist > 60000 && !this.diverted && !this.hold && !clsd) this.atc('desc', cs + ', ' + this.toAp.id + ' подход, снижайтесь, ожидайте заход.');
+    if (this.airborneOnce && dist < 45000 && dist > 5000 && !this.diverted && !clsd) this.atc('app', cs + ', выход на посадочную прямую, ветер ' + wind + ', видимость ' + Math.round(((this.wx && this.wx.visD) || 10000) / 100) / 10 + ' км.');
+    if (this.airborneOnce && dist < 9000 && dist > 0 && this.h < 900 && !this.onGround && !this.diverted && !this.rwyBlocked && !clsd) this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
     if (this.copilot) { if (this.onGround && !this.airborneOnce && this.ias >= this.vr - 1 && this.ias > 40) this.atc('co1', 'Второй пилот: Ротейт.'); if (this.airborneOnce && !this.onGround && this.h > 5 && this.vs > 2 && this.h < 80) this.atc('co2', 'Второй пилот: Положительный набор.'); if (this.airborneOnce && !this.onGround && this.dist < 8000 && this.h < 130 && this.h > 40 && this.vs < 0) this.atc('co3', 'Второй пилот: Сто футов.'); }
     if (this.td && this.v < 60) this.atc('vac', cs + ', освободите полосу, на стоянку следуйте за машиной.');
     if (this.diverted) this.atc('div', cs + ', следуйте на запасной, заход разрешён.');
@@ -864,7 +868,11 @@ export class Flight {
     else if (this.h < 0) this.h = 0;
     // пролетели
     if (!this.done && !this.vecLeg && this.x > this.rwy1.e + 20000 && Math.hypot(this.x - this.D, this.yPos) > 40000) this.finish('missed', 'Вы пролетели аэропорт назначения.');
-    if (!this.done && Math.abs(this.yPos) > 70000) this.finish('missed', 'Вы слишком далеко ушли от маршрута.');
+    if (!this.done && this.airborneOnce && !this.vecLeg) {
+      const ay = Math.abs(this.yPos);
+      for (const [lim, key] of [[15000, 'of1'], [35000, 'of2'], [55000, 'of3']]) if (ay > lim) this.atc(key, this.cs + ', вы ушли от маршрута на ' + Math.round(ay / 1000) + ' км. Возвращайтесь на линию пути' + (lim >= 35000 ? ' немедленно, иначе полёт будет прекращён!' : '.'));
+    }
+    if (!this.done && Math.abs(this.yPos) > 70000) this.finish('missed', 'Вы слишком далеко ушли от маршрута (' + Math.round(Math.abs(this.yPos) / 1000) + ' км от линии пути).');
   }
 
   touchdown() {
@@ -1009,6 +1017,7 @@ export class Flight {
     if (this.decomp && this.ev && this.ev.id === 'decomp') a.add('РАЗГЕРМЕТИЗАЦИЯ');
     if (this.rwyBlocked && !this.td) a.add('ПОЛОСА ЗАНЯТА — УХОД!');
     if (this.hyd) a.add('ОТКАЗ ГИДРАВЛИКИ');
+    if (this.airborneOnce && !this.vecLeg && !this.done && Math.abs(this.yPos) > 15000) a.add('УХОД С МАРШРУТА ' + Math.round(Math.abs(this.yPos) / 1000) + ' КМ');
     if (this.apLock > 0) a.add('ОТКАЗ АВТОПИЛОТА');
     if (this.atLock > 0) a.add('ОТКАЗ АВТОМАТА ТЯГИ');
     if (this.ev) { const al = EVENT_DEFS[this.ev.id].alert; if (al) { const x = al(this, this.ev); if (x) for (const y of [].concat(x)) a.add(y); } }

@@ -216,16 +216,26 @@ export const EVENT_DEFS = {
     start(f, ev) {
       f.apLock = 90; f.msg('ОТКЛЮЧЕНИЕ АВТОПИЛОТА! Пилотируйте вручную');
       const c = f.c; c.apOn = false; c.appr = false; f.apprCap = false;
+      // самолёт «уходит из руки»: крен сам нарастает, пока его не парируют штурвалом
+      ev.h0 = f.h; ev.y0 = f.yPos; ev.psi0 = f.psi; ev.dir = f.rnd() < 0.5 ? -1 : 1; ev.maxDh = 0; ev.maxDy = 0;
+      f.fx.rollBias = ev.dir * 6;
     },
     steps(f, ev) {
+      const dh = Math.abs(f.h - ev.h0), dy = Math.abs(f.yPos - ev.y0);
       return [
-        { t: 'Пилотируйте вручную: высота ' + Math.round(f.c.apAlt) + ' м, держите курс на аэродром', done: false },
+        { t: 'Пилотируйте вручную: высота ' + Math.round(ev.h0) + ' м (сейчас ' + Math.round(f.h) + '), курс на аэродром', done: dh < 150 && dy < 3000 },
+        { t: 'Уход с курса: ' + (dy / 1000).toFixed(1) + ' км, по высоте ' + Math.round(dh) + ' м', done: dh < 300 && dy < 6000 },
         { t: 'Автопилот снова доступен через ' + Math.ceil(Math.max(0, f.apLock)) + ' с', done: f.apLock <= 0 },
       ];
     },
     tick(f, ev, dt) {
+      const dh = Math.abs(f.h - ev.h0), dy = Math.abs(f.yPos - ev.y0);
+      ev.maxDh = Math.max(ev.maxDh, dh); ev.maxDy = Math.max(ev.maxDy, dy);
       if (f.apLock <= 0) {
-        f.resolveEvent(ev, 'ok', 'Автопилот восстановлен — можно включить А/П');
+        f.fx.rollBias = 0;
+        if (ev.maxDh > 1200 || ev.maxDy > 12000) { f.incident('apdev', 'Потеря контроля при отказе автопилота', 10, 999); f.resolveEvent(ev, 'fail', 'Самолёт сильно ушёл с эшелона и курса (' + Math.round(ev.maxDh) + ' м, ' + (ev.maxDy / 1000).toFixed(1) + ' км)'); }
+        else if (ev.maxDh > 400 || ev.maxDy > 4000) { f.incident('apdev', 'Отклонение от эшелона/курса при ручном пилотировании', 4, 999); f.resolveEvent(ev, 'late', 'Автопилот восстановлен, но вы ушли с эшелона/курса — вернитесь на маршрут'); }
+        else f.resolveEvent(ev, 'ok', 'Удержали самолёт вручную — автопилот восстановлен');
       }
     },
   },
@@ -656,13 +666,15 @@ export const EVENT_DEFS = {
     alert: (f, ev) => f.time - ev.t0 > 3 ? (ev.ra > 0 ? 'TCAS: КЛИМБ! КЛИМБ!' : 'TCAS: СНИЖАЙСЯ! СНИЖАЙСЯ!') : 'TCAS: ТРАФИК',
     tick(f, ev, dt) {
       const age = f.time - ev.t0, tr = f.fx.traffic;
+      if (age > 8 && age < 17 && Math.abs(f.h - ev.hAc) < 90 && f.vs * ev.ra < 3 && (age | 0) % 4 === 0 && ev.warnT !== (age | 0)) { ev.warnT = age | 0; f.msg('TCAS: ВЫПОЛНЯЙТЕ КОМАНДУ! СТОЛКНОВЕНИЕ!'); }
       if (tr) { tr.d = 8000 - 400 * age; tr.dh = ev.hAc - f.h; tr.ra = age > 3 ? ev.ra : 0; }
       if (age > 6 && !ev.auto && f.assist.auto && f.c.apOn && f.apLock <= 0) { ev.auto = true; f.c.apAlt = Math.max(300, Math.min(f.ceilLim - 250, f.h + ev.ra * 500)); f.msg('А/П выполняет команду TCAS'); }
       if (age >= 20) {
         const sep = Math.abs(f.h - ev.hAc); f.fx.traffic = null;
         if (sep >= 120) f.resolveEvent(ev, 'ok', 'Разошлись безопасно (' + Math.round(sep) + ' м по вертикали)');
-        else if (sep >= 70) { f.incident('tcas', 'Опасное сближение с бортом', 4, 999); f.resolveEvent(ev, 'late', 'Разошлись впритык (' + Math.round(sep) + ' м)'); }
-        else { f.incident('nmac', 'Опасное сближение (NMAC)', 15, 999); f.resolveEvent(ev, 'fail', 'Чудом разошлись: ' + Math.round(sep) + ' м'); }
+        else if (sep >= 90) { f.incident('tcas', 'Опасное сближение с бортом', 4, 999); f.resolveEvent(ev, 'late', 'Разошлись впритык (' + Math.round(sep) + ' м)'); }
+        else if (sep >= 60) { f.incident('nmac', 'Опасное сближение (NMAC)', 15, 999); f.resolveEvent(ev, 'fail', 'Чудом разошлись: ' + Math.round(sep) + ' м'); }
+        else { f.resolveEvent(ev, 'fail', 'Столкновение в воздухе'); f.finish('crash', 'Столкновение в воздухе: вы не выполнили команду TCAS, борта столкнулись.'); }
       }
     },
   },

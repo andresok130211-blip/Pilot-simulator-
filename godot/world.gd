@@ -243,10 +243,18 @@ func _mk(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO) -> MeshInsta
 	mi.position = pos; mi.rotation_degrees = rot; return mi
 
 # модели самолётов: amvlab/aircraft-models (CC BY 4.0), см. assets/planes/LICENSE-CC-BY-4.0.txt
-const MODELS := {"ssj": "A320", "crj2": "A320", "e190": "A320", "e175": "A320", "mc21": "A320", "t204": "B737", "a320": "A320", "b738": "B737",
-	"a223": "A320", "a321": "A320", "b763": "B787", "a333": "B787", "b789": "B787", "a359": "A350", "b77w": "A350"}
+const MODELS := {"ssj": "A320", "crj2": "CRJ200", "e190": "A320", "e175": "A320", "mc21": "A320", "t204": "TU204", "a320": "A320", "b738": "B737",
+	"a223": "A320", "a321": "A321", "b763": "B767", "a333": "A330", "b789": "B787", "a359": "A350", "b77w": "B77W", "b748": "B748", "a388": "A388", "a3st": "A3ST"}
 const AP := preload("res://airport_profiles.gd")
-const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4}
+const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4,
+	"A321": 44.51, "TU204": 46.14, "CRJ200": 26.77, "A330": 63.69, "B767": 54.94, "B77W": 73.86, "B748": 76.3, "A388": 72.72, "A3ST": 56.16}
+const REAL_SIZE := ["A321", "TU204", "CRJ200", "A330", "B767", "B77W", "B748", "A388", "A3ST"]   # модели уже в метрах, в натуральную величину
+# длина модели в игре: настоящие модели — как есть, остальные подгоняются под число мест
+static func model_len(m: String, seats: float) -> float:
+	if REAL_SIZE.has(m): return float(MODEL_LEN[m])
+	var L := clampf(28.0 + seats * 0.075, 26.0, 62.0)
+	if m == "B787" or m == "A350": L = maxf(L, float(MODEL_LEN[m]) * 0.95)
+	return L
 const MODEL_YAW := 90.0   # нос модели направлен по +X
 
 var ultra_on := true
@@ -301,8 +309,7 @@ func build_plane(pid: String, color: Color):
 		if p.id == pid: seats = float(p.get("seats", 150))
 	var m: String = MODELS.get(pid, "A320")
 	var inst: Node3D = load("res://assets/planes/%s_nologo.glb" % m).instantiate()
-	var L := clampf(28.0 + seats * 0.075, 26.0, 62.0)
-	if m == "B787" or m == "A350": L = maxf(L, MODEL_LEN[m] * 0.95)
+	var L := model_len(m, seats)
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0)
 	plane.add_child(inst)
@@ -398,7 +405,7 @@ func _gear_into(par: Node3D, L: float, gnd_: float) -> Node3D:
 func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> Node3D:
 	var root := Node3D.new(); parent.add_child(root)
 	var inst: Node3D = load("res://assets/planes/%s_nologo.glb" % m).instantiate()
-	var L: float = float(MODEL_LEN[m]) * 1.05
+	var L: float = float(MODEL_LEN[m]) * (1.0 if REAL_SIZE.has(m) else 1.05)
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0); root.add_child(inst)
 	_polish_plane(inst)
@@ -908,14 +915,14 @@ func _quad(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y: float
 func _airport_mesh(len: float) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var asph := Color(0.17, 0.18, 0.20); var white := Color(0.93, 0.93, 0.93)
-	_quad(st, -60, len + 60, -22, 22, 0.35, asph)                       # полоса
-	_quad(st, 0, len, -22, -21.2, 0.40, white); _quad(st, 0, len, 21.2, 22, 0.40, white)
+	_quad(st, -60, len + 60, -30, 30, 0.35, asph)                       # полоса
+	_quad(st, 0, len, -30, -29.2, 0.40, white); _quad(st, 0, len, 29.2, 30, 0.40, white)
 	var x := 80.0
 	while x < len - 120.0:
 		_quad(st, x, x + 30, -0.5, 0.5, 0.40, white); x += 50.0
-	for k in range(-4, 5):
+	for k in range(-5, 6):
 		if k == 0: continue
-		_quad(st, 10, 55, k * 4.0 - 1.0, k * 4.0 + 1.0, 0.40, white); _quad(st, len - 55, len - 10, k * 4.0 - 1.0, k * 4.0 + 1.0, 0.40, white)
+		_quad(st, 10, 55, k * 4.8 - 1.2, k * 4.8 + 1.2, 0.40, white); _quad(st, len - 55, len - 10, k * 4.8 - 1.2, k * 4.8 + 1.2, 0.40, white)
 	var tz := 106.0; var gz := 205.0
 	var tw := asph.lightened(0.04)
 	if len >= 3600.0:
@@ -924,7 +931,7 @@ func _airport_mesh(len: float) -> ArrayMesh:
 		_quad(st, -40, len + 40, tz - 24, tz + 24, 0.30, tw)
 		_quad(st, -40, len + 40, tz - 0.3, tz + 0.3, 0.33, Color(0.9, 0.8, 0.2))
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
-			_quad(st, len * f - 10, len * f + 40, 22, tz, 0.30, tw)
+			_quad(st, len * f - 10, len * f + 40, 29, tz, 0.30, tw)
 		_quad(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 24, tz2 + 24, 0.30, tw)
 		for f in [0.2, 0.45, 0.7]:
 			_quad(st, len * f - 24, len * f + 24, tz, tz2, 0.30, tw)
@@ -941,7 +948,7 @@ func _airport_mesh(len: float) -> ArrayMesh:
 		_quad(st, -40, len + 40, tz - 24, tz + 24, 0.30, tw)   # рулёжная
 		_quad(st, -40, len + 40, tz - 0.3, tz + 0.3, 0.33, Color(0.9, 0.8, 0.2))   # осевая
 		for f in [0.06, 0.5, 0.93]:
-			_quad(st, len * f - 10, len * f + 40, 22, tz, 0.30, tw)
+			_quad(st, len * f - 10, len * f + 40, 29, tz, 0.30, tw)
 		_quad(st, len * 0.28, len * 0.62, tz + 24, 235, 0.30, asph.lightened(0.10))  # перрон
 		_quad(st, len * 0.45 - 20, len * 0.45 + 20, tz + 24, gz, 0.33, tw)
 		_quad(st, len * 0.45 - 0.5, len * 0.45 + 0.5, tz + 24, gz, 0.36, Color(0.9, 0.8, 0.2))
@@ -963,9 +970,9 @@ func _light_node(len: float) -> Node3D:
 	var x := 0.0
 	while x <= len:
 		var c := A if x > len - 600.0 else W
-		pts.append([Vector3(x, 0.6, -23.0), c]); pts.append([Vector3(x, 0.6, 23.0), c]); x += 60.0
+		pts.append([Vector3(x, 0.6, -31.0), c]); pts.append([Vector3(x, 0.6, 31.0), c]); x += 60.0
 	for k in range(-5, 6):
-		pts.append([Vector3(-1.5, 0.6, k * 4.2), G]); pts.append([Vector3(len + 1.5, 0.6, k * 4.2), Rr])
+		pts.append([Vector3(-1.5, 0.6, k * 5.0), G]); pts.append([Vector3(len + 1.5, 0.6, k * 5.0), Rr])
 	for k in range(1, 11):
 		var ax := -30.0 * k
 		pts.append([Vector3(ax, 1.0, 0), W])
@@ -1291,14 +1298,14 @@ func _in_avoid(avoid: Array, x: float, z: float) -> bool:
 func _rwy_mesh(rl: float) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var asph := Color(0.17, 0.18, 0.20); var white := Color(0.93, 0.93, 0.93)
-	_quad(st, -60, rl + 60, -22, 22, 0.35, asph)
-	_quad(st, 0, rl, -22, -21.2, 0.40, white); _quad(st, 0, rl, 21.2, 22, 0.40, white)
+	_quad(st, -60, rl + 60, -30, 30, 0.35, asph)
+	_quad(st, 0, rl, -30, -29.2, 0.40, white); _quad(st, 0, rl, 29.2, 30, 0.40, white)
 	var x := 80.0
 	while x < rl - 120.0:
 		_quad(st, x, x + 30, -0.5, 0.5, 0.40, white); x += 50.0
-	for k in range(-4, 5):
+	for k in range(-5, 6):
 		if k == 0: continue
-		_quad(st, 10, 55, k * 4.0 - 1.0, k * 4.0 + 1.0, 0.40, white); _quad(st, rl - 55, rl - 10, k * 4.0 - 1.0, k * 4.0 + 1.0, 0.40, white)
+		_quad(st, 10, 55, k * 4.8 - 1.2, k * 4.8 + 1.2, 0.40, white); _quad(st, rl - 55, rl - 10, k * 4.8 - 1.2, k * 4.8 + 1.2, 0.40, white)
 	var m := st.commit()
 	var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 1.0; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.surface_set_material(0, mt)
@@ -1384,6 +1391,26 @@ func _weather_fx(s: Dictionary) -> void:
 		if dust_fx == null: dust_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/windblown_dust_particles.gdshader", 250, 6.0, 0.25, Color(0.72, 0.64, 0.5, 0.25))
 		dust_fx.emitting = float(wx.get("spd", 0.0)) > 12.0 and rain < 0.1 and not snowing
 
+var tcas_ac: Node3D
+# встречный борт (событие TCAS): летит навстречу по курсу на заданной дистанции/превышении
+func _tcas_tick(s: Dictionary) -> void:
+	var t: Variant = s.get("tcas", null)
+	if t == null and "--tcas" in OS.get_cmdline_user_args(): t = {"d": 450.0, "dh": 25.0}
+	if t == null:
+		if tcas_ac: tcas_ac.visible = false
+		return
+	if tcas_ac == null:
+		var ps: PackedScene = load("res://assets/planes/A320_nologo.glb") as PackedScene
+		if ps == null: return
+		tcas_ac = Node3D.new(); add_child(tcas_ac)
+		var inst: Node3D = ps.instantiate() as Node3D; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0)
+		tcas_ac.add_child(inst)
+		var lt := OmniLight3D.new(); lt.light_color = Color(1, 0.2, 0.2); lt.omni_range = 60.0; lt.position = Vector3(0, 6, 0); tcas_ac.add_child(lt)
+	tcas_ac.visible = true
+	var hr := deg_to_rad(float(s.hdg)); var d := float((t as Dictionary).d)
+	tcas_ac.position = plane.position + Vector3(sin(hr), 0, -cos(hr)) * d + Vector3(0, float((t as Dictionary).dh), 0)
+	tcas_ac.rotation = Vector3(0, -(hr + PI), 0)
+
 func update_state(s: Dictionary, delta: float):
 	_weather_fx(s)
 	_movers_tick(Time.get_ticks_msec() / 1000.0)
@@ -1415,6 +1442,7 @@ func update_state(s: Dictionary, delta: float):
 	plane.rotation_order = EULER_ORDER_YXZ
 	plane.rotation = Vector3(float(s.theta), -deg_to_rad(hdg), -float(s.phi))
 	plane.visible = cam_mode != 1
+	_tcas_tick(s)
 	var gp: float = clampf(float(s.get("gear", 1.0)), 0.0, 1.0)
 	if gear: gear.visible = gp > 0.03; gear.scale = Vector3(1, gp, 1)
 	if lland: lland.visible = gp > 0.5 and light_k > 0.5 and lights_on and bool(lg["land"])

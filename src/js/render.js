@@ -1157,6 +1157,9 @@ const LOOK = {
   b789: { len: 62.8, dia: 5.77, eng: 2.9, liv: 'tail+' },
   a359: { len: 66.8, dia: 5.96, eng: 3.0, liv: 'stripe' },
   b77w: { len: 73.9, dia: 6.2, eng: 3.4, liv: 'tail+' },
+  b748: { len: 76.3, dia: 6.5, eng: 3.5, liv: 'tail+' },
+  a388: { len: 72.7, dia: 7.1, eng: 3.6, liv: 'tail+' },
+  a3st: { len: 56.2, dia: 5.7, eng: 2.6, liv: 'belly' },
 };
 function buildModel(p) {
   const lk = LOOK[p.id] || {};
