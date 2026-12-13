@@ -91,7 +91,7 @@ export class Flight {
     this.thrAct = 0; this.thrA = [0, 0]; this.Ti = [0, 0]; this.gearPos = 1; this.flapAct = 2;
     this.onGround = true; this.airborneOnce = false;
     this.time = 0; this.simTime = 0; this.acc = 0;
-    this.c = { stick: 0, thr: 0, gear: true, flaps: 2, brake: true, rev: false, abrk: 0, split: false, t1: 0, t2: 0, apOn: false, apAlt: 1500, appr: false, atOn: false, warp: 1, roll: 0, nav: true, hdgM: false, hdgSel: null, spdSel: null };
+    this.c = { stick: 0, thr: 0, gear: true, flaps: 2, brake: true, rev: false, abrk: 0, split: false, t1: 0, t2: 0, apOn: false, apAlt: 1500, appr: false, atOn: false, warp: 1, roll: 0, nav: true, hdgM: false, hdgSel: null, spdSel: null, rud: 0, rudUse: !!o.rudUse };
     this.apprCap = false; this.vsCmdS = 0; this.gHold = null;
     this.td = null; this.done = false; this.result = null;
     this.warnings = new Set(); this.incidents = []; this.msgs = []; this.track = []; this.marks = []; this._rec = -9; this.radio = []; this.atcDone = {}; this.trf = []; this.hold = null; this.trfId = 0; this.clrTo = true; this.trfPlan = {};
@@ -781,7 +781,7 @@ export class Flight {
         if (this.v < 0) this.v = 0;
       }
     }
-    const steer = this.taxiOps && c.taxiAuto && !(this.td && !this.td.onDest) ? this.autoSteer : (c.roll || 0);
+    const steer = this.steerAng = this.taxiOps && c.taxiAuto && !(this.td && !this.td.onDest) ? this.autoSteer : (c.rudUse ? (c.rud || 0) : (c.roll || 0));
     if (this.taxiOps) {
       if (this.v > 0.8) {
         const sc = Math.abs(steer) > 0.04 ? steer : 0;
@@ -849,7 +849,7 @@ export class Flight {
     const al = this.alpha, ca = Math.cos(al), sa = Math.sin(al);
     const dv = ((T * ca - this.Dr) / m - G * Math.sin(this.gamma)) * dt;
     const dg = ((this.L * Math.cos(this.phi) + T * sa) / (m * v) - G * Math.cos(this.gamma) / v) * dt;
-    if (this.v > 20) this.psi = wrapPi(this.psi + G * Math.tan(this.phi) / this.v * dt - this.asym * 0.012 * (c0apOn(this) ? 0.1 : this.assist.auto ? 0.4 : 1) * dt);
+    if (this.v > 20) this.psi = wrapPi(this.psi + (this.onGround ? 0 : (this.c.rud || 0) * 0.035 * Math.min(1, this.v / 80) * dt) + G * Math.tan(this.phi) / this.v * dt - this.asym * 0.012 * (c0apOn(this) ? 0.1 : this.assist.auto ? 0.4 : 1) * dt);
     this.v = Math.max(5, this.v + dv);
     this.gamma = clamp(this.gamma + dg, -1.2, 1.2);
     this.x += (this.v * Math.cos(this.gamma) * Math.cos(this.psi) + this.wl.x) * dt;
@@ -957,15 +957,15 @@ export class Flight {
     const dist = this.dist;
     // заход по глиссаде: если всё делает автоматика, можно слегка ускорить
     if (this.apprCap) {
-      if (this.h < 350 || dist < 6000) return 1;
-      return dist > 16000 && this.assist.auto && this.assist.config ? 4 : 2;
+      if (this.h < 350 || dist < 12000) return 1;   // прямая (после FAF) — всегда ×1
+      return 4;
     }
     if (this.h < 250) return 1;
     if (this.h < 700) return dist > 60000 ? 2 : 1;
     // без помощника по механизации игроку нужно время на закрылки — ускорение выключаем раньше
-    if (dist < (this.assist.config ? 34000 : 50000)) return dist > 12000 && this.h >= 700 && c.gear ? 2 : 1;
+    if (dist < (this.assist.config ? 34000 : 50000)) return dist > 12000 && this.h >= 700 ? 4 : 1;
     let w = (dist - (this.assist.config ? 30000 : 45000)) / (Math.max(this.v, 100) * (this.assist.config ? 20 : 40));
-    let r = 1; for (const k of [2, 4, 8, 16, 32]) if (w >= k) r = k;
+    let r = 1; for (const k of [2, 4, 8, 16, 32, 60]) if (w >= k) r = k;
     return r;
   }
   effectiveWarp() { return Math.min(Math.max(1, this.c.warp), this.allowedWarp()); }

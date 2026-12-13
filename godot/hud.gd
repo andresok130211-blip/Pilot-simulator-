@@ -30,6 +30,7 @@ var lamp_on := {}
 var y_org := Vector2(1120, 470)
 var yoke_knob := Vector2.ZERO
 var stick := 0.0
+var rud := 0.0   # ползунок: на земле — носовое колесо, в воздухе — руль направления
 var roll := 0.0
 var btn := {}
 var rows: Control
@@ -154,7 +155,7 @@ func boarding(left: float):
 		instr.visible = cockpit
 	if ckbar: ckbar.visible = (cockpit or viewer) and not on
 	if svcbar: svcbar.visible = not cockpit and not on
-	if ctlbar: ctlbar.visible = false
+	if ctlbar: ctlbar.visible = cockpit and not viewer and not on
 	if on:
 		var bt: float = get_parent().world.BOARD_T - left
 		l.text = "%s… %d%%" % [get_parent().world.board_phase(bt), int(bt / get_parent().world.BOARD_T * 100.0)]
@@ -268,10 +269,11 @@ func _ready():
 		if d[1] in ["ck:other", "ck:seat", "ck:zoom", "altp", "ck:fwd"]: kb.visible = false
 		ckbar.add_child(kb)
 	_build_lightp()
-	ctlbar = HBoxContainer.new(); ctlbar.add_theme_constant_override("separation", 4); ctlbar.position = Vector2(286, 530); ctlbar.visible = false; add_child(ctlbar)
+	ctlbar = HBoxContainer.new(); ctlbar.add_theme_constant_override("separation", 4); ctlbar.position = Vector2(274, 584); ctlbar.visible = false; add_child(ctlbar)
 	for d in [["АВТО-\nПИЛОТ", "ap"], ["АВТО-\nТЯГА", "at"], ["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"], ["СТОЯН.\nТОРМОЗ", "brake"], ["ВЫС ▲", "altu"], ["ВЫС ▼", "altd"], ["ПОСАДКА", "appr"], ["НАВ", "nav"]]:
 		var cb2 := _button(d[0], d[1], 74); cb2.add_theme_font_size_override("font_size", 13); cb2.custom_minimum_size = Vector2(74, 50)
 		btn["k_" + d[1]] = cb2; ctlbar.add_child(cb2)
+		cb2.visible = d[1] in ["ap", "gear", "fl-", "fl+", "brake"]
 	_build_appanel()
 	ev_row = HBoxContainer.new(); ev_row.set_anchors_preset(Control.PRESET_TOP_RIGHT); ev_row.position = Vector2(-640, 210); add_child(ev_row)
 	var start := _button("ЗАПУСК ДВИГАТЕЛЕЙ", "start", 240); start.position = Vector2(450, 215); start.name = "start"; add_child(start)
@@ -284,8 +286,12 @@ const LV_X := [38.0, 155.0]
 var lefty := false
 func _lv_rect(i: int) -> Rect2: return Rect2(LV_X[i] if not lefty else 1280.0 - LV_X[1 - i] - 104.0, 304.0, 104, 222)
 func yoke_home() -> Vector2:
-	if cockpit: return Vector2(130, 535) if lefty else Vector2(1150, 530)
-	return Vector2(185, 445) if lefty else Vector2(1095, 445)
+	if cockpit: return Vector2(130, 545) if lefty else Vector2(1150, 545)
+	return Vector2(185, 468) if lefty else Vector2(1095, 468)
+func rud_rect() -> Rect2:
+	var h := yoke_home()
+	if cockpit: return Rect2(h.x - 105.0, h.y - 148.0, 210.0, 40.0)
+	return Rect2(h.x - 105.0, h.y + 112.0, 210.0, 40.0)
 func set_lefty(on: bool) -> void:
 	lefty = on; y_org = Vector2(160, 470) if on else Vector2(1120, 470)
 	get_node("link").position = Vector2(1009, 536) if on else Vector2(33, 536)
@@ -309,6 +315,16 @@ func _draw_pads():
 		pads.draw_string(fnt, Vector2(r.position.x + 8, dy + 22), "▼ РУЛЕНИЕ", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.95))
 		pads.draw_string(fnt, Vector2(r.position.x + 30, r.end.y - 8), "%d%%" % int(v * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
 		pads.draw_string(fnt, r.position + Vector2(36, -6), "ДВ%d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+	var rr := rud_rect()
+	var rsb := StyleBoxFlat.new(); rsb.bg_color = Color(0.1, 0.12, 0.16, 0.7); rsb.set_corner_radius_all(20); rsb.border_color = Color(0.9, 0.95, 1, 0.85); rsb.set_border_width_all(3)
+	pads.draw_style_box(rsb, rr)
+	var rc := rr.get_center()
+	pads.draw_line(Vector2(rr.position.x + 26, rc.y), Vector2(rr.end.x - 26, rc.y), Color(1, 1, 1, 0.35), 2.0)
+	pads.draw_line(Vector2(rc.x, rc.y - 9), Vector2(rc.x, rc.y + 9), Color(1, 1, 1, 0.5), 2.0)
+	pads.draw_string(fnt, Vector2(rr.position.x + 8, rc.y + 6), "◀", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.8)); pads.draw_string(fnt, Vector2(rr.end.x - 24, rc.y + 6), "▶", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.8))
+	var rk := Vector2(rc.x + rud * (rr.size.x * 0.5 - 24.0), rc.y)
+	pads.draw_circle(rk, 17, Color(0.95, 0.96, 1, 0.95)); pads.draw_circle(rk, 6, Color(0.2, 0.22, 0.28))
+	pads.draw_string(fnt, Vector2(rc.x - 52, rr.position.y - 5 if cockpit else rr.end.y + 14), "ПОВОРОТ / РУЛЬ", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1, 0.75))
 	if cockpit and not fingers.values().has("yoke"):
 		var h0 := yoke_home()
 		pads.draw_arc(h0, 90, 0, TAU, 48, Color(0.9, 0.95, 1, 0.3), 3.0)
@@ -376,6 +392,7 @@ func _input(e: InputEvent):
 				return
 			for i in range(2):
 				if _lv_rect(i).grow(18).has_point(e.position): fingers[idx] = "t%d" % i; _set_thr(i, e.position); return
+			if rud_rect().grow(14).has_point(e.position): fingers[idx] = "rud"; _set_rud(e.position); return
 			if cockpit:
 				if yoke_home().distance_to(e.position) < 92.0: fingers[idx] = "yoke"; y_org = e.position; _set_yoke(Vector2.ZERO)
 				else:
@@ -386,6 +403,7 @@ func _input(e: InputEvent):
 			if (e.position.x < 580 if lefty else e.position.x > 700) and e.position.y > 230: fingers[idx] = "yoke"; y_org = e.position; _set_yoke(Vector2.ZERO)
 		else:
 			if fingers.get(idx, "") == "yoke": _set_yoke(Vector2.ZERO)
+			if fingers.get(idx, "") == "rud": rud = 0.0; Sim.ctl({"rud": 0.0}); pads.queue_redraw()
 			if fingers.get(idx, "") == "look" and float(look_mv.get(idx, 99.0)) < 14.0: get_parent().world.ckp.pick(look_p0[idx])
 			if fingers.get(idx, "") == "knob" and float(look_mv.get(idx, 99.0)) < 14.0: get_parent().world.ckp.pick(look_p0[idx])
 			fingers.erase(idx)
@@ -407,6 +425,7 @@ func _input(e: InputEvent):
 					knob_acc[e.index] = float(knob_acc[e.index]) - 16.0 * dr
 					get_parent().world.ckp.knob_step(knob_it[e.index], dr)
 		elif f == "yoke": _set_yoke(e.position - y_org)
+		elif f == "rud": _set_rud(e.position)
 		elif f.begins_with("t"): _set_thr(int(f.substr(1)), e.position)
 
 func _set_thr(i: int, p: Vector2):
@@ -414,6 +433,11 @@ func _set_thr(i: int, p: Vector2):
 	if linked: thr = [v, v]; Sim.ctl({"thr": v, "split": false})
 	else: thr[i] = v; Sim.ctl({"split": true, "t1": thr[0], "t2": thr[1], "thr": maxf(thr[0], thr[1])})
 	pads.queue_redraw()
+
+func _set_rud(p: Vector2) -> void:
+	var rr := rud_rect()
+	rud = clampf((p.x - rr.get_center().x) / (rr.size.x * 0.5 - 24.0), -1.0, 1.0)
+	Sim.ctl({"rud": rud}); pads.queue_redraw()
 
 func _set_yoke(d: Vector2):
 	d = d / 95.0

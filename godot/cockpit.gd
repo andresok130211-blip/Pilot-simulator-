@@ -9,10 +9,10 @@ var geye := Vector3(1.05, 0.115, -0.075)   # глаза капитана в ко
 var is787 := false
 var dome := false
 var thr787: Array = []
-const T787 := {"Interior_White": Color(0.74, 0.69, 0.58), "Console_Glay": Color(0.36, 0.42, 0.52), "Pedestal_White": Color(0.55, 0.62, 0.74), "Overhed_Panel": Color(0.22, 0.28, 0.38),
-	"pedestal_lightglay": Color(0.52, 0.56, 0.62), "Cockpit_Alminium": Color(0.68, 0.7, 0.75), "Display_Flame": Color(0.14, 0.17, 0.22), "pedestal_main": Color(0.4, 0.44, 0.5),
-	"pedestal_01": Color(0.42, 0.46, 0.52), "ModeControl_Panel1": Color(0.3, 0.34, 0.4), "SidePanel": Color(0.38, 0.42, 0.5), "Interior_Black": Color(0.17, 0.15, 0.14),
-	"Pedestal_Black": Color(0.15, 0.16, 0.19), "Stick_Black": Color(0.12, 0.12, 0.13), "DreamLiner_LOGO1": Color(0.15, 0.35, 0.65), "material_21": Color(0.5, 0.36, 0.26)}
+const T787 := {"Interior_White": Color(0.58, 0.54, 0.46), "Console_Glay": Color(0.2, 0.21, 0.24), "Pedestal_White": Color(0.34, 0.35, 0.38), "Overhed_Panel": Color(0.13, 0.14, 0.17),
+	"pedestal_lightglay": Color(0.3, 0.31, 0.34), "Cockpit_Alminium": Color(0.5, 0.5, 0.52), "Display_Flame": Color(0.07, 0.08, 0.1), "pedestal_main": Color(0.2, 0.21, 0.24),
+	"pedestal_01": Color(0.22, 0.23, 0.26), "ModeControl_Panel1": Color(0.15, 0.16, 0.18), "SidePanel": Color(0.24, 0.25, 0.28), "Interior_Black": Color(0.1, 0.09, 0.09),
+	"Pedestal_Black": Color(0.09, 0.1, 0.11), "Stick_Black": Color(0.08, 0.08, 0.09), "DreamLiner_LOGO1": Color(0.15, 0.35, 0.65), "material_21": Color(0.5, 0.36, 0.26)}
 const EYE_Y := 0.2   # высота глаз над точкой отсчёта: 1,22 м от пола кабины
 const ORIGIN := Vector3(0.0, 1.5, -14.0)   # точка между глазами пилотов в системе самолёта
 var world: Node3D
@@ -54,7 +54,7 @@ var style := ""
 var cur_pid := ""
 var tint := Color(1, 1, 1)
 var adash := Color(0.13, 0.19, 0.31)
-const TINT := {"b738": Color(1.0, 0.92, 0.80), "b763": Color(0.88, 0.92, 0.76), "b77w": Color(0.84, 0.92, 1.08), "crj2": Color(0.78, 0.8, 0.78), "e190": Color(1.0, 0.84, 0.84), "e175": Color(0.86, 1.0, 0.9), "t204": Color(1.0, 0.78, 0.58)}
+const TINT := {"b738": Color(1.0, 0.92, 0.80), "b763": Color(0.88, 0.92, 0.76), "b77w": Color(1.25, 1.05, 0.78), "crj2": Color(0.78, 0.8, 0.78), "e190": Color(1.0, 0.84, 0.84), "e175": Color(0.86, 1.0, 0.9), "t204": Color(1.0, 0.78, 0.58)}
 const ADASH := {"a321": Color(0.2, 0.2, 0.23), "a223": Color(0.1, 0.25, 0.23), "a333": Color(0.22, 0.15, 0.1), "a359": Color(0.08, 0.1, 0.2), "ssj": Color(0.25, 0.17, 0.2), "mc21": Color(0.14, 0.24, 0.14)}
 const AIRBUS := ["ssj", "mc21", "a320", "a321", "a223", "a333", "a359", "a388", "a3st"]
 
@@ -93,6 +93,56 @@ func configure(pid: String) -> void:
 	for c in root.get_children(): c.queue_free()
 	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear()
 	_build(); _flush()
+	if glb: _overhead_deco()
+
+
+# ---------- потолочная панель и боковые щитки: плотные ряды кнопок, тумблеров и ламп ----------
+var _lamp_m := {}
+func _lamp(c: Color, e: float) -> StandardMaterial3D:
+	var k := c.to_html() + str(e)
+	if not _lamp_m.has(k):
+		var m := StandardMaterial3D.new(); m.albedo_color = c * 0.5; m.emission_enabled = true; m.emission = c; m.emission_energy_multiplier = e; m.roughness = 0.5
+		_lamp_m[k] = m
+	return _lamp_m[k]
+
+func _deco_field(c: Vector3, nrm: Vector3, up: Vector3, size: Vector2, base: Color, cols: int, rows: int, seed_: int, airbus: bool) -> void:
+	var n := _panel(c, nrm, up, size, base)
+	var rng := RandomNumberGenerator.new(); rng.seed = seed_
+	var px := size.x / float(cols); var py := size.y / float(rows)
+	var pal := [Color(0.95, 0.62, 0.12), Color(0.3, 0.95, 0.45), Color(0.9, 0.95, 1.0), Color(0.35, 0.65, 1.0), Color(0.95, 0.25, 0.2)]
+	for r in range(rows):
+		for q in range(cols):
+			var x := (float(q) + 0.5) * px - size.x * 0.5; var y := (float(r) + 0.5) * py - size.y * 0.5
+			var t := rng.randf()
+			var p3 := Vector3(x, y, 0.0)
+			if t < 0.34:   # кнопка с лампой
+				var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(px * 0.62, py * 0.52, 0.009); mi.mesh = bm
+				var col: Color = pal[rng.randi() % pal.size()]
+				mi.material_override = _lamp(col, 1.4 if rng.randf() < 0.55 else 0.35)
+				mi.position = p3 + Vector3(0, 0, 0.004); n.add_child(mi)
+			elif t < 0.58:   # тумблер
+				_sc(n.transform * _xf(p3 + Vector3(0, 0, 0.003), Vector3(90, 0, 0)), 0.0065, 0.006, Color(0.03, 0.03, 0.035))
+				_sb(n.transform * _xf(p3 + Vector3(0, 0.004, 0.011)), Vector3(0.006, 0.018, 0.006), Color(0.82, 0.84, 0.88))
+			elif t < 0.72:   # ручка
+				_sc(n.transform * _xf(p3 + Vector3(0, 0, 0.007), Vector3(90, 0, 0)), minf(px, py) * 0.3, 0.014, Color(0.1, 0.1, 0.12))
+				_sb(n.transform * _xf(p3 + Vector3(0, minf(px, py) * 0.17, 0.0145)), Vector3(0.003, minf(px, py) * 0.3, 0.002), Color(0.95, 0.95, 0.95))
+			elif t < 0.82:   # окошко-индикатор
+				_sb(n.transform * _xf(p3 + Vector3(0, 0, 0.003)), Vector3(px * 0.7, py * 0.4, 0.004), Color(0.04, 0.12, 0.2) if airbus else Color(0.2, 0.17, 0.12))
+			# остальное — пустое поле панели
+	# белые линии-разметка между блоками
+	for r in range(1, rows):
+		_sb(n.transform * _xf(Vector3(0, float(r) * py - size.y * 0.5, 0.0015)), Vector3(size.x * 0.96, 0.0012, 0.002), Color(0.6, 0.62, 0.66))
+
+func _overhead_deco() -> void:
+	var ab := not is787
+	var base := Color(0.1, 0.13, 0.2) if ab else Color(0.2, 0.2, 0.22)
+	var nrm := Vector3(0, -0.5, 0.86).normalized(); var up := Vector3(0, 0.86, 0.5).normalized()
+	_deco_field(Vector3(0.0, EYE_Y + 0.60, -0.62), nrm, up, Vector2(0.78, 0.40), base, 24, 9, 11, ab)
+	_deco_field(Vector3(0.0, EYE_Y + 0.66, -0.34), nrm, up, Vector2(0.62, 0.12), base.darkened(0.2), 20, 3, 5, ab)
+	# боковые щитки у пилотов
+	for sx in [-1.0, 1.0]:
+		_deco_field(Vector3(sx * (SEAT_X + 0.62), EYE_Y - 0.05, -0.15), Vector3(-sx, 0.0, 0.0).normalized(), Vector3(0, 1, 0), Vector2(0.4, 0.22), base.darkened(0.1), 12, 7, 31 + int(sx), ab)
+	_flush()
 
 # ---------- материалы и статика ----------
 func _mat(c: Color) -> StandardMaterial3D:
@@ -380,7 +430,7 @@ func _build_787() -> void:
 				var nm := (mt as StandardMaterial3D).duplicate() as StandardMaterial3D
 				var rn := str(mt.resource_name)
 				if T787.has(rn): nm.albedo_color = T787[rn] * tint
-				else: nm.albedo_color = Color(nm.albedo_color.r * 0.62 * tint.r, nm.albedo_color.g * 0.64 * tint.g, nm.albedo_color.b * 0.68 * tint.b, nm.albedo_color.a)
+				else: nm.albedo_color = Color(nm.albedo_color.r * 0.5 * tint.r, nm.albedo_color.g * 0.5 * tint.g, nm.albedo_color.b * 0.52 * tint.b, nm.albedo_color.a)
 				nm.cull_mode = BaseMaterial3D.CULL_DISABLED
 				(mi as MeshInstance3D).set_surface_override_material(i, nm)
 	# коричневые «подушки» с лямками (козырьки) закрывают обзор — убираем
@@ -407,6 +457,14 @@ func _build_787() -> void:
 			var mi := m.find_child("Object_" + str(nm), true, false)
 			if mi != null: mi.reparent(pv, true)
 		thr787.append(pv)
+	if OS.get_cmdline_user_args().has("--ckdbg"):
+		for mi in _meshes(m):
+			var me2 := (mi as MeshInstance3D).mesh
+			if me2 == null or me2.get_surface_count() == 0: continue
+			var rn2 := str(me2.surface_get_material(0).resource_name) if me2.surface_get_material(0) != null else ""
+			if rn2 in ["Overhed_Panel", "Console_Glay", "SidePanel", "pedestal_main", "Display_Flame", "ModeControl_Panel1"]:
+				var bb2: AABB = _lt(mi, m) * (mi as MeshInstance3D).get_aabb()
+				print("CKDBG ", rn2, " ", bb2.position, " ", bb2.size)
 	_mcp_real(m)
 	_lab_on = true
 	_eng_strip(m, Vector3(0.0, 0.4, -1.4), -70.0, 1.0)
