@@ -553,7 +553,17 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 		_tyre_mat = StandardMaterial3D.new(); _tyre_mat.albedo_color = Color(0.04, 0.04, 0.045); _tyre_mat.roughness = 0.9
 	var wheels: Array = []
 	for ch in leg.get_children():
-		if ch is MeshInstance3D:
+		if ch is VehicleWheel3D:   # колесо-тележка: меняем физический узел на обычный, меш внутри красим в чёрный
+			var vw := ch as VehicleWheel3D
+			var pv2 := Node3D.new(); pv2.transform = vw.transform; leg.add_child(pv2)
+			for sub in vw.get_children():
+				vw.remove_child(sub); pv2.add_child(sub)
+				if sub is MeshInstance3D:
+					(sub as MeshInstance3D).material_override = _tyre_mat
+					(sub as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			leg.remove_child(vw); vw.free()
+			wheels.append(pv2)
+		elif ch is MeshInstance3D:
 			var mi := ch as MeshInstance3D
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if str(mi.name).contains("wheel"):
