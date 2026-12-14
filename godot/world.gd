@@ -324,7 +324,8 @@ func build_plane(pid: String, color: Color):
 			var ab: AABB = (nd as MeshInstance3D).get_aabb()
 			var bt := (inst.global_transform.affine_inverse() * (nd as MeshInstance3D).global_transform * ab).position.y
 			lowest = minf(lowest, bt)
-	gnd = lowest * k * 1.0 - 0.7 * (L / 39.0) if lowest < 0.0 else -2.3
+	plc = _place(m, k, lowest, L)
+	gnd = float(plc.gnd)
 	_build_gear(L)
 	_build_surfaces(inst, L)
 	if OS.get_cmdline_user_args().has("--surfdbg"): _surf_dbg()
@@ -561,18 +562,32 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 	leg.set_meta("wheels", wheels); leg.set_meta("up", float(d[3])); leg.set_meta("in", float(d[4]))
 	return leg
 
+# посадка шасси по модели: [x носовой, x основных, |z| основных, низ фюзеляжа y, шасси запечено и вырезано (земля y=0)]
+const PLACE := {
+	"A320": [12.0, -2.5, 3.8, -1.64, false], "A321": [17.1, 0.5, 3.8, 1.7, true], "A330": [25.5, 0.9, 5.3, 1.0, false], "A350": [27.0, 1.0, 5.3, -2.25, false],
+	"A388": [29.1, 1.1, 5.5, 2.6, true], "A3ST": [22.5, 0.8, 5.4, 1.4, false], "B737": [14.5, -0.1, 3.5, -2.0, false], "B748": [30.5, 3.0, 5.7, 2.4, true],
+	"B767": [23.0, 1.0, 4.2, 2.5, true], "B77W": [31.0, 1.0, 4.5, 2.6, true], "B787": [20.1, -1.6, 5.5, -2.96, false], "CRJ200": [11.5, 1.7, 1.6, 0.8, true],
+	"TU204": [17.0, 1.0, 4.2, 2.5, true],
+}
+func _place(m: String, k: float, lowest: float, L: float) -> Dictionary:
+	var d: Array = PLACE.get(m, [12.0, 0.0, 3.8, -1.6, false])
+	var g := -0.02 if bool(d[4]) else (lowest * k - 0.7 * (L / 39.0) if lowest < 0.0 else -0.7 * (L / 39.0))
+	return {"nz": -float(d[0]) * k, "mz": -float(d[1]) * k, "mx": float(d[2]) * k, "ry": float(d[3]) * k + 0.1, "gnd": g}
+var plc := {}
 func _build_gear(L: float) -> void:
-	gear = _gear_into(plane, L, gnd)
+	gear = _gear_into(plane, L, plc)
 
-func _gear_into(par: Node3D, L: float, gnd_: float) -> Node3D:
-	var gear := Node3D.new(); gear.position = Vector3(0, -1.1, 0); par.add_child(gear)
-	var bot := gnd_ + 1.1
-	var gx := L * 0.075
-	var k := clampf(L / 42.0, 0.9, 1.3)
+func _gear_into(par: Node3D, L: float, pl: Dictionary) -> Node3D:
+	var gear := Node3D.new(); gear.position = Vector3(0, float(pl.ry), 0); par.add_child(gear)
+	var bot := float(pl.gnd) - float(pl.ry)
 	var big := L >= 62.0
-	var nose := _gear_part(gear, "nose_l" if big else "nose_s", 0.0, -L * 0.36, bot, clampf(L / 50.0, 0.8, 1.15))
-	var ml := _gear_part(gear, "main_l_l" if big else "main_s_l", -gx, L * 0.04, bot, k)
-	var mr := _gear_part(gear, "main_l_r" if big else "main_s_r", gx, L * 0.04, bot, k)
+	var gap := float(pl.ry) - float(pl.gnd) + 0.3   # от земли до низа фюзеляжа: стойка должна дотянуться
+	var kb := clampf(L / 42.0, 0.55, 1.3)
+	var k := clampf(maxf(gap / (3.455 if big else 3.07), kb * 0.8), 0.5, 1.7)
+	var kn := clampf(maxf(gap / 2.6, clampf(L / 50.0, 0.5, 1.15) * 0.8), 0.5, 1.7)
+	var nose := _gear_part(gear, "nose_l" if big else "nose_s", 0.0, float(pl.nz), bot, kn)
+	var ml := _gear_part(gear, "main_l_l" if big else "main_s_l", -float(pl.mx), float(pl.mz), bot, k)
+	var mr := _gear_part(gear, "main_l_r" if big else "main_s_r", float(pl.mx), float(pl.mz), bot, k)
 	gear.set_meta("legs", [nose, ml, mr])
 	return gear
 
@@ -603,8 +618,9 @@ func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> No
 		if nd is MeshInstance3D:
 			var ab: AABB = (nd as MeshInstance3D).get_aabb()
 			lowest = minf(lowest, (inst.transform * (nd as Node3D).transform * ab).position.y)
-	var g_ := lowest * 1.0 - 0.7 * (L / 39.0) if lowest < 0.0 else -2.3
-	_gear_into(root, L, g_)
+	var pl_ := _place(m, k, lowest, L)
+	var g_: float = float(pl_.gnd)
+	_gear_into(root, L, pl_)
 	root.position = Vector3(pos.x, gnd - g_ + pos.y, pos.z); root.rotation_degrees.y = yaw_deg
 	return root
 
@@ -699,7 +715,7 @@ func _build_fx4(L: float) -> void:
 	var P2 := "res://shaders/packs2/pilot_sim_flight_engine_effects_pack_19/"
 	for sd in [-1.0, 1.0]:
 		var hi := MeshInstance3D.new(); var hq := QuadMesh.new(); hq.size = Vector2(3.2, 3.2); hi.mesh = hq
-		hi.rotation_degrees = Vector3(0, 90, 0); hi.position = Vector3(float(sd) * (L * 0.07 + 0.9), -L * 0.075, L * 0.02)
+		hi.rotation_degrees = Vector3(0, 90, 0); hi.position = Vector3(float(sd) * (float(plc.mx) + 0.9), float(plc.gnd) + 0.5, float(plc.mz))
 		var hm := ShaderMaterial.new(); hm.shader = load(P2 + "landing_gear_tire_heat.gdshader"); hi.material_override = hm; hi.visible = false
 		hi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(hi); heats.append(hi)
 
@@ -721,7 +737,7 @@ func _build_fx3(L: float) -> void:
 		var sd := -1.0 if i == 0 else 1.0
 		_emitter("ct%d" % i, P2 + "pilot_sim_high_altitude_atmosphere_pack_23/contrail_particle_motion.gdshader", plane, Vector3(sd * L * 0.125, -L * 0.03, L * 0.12), 500, 45.0, 5.0, Color(1, 1, 1, 0.55))
 		_emitter("jb%d" % i, P2 + "pilot_sim_dust_dirt_pack_22/jet_blast_ground_dust_particles.gdshader", plane, Vector3(sd * L * 0.125, -L * 0.075, L * 0.1), 120, 5.0, 4.0, Color(0.7, 0.64, 0.55, 0.35), {"blast_direction": Vector3(0, 0.08, 1.0)})
-		_emitter("tk%d" % i, P2 + "pilot_sim_dust_dirt_pack_22/tire_kickup_particles.gdshader", plane, Vector3(sd * L * 0.07, -L * 0.085, L * 0.02), 120, 2.5, 1.2, Color(0.8, 0.8, 0.8, 0.5), {"local_direction": Vector3(0, 0.35, 1.0)})
+		_emitter("tk%d" % i, P2 + "pilot_sim_dust_dirt_pack_22/tire_kickup_particles.gdshader", plane, Vector3(sd * float(plc.mx), float(plc.gnd) + 0.3, float(plc.mz)), 120, 2.5, 1.2, Color(0.8, 0.8, 0.8, 0.5), {"local_direction": Vector3(0, 0.35, 1.0)})
 
 func _fx3_tick(s: Dictionary, thr: Array, wxrain: float) -> void:
 	var gnd := bool(s.get("onGround", false)); var v := float(s.get("v", 0.0)); var alt := float(s.get("alt", 0.0))
@@ -741,7 +757,7 @@ func _build_fx2(L: float) -> void:
 	var ssh: Shader = load("res://shaders/packs/aircraft_physics_fx_pack_09/brake_smoke_surface.gdshader")
 	for sd in [-1.0, 1.0]:
 		var mi2 := MeshInstance3D.new(); var q2 := QuadMesh.new(); q2.size = Vector2(5, 5); mi2.mesh = q2
-		mi2.rotation_degrees = Vector3(0, 0, 0); mi2.position = Vector3(float(sd) * L * 0.07, -L * 0.075, L * 0.0)
+		mi2.rotation_degrees = Vector3(0, 0, 0); mi2.position = Vector3(float(sd) * float(plc.mx), float(plc.gnd) + 0.4, float(plc.mz))
 		var m2 := ShaderMaterial.new(); m2.shader = ssh; m2.set_shader_parameter("smoke_noise", nt); mi2.material_override = m2; mi2.visible = false
 		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(mi2); smokes.append(mi2)
 	var gt := GradientTexture2D.new(); gt.fill = GradientTexture2D.FILL_RADIAL; gt.fill_from = Vector2(0.5, 0.5); gt.fill_to = Vector2(1.0, 0.5)
