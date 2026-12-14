@@ -249,8 +249,11 @@ const AP := preload("res://airport_profiles.gd")
 const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4,
 	"A321": 44.51, "TU204": 46.14, "CRJ200": 26.77, "A330": 63.69, "B767": 54.94, "B77W": 73.86, "B748": 76.3, "A388": 72.72, "A3ST": 56.16}
 const REAL_SIZE := ["A321", "TU204", "CRJ200", "A330", "B767", "B77W", "B748", "A388", "A3ST"]   # модели уже в метрах, в натуральную величину
-# длина модели в игре: настоящие модели — как есть, остальные подгоняются под число мест
-static func model_len(m: String, seats: float) -> float:
+# реальная длина самолёта по id (м): Infinite Flight/Wikipedia/planefyi; модель масштабируется до неё
+const REAL_LEN := {"ssj": 29.94, "crj2": 26.77, "e190": 36.24, "e175": 31.68, "mc21": 42.2, "t204": 46.14, "a320": 37.57, "b738": 39.47, "a223": 38.67,
+	"a321": 44.51, "b763": 54.94, "a333": 63.69, "b789": 62.81, "a359": 66.8, "b77w": 73.86, "b748": 76.25, "a388": 72.72, "a3st": 56.15}
+static func model_len(m: String, seats: float, pid: String = "") -> float:
+	if REAL_LEN.has(pid): return float(REAL_LEN[pid])
 	if REAL_SIZE.has(m): return float(MODEL_LEN[m])
 	var L := clampf(28.0 + seats * 0.075, 26.0, 62.0)
 	if m == "B787" or m == "A350": L = maxf(L, float(MODEL_LEN[m]) * 0.95)
@@ -309,7 +312,7 @@ func build_plane(pid: String, color: Color):
 		if p.id == pid: seats = float(p.get("seats", 150))
 	var m: String = MODELS.get(pid, "A320")
 	var inst: Node3D = load("res://assets/planes/%s_nologo.glb" % m).instantiate()
-	var L := model_len(m, seats)
+	var L := model_len(m, seats, pid)
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0)
 	plane.add_child(inst)
@@ -606,7 +609,7 @@ func _gear_anim(g: Node3D, gp: float, steer: float, spin: float) -> void:
 func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> Node3D:
 	var root := Node3D.new(); parent.add_child(root)
 	var inst: Node3D = load("res://assets/planes/%s_nologo.glb" % m).instantiate()
-	var L: float = float(MODEL_LEN[m]) * (1.0 if REAL_SIZE.has(m) else 1.05)
+	var L: float = float(MODEL_LEN[m]) * (1.04 if m == "B737" else 1.0)
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0); root.add_child(inst)
 	_polish_plane(inst)
