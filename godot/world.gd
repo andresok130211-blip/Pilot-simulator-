@@ -524,86 +524,68 @@ func _wheel(parent: Node3D, r: float, wd: float, pos: Vector3) -> void:
 	_cyl(parent, r, wd, Color(0.07, 0.07, 0.08), pos, Vector3(0, 0, 90))
 	_cyl(parent, r * 0.55, wd + 0.02, Color(0.6, 0.62, 0.66), pos, Vector3(0, 0, 90))
 
-const GEAR_SHADER := """
-shader_type spatial;
-uniform float zc = 0.0;
-uniform float R = 0.5;
-uniform vec3 ys = vec3(0.0, 1e4, 1e4);
-varying vec3 lp;
-void vertex() { lp = VERTEX; }
-void fragment() {
-	float r = 1e3;
-	for (int i = 0; i < 3; i++) r = min(r, length(vec2(lp.y - ys[i], lp.z - zc)));
-	vec3 c = vec3(0.66, 0.68, 0.72);
-	if (r < R) {
-		if (r > R * 0.58 && abs(lp.x) > 0.13) c = vec3(0.035);
-		else c = vec3(0.78, 0.8, 0.84);
-	}
-	ALBEDO = c; ROUGHNESS = 0.55; METALLIC = 0.35;
-}
-"""
-var _gear_sh: Shader
 var steer_vis := 0.0
-# тип стойки: [файл, zmin, zmax, радиус колеса, оси колёс по y]
+var gear_spin := 0.0
+# стойки из присланных функциональных моделей: [файл, узел, низ колеса по z (в модели z — вверх), подъём при уборке, сдвиг внутрь]
 const GEAR_T := {
-	"nose": ["6d26bb41-nose_landing_gear", -1.13, 1.44, 0.5, [0.0]],
-	"main2": ["c307d7ad-main_landing_gear", -1.63, 1.46, 0.6, [0.0]],
-	"main6": ["811b15e3-main_landing_gear_6wheel", -1.85, 1.365, 0.55, [-0.85, 0.0, 0.85]],
+	"nose_s": ["landing_gear_small_functional", "NoseGear", 1.36, 2.6, 0.0],
+	"nose_l": ["landing_gear_large_functional", "NoseGear", 1.36, 3.2, 0.0],
+	"main_s_l": ["landing_gear_small_functional", "MainGear_Left", 1.61, 2.6, 1.2],
+	"main_s_r": ["landing_gear_small_functional", "MainGear_Right", 1.61, 2.6, -1.2],
+	"main_l_l": ["landing_gear_large_functional", "MainBogie_Left", 1.88, 3.2, 1.2],
+	"main_l_r": ["landing_gear_large_functional", "MainBogie_Right", 1.88, 3.2, -1.2],
 }
-func _gear_part(parent: Node3D, kind: String, x: float, z: float, top: float, bot: float, k: float) -> Node3D:
+var _tyre_mat: StandardMaterial3D
+func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, k: float) -> Node3D:
 	var d: Array = GEAR_T[kind]
-	var leg := Node3D.new(); leg.position = Vector3(x, 0, z); parent.add_child(leg)
-	var mi := MeshInstance3D.new()
-	mi.mesh = _gear_mesh(str(d[0]))
-	if _gear_sh == null:
-		_gear_sh = Shader.new(); _gear_sh.code = GEAR_SHADER
-	var sm := ShaderMaterial.new(); sm.shader = _gear_sh
-	sm.set_shader_parameter("zc", float(d[1]) + float(d[3])); sm.set_shader_parameter("R", float(d[3]))
-	var ya: Array = d[4]
-	sm.set_shader_parameter("ys", Vector3(float(ya[0]), float(ya[1]) if ya.size() > 1 else 1e4, float(ya[2]) if ya.size() > 2 else 1e4))
-	mi.material_override = sm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.rotation_degrees = Vector3(-90, 0, 0); mi.scale = Vector3.ONE * k
-	mi.position = Vector3(0, (bot - top) - float(d[1]) * k, 0)
-	leg.add_child(mi)
+	var holder := Node3D.new(); holder.position = Vector3(x, bot_y + float(d[2]) * k, z); holder.rotation_degrees = Vector3(-90, 0, 0); holder.scale = Vector3.ONE * k
+	parent.add_child(holder)
+	var inst: Node = (load("res://assets/gear/%s.glb" % d[0]) as PackedScene).instantiate()
+	var leg: Node3D = inst.get_node(str(d[1])) as Node3D
+	inst.remove_child(leg); inst.free()
+	leg.position = Vector3.ZERO; leg.rotation = Vector3.ZERO
+	holder.add_child(leg)
+	if _tyre_mat == null:
+		_tyre_mat = StandardMaterial3D.new(); _tyre_mat.albedo_color = Color(0.04, 0.04, 0.045); _tyre_mat.roughness = 0.9
+	var wheels: Array = []
+	for ch in leg.get_children():
+		if ch is MeshInstance3D:
+			var mi := ch as MeshInstance3D
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if str(mi.name).contains("wheel"):
+				mi.material_override = _tyre_mat
+				var c := mi.get_aabb().get_center()
+				var pv := Node3D.new(); pv.position = c; leg.add_child(pv)
+				leg.remove_child(mi); pv.add_child(mi); mi.position = -c
+				wheels.append(pv)
+	leg.set_meta("wheels", wheels); leg.set_meta("up", float(d[3])); leg.set_meta("in", float(d[4]))
 	return leg
-var _gear_meshes := {}
-func _gear_mesh(n: String) -> Mesh:
-	if not _gear_meshes.has(n):
-		var inst: Node = (load("res://assets/gear/%s.glb" % n) as PackedScene).instantiate()
-		var stk: Array = [inst]; var found: Mesh = null
-		while not stk.is_empty() and found == null:
-			var nd: Node = stk.pop_back()
-			for c in nd.get_children(): stk.append(c)
-			if nd is MeshInstance3D: found = (nd as MeshInstance3D).mesh
-		_gear_meshes[n] = found
-		inst.free()
-	return _gear_meshes[n]
 
 func _build_gear(L: float) -> void:
 	gear = _gear_into(plane, L, gnd)
 
 func _gear_into(par: Node3D, L: float, gnd_: float) -> Node3D:
 	var gear := Node3D.new(); gear.position = Vector3(0, -1.1, 0); par.add_child(gear)
-	var top := minf(-1.1, gnd_ * 0.5); var bot := gnd_
-	var gx := L * 0.068
+	var bot := gnd_ + 1.1
+	var gx := L * 0.075
 	var k := clampf(L / 42.0, 0.9, 1.3)
 	var big := L >= 62.0
-	var nose := _gear_part(gear, "nose", 0.0, -L * 0.36, top, bot, clampf(L / 50.0, 0.8, 1.15))
-	var ml := _gear_part(gear, "main6" if big else "main2", -gx, L * 0.04, top, bot, k)
-	var mr := _gear_part(gear, "main6" if big else "main2", gx, L * 0.04, top, bot, k)
+	var nose := _gear_part(gear, "nose_l" if big else "nose_s", 0.0, -L * 0.36, bot, clampf(L / 50.0, 0.8, 1.15))
+	var ml := _gear_part(gear, "main_l_l" if big else "main_s_l", -gx, L * 0.04, bot, k)
+	var mr := _gear_part(gear, "main_l_r" if big else "main_s_r", gx, L * 0.04, bot, k)
 	gear.set_meta("legs", [nose, ml, mr])
 	return gear
 
-# убор/выпуск: носовая стойка уходит вперёд, основные — внутрь; при рулении носовая поворачивается
-func _gear_anim(g: Node3D, gp: float, steer: float) -> void:
+# убор/выпуск как в модели: стойка уходит вверх в фюзеляж, основные ещё и внутрь; колёса крутятся, носовая поворачивается
+func _gear_anim(g: Node3D, gp: float, steer: float, spin: float) -> void:
 	var legs: Array = g.get_meta("legs", [])
 	if legs.size() < 3: return
 	var t := 1.0 - gp
-	var nz := legs[0] as Node3D; var lz := legs[1] as Node3D; var rz := legs[2] as Node3D
-	nz.rotation = Vector3(deg_to_rad(95.0) * t, deg_to_rad(steer) * gp, 0)
-	lz.rotation = Vector3(0, 0, deg_to_rad(95.0) * t)
-	rz.rotation = Vector3(0, 0, -deg_to_rad(95.0) * t)
+	for i in range(3):
+		var lg := legs[i] as Node3D
+		lg.position = Vector3(float(lg.get_meta("in")) * t, 0.0, float(lg.get_meta("up")) * t)
+		for w in lg.get_meta("wheels"): (w as Node3D).rotation.x = -spin
+	(legs[0] as Node3D).rotation = Vector3(0, 0, deg_to_rad(steer) * gp)
 
 # стоящие на стоянке самолёты (для осмотра и погрузки): модель + шасси, земля на уровне gnd текущего самолёта
 func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> Node3D:
@@ -1653,7 +1635,8 @@ func update_state(s: Dictionary, delta: float):
 	_surf_tick(s, delta)
 	if gear:
 		gear.visible = gp > 0.03
-		_gear_anim(gear, gp, steer_vis)
+		gear_spin = fmod(gear_spin + float(s.v) * delta / 0.6, TAU)
+		_gear_anim(gear, gp, steer_vis, gear_spin)
 	if lland: lland.visible = gp > 0.5 and light_k > 0.5 and lights_on and bool(lg["land"])
 	if ltaxi: ltaxi.visible = gp > 0.5 and light_k > 0.5 and bool(lg["taxi"])
 	if llogo: llogo.visible = bool(lg["logo"]) and light_k > 0.2; logo_m.visible = llogo.visible

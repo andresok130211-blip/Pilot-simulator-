@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://204n71lshjfe"
-path="res://.godot/imported/c307d7ad-main_landing_gear.glb-439d17ec465c7760ac53e1c4fc9ca02a.scn"
+uid="uid://dg6m5hboffavf"
+path="res://.godot/imported/landing_gear_large_functional.glb-b8f317eabbf39fe0529ef00f38fc160d.scn"
 
 [deps]
 
-source_file="res://assets/gear/c307d7ad-main_landing_gear.glb"
-dest_files=["res://.godot/imported/c307d7ad-main_landing_gear.glb-439d17ec465c7760ac53e1c4fc9ca02a.scn"]
+source_file="res://assets/gear/landing_gear_large_functional.glb"
+dest_files=["res://.godot/imported/landing_gear_large_functional.glb-b8f317eabbf39fe0529ef00f38fc160d.scn"]
 
 [params]
 
