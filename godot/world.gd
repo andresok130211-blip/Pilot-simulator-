@@ -261,6 +261,7 @@ static func model_len(m: String, seats: float, pid: String = "") -> float:
 const MODEL_YAW := 90.0   # нос модели направлен по +X
 
 var ultra_on := true
+var liv_m := Vector4(0, 2, -20, 40)
 var snow_fx: GPUParticles3D
 var ground_mats: Array = []
 var dust_fx: GPUParticles3D
@@ -275,7 +276,77 @@ func _particles(sh: String, n: int, life: float, sz: float, col: Color) -> GPUPa
 	g.position = Vector3(0, 6, -20); cam.add_child(g)
 	return g
 
-func _polish_plane(root: Node) -> void:
+# ---------- ливреи: краска по областям самолёта (хвост, низ, полоса), цвета схем из присланных файлов ----------
+# [название, корпус, низ, хвост, полоса, низ_окраски(в радиусах), центр_полосы, ширина_полосы, конус_хвоста, надпись, цвет_надписи]
+const LIVERIES := {
+	"": ["Стандартная"],
+	"aeroflot": ["Аэрофлот", Color(0.84, 0.86, 0.9), Color(0.6, 0.64, 0.72), Color(0.04, 0.16, 0.39), Color(0.86, 0.31, 0.12), -0.4, 0.12, 0.07, 0.0, "АЭРОФЛОТ", Color(0.04, 0.16, 0.39)],
+	"s7": ["S7 Airlines", Color(0.98, 0.98, 1.0), Color(0.98, 0.98, 1.0), Color(0.0, 0.61, 0.27), Color(0.0, 0.47, 0.22), -0.4, -0.12, 0.07, 1.0, "S7 Airlines", Color(0.0, 0.5, 0.24)],
+	"pochta": ["Почта России", Color(0.98, 0.98, 1.0), Color(0.98, 0.98, 1.0), Color(0.0, 0.27, 0.55), Color(1.0, 0.78, 0.0), -0.4, -0.1, 0.09, 0.0, "ПОЧТА РОССИИ", Color(0.0, 0.27, 0.55)],
+	"pochta_real": ["Почта России (синяя)", Color(0.06, 0.18, 0.43), Color(0.04, 0.12, 0.31), Color(0.04, 0.12, 0.31), Color(1.0, 0.75, 0.0), -0.45, -0.1, 0.1, 1.0, "ПОЧТА РОССИИ", Color(1.0, 0.8, 0.1)],
+	"emirates": ["Emirates", Color(0.98, 0.98, 0.98), Color(0.98, 0.98, 0.98), Color(0.8, 0.05, 0.1), Color(0.85, 0.65, 0.2), -0.4, -0.1, 0.045, 1.0, "Emirates", Color(0.8, 0.05, 0.1)],
+}
+const LIV_IDS := ["", "aeroflot", "s7", "pochta", "pochta_real", "emirates"]
+static func liv_get(pid: String) -> String:
+	var cf := ConfigFile.new()
+	if cf.load("user://livery.cfg") != OK: return ""
+	var v := str(cf.get_value("liv", pid, ""))
+	return v if LIVERIES.has(v) else ""
+static func liv_cycle(pid: String) -> String:
+	var cur := liv_get(pid); var nx: String = LIV_IDS[(LIV_IDS.find(cur) + 1) % LIV_IDS.size()]
+	var cf := ConfigFile.new(); cf.load("user://livery.cfg"); cf.set_value("liv", pid, nx); cf.save("user://livery.cfg")
+	return nx
+
+# габариты фюзеляжа в системе самолёта: y оси, радиус, z носа, длина
+func _liv_metrics(inst: Node3D) -> Vector4:
+	var pinv := (inst.get_parent() as Node3D).global_transform.affine_inverse()
+	var vs := PackedVector3Array()
+	var stk: Array = [inst]
+	while not stk.is_empty():
+		var nd: Node = stk.pop_back()
+		for c in nd.get_children(): stk.append(c)
+		if nd is MeshInstance3D and (nd as MeshInstance3D).mesh:
+			var t: Transform3D = pinv * (nd as MeshInstance3D).global_transform
+			var mesh: Mesh = (nd as MeshInstance3D).mesh
+			for si in range(mesh.get_surface_count()):
+				var va: PackedVector3Array = mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+				var i := 0
+				while i < va.size():
+					vs.append(t * va[i]); i += 1
+	var z0 := 1e9; var z1 := -1e9
+	for v in vs: z0 = minf(z0, v.z); z1 = maxf(z1, v.z)
+	var L := z1 - z0
+	var ylo := 1e9; var yhi := -1e9
+	for v in vs:
+		if absf(v.x) < 0.9 and v.z > z0 + 0.3 * L and v.z < z0 + 0.7 * L:
+			ylo = minf(ylo, v.y); yhi = maxf(yhi, v.y)
+	if yhi < ylo: ylo = 0.0; yhi = 4.0
+	return Vector4((ylo + yhi) * 0.5, (yhi - ylo) * 0.5, z0, L)
+
+# надпись названия авиакомпании на бортах
+func _liv_text(par: Node3D, lmv: Vector4, liv: String) -> void:
+	if not LIVERIES.has(liv) or liv == "": return
+	var d: Array = LIVERIES[liv]
+	for sd in [-1.0, 1.0]:
+		var lb := Label3D.new(); lb.text = str(d[9]); lb.modulate = d[10]; lb.font_size = 96; lb.outline_size = 0
+		lb.pixel_size = lmv.y * 0.30 / 96.0; lb.shaded = true; lb.double_sided = false
+		lb.position = Vector3(sd * (lmv.y + 0.03), lmv.x + lmv.y * 0.32, lmv.z + lmv.w * 0.36)
+		lb.rotation_degrees = Vector3(0, 90.0 * sd, 0)
+		par.add_child(lb)
+
+var _wt: ImageTexture
+func _white_tex() -> ImageTexture:
+	if _wt == null:
+		var im := Image.create(2, 2, false, Image.FORMAT_RGBA8); im.fill(Color.WHITE); _wt = ImageTexture.create_from_image(im)
+	return _wt
+
+func _polish_plane(root: Node, liv := "") -> void:
+	var lmv := Vector4(0, 2, -20, 40)
+	var ld: Array = LIVERIES.get(liv, [""]) if liv != "" else []
+	if liv != "" and root is Node3D and root.get_parent() is Node3D: lmv = _liv_metrics(root as Node3D)
+	else: ld = []
+	liv_m = lmv
+	if OS.get_cmdline_user_args().has("--livdbg"): print("LIVDBG ", lmv, " parent ", root.get_parent().name)
 	# металлический лак обшивки, блестящее остекление
 	var stk: Array = [root]
 	while not stk.is_empty():
@@ -293,13 +364,22 @@ func _polish_plane(root: Node) -> void:
 				mt.metallic = 0.0; mt.roughness = 0.04; mt.metallic_specular = 1.0
 			else:
 				mt.metallic = 0.28; mt.roughness = 0.34; mt.metallic_specular = 0.7
-				if ultra_on and mt.albedo_texture != null:
+				if ultra_on and (mt.albedo_texture != null or not ld.is_empty()):
 					var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/plane_skin.gdshader")
-					sm.set_shader_parameter("livery_tex", mt.albedo_texture)
+					if mt.albedo_texture != null: sm.set_shader_parameter("livery_tex", mt.albedo_texture)
+					else:
+						sm.set_shader_parameter("livery_tex", _white_tex()); sm.set_shader_parameter("base_col", Vector3(mt.albedo_color.r, mt.albedo_color.g, mt.albedo_color.b))
 					var bb := mi.get_aabb(); var sz := bb.size
 					var axv := Vector3(1, 0, 0) if (sz.x >= sz.y and sz.x >= sz.z) else (Vector3(0, 0, 1) if sz.z >= sz.y else Vector3(0, 1, 0))
 					sm.set_shader_parameter("bmin", bb.position); sm.set_shader_parameter("bsize", sz); sm.set_shader_parameter("ax", axv)
 					sm.set_shader_parameter("mpu", (root as Node3D).scale.x)
+					if not ld.is_empty():
+						sm.set_shader_parameter("liv_on", 1.0)
+						sm.set_shader_parameter("m2p", Projection((root.get_parent() as Node3D).global_transform.affine_inverse() * mi.global_transform))
+						sm.set_shader_parameter("lm", lmv)
+						sm.set_shader_parameter("c_body", Vector3(ld[1].r, ld[1].g, ld[1].b)); sm.set_shader_parameter("c_belly", Vector3(ld[2].r, ld[2].g, ld[2].b))
+						sm.set_shader_parameter("c_tail", Vector3(ld[3].r, ld[3].g, ld[3].b)); sm.set_shader_parameter("c_stripe", Vector3(ld[4].r, ld[4].g, ld[4].b))
+						sm.set_shader_parameter("lv", Vector4(ld[5], ld[6], ld[7], ld[8]))
 					mi.set_surface_override_material(i, sm); continue
 			mi.set_surface_override_material(i, mt)
 
@@ -316,7 +396,10 @@ func build_plane(pid: String, color: Color):
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0)
 	plane.add_child(inst)
-	_polish_plane(inst)
+	var liv := liv_get(pid)
+	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--liv="): liv = ua.substr(6)
+	_polish_plane(inst, liv)
+	if liv != "": _liv_text(plane, liv_m, liv)
 	# уровень земли: низ самой нижней детали модели (двигатели) минус дорожный просвет
 	var lowest := 0.0
 	var stk: Array = [inst]

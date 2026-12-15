@@ -297,6 +297,7 @@ func _hangar():
 	var ar := HBoxContainer.new(); ar.add_theme_constant_override("separation", 8)
 	var pid_v: String = str(p.id)
 	ar.add_child(_btn("◉ Осмотреть", func(): close(); view_plane.emit(pid_v), 18))
+	if world_ref != null: ar.add_child(_btn("Ливрея: %s" % str(world_ref.LIVERIES[world_ref.liv_get(pid_v)][0]), func(): world_ref.liv_cycle(pid_v); _render(), 18))
 	if (p.own or p.leased) and p.wear > 0: ar.add_child(_btn("ТО %s" % _rub(p.maint), func(): Sim.g("game_maint", JSON.stringify(pid_v)); Sim.persist(); _render(), 18))
 	if not (p.own or p.leased):
 		var ls := _btn("Аренда 5 рейсов %s" % _rub(p.lease), func(): Sim.g("game_lease", JSON.stringify(pid_v)); Sim.persist(); _render(), 18); ls.disabled = d.money < p.lease; ar.add_child(ls)
@@ -355,7 +356,10 @@ func _preview(p, vs: Vector2) -> void:
 	var L: float = world_ref.model_len(m, float(p.seats), str(p.id))
 	var k: float = L / float(world_ref.MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, world_ref.MODEL_YAW, 0)
-	pv.add_child(inst); world_ref._polish_plane(inst)
+	pv.add_child(inst)
+	var lv_id: String = world_ref.liv_get(str(p.id))
+	world_ref._polish_plane(inst, lv_id)
+	if lv_id != "": world_ref._liv_text(pv, world_ref.liv_m, lv_id)
 	# центрируем по габаритам модели
 	var lo := Vector3(1e9, 1e9, 1e9); var hi := Vector3(-1e9, -1e9, -1e9)
 	var stk: Array = [inst]
