@@ -15,6 +15,8 @@ uniform vec3 base_col = vec3(1.0);
 uniform float liv_on = 0.0;
 uniform mat4 m2p = mat4(1.0);
 uniform vec4 lm = vec4(0.0, 2.0, -20.0, 40.0);   // y оси фюзеляжа, радиус, z носа, длина
+uniform float fin_top = 6.0;
+uniform vec4 c_logo = vec4(0.0);
 uniform vec3 c_body = vec3(1.0);
 uniform vec3 c_belly = vec3(1.0);
 uniform vec3 c_tail = vec3(1.0);
@@ -66,8 +68,14 @@ void fragment() {
 		float fin = step(0.0, tz) * (1.0 - smoothstep(0.17 * lm.w, 0.20 * lm.w, tz)) * smoothstep(r * 0.42, r * 0.55, yr) * (1.0 - smoothstep(r * 0.42, r * 0.6, abs(pp.x)));
 		float cone = lv.w * step(0.88 * lm.w, pp.z - lm.z) * (1.0 - smoothstep(r * 1.1, r * 1.3, dxy));
 		k = mix(k, c_tail, max(fin, cone));
+		float ftr = fin_top - lm.x;
+		float fh = max(ftr - r * 0.5, 0.5);
+		float ld = length(vec2(tz - 0.085 * lm.w, yr - (r * 0.5 + fh * 0.5)));
+		k = mix(k, c_logo.rgb, c_logo.a * fin * (1.0 - smoothstep(fh * 0.26, fh * 0.30, ld)));
 		float cov = max(fus, max(fin, cone));
-		float win = smoothstep(0.05, 0.2, dot(paint.rgb, vec3(0.3, 0.59, 0.11)));   // окна и тёмные детали остаются
+		float sat = max(paint.r, max(paint.g, paint.b)) - min(paint.r, min(paint.g, paint.b));
+		float dark = 1.0 - smoothstep(0.05, 0.2, dot(paint.rgb, vec3(0.3, 0.59, 0.11)));
+		float win = 1.0 - dark * (1.0 - smoothstep(0.05, 0.16, sat));   // остаются только тёмные нейтральные детали (окна); старые надписи и полосы закрашиваются
 		col = mix(col, mix(col * 0.6, k, win), cov);
 	}
 	col *= 1.0 - 0.20 * seam * fade * seam_amount;
