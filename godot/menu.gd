@@ -352,7 +352,7 @@ func _preview(p, vs: Vector2) -> void:
 	pv = Node3D.new(); svp.add_child(pv)
 	var m: String = world_ref.MODELS.get(str(p.id), "A320")
 	var inst: Node3D = load("res://assets/planes/%s_nologo.glb" % m).instantiate()
-	var L: float = world_ref.model_len(m, float(p.seats))
+	var L: float = world_ref.model_len(m, float(p.seats), str(p.id))
 	var k: float = L / float(world_ref.MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, world_ref.MODEL_YAW, 0)
 	pv.add_child(inst); world_ref._polish_plane(inst)
