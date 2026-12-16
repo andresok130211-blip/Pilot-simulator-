@@ -300,8 +300,33 @@ const LIVERIES := {
 	"lufthansa": ["Lufthansa", Color(0.97, 0.97, 0.98), Color(0.97, 0.97, 0.98), Color(0.03, 0.08, 0.3), Color(0.03, 0.08, 0.3), -0.4, -0.1, 0.0, 0.0, "Lufthansa", Color(0.03, 0.08, 0.3), Color(1.0, 0.78, 0.0)],
 	"ba": ["British Airways", Color(0.97, 0.97, 0.98), Color(0.97, 0.97, 0.98), Color(0.0, 0.12, 0.35), Color(0.8, 0.1, 0.15), -0.4, -0.12, 0.05, 0.0, "BRITISH AIRWAYS", Color(0.0, 0.12, 0.35), Color(0, 0, 0, 0)],
 	"beluga": ["Airbus Beluga", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.05, 0.3, 0.7), Color(0.1, 0.4, 0.8), -0.4, -0.05, 0.08, 0.0, "AIRBUS BELUGA", Color(0.05, 0.3, 0.7), Color(0, 0, 0, 0)],
+	"pobeda": ["Победа", Color(0.97, 0.97, 1.0), Color(0.04, 0.08, 0.22), Color(0.04, 0.08, 0.22), Color(0.85, 0.1, 0.15), -0.05, -0.02, 0.03, 0.0, "ПОБЕДА", Color(0.04, 0.08, 0.22), Color(0, 0, 0, 0)],
+	"ural": ["Уральские авиалинии", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.45, 0.1, 0.35), Color(0.8, 0.1, 0.15), -0.4, -0.1, 0.06, 0.0, "УРАЛЬСКИЕ АВИАЛИНИИ", Color(0.45, 0.1, 0.35), Color(0, 0, 0, 0)],
+	"utair": ["ЮТэйр", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.45, 0.75), Color(0.5, 0.75, 0.2), -0.4, -0.1, 0.06, 0.0, "UTair", Color(0.0, 0.45, 0.75), Color(0, 0, 0, 0)],
+	"azur": ["AZUR air", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.3, 0.7), Color(0.95, 0.5, 0.1), -0.4, -0.1, 0.06, 1.0, "AZUR air", Color(0.0, 0.3, 0.7), Color(0, 0, 0, 0)],
+	"nordwind": ["Nordwind", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.1, 0.15, 0.35), Color(0.85, 0.15, 0.1), -0.4, -0.1, 0.05, 0.0, "NORDWIND", Color(0.1, 0.15, 0.35), Color(0, 0, 0, 0)],
+	"yamal": ["Ямал", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.1, 0.35, 0.65), Color(0.85, 0.1, 0.15), -0.4, -0.1, 0.05, 0.0, "ЯМАЛ", Color(0.1, 0.35, 0.65), Color(0, 0, 0, 0)],
+	"flydubai": ["flydubai", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.9, 0.25, 0.1), Color(0.1, 0.1, 0.15), -0.4, -0.1, 0.05, 1.0, "flydubai", Color(0.9, 0.25, 0.1), Color(0, 0, 0, 0)],
+	"etihad": ["Etihad", Color(0.96, 0.95, 0.92), Color(0.88, 0.85, 0.8), Color(0.7, 0.58, 0.4), Color(0.55, 0.45, 0.3), -0.4, -0.1, 0.04, 1.0, "ETIHAD", Color(0.55, 0.45, 0.3), Color(0, 0, 0, 0)],
+	"fedex": ["FedEx", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.4, 0.1, 0.55), Color(1.0, 0.4, 0.0), -0.4, -0.05, 0.07, 0.0, "FedEx", Color(0.4, 0.1, 0.55), Color(0, 0, 0, 0)],
+	"dhl": ["DHL", Color(1.0, 0.8, 0.0), Color(1.0, 0.8, 0.0), Color(0.85, 0.05, 0.1), Color(0.85, 0.05, 0.1), -0.4, -0.05, 0.06, 0.0, "DHL", Color(0.85, 0.05, 0.1), Color(0, 0, 0, 0)],
+	"ups": ["UPS", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.3, 0.17, 0.08), Color(0.3, 0.17, 0.08), -0.4, -0.12, 0.05, 0.0, "UPS", Color(0.3, 0.17, 0.08), Color(0, 0, 0, 0)],
+	"airchina": ["Air China", Color(0.97, 0.97, 1.0), Color(0.78, 0.8, 0.84), Color(0.8, 0.05, 0.1), Color(0.8, 0.05, 0.1), -0.4, -0.1, 0.04, 0.0, "AIR CHINA", Color(0.8, 0.05, 0.1), Color(0, 0, 0, 0)],
+	"csn": ["China Southern", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.25, 0.6), Color(0.8, 0.1, 0.15), -0.4, -0.1, 0.04, 0.0, "CHINA SOUTHERN", Color(0.0, 0.25, 0.6), Color(0, 0, 0, 0)],
+	"cathay": ["Cathay Pacific", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.38, 0.35), Color(0.0, 0.38, 0.35), -0.4, -0.1, 0.04, 0.0, "CATHAY PACIFIC", Color(0.0, 0.38, 0.35), Color(0, 0, 0, 0)],
+	"jal": ["Japan Airlines", Color(0.97, 0.97, 1.0), Color(0.78, 0.8, 0.84), Color(0.8, 0.05, 0.12), Color(0.8, 0.05, 0.12), -0.4, -0.1, 0.03, 0.0, "JAPAN AIRLINES", Color(0.3, 0.3, 0.33), Color(0, 0, 0, 0)],
+	"ana": ["ANA", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.2, 0.55), Color(0.0, 0.45, 0.75), -0.4, -0.1, 0.05, 0.0, "ANA", Color(0.0, 0.2, 0.55), Color(0, 0, 0, 0)],
+	"korean": ["Korean Air", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.45, 0.62, 0.78), Color(0.0, 0.45, 0.7), -0.4, -0.1, 0.05, 0.0, "KOREAN AIR", Color(0.0, 0.4, 0.65), Color(0, 0, 0, 0)],
+	"qantas": ["Qantas", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.85, 0.05, 0.1), Color(0.85, 0.05, 0.1), -0.4, -0.1, 0.03, 0.0, "QANTAS", Color(0.85, 0.05, 0.1), Color(0, 0, 0, 0)],
+	"virgin": ["Virgin Atlantic", Color(0.97, 0.97, 1.0), Color(0.75, 0.05, 0.12), Color(0.75, 0.05, 0.12), Color(0.75, 0.05, 0.12), -0.1, -0.1, 0.0, 1.0, "Virgin Atlantic", Color(0.75, 0.05, 0.12), Color(0, 0, 0, 0)],
+	"easyjet": ["easyJet", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(1.0, 0.4, 0.0), Color(1.0, 0.4, 0.0), -0.4, -0.1, 0.05, 1.0, "easyJet", Color(1.0, 0.4, 0.0), Color(0, 0, 0, 0)],
+	"southwest": ["Southwest", Color(0.15, 0.25, 0.6), Color(0.15, 0.25, 0.6), Color(0.15, 0.25, 0.6), Color(0.8, 0.1, 0.1), -0.4, 0.0, 0.07, 0.0, "Southwest", Color(0.97, 0.97, 1.0), Color(0, 0, 0, 0)],
+	"finnair": ["Finnair", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.2, 0.5), Color(0.0, 0.2, 0.5), -0.4, -0.1, 0.03, 0.0, "FINNAIR", Color(0.0, 0.2, 0.5), Color(0, 0, 0, 0)],
+	"latam": ["LATAM", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.75, 0.05, 0.2), Color(0.75, 0.05, 0.2), -0.4, -0.1, 0.04, 0.0, "LATAM", Color(0.75, 0.05, 0.2), Color(0, 0, 0, 0)],
+	"aeromexico": ["Aeromexico", Color(0.85, 0.87, 0.9), Color(0.75, 0.77, 0.82), Color(0.0, 0.1, 0.35), Color(0.0, 0.1, 0.35), -0.4, -0.1, 0.04, 0.0, "AEROMEXICO", Color(0.0, 0.1, 0.35), Color(0, 0, 0, 0)],
+	"boeing": ["Boeing", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.23, 0.55), Color(0.2, 0.5, 0.8), -0.4, -0.1, 0.06, 0.0, "BOEING", Color(0.0, 0.23, 0.55), Color(0, 0, 0, 0)],
 }
-const LIV_IDS := ["", "aeroflot", "s7", "pochta", "pochta_real", "emirates", "redwings", "rossiya", "delta", "united", "ryanair", "swiss", "turkish", "amazon", "airfrance", "singapore", "qatar", "lufthansa", "ba", "beluga"]
+const PLANE_LIVS := {"ssj": ["aeroflot", "yamal", "redwings", "rossiya", ""], "crj2": ["delta", "united", "ups", "dhl", ""], "e190": ["", "lufthansa", "ba", "airfrance", "finnair"], "e175": ["united", "delta", "aeromexico", "airfrance", "finnair", ""], "mc21": ["rossiya", "aeroflot", "pobeda", "utair", ""], "t204": ["redwings", "pochta", "pochta_real", "rossiya", ""], "a320": ["s7", "aeroflot", "ural", "azur", "nordwind", "easyjet", "airfrance", "lufthansa", "finnair", "ba", "virgin", ""], "b738": ["ryanair", "pobeda", "utair", "nordwind", "southwest", "united", "delta", "qantas", "aeroflot", ""], "a223": ["swiss", "delta", "airfrance", "korean", ""], "a321": ["turkish", "aeroflot", "s7", "ural", "airfrance", "azur", "pochta", "pochta_real", ""], "b763": ["amazon", "fedex", "ups", "dhl", "delta", "ana", "jal", ""], "a333": ["airfrance", "turkish", "qatar", "csn", "cathay", "etihad", "flydubai", ""], "b789": ["singapore", "ana", "jal", "united", "ba", "etihad", "qatar", "korean", "aeromexico", ""], "a359": ["qatar", "finnair", "singapore", "cathay", "airfrance", "lufthansa", "delta", "latam", "virgin", ""], "b77w": ["ba", "emirates", "airfrance", "qatar", "cathay", "airchina", "jal", "ana", "aeroflot", "flydubai", ""], "b748": ["lufthansa", "airchina", "korean", "ups", "dhl", "fedex", ""], "a388": ["emirates", "qatar", "singapore", "ba", "lufthansa", "airfrance", "qantas", "korean", "etihad", ""], "a3st": ["beluga", "boeing", ""]}
 # ливрея по умолчанию для каждого самолёта (по реальным эксплуатантам типа)
 const DEF_LIV := {"ssj": "aeroflot", "crj2": "delta", "e190": "", "e175": "united", "mc21": "rossiya", "t204": "redwings", "a320": "s7", "b738": "ryanair", "a223": "swiss",
 	"a321": "turkish", "b763": "amazon", "a333": "airfrance", "b789": "singapore", "a359": "qatar", "b77w": "ba", "b748": "lufthansa", "a388": "emirates", "a3st": "beluga"}
@@ -314,7 +339,8 @@ static func liv_get(pid: String) -> String:
 	if v == "std": return ""
 	return v if LIVERIES.has(v) else str(DEF_LIV.get(pid, ""))
 static func liv_cycle(pid: String) -> String:
-	var cur := liv_get(pid); var nx: String = LIV_IDS[(LIV_IDS.find(cur) + 1) % LIV_IDS.size()]
+	var cur := liv_get(pid); var lst: Array = PLANE_LIVS.get(pid, [""])
+	var nx: String = lst[(lst.find(cur) + 1) % lst.size()]
 	var cf := ConfigFile.new(); cf.load("user://livery.cfg"); cf.set_value("liv", pid, "std" if nx == "" else nx); cf.save("user://livery.cfg")
 	return nx
 
@@ -1698,6 +1724,9 @@ var base_amb := 1.0
 func _weather_fx(s: Dictionary) -> void:
 	var wx: Dictionary = s.get("wx", {})
 	var vis := float(wx.get("vis", 10000.0)); var rain := float(wx.get("rain", 0.0))
+	var fxd: Dictionary = s.get("fx", {})
+	var tb := float(fxd.get("turb", 0.0))
+	if tb > 0.3: rain = maxf(rain, clampf(tb / 1.6, 0.0, 1.0)); vis = minf(vis, 3500.0 / maxf(tb, 0.6))   # грозовой фронт: ливень и плохая видимость
 	env.fog_density = maxf(0.00003, 2.6 / vis if vis < 9000.0 else 0.00003)
 	env.fog_light_color = base_fog.lerp(Color(0.62, 0.66, 0.7), 0.5) if vis < 9000.0 else base_fog
 	if rain_fx == null:
@@ -1714,6 +1743,7 @@ func _weather_fx(s: Dictionary) -> void:
 	if rain > 0.7 and flash_t < -4.0 and randf() < 0.01:
 		flash_t = 0.14 + randf() * 0.1
 	var fl := clampf(flash_t / 0.12, 0.0, 1.0) if flash_t > 0.0 else 0.0
+	fl = maxf(fl, clampf(float(fxd.get("flash", 0.0)), 0.0, 1.0))
 	env.ambient_light_energy = base_amb + fl * 2.2
 	for gm in ground_mats: if is_instance_valid(gm): (gm as ShaderMaterial).set_shader_parameter("wetness", clampf(rain * 1.5, 0.0, 1.0))
 	var snowing := ("--snow" in OS.get_cmdline_user_args()) or (rain > 0.1 and float(wx.get("temp", 14.0)) <= 0.0)

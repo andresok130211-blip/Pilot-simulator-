@@ -1061,14 +1061,18 @@ export class Flight {
     {
       // торец полосы: берём тот, к которому проще зайти (самолёт «до» порога), если нет сильного попутного ветра
       const h0 = w.hd != null ? w.hd : Math.round(((((this.wx && this.wx.dir) || 0) % 360) + 360) % 360 / 10) * 10 || 360;
-      let hd = h0, best = -1e9;
+      let hd = h0, best = -1e9, thr = { wx: w.wx, wz: w.wz };
+      const a0 = (h0 - this.brg) * DEG;
       for (const hc of [h0, (h0 + 180) % 360]) {
-        const ang = (hc - this.brg) * DEG, behind = -((p.x - w.wx) * Math.cos(ang) + (p.z - w.wz) * Math.sin(ang)); // >0 — самолёт перед порогом
+        const ang = (hc - this.brg) * DEG, flip = hc !== h0;
+        // порог обратного захода — противоположный конец полосы
+        const tx = flip ? w.wx + w.len * Math.cos(a0) : w.wx, tz = flip ? w.wz + w.len * Math.sin(a0) : w.wz;
+        const behind = -((p.x - tx) * Math.cos(ang) + (p.z - tz) * Math.sin(ang)); // >0 — самолёт перед порогом
         const wth = ((this.wx && this.wx.dir) + 180 - this.brg) * DEG, head = -((this.wx && this.wx.spd || 0) * Math.cos(wth - ang));
         const score = (behind > 0 ? 100000 : 0) + behind * 0.01 + (head < -3 ? -1e6 : 0);
-        if (score > best) { best = score; hd = hc; }
+        if (score > best) { best = score; hd = hc; thr = { wx: tx, wz: tz }; }
       }
-      this.arrFrame({ wx: w.wx, wz: w.wz, hd }, true); this.arrDone = true;
+      this.arrFrame({ wx: thr.wx, wz: thr.wz, hd }, true); this.arrDone = true;
     }
     c.appr = false; this.apprCap = false; this.autoDescDone = false; this.inXc = undefined; this.gHold = null; this.vsCmdS = 0; this.vecApp = false;
     if (this.ga) this.ga = false;
@@ -1137,17 +1141,11 @@ export class Flight {
   // смена полосы: поворачиваем ось захода вокруг аэропорта и выводим самолёт на новую прямую
   changeRunway() {
     if (this.onGround || this.done) return false;
-    const c = this.c, tf = this.tf, A = toWorld(tf, this.D, 0, { x: 0, z: 0 });
-    const cand = [-80, -60, -40, 40, 60, 80].map(d => d * DEG);
-    // выбираем направление с лучшим встречным ветром
-    let best = cand[0], bh = -1e9;
-    for (const d of cand) {
-      const a2 = tf.a + d, th = (this.wx.dir + 180 - this.brg) * DEG, S = this.wx.spd;
-      const head = -(S * Math.cos(th - a2)) + (this.rnd() - 0.5) * 0.5; // встречная составляющая вдоль новой оси
-      if (head > bh) { bh = head; best = d; }
-    }
-    const a2 = tf.a + best, c2 = Math.cos(a2), s2 = Math.sin(a2);
-    this.tf = { a: a2, c: c2, s: s2, ox: A.x - this.D * c2, oz: A.z - this.D * s2 };
+    // смена полосы = заход с противоположного конца ТОЙ ЖЕ полосы (такая полоса действительно нарисована в мире), порог — её дальний конец
+    const c = this.c, tf = this.tf, rl = Math.max(800, (this.rwy1 && this.rwy1.e - this.rwy1.s) || this.toAp.rwy || 2500);
+    const B = toWorld(tf, this.D + rl, 0, { x: 0, z: 0 });
+    const a2 = tf.a + Math.PI, c2 = Math.cos(a2), s2 = Math.sin(a2);
+    this.tf = { a: a2, c: c2, s: s2, ox: B.x - this.D * c2, oz: B.z - this.D * s2 };
     this.ga = false; this.rwyBlocked = false;
     this.x = this.D - 36000; this.yPos = 0; this.psi = 0; this.phi = 0; this.h = clamp(this.h, 1000, 1800); this.gamma = 0; this.gHold = null; this.vsCmdS = 0; this.vecLeg = 0; this.vecApp = false;
     this.fuel = Math.max(0, this.fuel - this.p.burnHr * 0.05);

@@ -109,6 +109,7 @@ export function sim_state() {
     onGround: f.onGround, air: f.airborneOnce, fuel: f.fuel, mass: f.mass, vr: f.vr, v1: f.v1, v2: f.v2,
     c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, atOn: c.atOn, apAlt: c.apAlt, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
     warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text), hint: f.assist.hints && !f.done ? f.hint() : '',
+    fx: { turb: f.fx.turb || 0, flash: f.fx.flash || 0 },
     ev: ev ? { title: ev.title, steps: ev.steps.map(s => ({ t: s.t, done: !!s.done })) } : null, evBtns: f.evBtns().map(b => ({ k: b.k, t: b.t })),
     wx: { dir: f.wx.dir, spd: f.wx.spd, vis: f.wx.vis, rain: f.wx.rain, temp: f.wx.temp, qnh: f.wx.qnh },
     rw0: { lat: rw0[0], lon: rw0[1], len: f.fromAp.rwy, id: f.fromAp.id }, rw1: { lat: rw1[0], lon: rw1[1], len: f.toAp.rwy, id: f.toAp.id },
@@ -130,9 +131,12 @@ export function sim_ll(x, z) { return F ? llOf(F, x, z) : null; }
 export function sim_debug(o) {
   const f = F; if (!f) return;
   f.onGround = false; f.airborneOnce = true; f.cold = false; f.eng = [1, 1];
-  f.h = o.h; f.v = o.v || 150; f.x = o.x != null ? o.x : f.x; f.gearPos = o.gear ? 1 : 0; f.c.gear = !!o.gear; f.theta = o.theta || 0.03; f.c.brake = false;
+  f.h = o.h; f.v = o.v || 150; f.x = o.xd != null ? f.D + o.xd : o.x != null ? o.x : f.x; f.gearPos = o.gear ? 1 : 0; f.c.gear = !!o.gear; f.theta = o.theta || 0.03; f.c.brake = false;
   f.c.thr = 0.7; f.c.t1 = f.c.t2 = 0.7;
   for (let i = 0; i < 5; i++) f.step(1 / 30);
+  if (o.ev && f.startEvent) f.startEvent(o.ev);
+  if (o.warp) f.c.warp = o.warp;
+  if (o.appr) { f.c.apOn = true; f.c.appr = true; f.c.atOn = true; f.c.nav = true; f.c.flaps = 3; f.c.apAlt = 600; }
   if (o.div) { const l = f.altList(), a = l.find(z => z.ok) || l[0]; if (a) f.divertTo(a.w); }
 }
 
