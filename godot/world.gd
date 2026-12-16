@@ -261,6 +261,8 @@ static func model_len(m: String, seats: float, pid: String = "") -> float:
 const MODEL_YAW := 90.0   # нос модели направлен по +X
 
 var ultra_on := true
+var liv_m := Vector4(0, 2, -20, 40)
+var liv_fin := 4.0
 var snow_fx: GPUParticles3D
 var ground_mats: Array = []
 var dust_fx: GPUParticles3D
@@ -275,7 +277,134 @@ func _particles(sh: String, n: int, life: float, sz: float, col: Color) -> GPUPa
 	g.position = Vector3(0, 6, -20); cam.add_child(g)
 	return g
 
-func _polish_plane(root: Node) -> void:
+# ---------- ливреи: краска по областям самолёта (хвост, низ, полоса), цвета схем из присланных файлов ----------
+# [название, корпус, низ, хвост, полоса, низ_окраски(в радиусах), центр_полосы, ширина_полосы, конус_хвоста, надпись, цвет_надписи]
+const LIVERIES := {
+	"": ["Стандартная"],
+	"aeroflot": ["Аэрофлот", Color(0.84, 0.86, 0.9), Color(0.6, 0.64, 0.72), Color(0.04, 0.16, 0.39), Color(0.86, 0.31, 0.12), -0.4, 0.12, 0.07, 0.0, "АЭРОФЛОТ", Color(0.04, 0.16, 0.39), Color(0, 0, 0, 0)],
+	"s7": ["S7 Airlines", Color(0.98, 0.98, 1.0), Color(0.98, 0.98, 1.0), Color(0.0, 0.61, 0.27), Color(0.0, 0.47, 0.22), -0.4, -0.12, 0.07, 1.0, "S7 Airlines", Color(0.0, 0.5, 0.24), Color(0, 0, 0, 0)],
+	"pochta": ["Почта России", Color(0.98, 0.98, 1.0), Color(0.98, 0.98, 1.0), Color(0.0, 0.27, 0.55), Color(1.0, 0.78, 0.0), -0.4, -0.1, 0.09, 0.0, "ПОЧТА РОССИИ", Color(0.0, 0.27, 0.55), Color(0, 0, 0, 0)],
+	"pochta_real": ["Почта России (синяя)", Color(0.06, 0.18, 0.43), Color(0.04, 0.12, 0.31), Color(0.04, 0.12, 0.31), Color(1.0, 0.75, 0.0), -0.45, -0.1, 0.1, 1.0, "ПОЧТА РОССИИ", Color(1.0, 0.8, 0.1), Color(0, 0, 0, 0)],
+	"emirates": ["Emirates", Color(0.98, 0.98, 0.98), Color(0.98, 0.98, 0.98), Color(0.8, 0.05, 0.1), Color(0.85, 0.65, 0.2), -0.4, -0.1, 0.045, 1.0, "Emirates", Color(0.8, 0.05, 0.1), Color(0, 0, 0, 0)],
+	"redwings": ["Red Wings", Color(0.97, 0.97, 0.98), Color(0.7, 0.72, 0.76), Color(0.75, 0.08, 0.12), Color(0.25, 0.27, 0.3), -0.35, -0.1, 0.06, 0.0, "RED WINGS", Color(0.75, 0.08, 0.12), Color(0, 0, 0, 0)],
+	"rossiya": ["Россия", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.05, 0.2, 0.55), Color(0.8, 0.12, 0.15), -0.4, -0.08, 0.08, 0.0, "РОССИЯ", Color(0.05, 0.2, 0.55), Color(0, 0, 0, 0)],
+	"delta": ["Delta", Color(0.97, 0.97, 0.98), Color(0.62, 0.65, 0.7), Color(0.0, 0.2, 0.45), Color(0.8, 0.1, 0.18), -0.4, -0.15, 0.05, 0.0, "DELTA", Color(0.8, 0.1, 0.18), Color(0, 0, 0, 0)],
+	"united": ["United", Color(0.97, 0.97, 0.98), Color(0.62, 0.66, 0.74), Color(0.0, 0.14, 0.4), Color(0.0, 0.14, 0.4), -0.4, -0.2, 0.0, 0.0, "UNITED", Color(0.0, 0.14, 0.4), Color(0, 0, 0, 0)],
+	"ryanair": ["Ryanair", Color(0.97, 0.97, 0.98), Color(0.97, 0.97, 0.98), Color(0.03, 0.2, 0.55), Color(1.0, 0.82, 0.0), -0.4, -0.12, 0.08, 0.0, "RYANAIR", Color(0.03, 0.2, 0.55), Color(0, 0, 0, 0)],
+	"swiss": ["Swiss", Color(0.98, 0.98, 0.98), Color(0.98, 0.98, 0.98), Color(0.8, 0.05, 0.08), Color(0.8, 0.05, 0.08), -0.4, 0.0, 0.0, 1.0, "SWISS", Color(0.8, 0.05, 0.08), Color(0, 0, 0, 0)],
+	"turkish": ["Turkish Airlines", Color(0.97, 0.97, 0.98), Color(0.8, 0.82, 0.85), Color(0.78, 0.06, 0.1), Color(0.55, 0.57, 0.6), -0.4, -0.14, 0.04, 1.0, "TURKISH AIRLINES", Color(0.35, 0.37, 0.4), Color(0, 0, 0, 0)],
+	"amazon": ["Amazon Prime Air", Color(0.97, 0.97, 0.98), Color(0.97, 0.97, 0.98), Color(0.05, 0.2, 0.4), Color(0.0, 0.6, 0.9), -0.4, -0.1, 0.07, 0.0, "prime air", Color(0.0, 0.45, 0.8), Color(0, 0, 0, 0)],
+	"airfrance": ["Air France", Color(0.97, 0.97, 0.98), Color(0.97, 0.97, 0.98), Color(0.0, 0.15, 0.45), Color(0.8, 0.1, 0.15), -0.4, -0.1, 0.04, 0.0, "AIR FRANCE", Color(0.0, 0.15, 0.45), Color(0, 0, 0, 0)],
+	"singapore": ["Singapore Airlines", Color(0.9, 0.91, 0.95), Color(0.78, 0.8, 0.86), Color(0.0, 0.1, 0.35), Color(0.85, 0.65, 0.25), -0.4, -0.08, 0.05, 0.0, "SINGAPORE AIRLINES", Color(0.0, 0.1, 0.35), Color(0.85, 0.65, 0.25)],
+	"qatar": ["Qatar Airways", Color(0.9, 0.9, 0.92), Color(0.72, 0.73, 0.77), Color(0.36, 0.04, 0.2), Color(0.36, 0.04, 0.2), -0.4, -0.1, 0.05, 1.0, "QATAR AIRWAYS", Color(0.36, 0.04, 0.2), Color(0, 0, 0, 0)],
+	"lufthansa": ["Lufthansa", Color(0.97, 0.97, 0.98), Color(0.97, 0.97, 0.98), Color(0.03, 0.08, 0.3), Color(0.03, 0.08, 0.3), -0.4, -0.1, 0.0, 0.0, "Lufthansa", Color(0.03, 0.08, 0.3), Color(1.0, 0.78, 0.0)],
+	"ba": ["British Airways", Color(0.97, 0.97, 0.98), Color(0.97, 0.97, 0.98), Color(0.0, 0.12, 0.35), Color(0.8, 0.1, 0.15), -0.4, -0.12, 0.05, 0.0, "BRITISH AIRWAYS", Color(0.0, 0.12, 0.35), Color(0, 0, 0, 0)],
+	"beluga": ["Airbus Beluga", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.05, 0.3, 0.7), Color(0.1, 0.4, 0.8), -0.4, -0.05, 0.08, 0.0, "AIRBUS BELUGA", Color(0.05, 0.3, 0.7), Color(0, 0, 0, 0)],
+	"pobeda": ["Победа", Color(0.97, 0.97, 1.0), Color(0.04, 0.08, 0.22), Color(0.04, 0.08, 0.22), Color(0.85, 0.1, 0.15), -0.05, -0.02, 0.03, 0.0, "ПОБЕДА", Color(0.04, 0.08, 0.22), Color(0, 0, 0, 0)],
+	"ural": ["Уральские авиалинии", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.45, 0.1, 0.35), Color(0.8, 0.1, 0.15), -0.4, -0.1, 0.06, 0.0, "УРАЛЬСКИЕ АВИАЛИНИИ", Color(0.45, 0.1, 0.35), Color(0, 0, 0, 0)],
+	"utair": ["ЮТэйр", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.45, 0.75), Color(0.5, 0.75, 0.2), -0.4, -0.1, 0.06, 0.0, "UTair", Color(0.0, 0.45, 0.75), Color(0, 0, 0, 0)],
+	"azur": ["AZUR air", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.3, 0.7), Color(0.95, 0.5, 0.1), -0.4, -0.1, 0.06, 1.0, "AZUR air", Color(0.0, 0.3, 0.7), Color(0, 0, 0, 0)],
+	"nordwind": ["Nordwind", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.1, 0.15, 0.35), Color(0.85, 0.15, 0.1), -0.4, -0.1, 0.05, 0.0, "NORDWIND", Color(0.1, 0.15, 0.35), Color(0, 0, 0, 0)],
+	"yamal": ["Ямал", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.1, 0.35, 0.65), Color(0.85, 0.1, 0.15), -0.4, -0.1, 0.05, 0.0, "ЯМАЛ", Color(0.1, 0.35, 0.65), Color(0, 0, 0, 0)],
+	"flydubai": ["flydubai", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.9, 0.25, 0.1), Color(0.1, 0.1, 0.15), -0.4, -0.1, 0.05, 1.0, "flydubai", Color(0.9, 0.25, 0.1), Color(0, 0, 0, 0)],
+	"etihad": ["Etihad", Color(0.96, 0.95, 0.92), Color(0.88, 0.85, 0.8), Color(0.7, 0.58, 0.4), Color(0.55, 0.45, 0.3), -0.4, -0.1, 0.04, 1.0, "ETIHAD", Color(0.55, 0.45, 0.3), Color(0, 0, 0, 0)],
+	"fedex": ["FedEx", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.4, 0.1, 0.55), Color(1.0, 0.4, 0.0), -0.4, -0.05, 0.07, 0.0, "FedEx", Color(0.4, 0.1, 0.55), Color(0, 0, 0, 0)],
+	"dhl": ["DHL", Color(1.0, 0.8, 0.0), Color(1.0, 0.8, 0.0), Color(0.85, 0.05, 0.1), Color(0.85, 0.05, 0.1), -0.4, -0.05, 0.06, 0.0, "DHL", Color(0.85, 0.05, 0.1), Color(0, 0, 0, 0)],
+	"ups": ["UPS", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.3, 0.17, 0.08), Color(0.3, 0.17, 0.08), -0.4, -0.12, 0.05, 0.0, "UPS", Color(0.3, 0.17, 0.08), Color(0, 0, 0, 0)],
+	"airchina": ["Air China", Color(0.97, 0.97, 1.0), Color(0.78, 0.8, 0.84), Color(0.8, 0.05, 0.1), Color(0.8, 0.05, 0.1), -0.4, -0.1, 0.04, 0.0, "AIR CHINA", Color(0.8, 0.05, 0.1), Color(0, 0, 0, 0)],
+	"csn": ["China Southern", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.25, 0.6), Color(0.8, 0.1, 0.15), -0.4, -0.1, 0.04, 0.0, "CHINA SOUTHERN", Color(0.0, 0.25, 0.6), Color(0, 0, 0, 0)],
+	"cathay": ["Cathay Pacific", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.38, 0.35), Color(0.0, 0.38, 0.35), -0.4, -0.1, 0.04, 0.0, "CATHAY PACIFIC", Color(0.0, 0.38, 0.35), Color(0, 0, 0, 0)],
+	"jal": ["Japan Airlines", Color(0.97, 0.97, 1.0), Color(0.78, 0.8, 0.84), Color(0.8, 0.05, 0.12), Color(0.8, 0.05, 0.12), -0.4, -0.1, 0.03, 0.0, "JAPAN AIRLINES", Color(0.3, 0.3, 0.33), Color(0, 0, 0, 0)],
+	"ana": ["ANA", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.2, 0.55), Color(0.0, 0.45, 0.75), -0.4, -0.1, 0.05, 0.0, "ANA", Color(0.0, 0.2, 0.55), Color(0, 0, 0, 0)],
+	"korean": ["Korean Air", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.45, 0.62, 0.78), Color(0.0, 0.45, 0.7), -0.4, -0.1, 0.05, 0.0, "KOREAN AIR", Color(0.0, 0.4, 0.65), Color(0, 0, 0, 0)],
+	"qantas": ["Qantas", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.85, 0.05, 0.1), Color(0.85, 0.05, 0.1), -0.4, -0.1, 0.03, 0.0, "QANTAS", Color(0.85, 0.05, 0.1), Color(0, 0, 0, 0)],
+	"virgin": ["Virgin Atlantic", Color(0.97, 0.97, 1.0), Color(0.75, 0.05, 0.12), Color(0.75, 0.05, 0.12), Color(0.75, 0.05, 0.12), -0.1, -0.1, 0.0, 1.0, "Virgin Atlantic", Color(0.75, 0.05, 0.12), Color(0, 0, 0, 0)],
+	"easyjet": ["easyJet", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(1.0, 0.4, 0.0), Color(1.0, 0.4, 0.0), -0.4, -0.1, 0.05, 1.0, "easyJet", Color(1.0, 0.4, 0.0), Color(0, 0, 0, 0)],
+	"southwest": ["Southwest", Color(0.15, 0.25, 0.6), Color(0.15, 0.25, 0.6), Color(0.15, 0.25, 0.6), Color(0.8, 0.1, 0.1), -0.4, 0.0, 0.07, 0.0, "Southwest", Color(0.97, 0.97, 1.0), Color(0, 0, 0, 0)],
+	"finnair": ["Finnair", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.2, 0.5), Color(0.0, 0.2, 0.5), -0.4, -0.1, 0.03, 0.0, "FINNAIR", Color(0.0, 0.2, 0.5), Color(0, 0, 0, 0)],
+	"latam": ["LATAM", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.75, 0.05, 0.2), Color(0.75, 0.05, 0.2), -0.4, -0.1, 0.04, 0.0, "LATAM", Color(0.75, 0.05, 0.2), Color(0, 0, 0, 0)],
+	"aeromexico": ["Aeromexico", Color(0.85, 0.87, 0.9), Color(0.75, 0.77, 0.82), Color(0.0, 0.1, 0.35), Color(0.0, 0.1, 0.35), -0.4, -0.1, 0.04, 0.0, "AEROMEXICO", Color(0.0, 0.1, 0.35), Color(0, 0, 0, 0)],
+	"boeing": ["Boeing", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.23, 0.55), Color(0.2, 0.5, 0.8), -0.4, -0.1, 0.06, 0.0, "BOEING", Color(0.0, 0.23, 0.55), Color(0, 0, 0, 0)],
+}
+const PLANE_LIVS := {"ssj": ["aeroflot", "yamal", "redwings", "rossiya", ""], "crj2": ["delta", "united", "ups", "dhl", ""], "e190": ["", "lufthansa", "ba", "airfrance", "finnair"], "e175": ["united", "delta", "aeromexico", "airfrance", "finnair", ""], "mc21": ["rossiya", "aeroflot", "pobeda", "utair", ""], "t204": ["redwings", "pochta", "pochta_real", "rossiya", ""], "a320": ["s7", "aeroflot", "ural", "azur", "nordwind", "easyjet", "airfrance", "lufthansa", "finnair", "ba", "virgin", ""], "b738": ["ryanair", "pobeda", "utair", "nordwind", "southwest", "united", "delta", "qantas", "aeroflot", ""], "a223": ["swiss", "delta", "airfrance", "korean", ""], "a321": ["turkish", "aeroflot", "s7", "ural", "airfrance", "azur", "pochta", "pochta_real", ""], "b763": ["amazon", "fedex", "ups", "dhl", "delta", "ana", "jal", ""], "a333": ["airfrance", "turkish", "qatar", "csn", "cathay", "etihad", "flydubai", ""], "b789": ["singapore", "ana", "jal", "united", "ba", "etihad", "qatar", "korean", "aeromexico", ""], "a359": ["qatar", "finnair", "singapore", "cathay", "airfrance", "lufthansa", "delta", "latam", "virgin", ""], "b77w": ["ba", "emirates", "airfrance", "qatar", "cathay", "airchina", "jal", "ana", "aeroflot", "flydubai", ""], "b748": ["lufthansa", "airchina", "korean", "ups", "dhl", "fedex", ""], "a388": ["emirates", "qatar", "singapore", "ba", "lufthansa", "airfrance", "qantas", "korean", "etihad", ""], "a3st": ["beluga", "boeing", ""]}
+# ливрея по умолчанию для каждого самолёта (по реальным эксплуатантам типа)
+const DEF_LIV := {"ssj": "aeroflot", "crj2": "delta", "e190": "", "e175": "united", "mc21": "rossiya", "t204": "redwings", "a320": "s7", "b738": "ryanair", "a223": "swiss",
+	"a321": "turkish", "b763": "amazon", "a333": "airfrance", "b789": "singapore", "a359": "qatar", "b77w": "ba", "b748": "lufthansa", "a388": "emirates", "a3st": "beluga"}
+const PARK_LIV := ["aeroflot", "s7", "turkish", "emirates", "ryanair", "lufthansa", "qatar", "delta", "united", "airfrance", "singapore", "ba", "redwings"]
+var _park_i := 0
+static func liv_get(pid: String) -> String:
+	var cf := ConfigFile.new()
+	if cf.load("user://livery.cfg") != OK or not cf.has_section_key("liv", pid): return str(DEF_LIV.get(pid, ""))
+	var v := str(cf.get_value("liv", pid, ""))
+	if v == "std": return ""
+	return v if LIVERIES.has(v) else str(DEF_LIV.get(pid, ""))
+static func liv_cycle(pid: String) -> String:
+	var cur := liv_get(pid); var lst: Array = PLANE_LIVS.get(pid, [""])
+	var nx: String = lst[(lst.find(cur) + 1) % lst.size()]
+	var cf := ConfigFile.new(); cf.load("user://livery.cfg"); cf.set_value("liv", pid, "std" if nx == "" else nx); cf.save("user://livery.cfg")
+	return nx
+
+# габариты фюзеляжа в системе самолёта: y оси, радиус, z носа, длина
+static func _rel_xf(nd: Node3D, top: Node) -> Transform3D:
+	var t := nd.transform; var par := nd.get_parent()
+	while par != top and par != null:
+		t = (par as Node3D).transform * t; par = par.get_parent()
+	return t
+
+func _liv_metrics(inst: Node3D) -> Vector4:
+	var top := inst.get_parent()
+	var vs := PackedVector3Array()
+	var stk: Array = [inst]
+	while not stk.is_empty():
+		var nd: Node = stk.pop_back()
+		for c in nd.get_children(): stk.append(c)
+		if nd is MeshInstance3D and (nd as MeshInstance3D).mesh:
+			var t: Transform3D = _rel_xf(nd as MeshInstance3D, top)
+			var mesh: Mesh = (nd as MeshInstance3D).mesh
+			for si in range(mesh.get_surface_count()):
+				var va: PackedVector3Array = mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+				var i := 0
+				while i < va.size():
+					vs.append(t * va[i]); i += 1
+	var z0 := 1e9; var z1 := -1e9
+	for v in vs: z0 = minf(z0, v.z); z1 = maxf(z1, v.z)
+	var L := z1 - z0
+	var ylo := 1e9; var yhi := -1e9
+	for v in vs:
+		if absf(v.x) < 0.9 and v.z > z0 + 0.3 * L and v.z < z0 + 0.7 * L:
+			ylo = minf(ylo, v.y); yhi = maxf(yhi, v.y)
+	if yhi < ylo: ylo = 0.0; yhi = 4.0
+	liv_fin = (yhi + ylo) * 0.5 + (yhi - ylo)
+	var ft := -1e9
+	for v in vs:
+		if v.z > z0 + 0.8 * L and absf(v.x) < 0.6: ft = maxf(ft, v.y)
+	if ft > liv_fin * 0.5: liv_fin = ft
+	return Vector4((ylo + yhi) * 0.5, (yhi - ylo) * 0.5, z0, L)
+
+# надпись названия авиакомпании на бортах
+func _liv_text(par: Node3D, lmv: Vector4, liv: String) -> void:
+	if not LIVERIES.has(liv) or liv == "": return
+	var d: Array = LIVERIES[liv]
+	for sd in [-1.0, 1.0]:
+		var lb := Label3D.new(); lb.text = str(d[9]); lb.modulate = d[10]; lb.font_size = 96; lb.outline_size = 0
+		lb.pixel_size = lmv.y * 0.30 / 96.0; lb.shaded = true; lb.double_sided = false
+		lb.position = Vector3(sd * (lmv.y + 0.03), lmv.x + lmv.y * 0.32, lmv.z + lmv.w * 0.36)
+		lb.rotation_degrees = Vector3(0, 90.0 * sd, 0)
+		par.add_child(lb)
+
+var _wt: ImageTexture
+func _white_tex() -> ImageTexture:
+	if _wt == null:
+		var im := Image.create(2, 2, false, Image.FORMAT_RGBA8); im.fill(Color.WHITE); _wt = ImageTexture.create_from_image(im)
+	return _wt
+
+func _polish_plane(root: Node, liv := "") -> void:
+	var lmv := Vector4(0, 2, -20, 40)
+	var ld: Array = LIVERIES.get(liv, [""]) if liv != "" else []
+	if liv != "" and root is Node3D and root.get_parent() is Node3D: lmv = _liv_metrics(root as Node3D)
+	else: ld = []
+	liv_m = lmv
+	if OS.get_cmdline_user_args().has("--livdbg"): print("LIVDBG ", lmv, " parent ", root.get_parent().name)
 	# металлический лак обшивки, блестящее остекление
 	var stk: Array = [root]
 	while not stk.is_empty():
@@ -293,13 +422,24 @@ func _polish_plane(root: Node) -> void:
 				mt.metallic = 0.0; mt.roughness = 0.04; mt.metallic_specular = 1.0
 			else:
 				mt.metallic = 0.28; mt.roughness = 0.34; mt.metallic_specular = 0.7
-				if ultra_on and mt.albedo_texture != null:
+				if ultra_on and (mt.albedo_texture != null or not ld.is_empty()):
 					var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/plane_skin.gdshader")
-					sm.set_shader_parameter("livery_tex", mt.albedo_texture)
+					if mt.albedo_texture != null: sm.set_shader_parameter("livery_tex", mt.albedo_texture)
+					else:
+						sm.set_shader_parameter("livery_tex", _white_tex()); sm.set_shader_parameter("base_col", Vector3(mt.albedo_color.r, mt.albedo_color.g, mt.albedo_color.b))
 					var bb := mi.get_aabb(); var sz := bb.size
 					var axv := Vector3(1, 0, 0) if (sz.x >= sz.y and sz.x >= sz.z) else (Vector3(0, 0, 1) if sz.z >= sz.y else Vector3(0, 1, 0))
 					sm.set_shader_parameter("bmin", bb.position); sm.set_shader_parameter("bsize", sz); sm.set_shader_parameter("ax", axv)
 					sm.set_shader_parameter("mpu", (root as Node3D).scale.x)
+					if not ld.is_empty():
+						sm.set_shader_parameter("liv_on", 1.0)
+						sm.set_shader_parameter("m2p", Projection(_rel_xf(mi, root.get_parent())))
+						sm.set_shader_parameter("fin_top", liv_fin)
+						sm.set_shader_parameter("c_logo", Vector4(ld[11].r, ld[11].g, ld[11].b, ld[11].a))
+						sm.set_shader_parameter("lm", lmv)
+						sm.set_shader_parameter("c_body", Vector3(ld[1].r, ld[1].g, ld[1].b)); sm.set_shader_parameter("c_belly", Vector3(ld[2].r, ld[2].g, ld[2].b))
+						sm.set_shader_parameter("c_tail", Vector3(ld[3].r, ld[3].g, ld[3].b)); sm.set_shader_parameter("c_stripe", Vector3(ld[4].r, ld[4].g, ld[4].b))
+						sm.set_shader_parameter("lv", Vector4(ld[5], ld[6], ld[7], ld[8]))
 					mi.set_surface_override_material(i, sm); continue
 			mi.set_surface_override_material(i, mt)
 
@@ -316,7 +456,10 @@ func build_plane(pid: String, color: Color):
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0)
 	plane.add_child(inst)
-	_polish_plane(inst)
+	var liv := liv_get(pid)
+	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--liv="): liv = ua.substr(6)
+	_polish_plane(inst, liv)
+	if liv != "": _liv_text(plane, liv_m, liv)
 	# уровень земли: низ самой нижней детали модели (двигатели) минус дорожный просвет
 	var lowest := 0.0
 	var stk: Array = [inst]
@@ -622,7 +765,9 @@ func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> No
 	var L: float = float(MODEL_LEN[m]) * (1.04 if m == "B737" else 1.0)
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0); root.add_child(inst)
-	_polish_plane(inst)
+	var pl_id: String = PARK_LIV[_park_i % PARK_LIV.size()]; _park_i += 3
+	_polish_plane(inst, pl_id)
+	if pl_id != "": _liv_text(root, liv_m, pl_id)
 	var lowest := 0.0
 	var stk: Array = [inst]
 	while not stk.is_empty():
@@ -1579,6 +1724,9 @@ var base_amb := 1.0
 func _weather_fx(s: Dictionary) -> void:
 	var wx: Dictionary = s.get("wx", {})
 	var vis := float(wx.get("vis", 10000.0)); var rain := float(wx.get("rain", 0.0))
+	var fxd: Dictionary = s.get("fx", {})
+	var tb := float(fxd.get("turb", 0.0))
+	if tb > 0.3: rain = maxf(rain, clampf(tb / 1.6, 0.0, 1.0)); vis = minf(vis, 3500.0 / maxf(tb, 0.6))   # грозовой фронт: ливень и плохая видимость
 	env.fog_density = maxf(0.00003, 2.6 / vis if vis < 9000.0 else 0.00003)
 	env.fog_light_color = base_fog.lerp(Color(0.62, 0.66, 0.7), 0.5) if vis < 9000.0 else base_fog
 	if rain_fx == null:
@@ -1595,6 +1743,7 @@ func _weather_fx(s: Dictionary) -> void:
 	if rain > 0.7 and flash_t < -4.0 and randf() < 0.01:
 		flash_t = 0.14 + randf() * 0.1
 	var fl := clampf(flash_t / 0.12, 0.0, 1.0) if flash_t > 0.0 else 0.0
+	fl = maxf(fl, clampf(float(fxd.get("flash", 0.0)), 0.0, 1.0))
 	env.ambient_light_energy = base_amb + fl * 2.2
 	for gm in ground_mats: if is_instance_valid(gm): (gm as ShaderMaterial).set_shader_parameter("wetness", clampf(rain * 1.5, 0.0, 1.0))
 	var snowing := ("--snow" in OS.get_cmdline_user_args()) or (rain > 0.1 and float(wx.get("temp", 14.0)) <= 0.0)

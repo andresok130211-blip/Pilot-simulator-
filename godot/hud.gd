@@ -35,6 +35,9 @@ var roll := 0.0
 var btn := {}
 var rows: Control
 var ev_row: HBoxContainer
+var flash_rect: ColorRect
+var toast: Label
+var toast_t := 0.0
 var last_ev_keys := ""
 var instr: Control
 var mode := 0
@@ -212,7 +215,13 @@ func _svc(k: String) -> void:
 	sb.bg_color = Color(0.1, 0.45, 0.25, 0.92) if on else Color(0.09, 0.11, 0.2, 0.88)
 	for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sb)
 
+func _toast(t: String) -> void:
+	toast.text = t; toast_t = 3.5
+
 func _on_act(a: String):
+	if a.begins_with("ev:"):
+		var tx := {"avoid": "Обходим грозу — отклонение ≈ 25 км", "belts": "Пассажиры пристёгнуты"}
+		_toast(str(tx.get(a.substr(3), "Выполнено")))
 	match a:
 		"view":
 			if viewer: get_parent().world.cam_mode = 1 - get_parent().world.cam_mode
@@ -246,7 +255,7 @@ func _ready():
 	alert = _lbl(34); alert.add_theme_color_override("font_color", Color(1, 0.35, 0.3)); alert.set_anchors_preset(Control.PRESET_CENTER_TOP); alert.position = Vector2(-220, 100); add_child(alert)
 	log_l = _lbl(18); log_l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); log_l.position = Vector2(230, -330); add_child(log_l)
 	dmgbox = _lbl(18); dmgbox.position = Vector2(10, 250); dmgbox.add_theme_color_override("font_color", Color(1, 0.35, 0.3)); add_child(dmgbox)
-	evbox = _lbl(20); evbox.set_anchors_preset(Control.PRESET_TOP_RIGHT); evbox.position = Vector2(-560, 10); evbox.size = Vector2(540, 200); evbox.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; add_child(evbox)
+	evbox = _lbl(20); evbox.set_anchors_preset(Control.PRESET_TOP_RIGHT); evbox.position = Vector2(-740, 74); evbox.size = Vector2(540, 200); evbox.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; add_child(evbox)
 	# рычаги газа и штурвал рисуются одним слоем, касания обрабатываются в _input (мультитач)
 	pads = Control.new(); pads.set_anchors_preset(Control.PRESET_FULL_RECT); pads.mouse_filter = Control.MOUSE_FILTER_IGNORE; pads.draw.connect(_draw_pads); add_child(pads)
 	var lk := _button("СВЯЗАНЫ", "link", 118); lk.position = Vector2(33, 536); lk.add_theme_font_size_override("font_size", 14); lk.name = "link"; add_child(lk); _link_look()
@@ -275,6 +284,8 @@ func _ready():
 		btn["k_" + d[1]] = cb2; ctlbar.add_child(cb2)
 		cb2.visible = d[1] in ["ap", "gear", "fl-", "fl+", "brake"]
 	_build_appanel()
+	flash_rect = ColorRect.new(); flash_rect.color = Color(0.92, 0.95, 1.0, 0.0); flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT); flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(flash_rect)
+	toast = _lbl(30); toast.add_theme_color_override("font_color", Color(0.5, 1, 0.65)); toast.set_anchors_preset(Control.PRESET_CENTER_TOP); toast.position = Vector2(-300, 150); toast.modulate = Color(1, 1, 1, 0); add_child(toast)
 	ev_row = HBoxContainer.new(); ev_row.set_anchors_preset(Control.PRESET_TOP_RIGHT); ev_row.position = Vector2(-640, 210); add_child(ev_row)
 	var start := _button("ЗАПУСК ДВИГАТЕЛЕЙ", "start", 240); start.position = Vector2(450, 215); start.name = "start"; add_child(start)
 	# запасные
@@ -499,6 +510,8 @@ func update_state(s: Dictionary):
 	var dl: Array = s.get("dmg", [])
 	dmgbox.visible = dl.size() > 0 and not cockpit
 	dmgbox.text = "ПОВРЕЖДЕНИЯ:\n• " + "\n• ".join(dl) if dl.size() > 0 else ""
+	flash_rect.color.a = clampf(float(s.get("fx", {}).get("flash", 0.0)) * 0.55, 0.0, 0.55)
+	toast_t = maxf(0.0, toast_t - get_process_delta_time()); toast.modulate.a = clampf(toast_t, 0.0, 1.0)
 	if s.ev:
 		var t := "⚠ " + str(s.ev.title) + "\n"
 		for st in s.ev.steps: t += ("✓ " if st.done else "• ") + str(st.t) + "\n"

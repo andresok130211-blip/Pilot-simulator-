@@ -10,6 +10,18 @@ uniform float metallic : hint_range(0.0, 1.0) = 0.4;
 uniform float roughness : hint_range(0.0, 1.0) = 0.26;
 uniform float seam_amount : hint_range(0.0, 1.0) = 0.55;
 uniform float dirt_amount : hint_range(0.0, 1.0) = 0.6;
+// ливрея: области считаются в системе самолёта (x — вбок, y — вверх, z — назад)
+uniform vec3 base_col = vec3(1.0);
+uniform float liv_on = 0.0;
+uniform mat4 m2p = mat4(1.0);
+uniform vec4 lm = vec4(0.0, 2.0, -20.0, 40.0);   // y оси фюзеляжа, радиус, z носа, длина
+uniform float fin_top = 6.0;
+uniform vec4 c_logo = vec4(0.0);
+uniform vec3 c_body = vec3(1.0);
+uniform vec3 c_belly = vec3(1.0);
+uniform vec3 c_tail = vec3(1.0);
+uniform vec3 c_stripe = vec3(1.0);
+uniform vec4 lv = vec4(-0.4, 0.0, 0.0, 0.0);      // низ окраски (в радиусах), центр полосы, ширина полосы, 1 = красить хвост по конусу
 varying vec3 lp;
 varying vec3 ln;
 void vertex() { lp = VERTEX; ln = NORMAL; }
@@ -17,7 +29,7 @@ float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); 
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
 void fragment() {
-	vec4 paint = texture(livery_tex, UV);
+	vec4 paint = texture(livery_tex, UV) * vec4(base_col, 1.0);
 	vec3 rel = lp - bmin;
 	float s = dot(rel, ax) * mpu;
 	vec3 oh = vec3(1.0, 0.0, 1.0) - ax;
@@ -38,6 +50,34 @@ void fragment() {
 	float streak = vn(vec2(s * 0.35, c * 1.6)) * 0.6 + vn(vec2(s * 2.0, c * 6.0)) * 0.4;
 	float dirt = clamp(belly * 0.55 + streak * 0.22 * (0.4 + tail * 0.6), 0.0, 1.0) * dirt_amount;
 	vec3 col = paint.rgb;
+	if (liv_on > 0.5) {
+		vec3 pp = (m2p * vec4(lp, 1.0)).xyz;
+		float r = lm.y; float yr = pp.y - lm.x;
+		float dxy = length(vec2(pp.x, yr));
+		float tz = (lm.z + lm.w) - pp.z;                       // расстояние до хвоста
+		float fus = 1.0 - smoothstep(r * 1.08, r * 1.2, dxy);
+		fus *= 1.0 - smoothstep(0.88 * lm.w, 0.92 * lm.w, pp.z - lm.z);
+		fus *= step(lm.z - 1.0, pp.z);
+		vec3 k = vec3(1.0);
+		k = mix(k, c_body, fus);
+		k = mix(k, c_belly, fus * (1.0 - smoothstep(lv.x * r - 0.12, lv.x * r + 0.12, yr)));
+		float sw = lv.z * r;
+		float st = fus * (1.0 - smoothstep(sw * 0.5, sw * 0.5 + 0.05, abs(yr - lv.y * r)));
+		st *= smoothstep(lm.z + 0.08 * lm.w, lm.z + 0.14 * lm.w, pp.z);
+		k = mix(k, c_stripe, st);
+		float fin = step(0.0, tz) * (1.0 - smoothstep(0.17 * lm.w, 0.20 * lm.w, tz)) * smoothstep(r * 0.42, r * 0.55, yr) * (1.0 - smoothstep(r * 0.42, r * 0.6, abs(pp.x)));
+		float cone = lv.w * step(0.88 * lm.w, pp.z - lm.z) * (1.0 - smoothstep(r * 1.1, r * 1.3, dxy));
+		k = mix(k, c_tail, max(fin, cone));
+		float ftr = fin_top - lm.x;
+		float fh = max(ftr - r * 0.5, 0.5);
+		float ld = length(vec2(tz - 0.085 * lm.w, yr - (r * 0.5 + fh * 0.5)));
+		k = mix(k, c_logo.rgb, c_logo.a * fin * (1.0 - smoothstep(fh * 0.26, fh * 0.30, ld)));
+		float cov = max(fus, max(fin, cone));
+		float sat = max(paint.r, max(paint.g, paint.b)) - min(paint.r, min(paint.g, paint.b));
+		float dark = 1.0 - smoothstep(0.05, 0.2, dot(paint.rgb, vec3(0.3, 0.59, 0.11)));
+		float win = 1.0 - dark * (1.0 - smoothstep(0.05, 0.16, sat));   // остаются только тёмные нейтральные детали (окна); старые надписи и полосы закрашиваются
+		col = mix(col, mix(col * 0.6, k, win), cov);
+	}
 	col *= 1.0 - 0.20 * seam * fade * seam_amount;
 	col *= 1.0 - 0.28 * riv * fade * seam_amount;
 	col = mix(col, col * vec3(0.46, 0.44, 0.40), dirt);
