@@ -54,10 +54,10 @@ var style := ""
 var cur_pid := ""
 var tint := Color(1, 1, 1)
 var adash := Color(0.13, 0.19, 0.31)
-const TINT := {"b738": Color(1.0, 0.92, 0.80), "b763": Color(0.88, 0.92, 0.76), "b77w": Color(1.25, 1.05, 0.78), "crj2": Color(0.95, 1.02, 1.18), "e190": Color(0.84, 0.92, 1.08), "e175": Color(0.8, 0.9, 1.1), "t204": Color(1.0, 0.78, 0.58)}
+const TINT := {"b738": Color(1.0, 0.92, 0.80), "b763": Color(0.88, 0.92, 0.76), "b77w": Color(1.25, 1.05, 0.78), "crj2": Color(0.95, 1.02, 1.18), "e190": Color(0.84, 0.92, 1.08), "e175": Color(0.8, 0.9, 1.1), "t204": Color(1.0, 0.78, 0.58), "ssj": Color(0.84, 0.93, 1.1)}
 const ADASH := {"a321": Color(0.2, 0.2, 0.23), "a223": Color(0.1, 0.25, 0.23), "a333": Color(0.22, 0.15, 0.1), "a359": Color(0.08, 0.1, 0.2), "ssj": Color(0.12, 0.15, 0.2), "mc21": Color(0.14, 0.24, 0.14)}
-const SMALL_NAME := {"crj2": "CRJ-200", "e190": "E190", "e175": "E175"}
-const AIRBUS := ["ssj", "mc21", "a320", "a321", "a223", "a333", "a359", "a388", "a3st"]
+const SMALL_NAME := {"crj2": "CRJ-200", "e190": "E190", "e175": "E175", "ssj": "SSJ 100"}
+const AIRBUS := ["mc21", "a320", "a321", "a223", "a333", "a359", "a388", "a3st"]
 
 func setup(w: Node3D, h: Node, sn: Node) -> void:
 	world = w; hud = h; snd = sn
@@ -140,9 +140,6 @@ func _overhead_deco() -> void:
 	var nrm := Vector3(0, -0.5, 0.86).normalized(); var up := Vector3(0, 0.86, 0.5).normalized()
 	_deco_field(Vector3(0.0, EYE_Y + 0.60, -0.62), nrm, up, Vector2(0.78, 0.40), base, 24, 9, 11, ab)
 	_deco_field(Vector3(0.0, EYE_Y + 0.66, -0.34), nrm, up, Vector2(0.62, 0.12), base.darkened(0.2), 20, 3, 5, ab)
-	# боковые щитки у пилотов
-	for sx in [-1.0, 1.0]:
-		_deco_field(Vector3(sx * (SEAT_X + 0.62), EYE_Y - 0.05, -0.15), Vector3(-sx, 0.0, 0.0).normalized(), Vector3(0, 1, 0), Vector2(0.4, 0.22), base.darkened(0.1), 12, 7, 31 + int(sx), ab)
 	_flush()
 
 # ---------- материалы и статика ----------
