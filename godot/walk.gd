@@ -36,6 +36,24 @@ var msg_t := 0.0
 var cur := -1
 var turn_to := -999.0
 var saved_cam := [1.0, 600000.0]
+# режим обучения: осмотр по порядку, с пояснениями и стрелкой к нужной точке
+var tut := false
+var order: Array = ["nose", "ng", "door", "eng1", "lg", "lw", "tail", "rw", "rg", "eng2"]
+var step := 0
+var lb_guide: Label
+var hint: Label
+const TUT_TXT := {
+	"nose": "Идите к носу самолёта (стрелка вверху экрана показывает направление). Здесь проверяют обтекатель радара и трубки Пито: по ним приборы считают скорость. Подойдите к метке и нажмите «ОСМОТРЕТЬ» справа внизу.",
+	"ng": "Теперь носовая стойка шасси — она поворачивает самолёт при рулении. Осмотрите шины, амортизатор и убедитесь, что стояночные чеки сняты.",
+	"door": "Передняя дверь и грузовой люк с левой стороны. Проверьте, что люки закрыты и индикаторы зелёные — иначе нельзя ехать на взлёт.",
+	"eng1": "Левый двигатель. Смотрим лопатки вентилятора, нет ли подтёков масла и топлива, закрыты ли створки капота.",
+	"lg": "Левая основная стойка шасси: амортизатор, шины, нет ли пятен гидрожидкости под стойкой.",
+	"lw": "Левое крыло: закрылки, аэронавигационные огни и обшивка без вмятин.",
+	"tail": "Идём вдоль фюзеляжа к хвосту: руль направления и стабилизатор не должны иметь люфта.",
+	"rw": "Правое крыло — всё то же, что и слева: закрылки, огни, обшивка.",
+	"rg": "Правая основная стойка шасси: амортизатор, шины, течи.",
+	"eng2": "Правый двигатель — последний узел. Осмотрите его так же, как левый, и осмотр окончен.",
+}
 
 func _lbl(size: int, p: Vector2) -> Label:
 	var l := Label.new(); l.position = p; l.add_theme_font_size_override("font_size", size)
@@ -49,8 +67,8 @@ func _btn(text: String, r: Rect2, col: Color) -> Button:
 	for n in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(n, sb)
 	ui.add_child(b); return b
 
-func start(w: Node3D, defs: Array, all := false):
-	world = w; defects = defs; reveal_all = all
+func start(w: Node3D, defs: Array, all := false, tutorial := false):
+	world = w; defects = defs; reveal_all = all; tut = tutorial
 	GS = w.gnd
 	w.cam_mode = 0; w.ckp.set_active(false)
 	layer = 6
@@ -89,10 +107,15 @@ func start(w: Node3D, defs: Array, all := false):
 	ui = Control.new(); ui.set_anchors_preset(Control.PRESET_FULL_RECT); ui.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(ui)
 	pad = Control.new(); pad.set_anchors_preset(Control.PRESET_FULL_RECT); pad.mouse_filter = Control.MOUSE_FILTER_IGNORE; pad.draw.connect(_draw_pad); ui.add_child(pad)
 	lb_top = _lbl(24, Vector2(24, 14))
-	var hint := _lbl(18, Vector2(24, 52)); hint.text = "Левый палец — идти, правый — смотреть. Подойдите к метке «?» и осмотрите узел."
+	hint = _lbl(18, Vector2(24, 52)); hint.text = "Левый палец — идти, правый — смотреть. Подойдите к метке «?» и осмотрите узел."
 	lb_msg = _lbl(24, Vector2(260, 130)); lb_msg.custom_minimum_size = Vector2(760, 0); lb_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; lb_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b_insp = _btn("ОСМОТРЕТЬ", Rect2(880, 510, 380, 80), Color(0.13, 0.5, 0.9)); b_insp.visible = false
 	b_done = _btn("ЗАКОНЧИТЬ ОСМОТР ›", Rect2(960, 14, 300, 58), Color(0.12, 0.2, 0.34))
+	if tut:
+		hint.text = "Левый палец — идти, правый — смотреть."
+		lb_guide = _lbl(22, Vector2(24, 82)); lb_guide.custom_minimum_size = Vector2(880, 0); lb_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lb_guide.add_theme_color_override("font_color", Color(1, 0.95, 0.6))
+		b_done.text = "К ПОЛЁТУ ›"; b_done.visible = false; lb_msg.position = Vector2(260, 290)
 	_refresh()
 
 func _build_site(L: float) -> void:
@@ -120,6 +143,16 @@ func _tex_mat(t: Texture2D, c: Color, k: float) -> StandardMaterial3D:
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC; return m
 
 func _draw_pad() -> void:
+	if tut and step < order.size():
+		var tp := Vector2.ZERO
+		for q in spots: if q.id == order[step]: tp = q.p
+		var d: Vector2 = tp - pos
+		var rel := wrapf(atan2(-d.x, -d.y) - yaw, -PI, PI)
+		var ctr := Vector2(1120, 190)
+		var dir := Vector2(-sin(rel), -cos(rel))
+		var tip := ctr + dir * 46.0; var base := ctr - dir * 30.0; var sd := Vector2(-dir.y, dir.x) * 26.0
+		pad.draw_colored_polygon(PackedVector2Array([tip, base + sd, base - sd]), Color(1, 0.85, 0.2, 0.92))
+		pad.draw_string(ThemeDB.fallback_font, ctr + Vector2(-50, 84), "%d м" % int(d.length()), HORIZONTAL_ALIGNMENT_CENTER, 100, 22, Color(1, 1, 1))
 	var c := Vector2(150, 500)
 	pad.draw_arc(c, 70.0, 0.0, TAU, 40, Color(1, 1, 1, 0.35), 3.0)
 	pad.draw_circle(c + st_v * 55.0, 28.0, Color(1, 1, 1, 0.5))
@@ -132,6 +165,12 @@ func _refresh() -> void:
 		var lb: Label3D = s.mk
 		lb.text = "?" if s.st == 0 else ("OK" if s.st == 1 else "!")
 		lb.modulate = Color(1, 0.85, 0.2) if s.st == 0 else (Color(0.4, 1, 0.5) if s.st == 1 else Color(1, 0.3, 0.25))
+	if tut and lb_guide:
+		if step < order.size():
+			lb_guide.text = "Шаг %d из %d. %s" % [step + 1, order.size(), TUT_TXT[order[step]]]
+		else:
+			lb_guide.text = "Осмотр окончен — самолёт исправен. Нажмите «К ПОЛЁТУ» справа вверху: дальше посадка пассажиров, запуск двигателей и руление."
+		b_done.visible = step >= order.size()
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
@@ -153,6 +192,11 @@ func _input(e: InputEvent) -> void:
 func _inspect() -> void:
 	if cur < 0: return
 	var s: Dictionary = spots[cur]
+	if tut and step < order.size() and s.id != order[step]:
+		var nm := ""
+		for q in spots: if q.id == order[step]: nm = q.name
+		lb_msg.text = "По плану сейчас: %s" % nm; lb_msg.add_theme_color_override("font_color", Color(1, 0.9, 0.5)); msg_t = 3.0; return
+	if tut and step < order.size(): step += 1
 	s.st = 2 if s.bad != "" else 1
 	lb_msg.text = "%s\n%s" % [s.name, s.bad if s.bad != "" else s.ok]
 	lb_msg.add_theme_color_override("font_color", Color(1, 0.5, 0.4) if s.bad != "" else Color(0.6, 1, 0.65)); msg_t = 5.0
@@ -190,8 +234,9 @@ func _process(dt: float) -> void:
 	for i in range(spots.size()):
 		var dd: float = (spots[i].p - pos).length()
 		if dd < best: best = dd; cur = i
-		spots[i].mk.visible = dd < 26.0
+		spots[i].mk.visible = dd < 26.0 and (not tut or (step < order.size() and spots[i].id == order[step]) or spots[i].st > 0)
 	b_insp.visible = cur >= 0
+	if tut: pad.queue_redraw()
 	if cur >= 0: b_insp.text = "ОСМОТРЕТЬ: " + str(spots[cur].name)
 	msg_t -= dt
 	world._blink_tick()

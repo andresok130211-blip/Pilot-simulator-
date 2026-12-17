@@ -1,0 +1,133 @@
+extends Control
+# Карта аэродромов: маршрут задаётся касанием по аэродромам или проводится пальцем; перелёты проверяются по дальности и полосе.
+signal changed
+var aps: Array = []
+var plan: Array = []
+var start_id := ""
+var leg_ok: Callable
+var msg := ""
+var draw_mode := false
+var zoom := 1.0
+var pan := Vector2.ZERO
+var P := {}
+var ctr := Vector2.ZERO
+var s0 := 1.0
+var tp := {}
+var moved := false
+var org := Vector2.ZERO
+var pdist := 0.0
+
+func setup(list: Array, start: String, ok: Callable, pl: Array) -> void:
+	aps = list; start_id = start; leg_ok = ok; plan = pl.duplicate()
+	var kx := cos(deg_to_rad(float(_ap(start).get("lat", 55.0))))
+	for a in aps: P[str(a.id)] = Vector2(float(a.lon) * kx, -float(a.lat))
+	# начальный масштаб: стартовый аэродром и всё, куда можно долететь
+	var lo: Vector2 = P[start]; var hi: Vector2 = P[start]
+	for a in aps:
+		var id := str(a.id)
+		if id != start and bool(ok.call(start, id)): lo = lo.min(P[id]); hi = hi.max(P[id])
+	ctr = (lo + hi) * 0.5
+	var w := maxf(hi.x - lo.x, 3.0); var h := maxf(hi.y - lo.y, 3.0)
+	s0 = minf((size.x - 80.0) / w, (size.y - 70.0) / h)
+	clip_contents = true
+
+func scr(id: String) -> Vector2:
+	return (P[id] - ctr) * s0 * zoom + size * 0.5 + pan
+
+func _ap(id: String) -> Dictionary:
+	for a in aps: if str(a.id) == id: return a
+	return {}
+
+func km(a: String, b: String) -> float:
+	var A := _ap(a); var B := _ap(b)
+	var la1 := deg_to_rad(float(A.lat)); var la2 := deg_to_rad(float(B.lat)); var dl := deg_to_rad(float(B.lon) - float(A.lon))
+	return 6371.0 * acos(clampf(sin(la1) * sin(la2) + cos(la1) * cos(la2) * cos(dl), -1.0, 1.0))
+
+func total_km() -> float:
+	var t := 0.0; var prev := start_id
+	for id in plan: t += km(prev, str(id)); prev = str(id)
+	return t
+
+func nearest(p: Vector2, r := 30.0) -> String:
+	var best := ""; var bd := r
+	for a in aps:
+		var d := scr(str(a.id)).distance_to(p)
+		if d < bd: bd = d; best = str(a.id)
+	return best
+
+func try_add(p: Vector2, tap: bool) -> void:
+	var id := nearest(p)
+	if id == "": return
+	var last: String = str(plan.back()) if not plan.is_empty() else start_id
+	if id == last:
+		if tap and not plan.is_empty(): plan.pop_back(); msg = "Последняя точка убрана"; changed.emit(); queue_redraw()
+		return
+	if plan.size() >= 8: msg = "Не больше 8 перелётов"; queue_redraw(); return
+	if bool(leg_ok.call(last, id)): plan.append(id); msg = ""; changed.emit()
+	else: msg = "%s → %s: слишком далеко (или меньше 250 км), либо полоса коротка для самолёта" % [last, id]
+	queue_redraw()
+
+func clear_all() -> void:
+	plan.clear(); msg = ""; changed.emit(); queue_redraw()
+
+func undo() -> void:
+	if not plan.is_empty(): plan.pop_back(); changed.emit(); queue_redraw()
+
+func handle(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		var p: Vector2 = e.position - global_position
+		if e.pressed:
+			tp[e.index] = p
+			if tp.size() == 1: org = p; moved = false; if draw_mode: try_add(p, false)
+			elif tp.size() == 2: pdist = (tp.values()[0] as Vector2).distance_to(tp.values()[1]); moved = true
+		else:
+			if tp.size() == 1 and not moved and not draw_mode: try_add(p, true)
+			tp.erase(e.index)
+	elif e is InputEventScreenDrag:
+		var p2: Vector2 = e.position - global_position
+		if not tp.has(e.index): return
+		tp[e.index] = p2
+		if tp.size() >= 2:
+			var d := (tp.values()[0] as Vector2).distance_to(tp.values()[1])
+			if pdist > 10.0:
+				var k := clampf(d / pdist, 0.8, 1.25); var mid: Vector2 = ((tp.values()[0] as Vector2) + (tp.values()[1] as Vector2)) * 0.5
+				var nz := clampf(zoom * k, 0.6, 12.0); var r := nz / zoom
+				pan = (pan + size * 0.5 - mid) * r + mid - size * 0.5; zoom = nz
+			pdist = d; queue_redraw()
+		elif draw_mode: try_add(p2, false)
+		else:
+			if (p2 - org).length() > 14.0: moved = true
+			if moved: pan += e.relative
+			queue_redraw()
+
+func zoom_by(k: float) -> void:
+	var nz := clampf(zoom * k, 0.6, 12.0); var r := nz / zoom
+	pan *= r; zoom = nz; queue_redraw()
+
+func _draw() -> void:
+	var f := ThemeDB.fallback_font
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.08, 0.15, 0.95))
+	for i in range(-12, 13):   # сетка
+		var x := size.x * 0.5 + pan.x + i * 120.0 * zoom; draw_line(Vector2(x, 0), Vector2(x, size.y), Color(0.3, 0.45, 0.7, 0.12), 1.0)
+		var y := size.y * 0.5 + pan.y + i * 120.0 * zoom; draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.3, 0.45, 0.7, 0.12), 1.0)
+	var last: String = str(plan.back()) if not plan.is_empty() else start_id
+	var prev := start_id
+	for id in plan:
+		var a := scr(prev); var b := scr(str(id))
+		draw_line(a, b, Color(1, 0.82, 0.25, 0.95), 5.0)
+		var dir := (b - a).normalized(); var mid := (a + b) * 0.5
+		draw_colored_polygon(PackedVector2Array([mid + dir * 14.0, mid - dir * 8.0 + Vector2(-dir.y, dir.x) * 9.0, mid - dir * 8.0 - Vector2(-dir.y, dir.x) * 9.0]), Color(1, 0.82, 0.25))
+		draw_string(f, mid + Vector2(10, -10), "%d км" % int(km(prev, str(id))), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 0.95, 0.7))
+		prev = str(id)
+	for a in aps:
+		var id := str(a.id); var p := scr(id)
+		if p.x < -40 or p.y < -40 or p.x > size.x + 40 or p.y > size.y + 40: continue
+		var inp: bool = id == start_id or plan.has(id)
+		var ok: bool = id != last and bool(leg_ok.call(last, id))
+		var col := Color(1, 0.85, 0.2) if inp else (Color(0.4, 1, 0.55) if ok else Color(0.55, 0.65, 0.8, 0.7))
+		draw_circle(p, 9.0 if inp else 6.0, col)
+		if id == last: draw_arc(p, 16.0, 0, TAU, 28, Color(1, 1, 1, 0.9), 3.0)
+		if inp or ok or zoom > 1.6:
+			draw_string(f, p + Vector2(12, 6), id, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.95 if (inp or ok) else 0.6))
+	draw_string(f, scr(start_id) + Vector2(-20, -16), "СТАРТ", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 0.9, 0.5))
+	if msg != "": draw_string(f, Vector2(14, size.y - 14), msg, HORIZONTAL_ALIGNMENT_LEFT, size.x - 28, 18, Color(1, 0.6, 0.5))

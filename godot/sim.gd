@@ -68,6 +68,7 @@ func begin(to: String, drill := "") -> Dictionary:
 	var a := "%s,null,null,null,%s" % [JSON.stringify(to), pf if pf != "" else "null"]
 	pf = ""
 	if drill.begins_with("L:"): a = "%s,null,'lesson',%s" % [JSON.stringify(to), JSON.stringify(drill.substr(2))]
+	elif drill == "T:": a = "%s,null,'tutorial',null" % JSON.stringify(to)
 	elif drill == "D:": a = "%s,null,'daily',null" % JSON.stringify(to)
 	elif drill != "": a = "%s,%s,null,null" % [JSON.stringify(to), JSON.stringify(drill)]
 	var r = _json(vm.call("game_begin", a))

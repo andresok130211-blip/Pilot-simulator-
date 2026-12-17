@@ -965,7 +965,7 @@ export class Flight {
     // без помощника по механизации игроку нужно время на закрылки — ускорение выключаем раньше
     if (dist < (this.assist.config ? 34000 : 50000)) return dist > 12000 && this.h >= 700 ? 4 : 1;
     let w = (dist - (this.assist.config ? 30000 : 45000)) / (Math.max(this.v, 100) * (this.assist.config ? 20 : 40));
-    let r = 1; for (const k of [2, 4, 8, 16, 32, 60]) if (w >= k) r = k;
+    let r = 1; for (const k of [2, 4, 8, 16, 32, 60, 120]) if (w >= k) r = k;
     return r;
   }
   effectiveWarp() { return Math.min(Math.max(1, this.c.warp), this.allowedWarp()); }
@@ -974,7 +974,7 @@ export class Flight {
     const w = this.effectiveWarp();
     this.acc += Math.min(frameDt, 0.05) * 60 * w;
     let n = Math.floor(this.acc); this.acc -= n;
-    n = Math.min(n, 80);
+    n = Math.min(n, 140);
     for (let i = 0; i < n && !this.done; i++) this.step(1 / 60);
     return w;
   }
