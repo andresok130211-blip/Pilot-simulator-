@@ -62,6 +62,7 @@ func _ready():
 	menu.start_flight.connect(func(to, drill): _start(to, drill))
 	menu.world_ref = world
 	menu.walk_request.connect(_walk)
+	menu.tutorial_request.connect(_tutorial)
 	menu.view_plane.connect(_view)
 	menu.replay_request.connect(_replay)
 	_check_update()
@@ -109,6 +110,8 @@ func _args() -> bool:
 	for s in a:
 		if s.begins_with("--lesson="): _start("", "L:" + s.substr(9)); return true
 		if s == "--daily": _start("", "D:"); return true
+		if s == "--tutorial": _tutorial_flight(); return true
+		if s == "--tutwalk": _tutorial.call_deferred(); return true
 	for s in a:
 		if s.begins_with("--view="): _view.call_deferred(s.substr(7)); return true
 	if "--auto" in a:
@@ -136,6 +139,28 @@ func _walk():
 	wk.finished.connect(func(found: Array):
 		world.visible = false; menu.walk_found = found; menu.open("pre"))
 	wk.start(world, menu.pre.defects, false)
+
+var coach: Node
+func _tutorial() -> void:
+	# обучающий полёт: осмотр самолёта по шагам, затем полёт с подсказчиком от гейта
+	menu.close()
+	world.visible = true
+	var pid: String = Sim.g("game_hub").plane
+	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--plane="): pid = ua.substr(8)
+	var col := Color.WHITE
+	for p in Sim.data.planes: if p.id == pid: col = Color(str(p.color))
+	world.build_plane(pid, col)
+	world.ckp.configure(pid)
+	world.set_tod(1 if tod < 0 else tod)
+	var wk = load("res://walk.gd").new(); add_child(wk)
+	wk.finished.connect(func(_found: Array): world.visible = false; _tutorial_flight())
+	wk.start(world, [], false, true)
+
+func _tutorial_flight() -> void:
+	_start("", "T:")
+	if not playing: return
+	if is_instance_valid(coach): coach.queue_free()
+	coach = load("res://coach.gd").new(); add_child(coach); coach.setup(self, hud)
 
 func _replay() -> void:
 	menu.close(); world.visible = true; hud.visible = false; replaying = true; rp_i = 0.0; rp_speed = 1.0; world.cam_mode = 0; world.orbit = 30.0
@@ -167,6 +192,7 @@ func _input(e: InputEvent) -> void:
 		_rp_tap = t_all
 
 func _show_menu():
+	if is_instance_valid(coach): coach.queue_free(); coach = null
 	playing = false; hud.visible = false; world.visible = false
 	menu.open("hub")
 
@@ -183,7 +209,7 @@ func _start(to := "", drill := ""):
 	world.ckp.configure(pid)
 	world.set_airports(r.aps, float(r.brg))
 	world.set_tod(int(r.tod) if tod < 0 else tod)
-	snd_opt = bool(Sim.g("game_hub").opts.get("sound", true)); snd.on = snd_opt; hud.set_pause(false); hud.set_lefty(bool(Sim.g("game_hub").opts.get("lefty", false)))
+	snd_opt = bool(Sim.g("game_hub").opts.get("sound", true)); snd.on = snd_opt; snd.eng_vol = float(Sim.g("game_hub").opts.get("engVol", 0.8)) / 0.8; snd.emg_vol = float(Sim.g("game_hub").opts.get("emgVol", 0.8)) / 0.8; hud.set_pause(false); hud.set_lefty(bool(Sim.g("game_hub").opts.get("lefty", false)))
 	hud.mode = int(Sim.g("game_hub").opts.get("mode", 0))
 	var qual: int = int(Sim.g("game_hub").opts.get("quality", 1)) if not "--low" in OS.get_cmdline_user_args() else 0
 	if "--high" in OS.get_cmdline_user_args(): qual = 2
@@ -232,6 +258,7 @@ func _view(id: String) -> void:
 		if a.begins_with("--svc="): for k in a.substr(6).split(","): hud._svc(k); if k != "walk": world.svc[k] = 1.0
 
 func _viewer_exit() -> void:
+	if is_instance_valid(coach): coach.queue_free(); coach = null
 	viewer = false; world.svc_manual = false; playing = false; hud.set_viewer(false); hud.visible = false; world.visible = false; world.cam_mode = 1
 	Sim.g("game_view_end"); menu.open("hub")
 
@@ -243,6 +270,7 @@ func _to_menu():
 		_show_menu()
 
 func _end_flight():
+	if is_instance_valid(coach): coach.queue_free(); coach = null
 	if cabin != null: cabin._close()
 	playing = false; hud.visible = false
 	var rp = get_node_or_null("Report"); if rp: rp.where = "меню"; rp.note("конец полёта")
@@ -306,7 +334,7 @@ func _atc_voice(s: Dictionary) -> void:
 		atc_voice_id = str(vs[0]) if vs.size() > 0 else "-"
 	if atc_voice_id != "-":
 		DisplayServer.tts_stop()
-		DisplayServer.tts_speak(cur.substr(2).strip_edges(), atc_voice_id, 70, 1.0, 1.0)
+		DisplayServer.tts_speak(cur.substr(2).strip_edges(), atc_voice_id, int(clampf(float(Sim.g("game_hub").opts.get("atcVol", 0.8)), 0.0, 1.0) * 100.0), 1.0, 1.0)
 var board_left := 0.0
 var snd
 var endat := 2.0
@@ -349,6 +377,7 @@ func _process(delta: float):
 	_atc_voice(s)
 	if is_instance_valid(world.push_tug): world.push_tug.visible = int(s.get("push", 0)) == 1
 	if s.is_empty(): return
+	if is_instance_valid(coach): coach.tick(s, board_left)
 	world.update_state(s, dt)
 	if is_instance_valid(ultra):
 		ultra.visible = bool(Sim.g("game_hub").opts.get("ultra", true)) and hud.visible

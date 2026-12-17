@@ -8,6 +8,8 @@ var eng := 0.0
 var spd := 0.0
 var warn := false
 var on := true
+var eng_vol := 1.0   # ползунки громкости (1.0 = как раньше)
+var emg_vol := 1.0
 var ph := 0.0
 var lp := 0.0
 var wph := 0.0
@@ -44,8 +46,8 @@ func _process(_d: float):
 	whine = maxf(0.0, whine - _d); thump = maxf(0.0, thump - _d * 3.5); squeal = maxf(0.0, squeal - _d * 1.2)
 	var n := pb.get_frames_available()
 	var f0 := 40.0 + 90.0 * thr
-	var vol := eng * (0.10 + 0.22 * thr) if on else 0.0
-	var wv := clampf(spd / 120.0, 0.0, 1.0) * 0.12 if on else 0.0
+	var vol := eng * (0.10 + 0.22 * thr) * eng_vol if on else 0.0
+	var wv := clampf(spd / 120.0, 0.0, 1.0) * 0.12 * eng_vol if on else 0.0
 	for i in range(n):
 		ph = fmod(ph + f0 / RATE, 1.0)
 		var nz := randf() * 2.0 - 1.0
@@ -56,10 +58,10 @@ func _process(_d: float):
 			whine_ph = fmod(whine_ph + (420.0 + 160.0 * gear_v) / RATE, 1.0)
 			v += sin(whine_ph * TAU) * 0.05 * minf(1.0, whine * 4.0) + nz * 0.01
 		if thump > 0.0:
-			v += (sin(thump * 55.0 * TAU * 0.02) * 0.5 + lp * 0.6) * thump * 0.5 * (1.0 if on else 0.0)
+			v += (sin(thump * 55.0 * TAU * 0.02) * 0.5 + lp * 0.6) * thump * 0.5 * emg_vol * (1.0 if on else 0.0)
 		if squeal > 0.0:
-			v += sin(fmod(t * 1400.0, 1.0) * TAU) * 0.04 * squeal * (1.0 if on else 0.0)
-		if warn and on: v += (1.0 if fmod(t * 2.5, 1.0) < 0.5 and fmod(t * 880.0, 1.0) < 0.5 else -1.0) * 0.05 * (1.0 if fmod(t * 2.5, 1.0) < 0.5 else 0.0)
+			v += sin(fmod(t * 1400.0, 1.0) * TAU) * 0.04 * squeal * emg_vol * (1.0 if on else 0.0)
+		if warn and on: v += (1.0 if fmod(t * 2.5, 1.0) < 0.5 and fmod(t * 880.0, 1.0) < 0.5 else -1.0) * 0.05 * emg_vol * (1.0 if fmod(t * 2.5, 1.0) < 0.5 else 0.0)
 		if click_e > 0.001:
 			click_e *= 0.9965
 			v += (nz * 0.6 + sin(fmod(t * click_f, 1.0) * TAU) * 0.8) * click_e * 0.22

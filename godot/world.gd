@@ -455,6 +455,7 @@ func build_plane(pid: String, color: Color):
 	var L := model_len(m, seats, pid)
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0)
+	inst.position.y = _baked_dy(m, k, L)
 	plane.add_child(inst)
 	var liv := liv_get(pid)
 	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--liv="): liv = ua.substr(6)
@@ -725,10 +726,18 @@ const PLACE := {
 	"B767": [23.0, 1.0, 4.2, 2.5, true], "B77W": [31.0, 1.0, 4.5, 2.6, true], "B787": [20.1, -1.6, 5.5, -2.96, false], "CRJ200": [11.5, 1.7, 1.6, 0.8, true],
 	"TU204": [17.0, 1.0, 4.2, 2.5, true],
 }
+# у моделей с вырезанным шасси начало координат лежало на земле; сдвигаем модель вниз, чтобы начало было на уровне пола кабины
+# (как у остальных моделей: глаза пилотов, телетрап и двери считаются от этой точки)
+func _baked_dy(m: String, k: float, L: float) -> float:
+	var d: Array = PLACE.get(m, [12.0, 0.0, 3.8, -1.6, false])
+	return -(float(d[3]) * k + 0.045 * L) if bool(d[4]) else 0.0
 func _place(m: String, k: float, lowest: float, L: float) -> Dictionary:
 	var d: Array = PLACE.get(m, [12.0, 0.0, 3.8, -1.6, false])
-	var g := -0.02 if bool(d[4]) else (lowest * k - 0.7 * (L / 39.0) if lowest < 0.0 else -0.7 * (L / 39.0))
-	return {"nz": -float(d[0]) * k, "mz": -float(d[1]) * k, "mx": float(d[2]) * k, "ry": float(d[3]) * k + 0.1, "gnd": g}
+	var dy := _baked_dy(m, k, L)
+	var baked := bool(d[4])
+	var g := dy - 0.02 if baked else (lowest * k - 0.7 * (L / 39.0) if lowest < 0.0 else -0.7 * (L / 39.0))
+	var ry := (-0.045 * L + 0.1) if baked else float(d[3]) * k + 0.1
+	return {"nz": -float(d[0]) * k, "mz": -float(d[1]) * k, "mx": float(d[2]) * k, "ry": ry, "gnd": g}
 var plc := {}
 func _build_gear(L: float) -> void:
 	gear = _gear_into(plane, L, plc)
@@ -764,7 +773,7 @@ func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> No
 	var inst: Node3D = load("res://assets/planes/%s_nologo.glb" % m).instantiate()
 	var L: float = float(MODEL_LEN[m]) * (1.04 if m == "B737" else 1.0)
 	var k: float = L / float(MODEL_LEN[m])
-	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0); root.add_child(inst)
+	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0); inst.position.y = _baked_dy(m, k, L); root.add_child(inst)
 	var pl_id: String = PARK_LIV[_park_i % PARK_LIV.size()]; _park_i += 3
 	_polish_plane(inst, pl_id)
 	if pl_id != "": _liv_text(root, liv_m, pl_id)
