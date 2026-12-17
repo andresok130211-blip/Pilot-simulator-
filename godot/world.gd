@@ -697,16 +697,18 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 		_tyre_mat = StandardMaterial3D.new(); _tyre_mat.albedo_color = Color(0.04, 0.04, 0.045); _tyre_mat.roughness = 0.9
 	var wheels: Array = []
 	for ch in leg.get_children():
-		if ch is VehicleWheel3D:   # колесо-тележка: меняем физический узел на обычный, меш внутри красим в чёрный
+		if ch is VehicleWheel3D:   # колесо тележки: меняем физический узел на обычный; каждое колесо крутится вокруг СВОЕЙ оси (центр меша), а не вокруг стойки
 			var vw := ch as VehicleWheel3D
-			var pv2 := Node3D.new(); pv2.transform = vw.transform; leg.add_child(pv2)
 			for sub in vw.get_children():
-				vw.remove_child(sub); pv2.add_child(sub)
 				if sub is MeshInstance3D:
-					(sub as MeshInstance3D).material_override = _tyre_mat
-					(sub as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					var wm := sub as MeshInstance3D
+					wm.material_override = _tyre_mat
+					wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					var cc := wm.get_aabb().get_center()
+					var pv3 := Node3D.new(); pv3.transform = vw.transform; pv3.position += cc; leg.add_child(pv3)
+					vw.remove_child(wm); pv3.add_child(wm); wm.position = -cc
+					wheels.append(pv3)
 			leg.remove_child(vw); vw.free()
-			wheels.append(pv2)
 		elif ch is MeshInstance3D:
 			var mi := ch as MeshInstance3D
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -955,27 +957,70 @@ func _plumes_tick(thr0: Array) -> void:
 		mi.visible = ultra_on and k > 0.35
 		(mi.material_override as ShaderMaterial).set_shader_parameter("intensity", 0.5 + k * 2.5)
 
+# вершины модели в системе самолёта
+func _model_pts(inst: Node3D) -> PackedVector3Array:
+	var top := inst.get_parent()
+	var vs := PackedVector3Array()
+	var stk: Array = [inst]
+	while not stk.is_empty():
+		var nd: Node = stk.pop_back()
+		for c in nd.get_children(): stk.append(c)
+		if nd is MeshInstance3D and (nd as MeshInstance3D).mesh:
+			var t: Transform3D = _rel_xf(nd as MeshInstance3D, top)
+			var mesh: Mesh = (nd as MeshInstance3D).mesh
+			for si in range(mesh.get_surface_count()):
+				var va: PackedVector3Array = mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+				for i in range(0, va.size()): vs.append(t * va[i])
+	return vs
+
+func _light_spots(inst: Node3D, L: float) -> Dictionary:
+	var vs := _model_pts(inst)
+	var z0 := 1e9; var z1 := -1e9
+	for v in vs: z0 = minf(z0, v.z); z1 = maxf(z1, v.z)
+	var tips := {}
+	for sd in [-1.0, 1.0]:
+		var mx := -1e9
+		for v in vs: mx = maxf(mx, sd * v.x)
+		var acc := Vector3.ZERO; var n := 0
+		for v in vs:
+			if sd * v.x > mx - 0.2: acc += v; n += 1
+		var c := acc / maxf(n, 1.0)
+		tips[sd] = Vector3(sd * (mx + 0.04), c.y, c.z)
+	var tail := Vector3(0, 0, z1)
+	var tb := -1e9
+	for v in vs:
+		if absf(v.x) < 0.8 and v.z > z1 - 0.06 * L: if v.z > tb: tb = v.z; tail = Vector3(0, v.y, v.z + 0.04)
+	var ty := -1e9; var tz := 0.0
+	for v in vs:
+		if absf(v.x) < 0.7 and v.z > z0 + 0.25 * L and v.z < z0 + 0.65 * L and v.y > ty: ty = v.y; tz = v.z
+	var fy := -1e9; var fz := 0.0
+	for v in vs:
+		if absf(v.x) < 0.6 and v.z > z0 + 0.75 * L and v.y > fy: fy = v.y; fz = v.z
+	return {"tipL": tips[-1.0], "tipR": tips[1.0], "tail": tail, "top": Vector3(0, ty + 0.08, tz), "fin": fy, "finz": fz - 1.0}
+
 func _build_lights(L: float) -> void:
 	plumes.clear()
 	_build_fx2(L)
 	_build_fx3(L)
 	_build_fx4(L)
 	nav_blink.clear(); lights_on = false
-	var ws := L * 0.44
-	_blink_light(Vector3(-ws, 0.1, L * 0.11), Color(1, 0.1, 0.1), 0.12, false)
-	_blink_light(Vector3(ws, 0.1, L * 0.11), Color(0.1, 1, 0.2), 0.12, false)
-	_blink_light(Vector3(0, 2.6, L * 0.5), Color(1, 1, 1), 0.1, false)
-	_blink_light(Vector3(-ws, 0.15, L * 0.115), Color(1, 1, 1), 0.1, true, "strobe")
-	_blink_light(Vector3(ws, 0.15, L * 0.115), Color(1, 1, 1), 0.1, true, "strobe")
-	_blink_light(Vector3(0, 2.15, -L * 0.1), Color(1, 0.15, 0.1), 0.14, true, "beacon")   # маяк
+	# места огней берём по самой модели: законцовки крыльев, хвостовой конус, верх фюзеляжа
+	var sp := _light_spots(plane.get_child(0) as Node3D, L)
+	var tl: Vector3 = sp.tipL; var tr: Vector3 = sp.tipR
+	_blink_light(tl, Color(1, 0.1, 0.1), 0.12, false)
+	_blink_light(tr, Color(0.1, 1, 0.2), 0.12, false)
+	_blink_light(sp.tail, Color(1, 1, 1), 0.1, false)
+	_blink_light(tl + Vector3(0, 0.05, 0.25), Color(1, 1, 1), 0.1, true, "strobe")
+	_blink_light(tr + Vector3(0, 0.05, 0.25), Color(1, 1, 1), 0.1, true, "strobe")
+	_blink_light(sp.top, Color(1, 0.15, 0.1), 0.14, true, "beacon")   # маяк на верху фюзеляжа
 	_blink_light(Vector3(0, -1.9, -L * 0.34), Color(1, 1, 0.9), 0.14, false, "land")    # фара
 	lland = SpotLight3D.new(); lland.position = Vector3(0, -1.8, -L * 0.34); lland.rotation_degrees = Vector3(-6, 0, 0)
 	lland.spot_range = 700.0; lland.spot_angle = 16.0; lland.light_energy = 6.0; lland.light_color = Color(1, 1, 0.92); plane.add_child(lland)
 	ltaxi = SpotLight3D.new(); ltaxi.position = Vector3(0, -1.9, -L * 0.36); ltaxi.rotation_degrees = Vector3(-17, 0, 0)
 	ltaxi.spot_range = 160.0; ltaxi.spot_angle = 42.0; ltaxi.light_energy = 3.0; ltaxi.light_color = Color(1, 0.97, 0.88); plane.add_child(ltaxi)
 	# подсветка логотипа на киле
-	llogo = OmniLight3D.new(); llogo.position = Vector3(0, 5.2, L * 0.4); llogo.omni_range = 9.0; llogo.light_energy = 1.4; plane.add_child(llogo)
-	logo_m = _box(plane, Vector3(0.05, 1.6, 2.4), Color(0.6, 0.8, 1.0), Vector3(0, 5.6, L * 0.43)); (logo_m.material_override as StandardMaterial3D).emission_enabled = true; (logo_m.material_override as StandardMaterial3D).emission = Color(0.5, 0.75, 1.0)
+	llogo = OmniLight3D.new(); llogo.position = Vector3(0, float(sp.fin) * 0.8, float(sp.finz)); llogo.omni_range = 9.0; llogo.light_energy = 1.4; plane.add_child(llogo)
+	logo_m = MeshInstance3D.new(); plane.add_child(logo_m)   # раньше здесь висел светящийся прямоугольник — убран
 	llogo.visible = false; logo_m.visible = false
 
 func _lights_ready() -> void:
@@ -1057,6 +1102,14 @@ func _build_boarding(L: float):
 	_box(board, Vector3(0.08, 2.6, bD), Color(0.35, 0.5, 0.6), Vector3(-9.8, fl + 1.3, bz), 0.45)
 	_box(board, Vector3(0.7, fl - gs, 0.7), Color(0.3, 0.3, 0.34), Vector3(-8.5, gs + (fl - gs) * 0.5, zd - bD * 0.7))
 	_box(board, Vector3(3.6, 3.4, 0.3), Color(0.6, 0.66, 0.74), Vector3(-8.5, fl + 1.5, zd - bD - 0.1))   # переходная секция у терминала
+	# здание терминала: стена стоит у начала телетрапа
+	var tzf := zd - bD - 0.3
+	_box(board, Vector3(190, 12, 36), Color(0.8, 0.82, 0.86), Vector3(40, gs + 6, tzf - 18.0))
+	_box(board, Vector3(190, 5.8, 0.4), Color(0.16, 0.3, 0.45), Vector3(40, gs + 5.4, tzf + 0.1))
+	for mx_ in range(-2, 33):
+		_box(board, Vector3(0.5, 6.2, 0.6), Color(0.85, 0.86, 0.9), Vector3(-55.0 + mx_ * 6.0, gs + 5.4, tzf + 0.25))
+	_box(board, Vector3(194, 0.7, 7.0), Color(0.92, 0.93, 0.95), Vector3(40, gs + 12.2, tzf + 3.0))
+	_box(board, Vector3(190, 1.2, 0.5), Color(0.1, 0.25, 0.5), Vector3(40, gs + 9.8, tzf + 0.4))
 	# люди
 	var pax := []
 	var cols := [Color(0.8, 0.25, 0.2), Color(0.2, 0.45, 0.8), Color(0.9, 0.7, 0.2), Color(0.3, 0.65, 0.4), Color(0.6, 0.35, 0.7), Color(0.85, 0.85, 0.85), Color(0.25, 0.25, 0.3)]
@@ -1890,8 +1943,9 @@ func _camera(s: Dictionary, hdg: float, alt: float):
 	var pp := plane.position
 	if cam_mode == 0 and boarding_on and not svc_manual:
 		var sw := sin(Time.get_ticks_msec() * 0.0004)
-		cam.position = plane.to_global(Vector3(-10.0 + sw * 7.0, 6.5, -board_L * 0.5 - 20.0 - sw * 3.0))
-		cam.look_at(plane.to_global(Vector3(-4.0, 0.5, -board_L * 0.3 + 3.0)), Vector3.UP)
+		# камера со стороны перрона (справа спереди), чтобы не смотреть через телетрап и стену терминала
+		cam.position = plane.to_global(Vector3(15.0 + sw * 5.0, 7.5, -board_L * 0.5 - 17.0 - sw * 3.0))
+		cam.look_at(plane.to_global(Vector3(-3.0, 1.5, -board_L * 0.22)), Vector3.UP)
 	elif cam_mode == 0:
 		var span := 38.0
 		cam.position = pp + back.rotated(Vector3.UP, deg_to_rad(orbit - (_bo() if (boarding_on and not svc_manual) else 0.0))) * (span * orbit_d * (0.85 if (boarding_on and not svc_manual) else 1.0)) + Vector3(0, span * orbit_up + 2.0, 0)
