@@ -385,6 +385,7 @@ func _process(delta: float):
 		ultra.tick(world.cam_mode, dh / maxf(dt, 0.001), dt)
 	hud.cockpit = world.cam_mode == 1
 	snd.on = snd_opt and not hud.paused
+	if world.crash_boom: world.crash_boom = false; snd.boom_now()
 	snd.put(s)
 	hud.update_state(s)
 	world.cockpit_tick(s, hud.thr, hud.roll, hud.stick, dt)
@@ -403,7 +404,8 @@ func _process(delta: float):
 	hud.boarding(board_left)
 	if s.get("done", false):
 		end_t += delta
-		if end_t > 3.0: _end_flight()
+		var cr: bool = s.get("res", null) is Dictionary and str((s.res as Dictionary).get("kind", "")) == "crash"
+		if end_t > (7.0 if cr else 3.0): _end_flight()
 
 func _apply_poi(fetch: bool) -> void:
 	var t := str(Sim.g("game_hub").opts.get("poi", "")).replace(";", ",")

@@ -23,6 +23,9 @@ var squeal := 0.0
 var whine_ph := 0.0
 var click_e := 0.0
 var click_f := 1800.0
+var boom := 0.0
+func boom_now() -> void:
+	boom = 1.0
 func click(f := 1800.0) -> void:
 	click_e = 1.0; click_f = f
 
@@ -65,4 +68,7 @@ func _process(_d: float):
 		if click_e > 0.001:
 			click_e *= 0.9965
 			v += (nz * 0.6 + sin(fmod(t * click_f, 1.0) * TAU) * 0.8) * click_e * 0.22
+		if boom > 0.001:
+			boom *= 0.99992
+			v += (lp * 1.4 + sin(fmod(t * 38.0, 1.0) * TAU) * 0.6) * boom * 0.6 * emg_vol * (1.0 if on else 0.0)
 		pb.push_frame(Vector2(v, v))

@@ -16,23 +16,35 @@ var tp := {}
 var moved := false
 var org := Vector2.ZERO
 var pdist := 0.0
+const MAP_L0 := -158.83    # долгота левого края картинки мира (подогнано по береговой линии)
+const MAP_KX := 3.41       # пикселей на градус долготы
+const MAP_Y0 := 441.0      # y экватора на картинке
+const MAP_KY := 276.53     # пикселей на радиан широты (равнопромежуточная проекция)
+const MAP_SRC := Rect2(22, 20, 1316, 748)   # без рамки и подписи
+var mtex: Texture2D = null
+
+static func mp(lon: float, lat: float) -> Vector2:
+	return Vector2(fposmod(lon - MAP_L0, 360.0) * MAP_KX, MAP_Y0 - deg_to_rad(lat) * MAP_KY)
 
 func setup(list: Array, start: String, ok: Callable, pl: Array) -> void:
 	aps = list; start_id = start; leg_ok = ok; plan = pl.duplicate()
-	var kx := cos(deg_to_rad(float(_ap(start).get("lat", 55.0))))
-	for a in aps: P[str(a.id)] = Vector2(float(a.lon) * kx, -float(a.lat))
+	mtex = load("res://assets/worldmap.jpg") as Texture2D
+	for a in aps: P[str(a.id)] = mp(float(a.lon), float(a.lat))
 	# начальный масштаб: стартовый аэродром и всё, куда можно долететь
 	var lo: Vector2 = P[start]; var hi: Vector2 = P[start]
 	for a in aps:
 		var id := str(a.id)
 		if id != start and bool(ok.call(start, id)): lo = lo.min(P[id]); hi = hi.max(P[id])
 	ctr = (lo + hi) * 0.5
-	var w := maxf(hi.x - lo.x, 3.0); var h := maxf(hi.y - lo.y, 3.0)
+	var w := maxf(hi.x - lo.x, 110.0); var h := maxf(hi.y - lo.y, 70.0)
 	s0 = minf((size.x - 80.0) / w, (size.y - 70.0) / h)
 	clip_contents = true
 
 func scr(id: String) -> Vector2:
-	return (P[id] - ctr) * s0 * zoom + size * 0.5 + pan
+	return scr_px(P[id])
+
+func scr_px(q: Vector2) -> Vector2:
+	return (q - ctr) * s0 * zoom + size * 0.5 + pan
 
 func _ap(id: String) -> Dictionary:
 	for a in aps: if str(a.id) == id: return a
@@ -107,9 +119,12 @@ func zoom_by(k: float) -> void:
 func _draw() -> void:
 	var f := ThemeDB.fallback_font
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.08, 0.15, 0.95))
-	for i in range(-12, 13):   # сетка
-		var x := size.x * 0.5 + pan.x + i * 120.0 * zoom; draw_line(Vector2(x, 0), Vector2(x, size.y), Color(0.3, 0.45, 0.7, 0.12), 1.0)
-		var y := size.y * 0.5 + pan.y + i * 120.0 * zoom; draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.3, 0.45, 0.7, 0.12), 1.0)
+	if mtex != null:   # карта мира под маршрутом
+		var k := s0 * zoom
+		var o := scr_px(MAP_SRC.position); draw_texture_rect_region(mtex, Rect2(o, MAP_SRC.size * k), MAP_SRC)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.05, 0.12, 0.38))
+		for i in range(-8, 9):   # сетка 10°
+			var lo_ := scr_px(mp(MAP_L0 + 40.0 + float(i) * 20.0, 0.0)).x; draw_line(Vector2(lo_, 0), Vector2(lo_, size.y), Color(1, 1, 1, 0.07), 1.0)
 	var last: String = str(plan.back()) if not plan.is_empty() else start_id
 	var prev := start_id
 	for id in plan:
