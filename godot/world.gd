@@ -1840,36 +1840,27 @@ func _tcas_tick(s: Dictionary) -> void:
 # ---- истребители-перехватчики (событие «ПЕРЕХВАТ»): два самолёта идут строем у крыльев
 var fighters: Array = []
 var tracers: Array = []
-func _fighter_mesh() -> Node3D:
+# настоящие модели истребителей: имя, длина в метрах, центр модели (x,y,z), масштаб, носом вдоль +X
+const FIGHTERS := {
+	"su57": [Vector3(-0.573, 2.796, 0.0), 1.0],
+	"typhoon": [Vector3(27.382, 5.576, 0.0), 0.1],
+	"f16": [Vector3(25.935, 7.028, 0.0), 0.0996],
+	"mig31": [Vector3(0.522, 0.022, 0.0), 9.94],
+}
+func _fighter_mesh(kind: String) -> Node3D:
 	var f := Node3D.new()
-	var mt := StandardMaterial3D.new(); mt.albedo_color = Color(0.36, 0.4, 0.44); mt.metallic = 0.5; mt.roughness = 0.45
-	var dk := StandardMaterial3D.new(); dk.albedo_color = Color(0.12, 0.13, 0.15); dk.metallic = 0.4; dk.roughness = 0.5
-	var gl := StandardMaterial3D.new(); gl.albedo_color = Color(1.0, 0.55, 0.15); gl.emission_enabled = true; gl.emission = Color(1.0, 0.5, 0.1); gl.emission_energy_multiplier = 4.0; gl.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var add := func(mesh: Mesh, m: Material, p: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
-		var mi := MeshInstance3D.new(); mi.mesh = mesh; mi.material_override = m; mi.position = p; mi.rotation_degrees = rot; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; f.add_child(mi); return mi
-	var body := CylinderMesh.new(); body.top_radius = 0.75; body.bottom_radius = 0.85; body.height = 11.0; body.radial_segments = 12
-	add.call(body, mt, Vector3(0, 0, 0), Vector3(90, 0, 0))
-	var nose := CylinderMesh.new(); nose.top_radius = 0.02; nose.bottom_radius = 0.75; nose.height = 5.0; nose.radial_segments = 12
-	add.call(nose, mt, Vector3(0, 0, -8.0), Vector3(-90, 0, 0))   # нос вперёд (−z)
-	var cp := SphereMesh.new(); cp.radius = 0.62; cp.height = 2.6
-	var cpm := StandardMaterial3D.new(); cpm.albedo_color = Color(0.1, 0.18, 0.28); cpm.metallic = 0.8; cpm.roughness = 0.1
-	add.call(cp, cpm, Vector3(0, 0.75, -3.4), Vector3(90, 0, 0))
-	for sd in [-1.0, 1.0]:
-		var wing := PrismMesh.new(); wing.size = Vector3(6.2, 0.18, 5.2); wing.left_to_right = 1.0 if sd > 0 else 0.0
-		add.call(wing, mt, Vector3(sd * 3.9, -0.1, 1.2), Vector3(0, 0, 0))
-		var tail := PrismMesh.new(); tail.size = Vector3(3.0, 0.14, 2.6); tail.left_to_right = 1.0 if sd > 0 else 0.0
-		add.call(tail, dk, Vector3(sd * 2.2, 0, 5.0))
-		var fin := BoxMesh.new(); fin.size = Vector3(0.12, 2.4, 2.4)
-		add.call(fin, mt, Vector3(sd * 1.1, 1.5, 4.8), Vector3(0, 0, sd * -8.0))
-		var nz := CylinderMesh.new(); nz.top_radius = 0.55; nz.bottom_radius = 0.6; nz.height = 1.4
-		add.call(nz, dk, Vector3(sd * 0.7, 0, 5.9), Vector3(90, 0, 0))
-		var fl := SphereMesh.new(); fl.radius = 0.38; fl.height = 1.6
-		add.call(fl, gl, Vector3(sd * 0.7, 0, 6.5), Vector3(90, 0, 0))
-	var st := StandardMaterial3D.new(); st.albedo_color = Color(0.85, 0.1, 0.1)
-	for sd in [-1.0, 1.0]:
-		var rd := CylinderMesh.new(); rd.top_radius = 0.9; rd.bottom_radius = 0.9; rd.height = 0.02
-		add.call(rd, st, Vector3(sd * 4.2, 0.08, 1.6))
-	var lt := OmniLight3D.new(); lt.light_color = Color(1.0, 0.55, 0.2); lt.omni_range = 25.0; lt.light_energy = 1.2; lt.position = Vector3(0, 0, 8.0); f.add_child(lt)
+	var d: Array = FIGHTERS[kind]
+	var inst: Node3D = (load("res://assets/fighters/%s.glb" % kind) as PackedScene).instantiate()
+	var k: float = float(d[1])
+	inst.scale = Vector3.ONE * k; inst.rotation_degrees.y = MODEL_YAW
+	inst.position = Basis.from_euler(Vector3(0, deg_to_rad(MODEL_YAW), 0)) * (-(d[0] as Vector3) * k)
+	f.add_child(inst)
+	var stk: Array = [inst]
+	while not stk.is_empty():
+		var nd: Node = stk.pop_back()
+		for c in nd.get_children(): stk.append(c)
+		if nd is MeshInstance3D: (nd as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var lt := OmniLight3D.new(); lt.light_color = Color(1.0, 0.7, 0.4); lt.omni_range = 18.0; lt.light_energy = 0.6; lt.position = Vector3(0, 0, 9.0); f.add_child(lt)
 	return f
 
 func _fighters_tick(s: Dictionary, delta: float) -> void:
@@ -1880,11 +1871,13 @@ func _fighters_tick(s: Dictionary, delta: float) -> void:
 		for tb in tracers: if is_instance_valid(tb): (tb as Node).queue_free()
 		tracers.clear(); return
 	if fighters.is_empty():
+		var kinds: Array = FIGHTERS.keys(); kinds.shuffle()
 		for i in range(2):
-			var fn := _fighter_mesh(); fn.scale = Vector3.ONE * clampf(board_L / 40.0, 0.9, 1.5); plane.add_child(fn); fighters.append(fn)
+			var fn := _fighter_mesh(str(kinds[i])); fn.scale = Vector3.ONE * 1.15; plane.add_child(fn); fighters.append(fn)
 	var a := float((ic as Dictionary).get("a", 0.0)); var lv := float((ic as Dictionary).get("lv", -1.0))
 	var k := clampf(a / 9.0, 0.0, 1.0); var tt := Time.get_ticks_msec() / 1000.0
 	var sp := clampf(board_L / 37.0, 1.0, 1.8)
+	if OS.get_cmdline_user_args().has("--fjtest"): sp = 0.55   # тест: истребители ближе к камере
 	for i in range(2):
 		var sd := -1.0 if i == 0 else 1.0
 		var fn: Node3D = fighters[i]
