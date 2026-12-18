@@ -872,6 +872,8 @@ export class Flight {
       const ay = Math.abs(this.yPos);
       for (const [lim, key] of [[15000, 'of1'], [35000, 'of2'], [55000, 'of3']]) if (ay > lim) this.atc(key, this.cs + ', вы ушли от маршрута на ' + Math.round(ay / 1000) + ' км. Возвращайтесь на линию пути' + (lim >= 35000 ? ' немедленно, иначе полёт будет прекращён!' : '.'));
     }
+    if (this.fx.icp && this.fx.icp.lv >= 0) { this.fx.icp.lv = this.time - this.icpLeaveT; if (this.fx.icp.lv > 14) this.fx.icp = null; }
+    if (!this.done && !this.ev && !this.icpDone && this.airborneOnce && !this.td && !this.diverted && !this.vecLeg && !this.onGround && this.h > 1000 && Math.abs(this.yPos) > 25000) { this.icpDone = true; this.startEvent('intercept'); }
     if (!this.done && Math.abs(this.yPos) > 70000) this.finish('missed', 'Вы слишком далеко ушли от маршрута (' + Math.round(Math.abs(this.yPos) / 1000) + ' км от линии пути).');
   }
 

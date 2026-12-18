@@ -1837,7 +1837,152 @@ func _tcas_tick(s: Dictionary) -> void:
 	tcas_ac.position = plane.position + Vector3(sin(hr), 0, -cos(hr)) * d + Vector3(0, float((t as Dictionary).dh), 0)
 	tcas_ac.rotation = Vector3(0, -(hr + PI), 0)
 
+# ---- истребители-перехватчики (событие «ПЕРЕХВАТ»): два самолёта идут строем у крыльев
+var fighters: Array = []
+var tracers: Array = []
+func _fighter_mesh() -> Node3D:
+	var f := Node3D.new()
+	var mt := StandardMaterial3D.new(); mt.albedo_color = Color(0.36, 0.4, 0.44); mt.metallic = 0.5; mt.roughness = 0.45
+	var dk := StandardMaterial3D.new(); dk.albedo_color = Color(0.12, 0.13, 0.15); dk.metallic = 0.4; dk.roughness = 0.5
+	var gl := StandardMaterial3D.new(); gl.albedo_color = Color(1.0, 0.55, 0.15); gl.emission_enabled = true; gl.emission = Color(1.0, 0.5, 0.1); gl.emission_energy_multiplier = 4.0; gl.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var add := func(mesh: Mesh, m: Material, p: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
+		var mi := MeshInstance3D.new(); mi.mesh = mesh; mi.material_override = m; mi.position = p; mi.rotation_degrees = rot; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; f.add_child(mi); return mi
+	var body := CylinderMesh.new(); body.top_radius = 0.75; body.bottom_radius = 0.85; body.height = 11.0; body.radial_segments = 12
+	add.call(body, mt, Vector3(0, 0, 0), Vector3(90, 0, 0))
+	var nose := CylinderMesh.new(); nose.top_radius = 0.02; nose.bottom_radius = 0.75; nose.height = 5.0; nose.radial_segments = 12
+	add.call(nose, mt, Vector3(0, 0, -8.0), Vector3(-90, 0, 0))   # нос вперёд (−z)
+	var cp := SphereMesh.new(); cp.radius = 0.62; cp.height = 2.6
+	var cpm := StandardMaterial3D.new(); cpm.albedo_color = Color(0.1, 0.18, 0.28); cpm.metallic = 0.8; cpm.roughness = 0.1
+	add.call(cp, cpm, Vector3(0, 0.75, -3.4), Vector3(90, 0, 0))
+	for sd in [-1.0, 1.0]:
+		var wing := PrismMesh.new(); wing.size = Vector3(6.2, 0.18, 5.2); wing.left_to_right = 1.0 if sd > 0 else 0.0
+		add.call(wing, mt, Vector3(sd * 3.9, -0.1, 1.2), Vector3(0, 0, 0))
+		var tail := PrismMesh.new(); tail.size = Vector3(3.0, 0.14, 2.6); tail.left_to_right = 1.0 if sd > 0 else 0.0
+		add.call(tail, dk, Vector3(sd * 2.2, 0, 5.0))
+		var fin := BoxMesh.new(); fin.size = Vector3(0.12, 2.4, 2.4)
+		add.call(fin, mt, Vector3(sd * 1.1, 1.5, 4.8), Vector3(0, 0, sd * -8.0))
+		var nz := CylinderMesh.new(); nz.top_radius = 0.55; nz.bottom_radius = 0.6; nz.height = 1.4
+		add.call(nz, dk, Vector3(sd * 0.7, 0, 5.9), Vector3(90, 0, 0))
+		var fl := SphereMesh.new(); fl.radius = 0.38; fl.height = 1.6
+		add.call(fl, gl, Vector3(sd * 0.7, 0, 6.5), Vector3(90, 0, 0))
+	var st := StandardMaterial3D.new(); st.albedo_color = Color(0.85, 0.1, 0.1)
+	for sd in [-1.0, 1.0]:
+		var rd := CylinderMesh.new(); rd.top_radius = 0.9; rd.bottom_radius = 0.9; rd.height = 0.02
+		add.call(rd, st, Vector3(sd * 4.2, 0.08, 1.6))
+	var lt := OmniLight3D.new(); lt.light_color = Color(1.0, 0.55, 0.2); lt.omni_range = 25.0; lt.light_energy = 1.2; lt.position = Vector3(0, 0, 8.0); f.add_child(lt)
+	return f
+
+func _fighters_tick(s: Dictionary, delta: float) -> void:
+	var ic = s.get("fx", {}).get("icp", null)
+	if ic == null or not (ic is Dictionary):
+		for fn in fighters: if is_instance_valid(fn): (fn as Node).queue_free()
+		fighters.clear()
+		for tb in tracers: if is_instance_valid(tb): (tb as Node).queue_free()
+		tracers.clear(); return
+	if fighters.is_empty():
+		for i in range(2):
+			var fn := _fighter_mesh(); fn.scale = Vector3.ONE * clampf(board_L / 40.0, 0.9, 1.5); plane.add_child(fn); fighters.append(fn)
+	var a := float((ic as Dictionary).get("a", 0.0)); var lv := float((ic as Dictionary).get("lv", -1.0))
+	var k := clampf(a / 9.0, 0.0, 1.0); var tt := Time.get_ticks_msec() / 1000.0
+	var sp := clampf(board_L / 37.0, 1.0, 1.8)
+	for i in range(2):
+		var sd := -1.0 if i == 0 else 1.0
+		var fn: Node3D = fighters[i]
+		var base := Vector3(sd * (36.0 + 6.0 * float(i)) * sp, 5.5 + 1.5 * sin(tt * 0.7 + float(i)), -26.0 * sp + 10.0 * float(i))
+		var off := Vector3(sd * 140.0 * (1.0 - k), 40.0 * (1.0 - k), 400.0 * (1.0 - k) * (1.0 - k))   # подходят сзади и сбоку
+		var pos := base + off
+		var roll := sin(tt * (1.1 + 0.2 * float(i))) * 6.0 + (22.0 * sin(clampf(a - 9.0, 0.0, 3.0) * 2.1) if a < 12.0 else 0.0) * sd   # «покачивание крыльями»
+		if lv >= 0.0:   # уходят: отворот и разгон
+			var q := lv / 14.0
+			pos += Vector3(sd * 400.0 * q * q, 80.0 * q * q, -900.0 * q)
+			roll = sd * 50.0 * minf(q * 3.0, 1.0)
+		fn.position = pos; fn.rotation_degrees = Vector3(0, 0, roll)
+	# предупредительная очередь трассерами, если игрок игнорирует перехват
+	var shoot := a > 100.0 and lv < 0.0
+	if shoot and tracers.is_empty():
+		var tm := StandardMaterial3D.new(); tm.albedo_color = Color(1, 0.35, 0.1); tm.emission_enabled = true; tm.emission = Color(1, 0.3, 0.05); tm.emission_energy_multiplier = 5.0; tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		for i in range(8):
+			var tb := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.12, 0.12, 7.0); tb.mesh = bm; tb.material_override = tm; tb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.add_child(tb); tracers.append(tb)
+	for i in range(tracers.size()):
+		var tb2 := tracers[i] as Node3D
+		var ph := fposmod(tt * 2.0 - float(i) * 0.09, 4.0)   # короткая очередь раз в 2 с
+		tb2.visible = shoot and ph < 1.0
+		var fp: Vector3 = (fighters[0] as Node3D).position
+		tb2.position = fp + Vector3(0.9, 0.0, -9.0 - ph * 420.0)
+	if not shoot and not tracers.is_empty():
+		for tb3 in tracers: if is_instance_valid(tb3): (tb3 as Node).queue_free()
+		tracers.clear()
+
+# ---- повреждения шасси после жёсткой посадки: подломленная стойка, лопнувшая шина, искры и дым, скольжение на брюхе
+var dmfx := {}
+func _dm_emit(key: String, pos: Vector3, spark: bool) -> CPUParticles3D:
+	if dmfx.has(key) and is_instance_valid(dmfx[key]): return dmfx[key] as CPUParticles3D
+	var p := CPUParticles3D.new(); p.local_coords = false; p.emitting = false; p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var q := QuadMesh.new(); q.size = Vector2(0.22, 0.22) if spark else Vector2(3.2, 3.2)
+	var m := StandardMaterial3D.new(); m.albedo_texture = _soft_tex(); m.vertex_color_use_as_albedo = true; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.particles_anim_h_frames = 1; m.particles_anim_v_frames = 1
+	if spark: m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	q.material = m; p.mesh = q
+	var g := Gradient.new()
+	if spark:
+		g.colors = PackedColorArray([Color(1, 0.95, 0.6, 1), Color(1, 0.45, 0.1, 0.9), Color(0.5, 0.1, 0.0, 0.0)]); g.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
+		p.amount = 50; p.lifetime = 0.55; p.direction = Vector3(0, 1, 0.5); p.spread = 55.0; p.initial_velocity_min = 3.0; p.initial_velocity_max = 8.0; p.gravity = Vector3(0, -9.8, 0)
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE; p.emission_sphere_radius = 0.25
+	else:
+		g.colors = PackedColorArray([Color(0.2, 0.2, 0.2, 0.0), Color(0.22, 0.22, 0.22, 0.6), Color(0.45, 0.45, 0.47, 0.0)]); g.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+		p.amount = 28; p.lifetime = 3.0; p.direction = Vector3(0, 1, 0.6); p.spread = 25.0; p.initial_velocity_min = 1.0; p.initial_velocity_max = 2.5; p.gravity = Vector3(0, 0.6, 0)
+		p.scale_amount_min = 0.7; p.scale_amount_max = 1.8
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE; p.emission_sphere_radius = 0.6
+	p.color_ramp = g; p.position = pos; plane.add_child(p); dmfx[key] = p
+	return p
+
+func _dmg_tick(s: Dictionary) -> void:
+	if gear == null or not is_instance_valid(gear): return
+	var legs: Array = gear.get_meta("legs", [])
+	if legs.size() < 3: return
+	var fxd: Dictionary = s.get("fx", {})
+	var g1 := float(fxd.get("g1", 0.0)); var tire := float(fxd.get("tire", 0.0)); var slide := float(fxd.get("slide", 0.0))
+	var on_g := bool(s.get("onGround", false)); var v := float(s.get("v", 0.0))
+	if OS.get_cmdline_user_args().has("--dmgtest"): g1 = -1.0; tire = 1.6; slide = 0.5; on_g = true; v = 20.0   # тест: показать повреждения шасси
+	for i in range(2):
+		var sd := -1.0 if i == 0 else 1.0
+		var leg := legs[1 + i] as Node3D
+		var bad_leg := g1 != 0.0 and signf(g1) == sd
+		var bad_tire := tire != 0.0 and signf(tire) == sd
+		leg.rotation.z = lerpf(leg.rotation.z, sd * (0.42 if bad_leg else 0.0), 0.12)
+		var ws: Array = leg.get_meta("wheels", [])
+		for wi in range(ws.size()):
+			(ws[wi] as Node3D).scale = Vector3(1.0, 0.58, 0.58) if (bad_tire and wi == 0) else Vector3.ONE
+		var pos := Vector3(sd * float(plc.mx), float(plc.gnd) + 0.25, float(plc.mz))
+		var act := on_g and v > 4.0 and (bad_leg or bad_tire)
+		if act or dmfx.has("sp%d" % i):
+			(_dm_emit("sp%d" % i, pos, true)).emitting = act
+			(_dm_emit("sm%d" % i, pos + Vector3(0, 0.3, 0), false)).emitting = on_g and v > 1.5 and (bad_leg or bad_tire)
+	if slide > 0.0 or dmfx.has("spc"):
+		var pc := Vector3(0, float(plc.gnd) + 0.2, float(plc.mz) * 0.4)
+		(_dm_emit("spc", pc, true)).emitting = on_g and v > 4.0 and slide > 0.0
+		(_dm_emit("smc", pc + Vector3(0, 0.4, 0), false)).emitting = on_g and v > 1.5 and slide > 0.0
+
+var crashfx: Node3D = null
+var crash_shake := 0.0
+var crash_boom := false
+func _crash_check(s: Dictionary) -> void:
+	var res = s.get("res", null)
+	var is_crash: bool = bool(s.get("done", false)) and res is Dictionary and str((res as Dictionary).get("kind", "")) == "crash"
+	if not is_crash:
+		if crashfx != null and is_instance_valid(crashfx): crashfx.queue_free()
+		crashfx = null; crash_shake = 0.0; return
+	if crashfx == null:
+		cam_mode = 0; orbit_d = 1.6; orbit_up = 0.6
+		crashfx = (load("res://crashfx.gd") as GDScript).new(); add_child(crashfx)
+		crashfx.start(plane, gnd, not bool(s.get("onGround", false)), float(s.get("v", 0.0)), board_L)
+		crash_boom = true
+	crash_shake = float(crashfx.shake)
+
 func update_state(s: Dictionary, delta: float):
+	_crash_check(s)
+	_fighters_tick(s, delta)
 	_weather_fx(s)
 	_movers_tick(Time.get_ticks_msec() / 1000.0)
 	_traffic_tick(Time.get_ticks_msec() / 1000.0)
@@ -1877,6 +2022,7 @@ func update_state(s: Dictionary, delta: float):
 		gear.visible = gp > 0.03
 		gear_spin = fmod(gear_spin + float(s.v) * delta / 0.6, TAU)
 		_gear_anim(gear, gp, steer_vis, gear_spin)
+		_dmg_tick(s)
 	if lland: lland.visible = gp > 0.5 and light_k > 0.5 and lights_on and bool(lg["land"])
 	if ltaxi: ltaxi.visible = gp > 0.5 and light_k > 0.5 and bool(lg["taxi"])
 	if llogo: llogo.visible = bool(lg["logo"]) and light_k > 0.2; logo_m.visible = llogo.visible
@@ -1928,6 +2074,7 @@ func update_state(s: Dictionary, delta: float):
 		clouds[i].set_shader_parameter("ground_off", Vector2(gx, gz))
 	_uc_update(gx, gz)
 	_camera(s, hdg, alt)
+	if crash_shake > 0.0: cam.position += Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * crash_shake * 2.2
 
 func _bo() -> float:
 	return 40.0 + sin(Time.get_ticks_msec() * 0.0004) * 22.0

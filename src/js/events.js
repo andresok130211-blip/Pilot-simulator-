@@ -1,5 +1,6 @@
 // Аварийные ситуации (ЧП): сценарии, расписание срабатывания и чек-листы действий пилота.
 // Модуль не зависит от sim.js: всё нужное берёт из объекта полёта f.
+const DEG_ = Math.PI / 180;
 const kmh = x => Math.round(x * 3.6);
 const FL = ['0', '1', '2', '3', 'ПОЛН'];
 
@@ -675,6 +676,50 @@ export const EVENT_DEFS = {
         else if (sep >= 90) { f.incident('tcas', 'Опасное сближение с бортом', 4, 999); f.resolveEvent(ev, 'late', 'Разошлись впритык (' + Math.round(sep) + ' м)'); }
         else if (sep >= 60) { f.incident('nmac', 'Опасное сближение (NMAC)', 15, 999); f.resolveEvent(ev, 'fail', 'Чудом разошлись: ' + Math.round(sep) + ' м'); }
         else { f.resolveEvent(ev, 'fail', 'Столкновение в воздухе'); f.finish('crash', 'Столкновение в воздухе: вы не выполнили команду TCAS, борта столкнулись.'); }
+      }
+    },
+  },
+
+  intercept: {
+    title: 'ПЕРЕХВАТ ИСТРЕБИТЕЛЯМИ', short: 'Перехват истребителями', phases: ['cruise'], weight: 0, spawn: 'cruise',
+    desc: 'Вы ушли далеко от маршрута: подняты два истребителя. Ответьте на радио 121.5 и следуйте за ними — курс покажет подсказка.',
+    ok: f => false,
+    start(f, ev) {
+      f.fx.icp = { a: 0, lv: -1 };
+      f.msg('Рядом два истребителя! Они покачивают крыльями — требуют следовать за ними');
+      f.atc('icp1', f.cs + ', вас перехватили истребители. Вы нарушили маршрут. Ответьте на частоте 121.5 и следуйте за ведущим.');
+    },
+    btns: (f, ev) => ev.ack ? [] : [{ k: 'icpAck', t: '📻 ОТВЕТИТЬ НА 121.5' }],
+    act(f, ev, k) {
+      if (k === 'icpAck' && !ev.ack) { ev.ack = f.time; f.msg('📻 Принято, следуем за вами'); f.atc('icp2', 'Борт, держите курс ' + Math.round(((ev.hdgT || 0) % 360 + 360) % 360) + '°, следуйте за ведущим, не меняйте эшелон резко.'); }
+    },
+    steps(f, ev) {
+      const err = ev.err == null ? 99 : Math.abs(ev.err) / DEG_;
+      return [
+        { t: 'Два истребителя рядом — ответьте по радио (кнопка)', done: !!ev.ack },
+        { t: 'Следуйте за ними: курс ' + Math.round(((ev.hdgT || 0) % 360 + 360) % 360) + '° (отклонение ' + Math.round(err) + '°)', done: (ev.hold || 0) >= 40 },
+        { t: 'Держите курс ещё ' + Math.max(0, Math.ceil(40 - (ev.hold || 0))) + ' с', done: (ev.hold || 0) >= 40 },
+      ];
+    },
+    alert: (f, ev) => 'ПЕРЕХВАТ — СЛЕДУЙТЕ ЗА ИСТРЕБИТЕЛЯМИ',
+    tick(f, ev, dt) {
+      const age = f.time - ev.t0, fx = f.fx.icp;
+      if (fx) fx.a = age;
+      // курс обратно на аэродром назначения: psi — угол относительно оси маршрута
+      const pt = Math.atan2(-f.yPos, Math.max(5000, f.D - f.x));
+      ev.hdgT = f.heading + (pt - f.psi) / DEG_;
+      ev.err = Math.atan2(Math.sin(f.psi - pt), Math.cos(f.psi - pt));
+      if (ev.ack && Math.abs(ev.err) < 20 * DEG_) ev.hold = (ev.hold || 0) + dt; else if (ev.ack) ev.hold = Math.max(0, (ev.hold || 0) - dt * 0.5);
+      if (!ev.ack && age > 45 && !ev.w1) { ev.w1 = 1; f.msg('Истребитель: «СЛЕДУЙТЕ ЗА МНОЙ! Ответьте на 121.5!»'); }
+      if (age > 100 && !ev.w2) { ev.w2 = 1; f.msg('Ведущий даёт предупредительную очередь трассерами! Выполняйте команду!'); f.incident('icp', 'Игнорирование перехвата', 10, 9999); }
+      if ((ev.hold || 0) >= 40) {
+        f.fx.icp.lv = 0; f.icpLeaveT = f.time;
+        f.resolveEvent(ev, age > 120 ? 'late' : 'ok', 'Истребители довольны: «Следуйте по маршруту, хорошего полёта». Возвращайтесь на линию пути.');
+        return;
+      }
+      if (age > 220) {
+        f.fx.icp = null; f.resolveEvent(ev, 'fail', 'Команда перехвата не выполнена');
+        f.finish('forced', 'Перехват: самолёт принудительно направлен военными на ближайший аэродром, рейс сорван.');
       }
     },
   },
