@@ -37,6 +37,12 @@ func _ready():
 
 func open(screen := "hub"):
 	scr = screen
+	if ":" in screen:
+		var pr := screen.split(":"); scr = pr[0]; story_id = int(pr[1])
+	if scr == "resulttest":
+		show_result({"title": "Миссия выполнена", "kind": "ok", "stars": 4, "sink": 1.8, "reason": "", "drill": false, "revenue": 0, "fuelCost": 0, "ops": 0, "fee": 0, "repair": 0, "net": 3200000, "xp": 64, "fuelUsed": 5000, "crewInc": 0, "evLog": [{"title": "Пожар в салоне", "outcome": "ok"}], "rankUp": "", "extra": "", "money": 3200000, "dmg": [],
+			"story": {"id": 22, "title": "Дым в салоне", "ok": true, "first": true, "pay": 3200000, "xp": 64, "next": 23, "goals": [{"t": "Посадка на аэродроме назначения", "ok": true}, {"t": "Объявить аварийную ситуацию диспетчеру по радио", "ok": true, "bonus": true}, {"t": "Правильно отработать отказ по чек-листу", "ok": false, "bonus": true}], "text": "Огнеборцы залили очаг в багажнике за минуту после остановки. Никто не пострадал."}})
+		return
 	_render()
 
 func close():
@@ -99,6 +105,9 @@ func _render():
 		"more": _more()
 		"drill": _drill()
 		"school": _school()
+		"story": _story()
+		"story_m": _story_m()
+		"story_scam": _story_scam()
 		"pre": _pre()
 		"records": _records()
 		"settings": _settings()
@@ -172,6 +181,10 @@ func _hub():
 	var sub := Label.new(); sub.text = "%s · %s (%s)  ·  рейсов %d, посадок %d" % [h.rank.name, h.city, h.loc, int(h.flights), int(h.landings)]; sub.add_theme_font_size_override("font_size", 20); sub.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0)); cv.add_child(sub)
 	_at(card, Vector2(40, 214), Vector2(580, 104))
 	_at(_gold_btn("✈   НАЧАТЬ ПОЛЁТ   ›", func(): scr = "select"; _render(), 34), Vector2(40, 330), Vector2(580, 84))
+	var sl = Sim.g("story_list")
+	var sb := _gold_btn("★  СЮЖЕТ  ·  %d из %d" % [int(sl.done), int(sl.count)], func(): story_sc = -1; scr = "story"; _render(), 30)
+	_at(sb, Vector2(640, 330), Vector2(vs.x - 680, 84))
+	var sn := _lbl("Необязательные миссии с призами: на каждую свой самолёт", 17, Color(0.8, 0.9, 1.0, 0.85)); _at(sn, Vector2(644, 424), Vector2(vs.x - 690, 46))
 	var di = Sim.g("game_daily_info")
 	var dl := _btn("Испытание дня  ·  %s" % ("лучшая посадка %.2f м/с" % float(di.best) if di.best != null else "ещё не пройдено"), func(): close(); start_flight.emit("", "daily"), 20)
 	_at(dl, Vector2(40, 424), Vector2(580, 46))
@@ -511,6 +524,93 @@ func _school():
 		bb.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_child(bb)
 		b.add_child(_lbl(str(e.desc), 17, Color(0.6, 0.7, 0.85)))
 
+# ---------- сюжет ----------
+var story_id := 1
+var story_sc := 0
+var story_confirm := false
+var story_res = {}
+func _story():
+	var L = Sim.g("story_list")
+	var b := _frame("Сюжет: «Аэро-Норд»", "hub")
+	b.add_child(_lbl("Необязательная кампания ради заработка: 40 миссий, на каждую вам дают свой самолёт (бесплатно, только на время миссии). Миссии открываются по порядку. Первое прохождение — полная награда, повтор — 25%% и новые бонусы. Пройдено %d из %d." % [int(L.done), int(L.count)], 19, Color(0.7, 0.8, 0.95)))
+	var first := true; var target: Control = null
+	for ch in L.chapters:
+		b.add_child(_lbl("Глава %d. %s" % [int(ch.n), str(ch.t)], 30, Color(1, 0.88, 0.4)))
+		b.add_child(_lbl(str(ch.d), 17, Color(0.6, 0.7, 0.85)))
+		for m in ch.missions:
+			var mid := int(m.id); var cur: bool = first and bool(m.open) and not bool(m.done)
+			var sub := "%s → %s  ·  %s  ·  %d км" % [str(m.a), str(m.b), str(m.plName), int(m.km)]
+			if not bool(m.open): sub = "закрыто — пройдите предыдущую миссию"
+			var bonus := "" if not bool(m.done) else "бонусы %d/%d" % [int(m.bonus), int(m.bonusMax)]
+			var c := _card(("✔ " if bool(m.done) else "") + "%d. %s" % [mid, str(m.t)], sub, _rub(m.pay) if bool(m.open) else "—", bonus, cur, func():
+				story_sc = sc.scroll_vertical; story_id = mid; story_confirm = false; scr = "story_m"; _render())
+			c.disabled = not bool(m.open)
+			b.add_child(c)
+			if cur: target = c; first = false
+	if story_sc < 0 and target != null: (func(): if sc and target and is_instance_valid(target): sc.ensure_control_visible(target)).call_deferred()
+	elif story_sc > 0: (func(): if sc: sc.scroll_vertical = story_sc).call_deferred()
+
+func _story_m():
+	var I = Sim.g("story_info", str(story_id))
+	if I == null: scr = "story"; _render(); return
+	var b := _frame("Миссия %d. %s" % [int(I.id), str(I.t)], "story")
+	b.add_child(_lbl("Глава %d · %s" % [int(I.ch), str(I.chName)], 19, Color(1, 0.88, 0.4)))
+	b.add_child(_lbl(str(I.story), 22, Color(0.92, 0.96, 1.0)))
+	var facts := "Самолёт: %s (%d мест) — выдают на время миссии\nМаршрут: %s → %s, %d км, ≈ %d мин\nПогода: %s%s · время суток: %s · загрузка %d%%" % [str(I.planeName), int(I.seats), str(I.fromName), str(I.toName), int(I.km), int(I.eta), str(I.wx), ", зима" if bool(I.winter) else "", str(I.tod), int(I.load)]
+	if not (I.events as Array).is_empty(): facts += "\nВозможны ЧП: " + ", ".join(I.events)
+	if bool(I.manual): facts += "\nАвтопилот отключён — только ручное пилотирование"
+	if bool(I.noCfg): facts += "\nАвтоматика механизации отключена"
+	b.add_child(_lbl(facts, 20, Color(0.75, 0.88, 1.0)))
+	b.add_child(_lbl("Условия", 26, Color(1, 1, 1)))
+	b.add_child(_lbl("• Долететь и сесть на аэродроме назначения", 20))
+	for t in I.must: b.add_child(_lbl("• " + str(t), 20))
+	if not (I.bonus as Array).is_empty():
+		b.add_child(_lbl("Бонусы (каждый +%s)" % _rub(I.bonusPay), 24, Color(1, 0.88, 0.4)))
+		for g in I.bonus: b.add_child(_lbl(("✔ " if bool(g.got) else "◦ ") + str(g.t), 20, Color(0.5, 1, 0.6) if bool(g.got) else Color(0.85, 0.9, 1)))
+	b.add_child(_lbl("Награда: %s%s" % [_rub(I.pay), ("   (повторно: %s)" % _rub(I.replay)) if bool(I.done) else ""], 28, Color(1, 0.9, 0.4)))
+	b.add_child(_lbl("Совет: " + str(I.hint), 19, Color(0.6, 0.75, 0.9)))
+	if not bool(I.final):
+		var go := _gold_btn("ЛЕТЕТЬ ✈", func(): close(); start_flight.emit("", "S:" + str(int(I.id))), 32); go.custom_minimum_size = Vector2(0, 76); b.add_child(go)
+		return
+	var sc_i = I.scam
+	var st = sc_i.state
+	if st == null or str(st) == "safe":
+		if str(st) == "safe": b.add_child(_lbl("Вы выбрали спокойный рейс. Его можно повторять (награда 25%).", 20, Color(0.8, 0.9, 1)))
+		var go2 := _gold_btn("ЛЕТЕТЬ: спокойный рейс", func(): close(); start_flight.emit("", "S:" + str(int(I.id))), 30); go2.custom_minimum_size = Vector2(0, 76); b.add_child(go2)
+	if st == null:
+		b.add_child(_lbl("Или рискнуть", 26, Color(1, 0.6, 0.5)))
+		b.add_child(_lbl(str(sc_i.intro), 20, Color(1, 0.85, 0.8)))
+		b.add_child(_lbl("Залог %s. Шанс получить самолёт — %d%%, шанс потерять залог — %d%%. Спокойный рейс и сделку выбрать одновременно нельзя. У вас: %s." % [str(sc_i.depositText), int(round(float(sc_i.chance) * 100.0)), 100 - int(round(float(sc_i.chance) * 100.0)), str(sc_i.moneyText)], 20, Color(1, 0.8, 0.7)))
+		if not story_confirm:
+			var sbn := _btn("☎  Позвонить Ленцу", func(): story_confirm = true; _render(), 26); sbn.disabled = not bool(sc_i.can); b.add_child(sbn)
+			if not bool(sc_i.can): b.add_child(_lbl("Не хватает денег на залог.", 18, Color(1, 0.6, 0.5)))
+		else:
+			b.add_child(_lbl("Вы точно хотите отдать залог %s?" % str(sc_i.depositText), 24, Color(1, 0.5, 0.4)))
+			var rr := _row(); b.add_child(rr)
+			var yes := _btn("Да, рискнуть", func(): story_res = Sim.g("story_scam"); Sim.persist(); story_confirm = false; scr = "story_scam"; _render(), 24); yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL; rr.add_child(yes)
+			var no := _gold_btn("Нет, не стоит", func(): story_confirm = false; _render(), 24); no.size_flags_horizontal = Control.SIZE_EXPAND_FILL; no.custom_minimum_size = Vector2(0, 58); rr.add_child(no)
+	elif str(st) != "safe":
+		b.add_child(_lbl("Вы уже сделали выбор в финале.", 22, Color(0.8, 0.9, 1)))
+
+func _story_scam():
+	var res = story_res
+	var b := _frame("Звонок Ленцу", "story")
+	if res == null or not (res is Dictionary):
+		b.add_child(_lbl("Сделка уже состоялась.", 22)); return
+	if bool(res.win):
+		b.add_child(_lbl("ПОВЕЗЛО!", 44, Color(1, 0.88, 0.3)))
+		b.add_child(_lbl(str(res.text), 24))
+		if str(res.plane) != "": b.add_child(_lbl("Ваш новый самолёт: %s. Он уже в ангаре." % str(res.planeName), 28, Color(0.5, 1, 0.6)))
+		else: b.add_child(_lbl("Выплата: +%s" % str(res.cashText), 28, Color(0.5, 1, 0.6)))
+	else:
+		b.add_child(_lbl("ОБМАН", 44, Color(1, 0.4, 0.35)))
+		b.add_child(_lbl(str(res.text), 24))
+		b.add_child(_lbl("Потеряно: %s" % _rub(res.deposit), 28, Color(1, 0.6, 0.55)))
+	b.add_child(_lbl("Баланс: %s" % str(res.moneyText), 24, Color(1, 0.9, 0.5)))
+	var r2 := _row(); b.add_child(r2)
+	var bh := _btn("В меню", func(): scr = "hub"; _render()); bh.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(bh)
+	var bs := _btn("К сюжету", func(): story_sc = -1; scr = "story"; _render()); bs.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(bs)
+
 # ---------- тренажёр ЧП ----------
 func _drill():
 	var h = Sim.g("game_hub"); var l = Sim.g("game_drills")
@@ -723,7 +823,16 @@ func show_result(r: Dictionary):
 	if r.get("dmg", []).size() > 0: b.add_child(_lbl("Повреждения: " + "; ".join(r.dmg), 20, Color(1, 0.4, 0.35)))
 	if r.kind == "ok": b.add_child(_lbl("★".repeat(int(r.stars)) + "☆".repeat(5 - int(r.stars)) + ("   Скорость снижения: %.2f м/с" % float(r.sink) if r.sink != null else ""), 28, Color(1, 0.85, 0.3)))
 	if str(r.reason) != "": b.add_child(_lbl(str(r.reason), 22, Color(1, 0.7, 0.6)))
-	if not r.drill and r.kind != "abort":
+	var sty = r.get("story")
+	if sty != null:
+		b.add_child(_lbl("Миссия %d. %s" % [int(sty.id), str(sty.title)], 26, Color(1, 0.88, 0.4)))
+		for g in sty.goals:
+			var good: bool = bool(g.ok)
+			b.add_child(_lbl("%s %s%s" % ["✔" if good else "✖", "бонус: " if g.get("bonus", false) else "", str(g.t)], 20, Color(0.5, 1, 0.6) if good else (Color(0.75, 0.8, 0.9) if g.get("bonus", false) else Color(1, 0.6, 0.6))))
+		b.add_child(_lbl(str(sty.text), 22, Color(0.9, 0.95, 1.0)))
+		if bool(sty.ok):
+			b.add_child(_lbl("Награда: +%s%s    (баланс %s)" % [_rub(sty.pay), "" if bool(sty.first) else " (повторное прохождение)", _rub(r.money)], 28, Color(1, 0.9, 0.4)))
+	if sty == null and not r.drill and r.kind != "abort":
 		var rows := [["Выручка", r.revenue, 1], ["Топливо (%d кг)" % int(r.fuelUsed), -r.fuelCost, 1], ["Обслуживание", -r.ops, 1], ["Аэропортовые сборы", -r.fee, 1]]
 		if r.repair: rows.append(["Ремонт", -r.repair, 1])
 		if r.crewInc: rows.append(["Доход ваших экипажей", r.crewInc, 1])
@@ -746,6 +855,15 @@ func show_result(r: Dictionary):
 			ch.draw_polyline(pts, Color(0.35, 0.8, 1.0), 3.0)
 			ch.draw_string(ThemeDB.fallback_font, Vector2(8, 22), "Профиль высоты: максимум %d м, длительность %d мин" % [int(mx), int(profile.size() * 5 / 60)], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.8, 0.9, 1)))
 	var r2 := _row(); b.add_child(r2)
+	if sty != null:
+		var sid := int(sty.id)
+		var bs := _btn("К сюжету", func(): story_sc = -1; scr = "story"; _render()); bs.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(bs)
+		if bool(sty.ok) and int(sty.next) > 0:
+			var nx := int(sty.next)
+			var bn := _gold_btn("Следующая миссия ›", func(): story_id = nx; story_confirm = false; scr = "story_m"; _render(), 24); bn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bn.custom_minimum_size = Vector2(0, 58); r2.add_child(bn)
+		else:
+			var bq := _btn("Ещё раз", func(): story_id = sid; story_confirm = false; scr = "story_m"; _render()); bq.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(bq)
+		return
 	if has_replay:
 		var bp := _btn("▶ Повтор полёта", func(): close(); replay_request.emit()); bp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(bp)
 	var bm := _btn("В меню", func(): scr = "hub"; _render()); bm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(bm)

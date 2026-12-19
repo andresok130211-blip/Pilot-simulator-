@@ -8,6 +8,7 @@ import { toWorld } from './terrain.js';
 import { geoCities } from './geo.js';
 import { ICAO } from './icao.js';
 import { realFlight } from './rwy.js';
+import { STORY, STORY_BY, CHAPTERS, SCAM, FINAL_ID, goalOk, payFor, hardOf } from './story.js';
 
 let F = null;
 const _w = { x: 0, z: 0 }, _ll = { lat: 0, lon: 0 };
@@ -143,13 +144,13 @@ export function sim_debug(o) {
   if (o.psi != null) f.psi = o.psi;
   if (o.follow) f.psi = Math.atan2(-f.yPos, Math.max(5000, f.D - f.x));
   if (o.crash) f.finish('crash', 'Тестовая катастрофа.');
+  if (o.ok) { f.td = { sink: o.sink == null ? 1.2 : o.sink }; f.comfort = o.comfort == null ? 90 : o.comfort; f.simTime = Math.max(f.simTime, o.t || 900); if (o.declare) f.declared = true; f.finish('ok', ''); }
   if (o.div) { const l = f.altList(), a = l.find(z => z.ok) || l[0]; if (a) f.divertTo(a.w); }
 }
 
-// ======================= карьера (то же, что в main.js, без DOM) =======================
-const RANKS = [['Курсант', 0], ['Второй пилот', 500], ['Пилот', 1500], ['Командир', 3500], ['Капитан-инструктор', 7000], ['Легенда авиации', 15000]];
+// ======================= карьера (то же, что в main.js, без DOM) ================const RANKS = [['Курсант', 0], ['Второй пилот', 500], ['Пилот', 1500], ['Командир', 3500], ['Капитан-инструктор', 7000], ['Легенда авиации', 15000]];
 function rankOf(xp) { let i = 0; for (let k = 0; k < RANKS.length; k++) if (xp >= RANKS[k][1]) i = k; const nx = RANKS[i + 1]; return { name: RANKS[i][0], i, next: nx ? nx[0] : null, from: RANKS[i][1], to: nx ? nx[1] : RANKS[i][1], pct: nx ? (xp - RANKS[i][1]) / (nx[1] - RANKS[i][1]) : 1 }; }
-const save = { money: 0, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false };
+const save = { money: 0, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
 let contractCur = null, lastResult = null, applied = false;
 const wearOf = id => Math.round(save.wear[id] || 0);
 const fleetIds = () => [...save.owned, ...Object.keys(save.lease).filter(k => save.lease[k] > 0 && !save.owned.includes(k))];
@@ -159,6 +160,8 @@ export function game_load(json) {
   save.stat = Object.assign({ maxKm: 0, streak: 0, best: 0, min: 0 }, save.stat || {});
   // ВЕРСИЯ «ВСЁ ОТКРЫТО»: все самолёты куплены, много денег, максимальные экипажи
   save.owned = PLANES.map(p => p.id); save.money = Math.max(save.money, 5e9); save.crews = 5; save.rep = Math.max(save.rep, 100);
+=======
+  save.story = Object.assign({ done: {}, final: null }, save.story || {}); if (!save.story.done) save.story.done = {};
   if (!AP_BY[save.loc]) save.loc = 'SVO';
   if (!PL_BY[save.plane] || !fleetIds().includes(save.plane)) save.plane = save.owned[0] || 'ssj';
   return true;
@@ -206,7 +209,7 @@ const LESSONS = [
   { id: 'l5', title: '5. Заход в тумане', desc: 'Низкая видимость: заход строго по глиссаде и курсу (кнопка ПОСАДКА).', wx: 0, auto: true, config: true, force: 'fog', pass: r => r.kind === 'ok' },
   { id: 'l6', title: '6. Экзамен', desc: 'Сложная погода, без автоматики механизации и без автопилота. Нужны 4★ и выше.', wx: 2, auto: false, config: false, pass: r => r.kind === 'ok' && r.stars >= 4 },
 ];
-let lessonCur = null, dailyKey = null, pend = null, tut = false;
+let lessonCur = null, dailyKey = null, pend = null, tut = false, storyCur = null, storyPrev = null;
 const DEFECTS = [{ t: 'нестабильна работа автопилота', ev: 'apFail' }, { t: 'замечание по генератору №2', ev: 'gen' }, { t: 'след утечки гидравлики', ev: 'hyd' }, { t: 'сомнительные датчики воздушных данных', ev: 'adc' }, { t: 'сбои индикации', ev: 'indic' }];
 // предполётная подготовка: опции топлива/центровки/FLEX, V-скорости, замечания по технике
 export function game_preflight(to) {
@@ -233,13 +236,23 @@ function dailyInfo() {
 }
 function mkRnd(h) { let a = h; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export function game_begin(to, drill, kind, id, pf) {
-  const from = AP_BY[save.loc], p = PL_BY[save.plane];
+  if (storyPrev != null) { save.plane = storyPrev; storyPrev = null; }
+  storyCur = null;
+  let from = AP_BY[save.loc], p = PL_BY[save.plane];
   let c, wx, o = {}; lessonCur = null; dailyKey = null; tut = kind === 'tutorial';
   const brgTo = c2 => bearing(from, AP_BY[c2.to]);
   if (kind === 'lesson') {
     lessonCur = LESSONS.find(l => l.id === id); drill = lessonCur.force || 'none';
     const list = contractsFor(p, from.id, 777 + from.id.charCodeAt(0)); c = list.find(x => x.km >= 300) || list[list.length - 1]; if (!c) return null;
     wx = makeWeather(Math.random, lessonCur.wx, brgTo(c), 1);
+  } else if (kind === 'story') {
+    const m = STORY_BY[+id]; if (!m || !storyOpen(m.id)) return null;
+    if (m.id === FINAL_ID && save.story.final && save.story.final !== 'safe') return null;
+    storyCur = m; storyPrev = save.plane; save.plane = m.pl; p = PL_BY[m.pl]; from = AP_BY[m.a];
+    const dst = AP_BY[m.b]; c = makeContract(p, from, dst, () => 1);
+    c.pax = Math.max(10, Math.min(c.pax, Math.round(p.seats * (m.o.load || 0.8))));
+    wx = makeWeather(Math.random, m.o.wx, bearing(from, dst), m.o.season || 1);
+    o = { tod: m.o.tod || 0, fuel: Math.min(p.fuelCap, Math.round(c.fuel + p.burnHr * 0.25)), extraEv: (m.o.ev || []).slice() };
   } else if (kind === 'tutorial') {
     const list = contractsFor(p, from.id, 777 + from.id.charCodeAt(0)); c = list.find(x => x.km >= 300) || list[list.length - 1]; if (!c) return null;
     wx = makeWeather(Math.random, 0, brgTo(c), 1); o = { tod: 1 };
@@ -259,13 +272,14 @@ export function game_begin(to, drill, kind, id, pf) {
   const to2o = AP_BY[c.to], rf = (!drill && kind !== 'lesson' && kind !== 'daily') ? realFlight(from, to2o, wx.dir) : null;
   const to2 = rf ? rf.to : to2o, from2 = rf ? rf.from : from, brg = rf ? rf.bearing : bearing(from, to2o);
   const tod = o.tod != null ? o.tod : save.tod === 'rnd' ? [0, 0, 0, 1, 2][Math.floor(Math.random() * 5)] : +save.tod;
-  const emerg = (drill || tut) ? 0 : (save.emerg && (wearOf(p.id) >= 60 || (save.fatigue || 0) >= 60) ? Math.min(3, save.emerg + 1) : save.emerg);
+  const emerg = (drill || tut || storyCur) ? 0 : (save.emerg && (wearOf(p.id) >= 60 || (save.fatigue || 0) >= 60) ? Math.min(3, save.emerg + 1) : save.emerg);
   contractCur = c; lastResult = null; applied = false;
   F = new Flight({ rudUse: true, rnd: o.rnd || Math.random, wx, plane: p, from: from2, to: to2, bearing: brg, distM: rf ? rf.distM : c.km * 1000, hd0: rf ? rf.hd0 : null, hd1: rf ? rf.hd1 : null, pax: c.pax, fuelKg: o.fuel != null ? o.fuel : Math.min(p.fuelCap, c.fuel + ((save.emerg || drill) ? p.burnHr * 0.25 : 0)),
     driftK: [1, 0.5, 0.15, 0][save.driftIdx == null ? 1 : save.driftIdx], trackHold: save.trackHold !== false, cold: !drill && !lessonCur && !o.air, flex: !!o.flex, cg: o.cg || 0.25, extraEv: o.extraEv, emerg, taxi: drill ? false : true, drill: !!drill, force: drill ? [drill] : undefined,
-    copilot: save.copilot, fatigue: save.fatigue || 0, assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tod, recAlt: recommendedCruise(c.km) });
+    copilot: save.copilot, fatigue: storyCur ? 0 : (save.fatigue || 0), assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tod, recAlt: recommendedCruise(c.km) });
   if (F.cold) { F.gate.done = true; F.gate.board = F.gate.fuel = F.gate.bags = 1; }
   if (lessonCur) { F.assist.auto = lessonCur.auto; F.assist.config = lessonCur.config; }
+  if (storyCur) { if (storyCur.o.manual) F.assist.auto = false; if (storyCur.o.noCfg) F.assist.config = false; }
   F.daily = dailyKey;
   F.flaps0 = 2; F.c.flaps = 2; F.flapAct = 2; F.c.brake = true; F.c.thr = 0;
   const g = F.world.geo, q = { lat: 0, lon: 0 };
@@ -284,8 +298,10 @@ export function game_finish() {
   const f = F; if (!f) return null;
   if (applied && lastResult) return lastResult;
   const r = settle(f, contractCur, { rep: save.rep, copilot: save.copilot, fuelMul: save.fuelMul || 1, crews: save.crews || 0 });
-  const drill = !!f.drill || tut, rkBefore = rankOf(save.xp).i;
-  if (!drill) {
+  const story = storyCur, drill = !!f.drill || tut, rkBefore = rankOf(save.xp).i;
+  let storyOut = null;
+  if (story) storyOut = storyResult(story, r, f);
+  if (!drill && !story) {
     save.money = Math.max(0, save.money + r.net);
     if (r.kind !== 'abort') save.flights++;
     if (r.kind === 'ok' || r.kind === 'overrun') save.loc = f.locAfter;
@@ -307,13 +323,76 @@ export function game_finish() {
   if (lessonCur) { const ok = lessonCur.pass(r), first = ok && !save.school[lessonCur.id]; if (first) { save.school[lessonCur.id] = true; save.xp += 60; } extra = ok ? 'Урок пройден' + (first ? ' (+60 XP)' : '') : 'Урок не пройден — попробуйте ещё раз'; }
   if (tut) { const ok = r.kind === 'ok', first = ok && !save.school.t1; if (first) { save.school.t1 = true; save.xp += 100; } extra = ok ? 'Обучающий полёт пройден' + (first ? ' (+100 XP)' : '') : 'Обучающий полёт не завершён — попробуйте ещё раз'; }
   if (f.daily && r.kind === 'ok') { if (save.daily[f.daily] == null || r.sink < save.daily[f.daily]) save.daily[f.daily] = r.sink; extra = 'Испытание дня: лучшая посадка ' + save.daily[f.daily].toFixed(2) + ' м/с'; }
+  if (storyOut) extra = storyOut.ok ? 'Награда: ' + fmtRub(storyOut.pay) + (storyOut.xp ? ' · +' + storyOut.xp + ' XP' : '') : 'Условия миссии не выполнены';
   const rk = rankOf(save.xp);
-  const title = drill ? 'Тренировка окончена' : { ok: r.quality, crash: 'Катастрофа', overrun: 'Выкатились за полосу', forced: 'Рейс сорван', missed: 'Аэропорт пролетели', abort: 'Взлёт прерван' }[r.kind] || r.kind;
+  const title = story ? (storyOut.ok ? 'Миссия выполнена' : 'Миссия не выполнена') : drill ? 'Тренировка окончена' : { ok: r.quality, crash: 'Катастрофа', overrun: 'Выкатились за полосу', forced: 'Рейс сорван', missed: 'Аэропорт пролетели', abort: 'Взлёт прерван' }[r.kind] || r.kind;
   lastResult = { title, drill, kind: r.kind, reason: r.reason, stars: r.stars || 0, sink: r.sink == null ? null : r.sink, revenue: r.revenue, fuelCost: r.fuelCost, ops: r.ops, fee: r.fee, repair: r.repair, net: r.net, netText: fmtRub(r.net),
     xp: r.xp, km: Math.round(r.km), pax: r.pax, fuelUsed: Math.round(r.fuelUsed), paxStars: r.paxStars || 0, evLog: (r.evLog || []).map(e => ({ title: e.title, outcome: e.outcome })), crewInc: r.crewInc || 0, bonus: r.bonus || 0, pen: r.pen || 0,
-    rankUp: rk.i > rkBefore ? rk.name : '', extra, money: save.money, moneyText: fmtRub(save.money) };
+    rankUp: rk.i > rkBefore ? rk.name : '', extra, money: save.money, moneyText: fmtRub(save.money), story: storyOut };
+  if (story && storyPrev != null) { save.plane = storyPrev; storyPrev = null; }
   applied = true;
   return lastResult;
 }
 export function game_drills() { return EVENT_IDS.map(id => ({ id, short: EVENT_DEFS[id].short, desc: EVENT_DEFS[id].desc })); }
 export function game_dump_json() { return JSON.stringify(save); }
+
+// ======================= сюжет =======================
+const storyDone = id => save.story.done[id];
+function storyOpen(id) { return id === 1 || !!(storyDone(id - 1) && storyDone(id - 1).ok); }
+const WX_LBL = ['штиль', 'обычная', 'сложная'], TOD_LBL = ['день', 'закат', 'ночь'];
+// итог миссии: проверка условий, награда, опыт, запись прогресса; подменяет финансы рейса (расходы платит компания)
+function storyResult(m, r, f) {
+  const must = (m.must || []).map(g => ({ t: g.t, ok: goalOk(g, r, f) }));
+  const ok = r.kind === 'ok' && must.every(g => g.ok);
+  const bon = (m.bonus || []).map(g => ({ t: g.t, ok: ok && goalOk(g, r, f), bonus: true }));
+  const hit = bon.map((g, i) => g.ok ? i : -1).filter(i => i >= 0);
+  const prev = storyDone(m.id), first = !(prev && prev.ok);
+  let pay = 0, xp = 0;
+  if (ok) {
+    pay = payFor(m, prev, hit);
+    if (first) xp = 40 + 12 * hardOf(m) * 2;
+    const got = [...new Set([...(prev && prev.got ? prev.got : []), ...hit])];
+    save.story.done[m.id] = { ok: true, got, best: Math.min(r.sink == null ? 99 : r.sink, prev && prev.best != null ? prev.best : 99), n: ((prev && prev.n) || 0) + 1 };
+    if (m.id === FINAL_ID && !save.story.final) save.story.final = 'safe';
+    save.money += pay; save.xp += xp;
+  } else { save.story.fails = (save.story.fails || 0) + 1; }
+  r.revenue = pay; r.fuelCost = 0; r.ops = 0; r.fee = 0; r.repair = 0; r.net = pay; r.xp = xp; r.bonus = 0;
+  return { id: m.id, title: m.t, ok, first, pay, xp, goals: [...(r.kind === 'ok' ? [{ t: 'Посадка на аэродроме назначения', ok: r.kind === 'ok' }] : [{ t: 'Посадка на аэродроме назначения', ok: false }]), ...must, ...bon], text: ok ? m.win : m.lose, next: ok && m.id < STORY.length ? m.id + 1 : 0, last: m.id === STORY.length };
+}
+export function story_list() {
+  const dn = Object.keys(save.story.done).filter(k => save.story.done[k].ok).length;
+  let total = 0, earned = 0;
+  const chapters = CHAPTERS.map(ch => ({ n: ch.n, t: ch.t, d: ch.d, missions: STORY.filter(m => m.ch === ch.n).map(m => {
+    const d = storyDone(m.id), pl = PL_BY[m.pl]; total += m.pay;
+    return { id: m.id, t: m.t, pl: m.pl, plName: pl.short, a: m.a, b: m.b, km: Math.round(distKm(AP_BY[m.a], AP_BY[m.b])), pay: m.pay, open: storyOpen(m.id), done: !!(d && d.ok), bonus: d && d.got ? d.got.length : 0, bonusMax: m.bonus.length };
+  }) }));
+  return { chapters, done: dn, count: STORY.length, total, final: save.story.final, money: save.money, moneyText: fmtRub(save.money) };
+}
+export function story_info(id) {
+  const m = STORY_BY[+id]; if (!m) return null;
+  const p = PL_BY[m.pl], A = AP_BY[m.a], B = AP_BY[m.b], d = storyDone(m.id), km = distKm(A, B);
+  const evs = (m.o.ev || []).map(e => EVENT_DEFS[e] ? EVENT_DEFS[e].short : e);
+  const done = !!(d && d.ok), got = d && d.got ? d.got : [];
+  return { id: m.id, ch: m.ch, chName: CHAPTERS[m.ch - 1].t, t: m.t, story: m.story, hint: m.hint, plane: p.id, planeName: p.name, planeShort: p.short, seats: p.seats,
+    from: A.id, fromName: A.city + ' (' + A.name + ')', to: B.id, toName: B.city + ' (' + B.name + ')', km: Math.round(km), eta: etaMin(km),
+    wx: WX_LBL[m.o.wx || 0], tod: TOD_LBL[m.o.tod || 0], winter: m.o.season === 2, load: Math.round((m.o.load || 0.8) * 100), events: evs, manual: !!m.o.manual, noCfg: !!m.o.noCfg,
+    must: (m.must || []).map(g => g.t), bonus: m.bonus.map((g, i) => ({ t: g.t, got: got.includes(i) })), pay: m.pay, payText: fmtRub(m.pay), replay: Math.round(m.pay * 0.25), replayText: fmtRub(Math.round(m.pay * 0.25)),
+    bonusPay: Math.round(m.pay * 0.15), open: storyOpen(m.id), done, win: m.win, final: m.id === FINAL_ID,
+    scam: m.id === FINAL_ID ? { deposit: SCAM.deposit, depositText: fmtRub(SCAM.deposit), chance: SCAM.chance, intro: SCAM.intro, can: save.money >= SCAM.deposit && !save.story.final, state: save.story.final, money: save.money, moneyText: fmtRub(save.money) } : null };
+}
+// финал: сделка с Ленцем. 40% — самолёт, 60% — залог потерян
+export function story_scam(rnd) {
+  if (!storyOpen(FINAL_ID) || save.story.final || save.money < SCAM.deposit) return null;
+  save.money -= SCAM.deposit;
+  const win = (rnd == null ? Math.random() : rnd) < SCAM.chance;
+  let plane = '', cash = 0, text = SCAM.lose;
+  if (win) {
+    const free = SCAM.prizeIds.filter(id => !save.owned.includes(id));
+    if (free.length) { plane = free[Math.floor(Math.random() * free.length)]; save.owned.push(plane); text = SCAM.win; }
+    else { cash = PL_BY.b77w.price; save.money += cash; text = SCAM.winCash; }
+  }
+  save.story.final = win ? 'win' : 'lose';
+  save.story.done[FINAL_ID] = { ok: true, got: [], scam: true };
+  return { win, plane, planeName: plane ? PL_BY[plane].name : '', cash, cashText: fmtRub(cash), text, money: save.money, moneyText: fmtRub(save.money), deposit: SCAM.deposit };
+}
+export function sim_dbg_info() { const f = F; return f ? { plane: f.p.id, pax: f.pax, ev: f.evq.map(e => e.id), from: f.fromAp.id, to: f.toAp.id, manual: !f.assist.auto, cfg: f.assist.config, tod: f.tod } : null; }
