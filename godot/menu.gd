@@ -107,7 +107,6 @@ func _render():
 		"school": _school()
 		"story": _story()
 		"story_m": _story_m()
-		"story_scam": _story_scam()
 		"pre": _pre()
 		"records": _records()
 		"settings": _settings()
@@ -528,7 +527,6 @@ func _school():
 var story_id := 1
 var story_sc := 0
 var story_confirm := false
-var story_res = {}
 func _story():
 	var L = Sim.g("story_list")
 	var b := _frame("Сюжет: «Аэро-Норд»", "hub")
@@ -572,44 +570,12 @@ func _story_m():
 	if not bool(I.final):
 		var go := _gold_btn("ЛЕТЕТЬ ✈", func(): close(); start_flight.emit("", "S:" + str(int(I.id))), 32); go.custom_minimum_size = Vector2(0, 76); b.add_child(go)
 		return
-	var sc_i = I.scam
-	var st = sc_i.state
+	var st = I.finalState
 	if st == null or str(st) == "safe":
-		if str(st) == "safe": b.add_child(_lbl("Вы выбрали спокойный рейс. Его можно повторять (награда 25%).", 20, Color(0.8, 0.9, 1)))
-		var go2 := _gold_btn("ЛЕТЕТЬ: спокойный рейс", func(): close(); start_flight.emit("", "S:" + str(int(I.id))), 30); go2.custom_minimum_size = Vector2(0, 76); b.add_child(go2)
-	if st == null:
-		b.add_child(_lbl("Или рискнуть", 26, Color(1, 0.6, 0.5)))
-		b.add_child(_lbl(str(sc_i.intro), 20, Color(1, 0.85, 0.8)))
-		b.add_child(_lbl("Залог %s. Шанс получить самолёт — %d%%, шанс потерять залог — %d%%. Спокойный рейс и сделку выбрать одновременно нельзя. У вас: %s." % [str(sc_i.depositText), int(round(float(sc_i.chance) * 100.0)), 100 - int(round(float(sc_i.chance) * 100.0)), str(sc_i.moneyText)], 20, Color(1, 0.8, 0.7)))
-		if not story_confirm:
-			var sbn := _btn("☎  Позвонить Ленцу", func(): story_confirm = true; _render(), 26); sbn.disabled = not bool(sc_i.can); b.add_child(sbn)
-			if not bool(sc_i.can): b.add_child(_lbl("Не хватает денег на залог.", 18, Color(1, 0.6, 0.5)))
-		else:
-			b.add_child(_lbl("Вы точно хотите отдать залог %s?" % str(sc_i.depositText), 24, Color(1, 0.5, 0.4)))
-			var rr := _row(); b.add_child(rr)
-			var yes := _btn("Да, рискнуть", func(): story_res = Sim.g("story_scam"); Sim.persist(); story_confirm = false; scr = "story_scam"; _render(), 24); yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL; rr.add_child(yes)
-			var no := _gold_btn("Нет, не стоит", func(): story_confirm = false; _render(), 24); no.size_flags_horizontal = Control.SIZE_EXPAND_FILL; no.custom_minimum_size = Vector2(0, 58); rr.add_child(no)
-	elif str(st) != "safe":
-		b.add_child(_lbl("Вы уже сделали выбор в финале.", 22, Color(0.8, 0.9, 1)))
-
-func _story_scam():
-	var res = story_res
-	var b := _frame("Звонок Ленцу", "story")
-	if res == null or not (res is Dictionary):
-		b.add_child(_lbl("Сделка уже состоялась.", 22)); return
-	if bool(res.win):
-		b.add_child(_lbl("ПОВЕЗЛО!", 44, Color(1, 0.88, 0.3)))
-		b.add_child(_lbl(str(res.text), 24))
-		if str(res.plane) != "": b.add_child(_lbl("Ваш новый самолёт: %s. Он уже в ангаре." % str(res.planeName), 28, Color(0.5, 1, 0.6)))
-		else: b.add_child(_lbl("Выплата: +%s" % str(res.cashText), 28, Color(0.5, 1, 0.6)))
+		if str(st) == "safe": b.add_child(_lbl("Вы уже сделали выбор в финале. Рейс можно повторять (награда 25%).", 20, Color(0.8, 0.9, 1)))
+		var go2 := _gold_btn("ЛЕТЕТЬ ✈", func(): close(); start_flight.emit("", "S:" + str(int(I.id))), 32); go2.custom_minimum_size = Vector2(0, 76); b.add_child(go2)
 	else:
-		b.add_child(_lbl("ОБМАН", 44, Color(1, 0.4, 0.35)))
-		b.add_child(_lbl(str(res.text), 24))
-		b.add_child(_lbl("Потеряно: %s" % _rub(res.deposit), 28, Color(1, 0.6, 0.55)))
-	b.add_child(_lbl("Баланс: %s" % str(res.moneyText), 24, Color(1, 0.9, 0.5)))
-	var r2 := _row(); b.add_child(r2)
-	var bh := _btn("В меню", func(): scr = "hub"; _render()); bh.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(bh)
-	var bs := _btn("К сюжету", func(): story_sc = -1; scr = "story"; _render()); bs.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(bs)
+		b.add_child(_lbl("Финал пройден: вы сделали свой выбор, и он необратим.", 22, Color(0.8, 0.9, 1)))
 
 # ---------- тренажёр ЧП ----------
 func _drill():

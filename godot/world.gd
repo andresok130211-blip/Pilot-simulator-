@@ -1891,7 +1891,7 @@ func _fighters_tick(s: Dictionary, delta: float) -> void:
 			roll = sd * 50.0 * minf(q * 3.0, 1.0)
 		fn.position = pos; fn.rotation_degrees = Vector3(0, 0, roll)
 	# предупредительная очередь трассерами, если игрок игнорирует перехват
-	var shoot := a > 100.0 and lv < 0.0
+	var shoot := (a > 100.0 or int((ic as Dictionary).get("hj", 0)) == 1) and lv < 0.0
 	if shoot and tracers.is_empty():
 		var tm := StandardMaterial3D.new(); tm.albedo_color = Color(1, 0.35, 0.1); tm.emission_enabled = true; tm.emission = Color(1, 0.3, 0.05); tm.emission_energy_multiplier = 5.0; tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		for i in range(8):

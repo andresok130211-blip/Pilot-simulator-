@@ -111,7 +111,7 @@ export function sim_state() {
     c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, atOn: c.atOn, apAlt: c.apAlt, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
     warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text), hint: f.assist.hints && !f.done ? f.hint() : '',
     tut: { cold: !!f.cold, clr: !!f.clrTo, lined: !!f.lined, gate: !!(f.gate && f.gate.done), td: !!f.td, tx: !!f.taxiOps, hold: !!f.hold, vec: !!f.vecLeg, tod: Math.round(f.todDist ? f.todDist() : 0) },
-    fx: { turb: f.fx.turb || 0, flash: f.fx.flash || 0, g1: f.fx.gearOne || 0, tire: f.fx.tire || 0, slide: f.fx.slide || 0, icp: f.fx.icp ? { a: f.fx.icp.a, lv: f.fx.icp.lv } : null },
+    fx: { turb: f.fx.turb || 0, flash: f.fx.flash || 0, g1: f.fx.gearOne || 0, tire: f.fx.tire || 0, slide: f.fx.slide || 0, icp: f.fx.icp ? { a: f.fx.icp.a, lv: f.fx.icp.lv, hj: f.fx.icp.hj || 0 } : null },
     ev: ev ? { title: ev.title, steps: ev.steps.map(s => ({ t: s.t, done: !!s.done })) } : null, evBtns: f.evBtns().map(b => ({ k: b.k, t: b.t })),
     wx: { dir: f.wx.dir, spd: f.wx.spd, vis: f.wx.vis, rain: f.wx.rain, temp: f.wx.temp, qnh: f.wx.qnh },
     rw0: { lat: rw0[0], lon: rw0[1], len: f.fromAp.rwy, id: f.fromAp.id }, rw1: { lat: rw1[0], lon: rw1[1], len: f.toAp.rwy, id: f.toAp.id },
@@ -279,6 +279,7 @@ export function game_begin(to, drill, kind, id, pf) {
     copilot: save.copilot, fatigue: storyCur ? 0 : (save.fatigue || 0), assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tod, recAlt: recommendedCruise(c.km) });
   if (F.cold) { F.gate.done = true; F.gate.board = F.gate.fuel = F.gate.bags = 1; }
   if (lessonCur) { F.assist.auto = lessonCur.auto; F.assist.config = lessonCur.config; }
+  if (storyCur && storyCur.id === FINAL_ID && !save.story.final) F.scamOn = true;
   if (storyCur) { if (storyCur.o.manual) F.assist.auto = false; if (storyCur.o.noCfg) F.assist.config = false; }
   F.daily = dailyKey;
   F.flaps0 = 2; F.c.flaps = 2; F.flapAct = 2; F.c.brake = true; F.c.thr = 0;
@@ -342,6 +343,19 @@ function storyOpen(id) { return id === 1 || !!(storyDone(id - 1) && storyDone(id
 const WX_LBL = ['штиль', 'обычная', 'сложная'], TOD_LBL = ['день', 'закат', 'ночь'];
 // итог миссии: проверка условий, награда, опыт, запись прогресса; подменяет финансы рейса (расходы платит компания)
 function storyResult(m, r, f) {
+  // финал: угон по предложению мошенников
+  if (m.id === FINAL_ID && f.scam === 'yes') {
+    const prev = storyDone(m.id);
+    if (f.hijackWin || f.shot) {
+      const win = !!f.hijackWin, pay = win ? SCAM.pay : 0, xp = win ? 200 : 0;
+      save.story.final = win ? 'win' : 'lose'; save.story.done[m.id] = { ok: true, got: [], scam: true, n: 1 };
+      save.money += pay; save.xp += xp;
+      r.revenue = pay; r.fuelCost = 0; r.ops = 0; r.fee = 0; r.repair = 0; r.net = pay; r.xp = xp; r.bonus = 0;
+      return { id: m.id, title: m.t, ok: win, first: true, pay, xp, goals: [{ t: 'Согласиться на угон самолёта', ok: true }, { t: 'Уцелеть при перехвате истребителями (шанс 35%)', ok: win }], text: win ? SCAM.win : SCAM.lose, next: 0, last: true, finalEnd: true };
+    }
+    r.revenue = 0; r.fuelCost = 0; r.ops = 0; r.fee = 0; r.repair = 0; r.net = 0; r.xp = 0; r.bonus = 0;
+    return { id: m.id, title: m.t, ok: false, first: !(prev && prev.ok), pay: 0, xp: 0, goals: [{ t: 'Выполнить уговор: уйти с маршрута и уцелеть', ok: false }], text: r.kind === 'ok' ? SCAM.noShow : m.lose, next: 0, last: false };
+  }
   const must = (m.must || []).map(g => ({ t: g.t, ok: goalOk(g, r, f) }));
   const ok = r.kind === 'ok' && must.every(g => g.ok);
   const bon = (m.bonus || []).map(g => ({ t: g.t, ok: ok && goalOk(g, r, f), bonus: true }));
@@ -377,22 +391,6 @@ export function story_info(id) {
     from: A.id, fromName: A.city + ' (' + A.name + ')', to: B.id, toName: B.city + ' (' + B.name + ')', km: Math.round(km), eta: etaMin(km),
     wx: WX_LBL[m.o.wx || 0], tod: TOD_LBL[m.o.tod || 0], winter: m.o.season === 2, load: Math.round((m.o.load || 0.8) * 100), events: evs, manual: !!m.o.manual, noCfg: !!m.o.noCfg,
     must: (m.must || []).map(g => g.t), bonus: m.bonus.map((g, i) => ({ t: g.t, got: got.includes(i) })), pay: m.pay, payText: fmtRub(m.pay), replay: Math.round(m.pay * 0.25), replayText: fmtRub(Math.round(m.pay * 0.25)),
-    bonusPay: Math.round(m.pay * 0.15), open: storyOpen(m.id), done, win: m.win, final: m.id === FINAL_ID,
-    scam: m.id === FINAL_ID ? { deposit: SCAM.deposit, depositText: fmtRub(SCAM.deposit), chance: SCAM.chance, intro: SCAM.intro, can: save.money >= SCAM.deposit && !save.story.final, state: save.story.final, money: save.money, moneyText: fmtRub(save.money) } : null };
-}
-// финал: сделка с Ленцем. 40% — самолёт, 60% — залог потерян
-export function story_scam(rnd) {
-  if (!storyOpen(FINAL_ID) || save.story.final || save.money < SCAM.deposit) return null;
-  save.money -= SCAM.deposit;
-  const win = (rnd == null ? Math.random() : rnd) < SCAM.chance;
-  let plane = '', cash = 0, text = SCAM.lose;
-  if (win) {
-    const free = SCAM.prizeIds.filter(id => !save.owned.includes(id));
-    if (free.length) { plane = free[Math.floor(Math.random() * free.length)]; save.owned.push(plane); text = SCAM.win; }
-    else { cash = PL_BY.b77w.price; save.money += cash; text = SCAM.winCash; }
-  }
-  save.story.final = win ? 'win' : 'lose';
-  save.story.done[FINAL_ID] = { ok: true, got: [], scam: true };
-  return { win, plane, planeName: plane ? PL_BY[plane].name : '', cash, cashText: fmtRub(cash), text, money: save.money, moneyText: fmtRub(save.money), deposit: SCAM.deposit };
+    bonusPay: Math.round(m.pay * 0.15), open: storyOpen(m.id), done, win: m.win, final: m.id === FINAL_ID, finalState: m.id === FINAL_ID ? save.story.final : null };
 }
 export function sim_dbg_info() { const f = F; return f ? { plane: f.p.id, pax: f.pax, ev: f.evq.map(e => e.id), from: f.fromAp.id, to: f.toAp.id, manual: !f.assist.auto, cfg: f.assist.config, tod: f.tod } : null; }
