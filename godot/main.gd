@@ -108,6 +108,12 @@ func _args() -> bool:
 		elif s.begins_with("--endat="): endat = float(s.substr(8))
 		elif s.begins_with("--screen="): screen_arg = s.substr(9)
 	for s in a:
+		if s.begins_with("--storydone="):
+			var dn := {}
+			for k in range(1, int(s.substr(12)) + 1): dn[str(k)] = {"ok": true, "got": []}
+			Sim.g("game_opt", "\"story\",%s" % JSON.stringify({"done": dn, "final": null}))
+	for s in a:
+		if s.begins_with("--story="): _start("", "S:" + s.substr(8)); return true
 		if s.begins_with("--lesson="): _start("", "L:" + s.substr(9)); return true
 		if s == "--daily": _start("", "D:"); return true
 		if s == "--tutorial": _tutorial_flight(); return true
