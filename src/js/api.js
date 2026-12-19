@@ -148,7 +148,8 @@ export function sim_debug(o) {
   if (o.div) { const l = f.altList(), a = l.find(z => z.ok) || l[0]; if (a) f.divertTo(a.w); }
 }
 
-// ======================= карьера (то же, что в main.js, без DOM) ================const RANKS = [['Курсант', 0], ['Второй пилот', 500], ['Пилот', 1500], ['Командир', 3500], ['Капитан-инструктор', 7000], ['Легенда авиации', 15000]];
+// ======================= карьера (то же, что в main.js, без DOM) =======================
+const RANKS = [['Курсант', 0], ['Второй пилот', 500], ['Пилот', 1500], ['Командир', 3500], ['Капитан-инструктор', 7000], ['Легенда авиации', 15000]];
 function rankOf(xp) { let i = 0; for (let k = 0; k < RANKS.length; k++) if (xp >= RANKS[k][1]) i = k; const nx = RANKS[i + 1]; return { name: RANKS[i][0], i, next: nx ? nx[0] : null, from: RANKS[i][1], to: nx ? nx[1] : RANKS[i][1], pct: nx ? (xp - RANKS[i][1]) / (nx[1] - RANKS[i][1]) : 1 }; }
 const save = { money: 0, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
 let contractCur = null, lastResult = null, applied = false;
@@ -160,7 +161,6 @@ export function game_load(json) {
   save.stat = Object.assign({ maxKm: 0, streak: 0, best: 0, min: 0 }, save.stat || {});
   // ВЕРСИЯ «ВСЁ ОТКРЫТО»: все самолёты куплены, много денег, максимальные экипажи
   save.owned = PLANES.map(p => p.id); save.money = Math.max(save.money, 5e9); save.crews = 5; save.rep = Math.max(save.rep, 100);
-=======
   save.story = Object.assign({ done: {}, final: null }, save.story || {}); if (!save.story.done) save.story.done = {};
   if (!AP_BY[save.loc]) save.loc = 'SVO';
   if (!PL_BY[save.plane] || !fleetIds().includes(save.plane)) save.plane = save.owned[0] || 'ssj';
