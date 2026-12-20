@@ -410,12 +410,12 @@ func _bind_lever(m: Node3D, ids: Array, act: String, label: String, base := 0.25
 	l.free()
 	return it
 
-func _levers_real(m: Node3D) -> bool:
-	var ok := true
-	ok = not _bind_lever(m, [2724, 2723], "gear", "ШАССИ", 0.5).is_empty() and ok
-	ok = not _bind_lever(m, [1320, 1319], "fl", "ЗАКРЫЛКИ").is_empty() and ok
-	ok = not _bind_lever(m, [1186, 1185], "brake", "СТОЯН.ТОРМ").is_empty() and ok
-	return ok
+func _levers_real(m: Node3D) -> Dictionary:
+	return {
+		"gear": not _bind_lever(m, [2724, 2723], "gear", "ШАССИ", 0.5).is_empty(),
+		"fl": not _bind_lever(m, [1320, 1319], "fl", "ЗАКРЫЛКИ").is_empty(),
+		"brake": not _bind_lever(m, [1186, 1185], "brake", "СТОЯН.ТОРМ").is_empty()
+	}
 
 func _build_787() -> void:
 	var m: Node3D = (load("res://assets/planes/B787_cockpit.glb") as PackedScene).instantiate()
@@ -480,14 +480,18 @@ func _build_787() -> void:
 	_lab_on = true
 	_eng_strip(m, Vector3(0.0, 0.4, -1.4), -70.0, 1.0)
 	_lab_on = false
-	# шасси, закрылки и стояночный тормоз — настоящие рычаги модели
-	if not _levers_real(m):
+	# Если в конкретной GLB нет собственного рычага, добавляем только отсутствующий орган управления.
+	var lever_ok := _levers_real(m)
+	if not bool(lever_ok.gear):
 		var gp := _pad(m, Vector3(0.0, 0.64, -2.03), 0.0)
 		_push(gp, Vector3(0, 0, 0), Vector2(0.085, 0.045), Color(0.34, 0.16, 0.14), "gear", "ШАССИ", Color(0.3, 1.0, 0.45))
+	if not bool(lever_ok.brake) or not bool(lever_ok.fl):
 		var pd := _pad(m, Vector3(0.0, 0.575, -1.32), -75.0)
-		_push(pd, Vector3(-0.16, 0, 0), Vector2(0.085, 0.045), Color(0.34, 0.16, 0.14), "brake", "СТОЯН.", Color(1.0, 0.45, 0.2))
-		_push(pd, Vector3(0.0, 0, 0), Vector2(0.085, 0.045), Color(0.2, 0.22, 0.27), "fl-", "ЗАКР. −", Color(0.3, 1.0, 0.45))
-		_push(pd, Vector3(0.16, 0, 0), Vector2(0.085, 0.045), Color(0.2, 0.22, 0.27), "fl+", "ЗАКР. +", Color(0.3, 1.0, 0.45))
+		if not bool(lever_ok.brake):
+			_push(pd, Vector3(-0.16, 0, 0), Vector2(0.085, 0.045), Color(0.34, 0.16, 0.14), "brake", "СТОЯН.", Color(1.0, 0.45, 0.2))
+		if not bool(lever_ok.fl):
+			_push(pd, Vector3(0.0, 0, 0), Vector2(0.085, 0.045), Color(0.2, 0.22, 0.27), "fl-", "ЗАКР. −", Color(0.3, 1.0, 0.45))
+			_push(pd, Vector3(0.16, 0, 0), Vector2(0.085, 0.045), Color(0.2, 0.22, 0.27), "fl+", "ЗАКР. +", Color(0.3, 1.0, 0.45))
 	_lab_on = false
 	_lights_in()
 	_pilots_glb()
