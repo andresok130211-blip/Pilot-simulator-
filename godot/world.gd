@@ -93,8 +93,8 @@ func _build_env(tod: int):
 	sky.sky_material = sky_mat; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.fog_enabled = true; env.fog_density = 0.00003; env.fog_sky_affect = 0.0
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.25; env.tonemap_white = 8.0
-	env.adjustment_enabled = true; env.adjustment_saturation = 1.05; env.adjustment_contrast = 1.08
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.08; env.tonemap_white = 6.5
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.10
 	we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); add_child(sun)
 	var gfx := ConfigFile.new(); gfx.load("user://gfx.cfg")
@@ -166,7 +166,8 @@ func set_quality(q: int) -> void:
 	for d in get_tree().get_nodes_in_group("det"): (d as Node3D).visible = q >= 1
 	for i in range(cloud_nodes.size()): cloud_nodes[i].visible = (q >= 1 or i == 0) and not (q >= 3 and i == 0)
 	get_viewport().msaa_3d = Viewport.MSAA_4X if q >= 2 else Viewport.MSAA_DISABLED
-	sun.directional_shadow_max_distance = 320.0 if q >= 2 else 220.0
+	sun.directional_shadow_max_distance = 420.0 if q >= 2 else 220.0
+	RenderingServer.directional_shadow_atlas_set_size(4096 if q >= 2 else 2048, true)
 	Engine.max_fps = 30 if q == 0 else 60
 	mat.set_shader_parameter("lite", 1.0 if q == 0 else 0.0)
 
