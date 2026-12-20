@@ -1100,8 +1100,15 @@ func _yokes_seats() -> void:
 		var tm := TorusMesh.new(); tm.inner_radius = 0.1; tm.outer_radius = 0.118; tm.rings = 18; tm.ring_segments = 8
 		var ti := MeshInstance3D.new(); ti.mesh = tm; ti.material_override = _mat(Color(0.06, 0.06, 0.07)); ti.rotation_degrees = Vector3(90, 0, 0); y.add_child(ti)
 		var hub := MeshInstance3D.new(); var hm2 := CylinderMesh.new(); hm2.top_radius = 0.035; hm2.bottom_radius = 0.035; hm2.height = 0.06; hub.mesh = hm2; hub.material_override = _mat(dk); hub.rotation_degrees = Vector3(90, 0, 0); y.add_child(hub)
+		# Центральная накладка ступицы и металлический обод.
+		var badge := MeshInstance3D.new(); var badge_mesh := CylinderMesh.new(); badge_mesh.top_radius = 0.022; badge_mesh.bottom_radius = 0.022; badge_mesh.height = 0.008
+		badge.mesh = badge_mesh; badge.material_override = _mat(Color(0.28, 0.31, 0.36)); badge.rotation_degrees = Vector3(90, 0, 0); badge.position = Vector3(0, -0.034, 0); y.add_child(badge)
 		for sx2 in [-1.0, 1.0]:
 			var gp := MeshInstance3D.new(); var gm := BoxMesh.new(); gm.size = Vector3(0.025, 0.07, 0.03); gp.mesh = gm; gp.material_override = _mat(Color(0.05, 0.05, 0.06)); gp.position = Vector3(sx2 * 0.118, 0.0, 0.0); y.add_child(gp)
+			# Небольшие рифлёные накладки на рукоятках для хвата.
+			for grip_line in range(3):
+				var rib := MeshInstance3D.new(); var rib_mesh := BoxMesh.new(); rib_mesh.size = Vector3(0.027, 0.008, 0.032)
+				rib.mesh = rib_mesh; rib.material_override = _mat(Color(0.16, 0.17, 0.19)); rib.position = Vector3(sx2 * 0.118, -0.018 + grip_line * 0.018, 0.017); y.add_child(rib)
 			var bt := MeshInstance3D.new(); var bb2 := BoxMesh.new(); bb2.size = Vector3(0.012, 0.012, 0.012); bt.mesh = bb2; bt.material_override = _mat(Color(0.9, 0.9, 0.2)); bt.position = Vector3(sx2 * 0.118, 0.025, 0.02); y.add_child(bt)
 		yokes.append(y)
 
