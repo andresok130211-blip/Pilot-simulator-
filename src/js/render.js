@@ -1361,12 +1361,13 @@ function drawAircraft(f, pal, t) {
     const settle = f.td ? Math.exp(-age * 2.8) : 0;
     const compression = clamp((f.gearBounce || 0) * 0.75 + settle * 0.045, -0.10, 0.10);
     const wheelPhase = t * Math.max(0, f.v || 0) * 1.7;
+    const S2 = { x: 0, y: 0, f: 0 };
     const line3 = (a, b, color, width) => {
       const A = [0,0,0], B = [0,0,0];
       tr(a[0], a[1], a[2], A); tr(b[0], b[1], b[2], B);
-      if (!toScreen(A[0], A[1], A[2], SP) || !toScreen(B[0], B[1], B[2], SQ)) return;
+      if (!toScreen(A[0], A[1], A[2], SP) || !toScreen(B[0], B[1], B[2], S2)) return;
       ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, width * U); ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(SP.x, SP.y); ctx.lineTo(SQ.x, SQ.y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(SP.x, SP.y); ctx.lineTo(S2.x, S2.y); ctx.stroke();
     };
     const wheel = (x, y, z, radius, phase) => {
       const pts = [];
