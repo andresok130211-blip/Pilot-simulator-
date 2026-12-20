@@ -542,11 +542,13 @@ func _beluga_prepare(inst: Node3D) -> void:
 				close_clip = str(anim_name)
 			elif label.contains("open") or open_clip == "":
 				open_clip = str(anim_name)
-		ap.autoplay = ""
-		ap.stop()
 		if close_clip != "":
+			ap.autoplay = ""
+			ap.stop()
 			beluga_door_tracks.append({"player": ap, "clip": close_clip, "reverse": false})
 		elif open_clip != "":
+			ap.autoplay = ""
+			ap.stop()
 			beluga_door_tracks.append({"player": ap, "clip": open_clip, "reverse": true})
 	if beluga_door_tracks.is_empty():
 		push_warning("Beluga: в GLB не найден клип анимации грузового люка; автоматическое закрытие недоступно.")
