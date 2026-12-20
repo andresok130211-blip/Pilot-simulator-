@@ -1038,6 +1038,16 @@ func _side_consoles() -> void:
 		_knob(sp, Vector3(-0.2 * sgn, 0.06, 0), "WINDOW", 3, "", 0.018, 1)
 		for i in range(6): _push(sp, Vector3(0.02 + i * 0.045 * sgn, 0.06, 0), Vector2(0.03, 0.02), Color(0.25, 0.26, 0.3), "", ["VENT", "HEAT", "SHADE", "SLIDE", "OXY", "TEST"][i])
 		for i in range(5): _tog(sp, Vector3(-0.1 + i * 0.05, -0.04, 0), ["MAP", "PA", "INT", "CALL", "ACP"][i], "", i % 2 == 0)
+		# Защитная окантовка бокового пульта и утопленные крепёжные винты.
+		var trim := Color(0.38, 0.41, 0.46)
+		for yy in [-0.145, 0.145]:
+			_sb(sp.transform * _xf(Vector3(0, yy, 0.006)), Vector3(0.68, 0.004, 0.004), trim)
+		for xx in [-0.345, 0.345]:
+			_sb(sp.transform * _xf(Vector3(xx, 0, 0.006)), Vector3(0.004, 0.29, 0.004), trim)
+		for xx in [-0.325, 0.325]:
+			for yy in [-0.125, 0.125]:
+				_sc(sp.transform * _xf(Vector3(xx, yy, 0.009), Vector3(90, 0, 0)), 0.004, 0.0018, Color(0.66, 0.68, 0.72))
+				_sb(sp.transform * _xf(Vector3(xx, yy, 0.010)), Vector3(0.0045, 0.0008, 0.0008), Color(0.13, 0.14, 0.16))
 		# тиллер
 		var tl := _panel(Vector3(x - sgn * 0.12, -0.55, -0.25), Vector3(-sgn * 0.5, 0.7, 0.5), Vector3(0, 1, -0.5), Vector2(0.12, 0.12), md)
 		var tk := _knob(tl, Vector3(0, 0.0, 0), "TILLER", 3, "", 0.03, 1)
