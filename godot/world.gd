@@ -1367,10 +1367,10 @@ func _taxiway_connector(st: SurfaceTool, x: float, z0: float, z1: float, width: 
 	_quad(st, x - 0.22, x + 0.22, z0, z1, y, yellow)
 	# Линия ожидания расположена перед кромкой ВПП, поперёк рулёжной дорожки.
 	var hx := x - width * 0.5
-	_quad(st, hx, hx + 0.18, z0 - 8.0, z0 - 7.5, y + 0.01, yellow)
-	_quad(st, hx, hx + 0.18, z0 - 5.5, z0 - 5.0, y + 0.01, yellow)
-	_quad(st, x + width * 0.5 - 0.18, x + width * 0.5, z0 - 8.0, z0 - 7.5, y + 0.01, yellow)
-	_quad(st, x + width * 0.5 - 0.18, x + width * 0.5, z0 - 5.5, z0 - 5.0, y + 0.01, yellow)
+	_quad(st, hx, hx + 0.18, z0 + 7.5, z0 + 8.0, y + 0.01, yellow)
+	_quad(st, hx, hx + 0.18, z0 + 5.0, z0 + 5.5, y + 0.01, yellow)
+	_quad(st, x + width * 0.5 - 0.18, x + width * 0.5, z0 + 7.5, z0 + 8.0, y + 0.01, yellow)
+	_quad(st, x + width * 0.5 - 0.18, x + width * 0.5, z0 + 5.0, z0 + 5.5, y + 0.01, yellow)
 
 # Стандартная разметка ВПП: покрытие 45 м, обочины до 60 м, пороги,
 # осевая, точки прицеливания и зоны приземления. Все размеры — в метрах.
