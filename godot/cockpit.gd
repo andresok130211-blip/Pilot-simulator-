@@ -607,8 +607,10 @@ func _glb_fix(m: Node) -> void:
 	for mi in _meshes(m):
 		var me := (mi as MeshInstance3D).mesh
 		if me == null: continue
-		for i in range(me.get_surface_count()):			var mt := me.surface_get_material(i)
-			if mt is StandardMaterial3D and (str(mt.resource_name).contains("dash") or str(mt.resource_name).contains("standed_2") or str(mt.resource_name).contains("black_leather")):				var nm := (mt as StandardMaterial3D).duplicate() as StandardMaterial3D
+		for i in range(me.get_surface_count()):
+			var mt := me.surface_get_material(i)
+			if mt is StandardMaterial3D and (str(mt.resource_name).contains("dash") or str(mt.resource_name).contains("standed_2") or str(mt.resource_name).contains("black_leather")):
+				var nm := (mt as StandardMaterial3D).duplicate() as StandardMaterial3D
 				nm.albedo_texture = null
 				var rn := str(mt.resource_name)
 				nm.albedo_color = adash if rn.contains("dash") else ((Color(0.3, 0.34, 0.42) * (adash * 3.2 + Color(0.2, 0.2, 0.2)).lerp(Color.WHITE, 0.5)) if rn.contains("standed_2") else adash.lerp(Color(0.2, 0.22, 0.28), 0.5))
@@ -1370,8 +1372,11 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			"spda": it["on"] = c.get("spdSel") != null
 			"start": it["on"] = (float(s.eng[0]) > 0.5 and float(s.eng[1]) > 0.5) or fmod(tt, 1.0) < 0.5
 			"ext":
-				var fl := false				for al in s.alerts: if str(al).begins_with("ПОЖАР"): fl = true
-				it["on"] = fl and fmod(tt, 0.6) < 0.3
+				var fire_alert := false
+				for al in s.get("alerts", []):
+					if str(al).begins_with("ПОЖАР"):
+						fire_alert = true
+				it["on"] = fire_alert and fmod(tt, 0.6) < 0.3
 		if it.has("hot") and not act in ["appr", "nav"]: pass
 		if it.has("flash"): it["on"] = warn and fmod(tt, 0.8) < 0.4
 		if kind == "push":
@@ -1398,7 +1403,8 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			var tg := 0.0
 			match act:
 				"gear": tg = 0.0 if c.gear else 0.7
-				"brake": tg = -0.6 if c.brake else 0.0				"fl": tg = float(c.flaps) * -0.12
+				"brake": tg = -0.6 if c.brake else 0.0
+				"fl": tg = float(c.flaps) * -0.12
 			it["ang"] = lerpf(float(it.ang), tg, minf(1.0, dt * 8.0))
 			n.transform.basis = (it.b0 as Basis) * Basis(it.get("axis", Vector3.RIGHT) as Vector3, float(it.ang))
 		elif kind == "mknob":
