@@ -917,6 +917,15 @@ func _pedestal() -> void:
 		var cm := BoxMesh.new(); cm.size = Vector3(0.016, 0.012, 0.13)
 		var arm := MeshInstance3D.new(); arm.mesh = cm; arm.material_override = _mat(Color(0.12, 0.12, 0.13)); arm.position = Vector3(0, 0.0, 0.0); piv.add_child(arm)
 		var kn := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.02; sm.height = 0.04; kn.mesh = sm; kn.material_override = _mat(Color(0.06, 0.06, 0.07)); kn.position = Vector3(0, 0.0, -0.07); piv.add_child(kn)
+		# Металлическая втулка у основания и фактурные насечки на рукоятке тяги.
+		var collar := MeshInstance3D.new(); var collar_mesh := CylinderMesh.new()
+		collar_mesh.top_radius = 0.012; collar_mesh.bottom_radius = 0.012; collar_mesh.height = 0.018; collar_mesh.radial_segments = 12
+		collar.mesh = collar_mesh; collar.material_override = _mat(Color(0.48, 0.5, 0.54)); collar.position = Vector3(0, 0.0, -0.025); collar.rotation_degrees = Vector3(90, 0, 0); piv.add_child(collar)
+		for groove in range(3):
+			var grip_line := MeshInstance3D.new(); var line_mesh := BoxMesh.new()
+			line_mesh.size = Vector3(0.022, 0.003, 0.003); grip_line.mesh = line_mesh
+			grip_line.material_override = _mat(Color(0.28, 0.29, 0.32))
+			grip_line.position = Vector3(0, -0.012 + groove * 0.012, -0.07); piv.add_child(grip_line)
 		thr_lev.append(piv)
 		_item(piv, "lever", "", Vector3(0.03, 0.04, 0.09), Vector3(0, 0, -0.04))
 	_push(top, Vector3(-0.04, 0.005, 0.07), Vector2(0.03, 0.02), Color(0.7, 0.7, 0.72), "ga", "TO/GA")
