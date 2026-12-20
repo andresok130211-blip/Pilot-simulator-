@@ -995,13 +995,29 @@ func _pedestal() -> void:
 	# радио и связь
 	var rp := _panel(Vector3(0, -0.545, 0.55), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector2(0.34, 0.3), md)
 	_sb(rp.transform * _xf(Vector3(0, 0.1, 0.0)), Vector3(0.28, 0.04, 0.004), Color(0, 0, 0))
+	# Металлическая рамка дисплея радиостанции и винты крепления.
+	var radio_edge := Color(0.48, 0.51, 0.56)
+	for side in [-1.0, 1.0]:
+		_sb(rp.transform * _xf(Vector3(side * 0.143, 0.1, 0.003)), Vector3(0.004, 0.046, 0.004), radio_edge)
+		_sb(rp.transform * _xf(Vector3(0, 0.122 * side + 0.1, 0.003)), Vector3(0.29, 0.004, 0.004), radio_edge)
+	for side in [-1.0, 1.0]:
+		for yy in [0.085, 0.115]:
+			_sc(rp.transform * _xf(Vector3(side * 0.136, yy, 0.006), Vector3(90, 0, 0)), 0.0025, 0.0015, Color(0.72, 0.74, 0.78))
 	mcp["com"] = _lab(rp, "118.100    121.500", Vector3(-0.065, 0.113, 0), 0.015, Color(1.0, 0.55, 0.15))
 	var ra := _push(rp, Vector3(-0.1, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "radio", "RADIO"); ra["lit_on"] = false
 	_push(rp, Vector3(0.0, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "", "XFER"); _push(rp, Vector3(0.1, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "", "TEST")
 	_knob(rp, Vector3(-0.1, 0.0, 0), "COM", 4, "", 0.016, 1); _knob(rp, Vector3(0.1, 0.0, 0), "NAV", 4, "", 0.016, 1); _knob(rp, Vector3(0.0, 0.0, 0), "VOL", 5, "", 0.014, 3)
 	for i in range(8): _push(rp, Vector3(-0.115 + i * 0.033, -0.06, 0), Vector2(0.024, 0.016), Color(0.25, 0.26, 0.3), "", ["VHF1", "VHF2", "HF", "INT", "CAB", "PA", "NAV", "ADF"][i], Color(0.3, 1, 0.5), i < 2)
 	var xp := _panel(Vector3(0, -0.545, 0.88), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector2(0.34, 0.2), md)
-	_sb(xp.transform * _xf(Vector3(0, 0.05, 0.0)), Vector3(0.14, 0.036, 0.004), Color(0, 0, 0)); _lab(xp, "XPNDR 2000", Vector3(-0.06, 0.06, 0), 0.015, Color(1, 0.55, 0.15))
+	_sb(xp.transform * _xf(Vector3(0, 0.05, 0.0)), Vector3(0.14, 0.036, 0.004), Color(0, 0, 0))
+	# Окантовка окна транспондера и контрастная маркировка блока.
+	var xp_edge := Color(0.48, 0.51, 0.56)
+	for side in [-1.0, 1.0]:
+		_sb(xp.transform * _xf(Vector3(side * 0.073, 0.05, 0.003)), Vector3(0.004, 0.041, 0.004), xp_edge)
+		_sb(xp.transform * _xf(Vector3(0, 0.05 + side * 0.02, 0.003)), Vector3(0.15, 0.004, 0.004), xp_edge)
+	for side in [-1.0, 1.0]:
+		_sc(xp.transform * _xf(Vector3(side * 0.066, 0.05 + side * 0.014, 0.006), Vector3(90, 0, 0)), 0.0024, 0.0015, Color(0.72, 0.74, 0.78))
+	_lab(xp, "XPNDR 2000", Vector3(-0.06, 0.06, 0), 0.015, Color(1, 0.55, 0.15))
 	for i in range(8): _push(xp, Vector3(-0.115 + i * 0.033, -0.02, 0), Vector2(0.024, 0.016), Color(0.25, 0.26, 0.3), "", str(i))
 	_knob(xp, Vector3(-0.12, -0.07, 0), "MODE", 5, "", 0.013, 2); _tog(xp, Vector3(0.0, -0.07, 0), "IDENT", "", false); _tog(xp, Vector3(0.1, -0.07, 0), "TCAS", "", true)
 
