@@ -464,10 +464,9 @@ func _build_airframe_details(inst: Node3D, L: float) -> void:
 		half_span = maxf(half_span, absf(v.x))
 		z0 = minf(z0, v.z)
 		z1 = maxf(z1, v.z)
-		if absf(v.x) < maxf(0.8, L * 0.018):
+		if absf(v.x) < maxf(0.8, L * 0.018) and v.z > z0 + L * 0.34 and v.z < z0 + L * 0.72:
 			top_y = maxf(top_y, v.y)
-			if v.z > z0 + L * 0.22 and v.z < z0 + L * 0.78:
-				fuselage_r = maxf(fuselage_r, absf(v.x))
+			fuselage_r = maxf(fuselage_r, absf(v.x))
 	if z1 <= z0 or top_y < -1e8: return
 	var span_k := clampf(L / 40.0, 0.65, 1.8)
 	var dark := Color(0.16, 0.18, 0.21)
@@ -507,7 +506,7 @@ func _build_airframe_details(inst: Node3D, L: float) -> void:
 			if found:
 				_cyl(plane, 0.012 * span_k, 0.34 * span_k, metal,
 					Vector3(edge.x, edge.y, edge.z - 0.12 * span_k),
-					Vector3(0, 0, 90))
+					Vector3(90, 0, 0))
 
 func build_plane(pid: String, color: Color):
 	if plane: plane.queue_free()
