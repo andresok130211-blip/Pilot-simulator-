@@ -383,6 +383,28 @@ export class Flight {
   }
   vecT() { return this.vecLeg === 1 ? { x: this.D - 48000, y: 0 } : { x: this.D - 32000, y: 0 }; }
   // выбор манёвра выхода на посадочную прямую: 0 — обычный заход, 1 — отворот назад, 2 — прямо к точке IAF
+  // старт в воздухе на оси ВПП назначения (сюжетные миссии): dist — м до порога, h — высота над полосой, v — скорость, schedule — [{t, id}] ЧП по времени
+  startAir(o) {
+    const c = this.c;
+    this.airborneOnce = true; this.onGround = false; this.cold = false; this.eng = [1, 1]; this.evq = [];
+    this.rwy0 = { s: -1e7, e: -1e7 + 10 }; this.fr0 = frameOf(-1e7, 10); this.rebased = true;
+    const e1 = this.world[1].ap.elev; if (e1 !== undefined) { this.elevA = e1; this.elev = e1; }
+    this.arrFrame(this.world[1], true);
+    this.x = this.D - o.dist; this.yPos = 0; this.psi = 0; this.vecLeg = 0; this.vecApp = false; c.appr = false; this.apprCap = false; this.hold = null;
+    this.h = o.h; this.v = o.v; this.gearPos = o.gear ? 1 : 0; c.gear = !!o.gear; c.flaps = o.flaps || 0; this.flapAct = o.flaps || 0; this.flaps0 = o.flaps || 0;
+    this.theta = o.theta == null ? 0.03 : o.theta; c.brake = false; c.thr = c.t1 = c.t2 = o.thr == null ? 0.5 : o.thr;
+    {   // предварительная балансировка тяги на заданной скорости (20 с), затем возвращаем исходную высоту и положение
+      const t0 = this.time, s0 = this.simTime;
+      for (let i = 0; i < 600; i++) {
+        const t = clamp(c.thr + (o.v - this.v) * 0.0016, 0.05, 1); c.thr = c.t1 = c.t2 = t;
+        this.step(1 / 30);
+        this.h = o.h; this.x = this.D - o.dist; this.yPos = 0; this.psi = 0;
+      }
+      this.time = t0; this.simTime = s0; this.v = o.v;
+    }
+    this.storyEv = (o.schedule || []).map(q => ({ t: q.t, id: q.id, fired: false })); this.airStart = true; this.taxiOps = false; this.cold = false; this.push = null;
+    this.msg('Вы в воздухе: ' + Math.round(o.dist / 1000) + ' км до полосы, высота ' + Math.round(o.h) + ' м');
+  }
   vecSet() {
     const iaf = this.D - 32000;
     this.vecLeg = this.x > iaf - 2500 ? 1 : (Math.abs(this.yPos) > 3500 || Math.abs(this.psi) > 1.0 ? 2 : 0);
@@ -872,6 +894,7 @@ export class Flight {
       const ay = Math.abs(this.yPos);
       for (const [lim, key] of [[15000, 'of1'], [35000, 'of2'], [55000, 'of3']]) if (ay > lim) this.atc(key, this.cs + ', вы ушли от маршрута на ' + Math.round(ay / 1000) + ' км. Возвращайтесь на линию пути' + (lim >= 35000 ? ' немедленно, иначе полёт будет прекращён!' : '.'));
     }
+    if (!this.done && this.storyEv && !this.ev) { for (const q of this.storyEv) if (!q.fired && this.time >= q.t) { q.fired = true; this.startEvent(q.id); break; } }
     if (!this.done && this.scamOn && !this.scamDone && !this.ev && this.airborneOnce && !this.onGround && this.h > 1500) { this.scamDone = true; this.startEvent('scamCall'); }
     if (this.fx.icp && this.fx.icp.lv >= 0) { this.fx.icp.lv = this.time - this.icpLeaveT; if (this.fx.icp.lv > 14) this.fx.icp = null; }
     if (!this.done && !this.ev && !this.icpDone && this.airborneOnce && !this.td && !this.diverted && !this.vecLeg && !this.onGround && this.h > 1000 && Math.abs(this.yPos) > 25000) { this.icpDone = true; this.startEvent('intercept'); }
