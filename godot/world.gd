@@ -423,16 +423,22 @@ func _polish_plane(root: Node, liv := "") -> void:
 				mt.metallic = 0.0; mt.roughness = 0.04; mt.metallic_specular = 1.0
 			else:
 				mt.metallic = 0.28; mt.roughness = 0.34; mt.metallic_specular = 0.7
-				if ultra_on and (mt.albedo_texture != null or not ld.is_empty()):
+				if mt.albedo_texture != null or not ld.is_empty():
 					var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/plane_skin.gdshader")
-					if mt.albedo_texture != null: sm.set_shader_parameter("livery_tex", mt.albedo_texture)
+					if mt.albedo_texture != null:
+						sm.set_shader_parameter("livery_tex", mt.albedo_texture)
 					else:
-						sm.set_shader_parameter("livery_tex", _white_tex()); sm.set_shader_parameter("base_col", Vector3(mt.albedo_color.r, mt.albedo_color.g, mt.albedo_color.b))
+						sm.set_shader_parameter("livery_tex", _white_tex())
+					sm.set_shader_parameter("base_col", Vector3(mt.albedo_color.r, mt.albedo_color.g, mt.albedo_color.b))
+					# Ливрея работает на любом качестве; мелкие эффекты упрощены для мобильных устройств.
+					sm.set_shader_parameter("seam_amount", 0.55 if ultra_on else 0.14)
+					sm.set_shader_parameter("dirt_amount", 0.6 if ultra_on else 0.16)
 					var bb := mi.get_aabb(); var sz := bb.size
 					var axv := Vector3(1, 0, 0) if (sz.x >= sz.y and sz.x >= sz.z) else (Vector3(0, 0, 1) if sz.z >= sz.y else Vector3(0, 1, 0))
 					sm.set_shader_parameter("bmin", bb.position); sm.set_shader_parameter("bsize", sz); sm.set_shader_parameter("ax", axv)
 					sm.set_shader_parameter("mpu", (root as Node3D).scale.x)
 					if not ld.is_empty():
+						# Сохраняем тёмные окна, но перекрываем старые цветные логотипы и полосы модели.
 						sm.set_shader_parameter("liv_on", 1.0)
 						sm.set_shader_parameter("m2p", Projection(_rel_xf(mi, root.get_parent())))
 						sm.set_shader_parameter("fin_top", liv_fin)
