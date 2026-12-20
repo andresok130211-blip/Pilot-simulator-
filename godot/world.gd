@@ -165,11 +165,14 @@ func set_quality(q: int) -> void:
 	for n in get_tree().get_nodes_in_group("traffic"): (n as Node3D).visible = q >= 2
 	for d in get_tree().get_nodes_in_group("det"): (d as Node3D).visible = q >= 1
 	for i in range(cloud_nodes.size()): cloud_nodes[i].visible = (q >= 1 or i == 0) and not (q >= 3 and i == 0)
-	get_viewport().msaa_3d = Viewport.MSAA_4X if q >= 2 else Viewport.MSAA_DISABLED
-	sun.directional_shadow_max_distance = 420.0 if q >= 2 else 220.0
-	RenderingServer.directional_shadow_atlas_set_size(4096 if q >= 2 else 2048, true)
-	Engine.max_fps = 30 if q == 0 else 60
+	# Настройки подобраны по уровням: не тратим GPU на тяжёлые эффекты на средних телефонах.
+	get_viewport().msaa_3d = Viewport.MSAA_4X if q >= 3 else (Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED)
+	sun.directional_shadow_max_distance = 420.0 if q >= 3 else (280.0 if q >= 2 else 180.0)
+	RenderingServer.directional_shadow_atlas_set_size(4096 if q >= 3 else (2048 if q >= 2 else 1024), true)
+	Engine.max_fps = 30 if q == 0 else (45 if q == 1 else 60)
 	mat.set_shader_parameter("lite", 1.0 if q == 0 else 0.0)
+	for cloud in clouds:
+		cloud.set_shader_parameter("detail_octaves", 2 if q == 0 else (3 if q == 1 else 4))
 
 var cloud_cover := 0.5
 var uc: MultiMeshInstance3D
@@ -222,7 +225,7 @@ func _uc_update(gx: float, gz: float) -> void:
 	uc.position = Vector3(uc_anchor.x - gx, 0, uc_anchor.y - gz)
 
 func _build_clouds():
-	var pm := PlaneMesh.new(); pm.size = Vector2(320000, 320000); pm.subdivide_width = 64; pm.subdivide_depth = 64
+	var pm := PlaneMesh.new(); pm.size = Vector2(320000, 320000); pm.subdivide_width = 24; pm.subdivide_depth = 24
 	var defs := [[2300.0, 0.50, 5200.0], [7200.0, 0.34, 9000.0]]
 	for d in defs:
 		var m := ShaderMaterial.new(); m.shader = load("res://cloud.gdshader")
