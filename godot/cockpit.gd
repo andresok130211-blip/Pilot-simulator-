@@ -978,6 +978,14 @@ func _pedestal() -> void:
 	for ci in range(2):
 		var ox := -0.08 + ci * 0.16 if false else (-0.08 if ci == 0 else 0.08)
 		_sb(cdu.transform * _xf(Vector3(ox, 0.07, 0.0)), Vector3(0.12, 0.08, 0.004), Color(0.0, 0.03, 0.0))
+		# Тонкая рамка дисплея CDU с угловыми креплениями.
+		var bezel := Color(0.43, 0.46, 0.51)
+		for edge in [-1.0, 1.0]:
+			_sb(cdu.transform * _xf(Vector3(ox + edge * 0.062, 0.07, 0.003)), Vector3(0.004, 0.086, 0.004), bezel)
+			_sb(cdu.transform * _xf(Vector3(ox, 0.07 + edge * 0.042, 0.003)), Vector3(0.128, 0.004, 0.004), bezel)
+		for fx in [-1.0, 1.0]:
+			for fy in [-1.0, 1.0]:
+				_sc(cdu.transform * _xf(Vector3(ox + fx * 0.057, 0.07 + fy * 0.036, 0.006), Vector3(90, 0, 0)), 0.0028, 0.0015, Color(0.72, 0.74, 0.78))
 		var lt := _lab(cdu, "FMC  %s\nIDENT\nACTIVE NAV DATA" % ["CDU-L", "CDU-R"][ci], Vector3(ox - 0.055, 0.1, 0.0), 0.0075, Color(0.35, 1, 0.5)); mcp["cdu%d" % ci] = lt
 		for r in range(6):
 			for c in range(5):
