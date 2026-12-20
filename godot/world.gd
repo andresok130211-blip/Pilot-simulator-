@@ -450,6 +450,65 @@ func _polish_plane(root: Node, liv := "") -> void:
 					mi.set_surface_override_material(i, sm); continue
 			mi.set_surface_override_material(i, mt)
 
+# Небольшие внешние детали планера, которых часто не хватает в упрощённых GLB.
+# Все размеры привязаны к фактической геометрии модели, поэтому подходят разным типам.
+func _build_airframe_details(inst: Node3D, L: float) -> void:
+	var vs := _plane_verts(inst)
+	if vs.size() < 100: return
+	var half_span := 0.0
+	var z0 := 1e9
+	var z1 := -1e9
+	var top_y := -1e9
+	var fuselage_r := 0.0
+	for v in vs:
+		half_span = maxf(half_span, absf(v.x))
+		z0 = minf(z0, v.z)
+		z1 = maxf(z1, v.z)
+		if absf(v.x) < maxf(0.8, L * 0.018):
+			top_y = maxf(top_y, v.y)
+			if v.z > z0 + L * 0.22 and v.z < z0 + L * 0.78:
+				fuselage_r = maxf(fuselage_r, absf(v.x))
+	if z1 <= z0 or top_y < -1e8: return
+	var span_k := clampf(L / 40.0, 0.65, 1.8)
+	var dark := Color(0.16, 0.18, 0.21)
+	var metal := Color(0.58, 0.61, 0.65)
+	# Радиоантенны и обтекатели на верхней линии фюзеляжа.
+	for p in [0.43, 0.57, 0.72]:
+		var zz := lerpf(z0, z1, p)
+		var h := 0.16 * span_k
+		_cyl(plane, 0.045 * span_k, h, dark, Vector3(0, top_y + h * 0.5, zz))
+		var cap := SphereMesh.new()
+		cap.radius = 0.055 * span_k
+		cap.height = 0.09 * span_k
+		var dome := MeshInstance3D.new()
+		dome.mesh = cap
+		dome.material_override = _m(metal)
+		dome.position = Vector3(0, top_y + h, zz)
+		plane.add_child(dome)
+	# Два датчика воздушных параметров у носовой части.
+	var nose_z := z1 - L * 0.055
+	var nose_y := top_y - maxf(0.35, fuselage_r * 0.35)
+	for side in [-1.0, 1.0]:
+		var probe_len := 0.42 * span_k
+		_cyl(plane, 0.025 * span_k, probe_len, metal,
+			Vector3(side * maxf(0.42, fuselage_r * 0.8), nose_y, nose_z),
+			Vector3(0, 0, 90))
+	# Тонкие разрядники на задней кромке крыла.
+	for side in [-1.0, 1.0]:
+		for fraction in [0.48, 0.72, 0.9]:
+			var xx := side * half_span * fraction
+			var edge := Vector3.ZERO
+			var found := false
+			for v in vs:
+				if signf(v.x) == side and absf(absf(v.x) - absf(xx)) < half_span * 0.045 and v.z < z0 + L * 0.72 and v.z > z0 + L * 0.22:
+					if not found or v.z < edge.z:
+						edge = v
+						found = true
+			if found:
+				_cyl(plane, 0.012 * span_k, 0.34 * span_k, metal,
+					Vector3(edge.x, edge.y, edge.z - 0.12 * span_k),
+					Vector3(0, 0, 90))
+
 func build_plane(pid: String, color: Color):
 	if plane: plane.queue_free()
 	plane_id = pid
@@ -482,6 +541,7 @@ func build_plane(pid: String, color: Color):
 	gnd = float(plc.gnd)
 	_build_gear(L)
 	_build_surfaces(inst, L)
+	_build_airframe_details(inst, L)
 	if OS.get_cmdline_user_args().has("--surfdbg"): _surf_dbg()
 	_build_lights(L)
 	_lights_ready()
