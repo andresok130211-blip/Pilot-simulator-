@@ -1678,6 +1678,16 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		if i % 2 == 0:
 			_veh_bus(service, Vector3(-27.0, 0.0, 18.0), 0.0)
 			_veh_stairs(service, Vector3(17.0, 0.0, -15.0), 0.0)
+	# Движение транспорта по отдельной служебной полосе позади стоянок.
+	# Маршруты ограничены перроном и не пересекают ВПП или места стоянки самолётов.
+	if tlen > 75.0:
+		var lane_x0 := tx0 + 18.0
+		var lane_x1 := tx0 + tlen - 18.0
+		var lane_z := 232.0 + dz + 48.0
+		var shuttle := _veh_bus(n, Vector3(lane_x0, 0.0, lane_z), 0.0)
+		movers.append({"n": shuttle, "x0": lane_x0, "x1": lane_x1, "z": lane_z, "v": 5.5, "ph": float(n.get_instance_id() % 37), "wait": 5.0})
+		var baggage := _veh_tractor(n, Vector3(lane_x1, 0.0, lane_z + 8.0), 0.0, 3)
+		movers.append({"n": baggage, "x0": lane_x0, "x1": lane_x1, "z": lane_z + 8.0, "v": 4.0, "ph": 19.0 + float(n.get_instance_id() % 23), "wait": 3.0})
 	var c1 := n.get_child_count()
 	_tower(n, str(pr.get("tw", "std")), Vector3(tx0 + tlen + 60.0, 0.0, 320 + dz))
 	_concretize(n, c1)
