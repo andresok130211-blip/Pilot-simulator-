@@ -419,8 +419,14 @@ func _polish_plane(root: Node, liv := "") -> void:
 			var mt := src.duplicate() as StandardMaterial3D
 			var nm := (mt.resource_name + " " + String(mi.name)).to_lower()
 			var glassy := mt.albedo_color.a < 0.95 or nm.contains("glass") or nm.contains("window") or nm.contains("wind")
+			var engine_part := nm.contains("engine") or nm.contains("nacelle") or nm.contains("fan") or nm.contains("turbine") or nm.contains("intake") or nm.contains("exhaust")
 			if glassy:
 				mt.metallic = 0.0; mt.roughness = 0.04; mt.metallic_specular = 1.0
+			elif engine_part:
+				# Отдельные детали двигателя получают более тёмный термостойкий металл.
+				# Не добавляем геометрию поверх GLB: это исключает двойные воздухозаборники.
+				mt.metallic = 0.62; mt.roughness = 0.42; mt.metallic_specular = 0.85
+				mt.clearcoat = 0.18; mt.clearcoat_roughness = 0.3
 			else:
 				mt.metallic = 0.28; mt.roughness = 0.34; mt.metallic_specular = 0.7
 				if mt.albedo_texture != null or not ld.is_empty():
