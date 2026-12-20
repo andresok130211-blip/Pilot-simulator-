@@ -111,7 +111,7 @@ static func lat_c(cy: int) -> float:
 
 func _process(dt: float) -> void:
 	var budget := 50
-	if boot_t > 0.0: boot_t -= dt; budget = 600
+	if boot_t > 0.0: boot_t -= dt; budget = 140
 	_grow(dt)
 	while budget > 0 and not jobs.is_empty():
 		var j: Dictionary = jobs[0]
