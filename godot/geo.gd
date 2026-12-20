@@ -162,7 +162,8 @@ func _to_m(pts: Array, o_lat: float, o_lon: float) -> PackedVector2Array:
 func _build(k: String, data: Dictionary) -> void:
 	var b := _bounds(k); var o_lat: float = b[0]; var o_lon: float = b[1]
 	if cells.has(k) and is_instance_valid(cells[k]): (cells[k] as Node3D).queue_free()
-	var root := Node3D.new(); add_child(root); cells[k] = root
+	var root := Node3D.new(); root.position = Vector3((o_lon - cur.x) * 111320.0 * cos(deg_to_rad(o_lat)), 0.0, (cur.y - o_lat) * 110574.0)   # сразу на своё место
+	add_child(root); cells[k] = root
 	_water(root, data, o_lat, o_lon)
 	# дороги
 	var v := PackedVector3Array(); var n := PackedVector3Array(); var c := PackedColorArray(); var idx := PackedInt32Array()

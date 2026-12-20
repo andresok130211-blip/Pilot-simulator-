@@ -224,18 +224,21 @@ func _start(to := "", drill := ""):
 	world.set_quality(qual)
 	world.geo.trees_on = qual >= 1
 	world.bld.procedural_on = bool(Sim.g("game_hub").opts.get("fakebld", true))
+	if not "--noboot" in OS.get_cmdline_user_args(): world.bld.fast_load(7.0)
 	_apply_poi(false)
 	world.tiles.set_enabled(bool(Sim.g("game_hub").opts.get("sat", true)) and qual >= 1)
 	var lo0 := 999.0; var lo1 := -999.0; var la0 := 999.0; var la1 := -999.0
 	for a in r.aps:
 		lo0 = minf(lo0, float(a.lon)); lo1 = maxf(lo1, float(a.lon)); la0 = minf(la0, float(a.lat)); la1 = maxf(la1, float(a.lat))
 	world.set_cities(Sim.g("sim_cities", JSON.stringify({"lo0": lo0 - 4.0, "lo1": lo1 + 4.0, "la0": la0 - 3.0, "la1": la1 + 3.0})))
-	board_left = 0.0 if dbg != "" else world.BOARD_T
+	var air_start: bool = bool(r.get("air", false))
+	board_left = 0.0 if (dbg != "" or air_start) else world.BOARD_T
 	rec.clear(); prof.clear(); rec_t = 0.0; prof_t = 0.0; replaying = false
 	hud.visible = true; playing = true; acc = 0.0; end_t = 0.0
-	Sim.ctl({"thr": 0.0, "brake": true})
+	if not air_start: Sim.ctl({"thr": 0.0, "brake": true})
 	if dbg != "": Sim.vm.eval("sim_debug(%s)" % dbg, "dbg")
-	hud.thr = [0.0, 0.0]; hud.pads.queue_redraw()
+	var thr0: float = float(r.get("thr", 0.0)) if air_start else 0.0
+	hud.thr = [thr0, thr0]; hud.pads.queue_redraw()
 	if "--cabin" in OS.get_cmdline_user_args(): _cabin.call_deferred()
 
 var cabin: Node

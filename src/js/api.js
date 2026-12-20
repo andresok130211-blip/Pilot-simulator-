@@ -252,7 +252,7 @@ export function game_begin(to, drill, kind, id, pf) {
     const dst = AP_BY[m.b]; c = makeContract(p, from, dst, () => 1);
     c.pax = Math.max(10, Math.min(c.pax, Math.round(p.seats * (m.o.load || 0.8))));
     wx = makeWeather(Math.random, m.o.wx, bearing(from, dst), m.o.season || 1);
-    o = { tod: m.o.tod || 0, fuel: Math.min(p.fuelCap, Math.round(c.fuel + p.burnHr * 0.25)), extraEv: (m.o.ev || []).slice() };
+    o = { tod: m.o.tod || 0, fuel: m.o.air ? Math.min(p.fuelCap, Math.round(p.burnHr * (m.o.air.d / 700 + 0.7))) : Math.min(p.fuelCap, Math.round(c.fuel + p.burnHr * 0.25)), extraEv: [], air: m.o.air || null };
   } else if (kind === 'tutorial') {
     const list = contractsFor(p, from.id, 777 + from.id.charCodeAt(0)); c = list.find(x => x.km >= 300) || list[list.length - 1]; if (!c) return null;
     wx = makeWeather(Math.random, 0, brgTo(c), 1); o = { tod: 1 };
@@ -283,10 +283,15 @@ export function game_begin(to, drill, kind, id, pf) {
   if (storyCur) { if (storyCur.o.manual) F.assist.auto = false; if (storyCur.o.noCfg) F.assist.config = false; }
   F.daily = dailyKey;
   F.flaps0 = 2; F.c.flaps = 2; F.flapAct = 2; F.c.brake = true; F.c.thr = 0;
+  if (storyCur && storyCur.o.air) {   // миссия стартует в воздухе; при любом отказе автопилот и автомат тяги заблокированы
+    const a = storyCur.o.air, evs = storyCur.o.ev || [];
+    F.startAir({ dist: a.d * 1000, h: a.h, v: a.v, flaps: a.fl, gear: !!a.g, thr: a.thr, schedule: evs.map(q => ({ id: q[0], t: q[1] })) });
+    if (storyCur.o.manual || evs.length) { F.apLock = 1e9; F.atLock = 1e9; F.c.apOn = false; F.c.atOn = false; }
+  }
   const g = F.world.geo, q = { lat: 0, lon: 0 };
   const aps = F.world.map((w, i) => { g.ll(w.wx, w.wz, q);
     return { id: w.id, lat: q.lat, lon: q.lon, len: w.len, hd: w.hd, elev: i < 2 || !w.gen ? w.ap.elev : Math.round(F.world.ref(w.wx)), gen: !!w.gen, name: w.ap.name || w.ap.city }; });
-  return { km: c.km, pax: c.pax, fuel: Math.round(F.fuel), brg, from: from.id, to: to2.id, aps, tod };
+  return { km: c.km, pax: c.pax, fuel: Math.round(F.fuel), brg, from: from.id, to: to2.id, aps, tod, air: !!(storyCur && storyCur.o.air), thr: storyCur && storyCur.o.air ? storyCur.o.air.thr : 0 };
 }
 function game_contracts_raw() {
   const ap = AP_BY[save.loc], p = PL_BY[save.plane];
@@ -385,12 +390,12 @@ export function story_list() {
 export function story_info(id) {
   const m = STORY_BY[+id]; if (!m) return null;
   const p = PL_BY[m.pl], A = AP_BY[m.a], B = AP_BY[m.b], d = storyDone(m.id), km = distKm(A, B);
-  const evs = (m.o.ev || []).map(e => EVENT_DEFS[e] ? EVENT_DEFS[e].short : e);
+  const evs = (m.o.ev || []).map(e => EVENT_DEFS[e[0]] ? EVENT_DEFS[e[0]].short : e[0]);
   const done = !!(d && d.ok), got = d && d.got ? d.got : [];
   return { id: m.id, ch: m.ch, chName: CHAPTERS[m.ch - 1].t, t: m.t, story: m.story, hint: m.hint, plane: p.id, planeName: p.name, planeShort: p.short, seats: p.seats,
-    from: A.id, fromName: A.city + ' (' + A.name + ')', to: B.id, toName: B.city + ' (' + B.name + ')', km: Math.round(km), eta: etaMin(km),
+    from: A.id, fromName: A.city + ' (' + A.name + ')', to: B.id, toName: B.city + ' (' + B.name + ')', km: m.o.air ? m.o.air.d : Math.round(km), eta: m.o.air ? Math.round(m.o.air.d * 1000 / (m.o.air.v * 0.75) / 60 + 2) : etaMin(km), air: !!m.o.air, startH: m.o.air ? m.o.air.h : 0, ap: !!(m.o.manual || (m.o.ev || []).length) && !!m.o.air,
     wx: WX_LBL[m.o.wx || 0], tod: TOD_LBL[m.o.tod || 0], winter: m.o.season === 2, load: Math.round((m.o.load || 0.8) * 100), events: evs, manual: !!m.o.manual, noCfg: !!m.o.noCfg,
     must: (m.must || []).map(g => g.t), bonus: m.bonus.map((g, i) => ({ t: g.t, got: got.includes(i) })), pay: m.pay, payText: fmtRub(m.pay), replay: Math.round(m.pay * 0.25), replayText: fmtRub(Math.round(m.pay * 0.25)),
     bonusPay: Math.round(m.pay * 0.15), open: storyOpen(m.id), done, win: m.win, final: m.id === FINAL_ID, finalState: m.id === FINAL_ID ? save.story.final : null };
 }
-export function sim_dbg_info() { const f = F; return f ? { plane: f.p.id, pax: f.pax, ev: f.evq.map(e => e.id), from: f.fromAp.id, to: f.toAp.id, manual: !f.assist.auto, cfg: f.assist.config, tod: f.tod } : null; }
+export function sim_dbg_info() { const f = F; return f ? { plane: f.p.id, pax: f.pax, ev: f.evq.map(e => e.id), from: f.fromAp.id, to: f.toAp.id, roll: f.c.roll, rud: f.c.rud, rudUse: f.c.rudUse, taxiOps: f.taxiOps, asym: f.asym, eng: f.eng, t1: f.c.t1, t2: f.c.t2, thrA: f.thrA, manual: !f.assist.auto, cfg: f.assist.config, tod: f.tod } : null; }

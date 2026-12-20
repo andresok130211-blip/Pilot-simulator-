@@ -4,6 +4,7 @@ render_mode cull_disabled;
 uniform float night = 0.0;
 uniform float glow = 0.0;
 uniform float plain = 0.0;
+uniform float grow = 1.0;
 varying float v_y;
 varying vec3 v_wp;
 varying vec3 v_col;
@@ -14,7 +15,7 @@ void vertex(){
   float fl;
   float g = height_at(ll, d, wp.xz, fl);
   v_y = VERTEX.y;
-  VERTEX.y = g + VERTEX.y - d * d / (2.0 * R_E);
+  VERTEX.y = g + VERTEX.y * grow - d * d / (2.0 * R_E);
   v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
   v_col = COLOR.rgb;
 }
