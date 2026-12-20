@@ -780,6 +780,27 @@ func _main_panel(pn: Node3D) -> void:
 	_display(pn, Vector2(0.0, -0.025), Vector2(0.17, 0.2), "sys", Vector2i(280, 340))
 	_display(pn, Vector2(0.44, 0.115), Vector2(0.22, 0.22), "nd", Vector2i(256, 256))
 	_display(pn, Vector2(0.7, 0.115), Vector2(0.22, 0.22), "pfd", Vector2i(256, 256))
+	# Защитные рамки основных экранов: металлическая окантовка и угловые винты.
+	var display_frames := [
+		[Vector2(-0.7, 0.115), Vector2(0.22, 0.22)],
+		[Vector2(-0.44, 0.115), Vector2(0.22, 0.22)],
+		[Vector2(0.0, 0.17), Vector2(0.19, 0.13)],
+		[Vector2(0.0, -0.025), Vector2(0.17, 0.2)],
+		[Vector2(0.44, 0.115), Vector2(0.22, 0.22)],
+		[Vector2(0.7, 0.115), Vector2(0.22, 0.22)]
+	]
+	var frame_col := Color(0.38, 0.41, 0.46)
+	for display in display_frames:
+		var center: Vector2 = display[0]
+		var dims: Vector2 = display[1]
+		var hx := dims.x * 0.5 + 0.005
+		var hy := dims.y * 0.5 + 0.005
+		for side in [-1.0, 1.0]:
+			_sb(pn.transform * _xf(Vector3(center.x + side * hx, center.y, 0.004)), Vector3(0.0035, dims.y + 0.014, 0.003), frame_col)
+			_sb(pn.transform * _xf(Vector3(center.x, center.y + side * hy, 0.004)), Vector3(dims.x + 0.014, 0.0035, 0.003), frame_col)
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				_sc(pn.transform * _xf(Vector3(center.x + sx * hx, center.y + sy * hy, 0.006), Vector3(90, 0, 0)), 0.0022, 0.0014, Color(0.7, 0.72, 0.76))
 	# ряды кнопок под дисплеями (DSPL, MENU, CTR, TFC, WXR, STA, WPT, ARPT, DATA, POS)
 	var nd_l := ["WXR", "STA", "WPT", "ARPT", "DATA", "POS", "TFC", "CTR"]
 	for side in [-1.0, 1.0]:
