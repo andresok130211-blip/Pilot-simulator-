@@ -16,10 +16,22 @@ var cities: Array = []
 var cur := Vector2.ZERO
 var online := true
 var apts: Array = []
+var apts_key := ""
+
+# новый рейс/другие аэродромы: застройка пересобирается с новыми запретными зонами
+func reset_cells() -> void:
+	for k in cells: if cells[k].node: cells[k].node.queue_free()
+	cells.clear(); fails.clear(); jobs.clear(); growing.clear(); net_q.clear()
 var procedural_on := false
 var poi := Vector2(999, 999)
 var poi_node: MeshInstance3D
 var beam_mat: ShaderMaterial
+var growing: Array = []      # клетки, которые плавно «вырастают» (без внезапного появления)
+var boot_t := 0.0            # после старта рейса: строим быстро и без анимации, пока идёт посадка пассажиров
+
+# перед рейсом: пока идёт загрузка, окрестности аэродрома собираются сразу
+func fast_load(sec: float) -> void:
+	boot_t = sec
 
 func setup(terrain_mat: ShaderMaterial) -> void:
 	mat = ShaderMaterial.new(); mat.shader = load("res://building.gdshader")
@@ -39,7 +51,9 @@ func update(lon: float, lat: float, alt: float, terrain_mat: ShaderMaterial, nig
 	visible = true
 	for k in cells: if cells[k].node: cells[k].node.visible = show
 	if not show: return
-	for m in [mat, beam_mat]:
+	var ms: Array = [mat, beam_mat]
+	for gr in growing: ms.append(gr.mat)
+	for m in ms:
 		m.set_shader_parameter("center_ll", cur); m.set_shader_parameter("night", night)
 		m.set_shader_parameter("apt", terrain_mat.get_shader_parameter("apt")); m.set_shader_parameter("apt_n", terrain_mat.get_shader_parameter("apt_n"))
 	if poi_node:
@@ -49,6 +63,12 @@ func update(lon: float, lat: float, alt: float, terrain_mat: ShaderMaterial, nig
 	var want := {}
 	for dx in range(-ring, ring + 1):
 		for dy in range(-ring, ring + 1): want["%d_%d" % [cx + dx, cy + dy]] = true
+	# у земли видно дальше: внешнее кольцо — придуманная застройка, чтобы дома не выскакивали из пустоты
+	if alt < 500.0:
+		for dx in range(-4, 5):
+			for dy in range(-4, 5):
+				var ko := "%d_%d" % [cx + dx, cy + dy]
+				if not want.has(ko): want[ko] = false
 	# вперёд по курсу: города, над которыми пролетим, подгружаются заранее
 	var mx := 111320.0 * cos(deg_to_rad(lat_c(cy))) * STEP; var my := 110574.0 * STEP
 	var ux := sin(deg_to_rad(hdg)); var uy := cos(deg_to_rad(hdg))
@@ -91,6 +111,8 @@ static func lat_c(cy: int) -> float:
 
 func _process(dt: float) -> void:
 	var budget := 50
+	if boot_t > 0.0: boot_t -= dt; budget = 600
+	_grow(dt)
 	while budget > 0 and not jobs.is_empty():
 		var j: Dictionary = jobs[0]
 		var list: Array = j.list
@@ -107,6 +129,29 @@ func _process(dt: float) -> void:
 			var dd := Vector2((float(pp[0]) + 0.5) * STEP - cur.x, (float(pp[1]) + 0.5) * STEP - cur.y).length()
 			if dd < bd: bd = dd; bi = qi
 		var kk: String = net_q[bi]; net_q.remove_at(bi); _fetch(kk)
+
+func _grow(dt: float) -> void:
+	var i := growing.size() - 1
+	while i >= 0:
+		var gr: Dictionary = growing[i]
+		var mi: MeshInstance3D = gr.mi
+		if not is_instance_valid(mi): growing.remove_at(i); i -= 1; continue
+		gr.t = float(gr.t) + dt / 1.1
+		var tt := clampf(float(gr.t), 0.0, 1.0)
+		(gr.mat as ShaderMaterial).set_shader_parameter("grow", tt * tt * (3.0 - 2.0 * tt))
+		if tt >= 1.0:
+			mi.material_override = mat
+			var old = gr.old
+			if is_instance_valid(old):
+				# новая сетка заменяет старую в клетке: переносим её на место старой
+				var k: String = gr.key
+				var pos: Vector3 = (old as Node3D).position
+				(old as Node3D).remove_child(mi); add_child(mi); mi.position = pos
+				mi.visible = (old as Node3D).visible
+				(old as Node3D).queue_free()
+				if cells.has(k): cells[k].node = mi
+			growing.remove_at(i)
+		i -= 1
 
 func _bounds(k: String) -> Array:
 	var p := k.split("_"); var x := int(p[0]); var y := int(p[1])
@@ -141,12 +186,25 @@ func _finish(j: Dictionary) -> void:
 	var k: String = j.key
 	if not cells.has(k) or (j.v as PackedVector3Array).is_empty(): return
 	if cells[k].real and not j.real: return
-	if cells[k].node: cells[k].node.queue_free()
+	var old_node: Node3D = cells[k].node
 	var arr := []; arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = j.v; arr[Mesh.ARRAY_NORMAL] = j.n; arr[Mesh.ARRAY_COLOR] = j.c; arr[Mesh.ARRAY_INDEX] = j.idx
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; mi.extra_cull_margin = 400.0; mi.custom_aabb = AABB(Vector3(-100, -200, -100), Vector3(3000, 600, 3000))
-	add_child(mi); cells[k].node = mi; cells[k].real = j.real
+	cells[k].real = j.real
+	if boot_t > 0.0:
+		if old_node: old_node.queue_free()
+		add_child(mi); cells[k].node = mi
+	else:
+		var gm: ShaderMaterial = mat.duplicate(); gm.set_shader_parameter("grow", 0.0)
+		mi.material_override = gm
+		if old_node:
+			old_node.add_child(mi)   # новая застройка вырастает внутри старой, старая убирается после
+			for g in growing:
+				if g.key == k and is_instance_valid(g.mi): (g.mi as MeshInstance3D).material_override = mat; g.mi = null   # прежняя анимация клетки обрывается
+		else:
+			add_child(mi); cells[k].node = mi
+		growing.append({"mi": mi, "mat": gm, "t": 0.0, "old": old_node, "key": k})
 	var rects: Array[Rect2] = []; var hs := PackedFloat32Array()
 	for e in j.list:
 		var pl: PackedVector2Array = e[1]
@@ -209,7 +267,7 @@ func _procedural(k: String) -> Array:
 			if r > best * 1.25: continue
 			var near_apt := false
 			for a in apts:
-				if Vector2((float(a[0]) - (o_lon + (float(i) + 0.5) * blk / (111320.0 * cl))) * 111320.0 * cl, (float(a[1]) - (o_lat + (float(j) + 0.5) * blk / 110574.0)) * 110574.0).length() < 3000.0: near_apt = true
+				if Vector2((float(a[0]) - (o_lon + (float(i) + 0.5) * blk / (111320.0 * cl))) * 111320.0 * cl, (float(a[1]) - (o_lat + (float(j) + 0.5) * blk / 110574.0)) * 110574.0).length() < 1700.0: near_apt = true
 			if near_apt: continue
 			if _in_apt_zone(o_lon + (float(i) + 0.5) * blk / (111320.0 * cl), o_lat + (float(j) + 0.5) * blk / 110574.0): continue
 			var px := (float(i) + 0.5) * blk + (r - 0.5) * 12.0; var py := (float(j) + 0.5) * blk

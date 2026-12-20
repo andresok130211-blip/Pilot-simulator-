@@ -1251,6 +1251,13 @@ export class Flight {
     if (this.h < 12 && this.apprCap === false && dist < 3000 && dist > -1500 && c.gear) return 'ВЫРАВНИВАЙТЕ: слегка тяните ручку, газ малый';
     if (this.warnings.has('stall')) return 'Малая скорость! Опустите нос, добавьте тягу';
     if (!this.airborneOnce) return '';
+    if (this.apLock > 0 && !this.onGround) {
+      // автопилот заблокирован (отказ или ручная миссия): подсказки только для ручного пилотирования
+      if (this.warnings.has('stall')) return 'Малая скорость! Опустите нос, добавьте тягу';
+      if (dist < 12000 && dist > 3000 && !c.gear) return 'Выпустите шасси';
+      if (dist < 16000 && dist > 3000 && c.flaps < 3) return 'Выпустите закрылки (ЗАКР +)';
+      return dist > 0 && dist < 30000 ? 'Пилотируйте вручную — целитесь в торец полосы' : '';
+    }
     if (!c.apOn && Math.abs(this.yPos) > 400 && dist < 60000 && dist > 0) return 'Вы в стороне от курса — поверните штурвал к оси полосы';
     if (c.apOn && !c.nav && Math.abs(this.yPos) > 500 && dist < 60000 && dist > 0) return 'Нажмите НАВ — автопилот вернёт самолёт на курс';
     const far = dist > this.todDist() + 20000;

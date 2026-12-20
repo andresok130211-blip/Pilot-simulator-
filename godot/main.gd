@@ -224,6 +224,7 @@ func _start(to := "", drill := ""):
 	world.set_quality(qual)
 	world.geo.trees_on = qual >= 1
 	world.bld.procedural_on = bool(Sim.g("game_hub").opts.get("fakebld", true))
+	if not "--noboot" in OS.get_cmdline_user_args(): world.bld.fast_load(7.0)
 	_apply_poi(false)
 	world.tiles.set_enabled(bool(Sim.g("game_hub").opts.get("sat", true)) and qual >= 1)
 	var lo0 := 999.0; var lo1 := -999.0; var la0 := 999.0; var la1 := -999.0
