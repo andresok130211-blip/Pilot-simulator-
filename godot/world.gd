@@ -1369,7 +1369,7 @@ func _runway_markings(st: SurfaceTool, rl: float, width := 45.0) -> void:
 	var aim_len := 45.0 if rl >= 2400.0 else 30.0
 	var aim_w := 10.0 if width >= 45.0 else 6.0
 	for side in [-1.0, 1.0]:
-		var zc := side * (half * 0.48)
+		var zc: float = float(side) * (half * 0.48)
 		_quad(st, aim, aim + aim_len, zc - aim_w * 0.5, zc + aim_w * 0.5, 0.412, white)
 		# Знаки зоны приземления: пары коротких прямоугольников.
 		for k in range(3):
