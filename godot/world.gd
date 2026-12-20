@@ -1336,7 +1336,7 @@ func _quad(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y: float
 		st.add_vertex(p)
 
 # перрон: светлый бетон, швы плит, красные линии безопасности по краю
-func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float) -> void:
+func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, stand_start := -1.0) -> void:
 	var conc := Color(0.30, 0.31, 0.32); var joint := Color(0.20, 0.21, 0.22)
 	var yellow := Color(0.96, 0.76, 0.12); var white := Color(0.92, 0.93, 0.91)
 	_quad(st, x0, x1, z0, z1, 0.30, conc)
@@ -1349,9 +1349,14 @@ func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float) 
 		_quad(st, x0, x1, z - 0.12, z + 0.12, 0.31, joint); z += 12.0
 	# Красная граница служебной зоны вдоль фасада терминала.
 	_quad(st, x0, x1, z0 + 6.0, z0 + 6.35, 0.34, Color(0.85, 0.2, 0.15))
+	# Красная штриховка: зона, в которой нельзя оставлять наземную технику.
+	var hatch_x := x0 + 1.0
+	while hatch_x < x1 - 1.0:
+		_quad(st, hatch_x, hatch_x + 0.35, z0 + 7.0, z0 + 12.0, 0.345, Color(0.78, 0.18, 0.14))
+		hatch_x += 3.0
 	# Жёлтая линия руления вдоль перрона и входы к стоянкам.
 	_quad(st, x0, x1, z1 - 1.0, z1 - 0.65, 0.35, yellow)
-	var stand_x := x0 + 40.0
+	var stand_x := stand_start if stand_start >= x0 else x0 + 40.0
 	while stand_x < x1 - 25.0:
 		# Осевая линия въезда, стоп-линия и контур безопасной зоны стоянки.
 		_quad(st, stand_x - 0.18, stand_x + 0.18, z0 + 16.0, z0 + 92.0, 0.36, yellow)
@@ -1427,7 +1432,7 @@ func _airport_mesh(len: float) -> ArrayMesh:
 		_quad(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 15, tz2 + 15, 0.30, tw)
 		for f in [0.2, 0.45, 0.7]:
 			_quad(st, len * f - 12, len * f + 12, tz + 15, tz2 - 15, 0.30, tw)
-		_apron_detail(st, len * 0.2, len * 0.7, tz2 + 15, 345)
+		_apron_detail(st, len * 0.2, len * 0.7, tz2 + 15, 345, len * 0.3 + 40.0)
 		var gxp := len * 0.2 + 40.0
 		while gxp < len * 0.7 - 20.0:
 			_quad(st, gxp - 0.35, gxp + 0.35, tz2 + 15, gzb, 0.36, Color(0.96, 0.76, 0.12)); gxp += 60.0
@@ -1442,7 +1447,7 @@ func _airport_mesh(len: float) -> ArrayMesh:
 			var cx_small := len * f + 9.0
 			_quad(st, cx_small - 12.0, cx_small + 12.0, 22.5, tz, 0.30, tw)
 			_taxiway_connector(st, cx_small, 22.5, tz, 24.0)
-		_apron_detail(st, len * 0.28, len * 0.62, tz + 12, 235)
+		_apron_detail(st, len * 0.28, len * 0.62, tz + 12, 235, len * 0.30 + 40.0)
 		_quad(st, len * 0.45 - 12, len * 0.45 + 12, tz + 12, gz, 0.33, tw)
 		_quad(st, len * 0.45 - 0.4, len * 0.45 + 0.4, tz + 12, gz, 0.36, Color(0.96, 0.76, 0.12))
 	var m := st.commit()
