@@ -1042,7 +1042,6 @@ func _pedestal() -> void:
 		var key_x := -0.115 + i * 0.033
 		var ch := _push(rp, Vector3(key_x, -0.06, 0), Vector2(0.024, 0.016), Color(0.25, 0.26, 0.3), "radioch:%d" % i, ["VHF1", "VHF2", "HF", "INT", "CAB", "PA", "NAV", "ADF"][i], Color(0.3, 1, 0.5), i == radio_channel)
 		ch["lit_on"] = true
-		_sc(rp.transform * _xf(Vector3(key_x, -0.041, 0.006), Vector3(90, 0, 0)), 0.0032, 0.0018, Color(0.25, 0.95, 0.48) if i == radio_channel else Color(0.16, 0.19, 0.2))
 	var xp := _panel(Vector3(0, -0.545, 0.88), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector2(0.34, 0.2), md)
 	_sb(xp.transform * _xf(Vector3(0, 0.05, 0.0)), Vector3(0.14, 0.036, 0.004), Color(0, 0, 0))
 	# Окантовка окна транспондера и контрастная маркировка блока.
@@ -1359,7 +1358,7 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 		var act: String = it.act
 		var label_on := false
 		# состояние из симулятора
-match act:
+		match act:
 			"gear": it["on"] = bool(c.gear)
 			"ap": it["on"] = bool(c.apOn)
 			"at": it["on"] = bool(c.atOn)
@@ -1487,7 +1486,7 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 		it["step"] = (int(it["step"]) + 1) % maxi(int(it["steps"]), 2)
 	elif kind == "push" and not act in ["gear", "ap", "at", "appr", "nav", "brake", "rev"]:
 		if it.get("lit_on", true) != false: it["on"] = not bool(it["on"])
-if act.begins_with("radioch:"):
+	if act.begins_with("radioch:"):
 		radio_channel = clampi(int(act.get_slice(":", 1)), 0, RADIO_CHANNELS.size() - 1)
 		if mcp.has("com"):
 			(mcp["com"] as Label3D).text = "%s  %s" % [RADIO_CHANNELS[radio_channel], RADIO_CHANNELS[(radio_channel + 1) % RADIO_CHANNELS.size()]]
