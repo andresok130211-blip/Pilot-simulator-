@@ -1056,6 +1056,13 @@ func _side_consoles() -> void:
 		# тиллер
 		var tl := _panel(Vector3(x - sgn * 0.12, -0.55, -0.25), Vector3(-sgn * 0.5, 0.7, 0.5), Vector3(0, 1, -0.5), Vector2(0.12, 0.12), md)
 		var tk := _knob(tl, Vector3(0, 0.0, 0), "TILLER", 3, "", 0.03, 1)
+		# Тактильная шкала вокруг ручки управления носовым колесом.
+		var tick_col := Color(0.68, 0.72, 0.78)
+		for side in [-1.0, 1.0]:
+			_sb(tl.transform * _xf(Vector3(side * 0.047, 0, 0.008)), Vector3(0.0025, 0.018, 0.002), tick_col)
+			_sb(tl.transform * _xf(Vector3(0, side * 0.047, 0.008)), Vector3(0.018, 0.0025, 0.002), tick_col)
+		_lab(tl, "L", Vector3(-0.047, -0.014, 0.009), 0.004, Color(0.9, 0.82, 0.48))
+		_lab(tl, "R", Vector3(0.039, -0.014, 0.009), 0.004, Color(0.9, 0.82, 0.48))
 		_item(tl, "scr", "", Vector3(0.001, 0.001, 0.001), Vector3(100, 0, 0))
 		# карманы, кружка, наушники
 		_sb(_xf(Vector3(x - sgn * 0.06, -0.15, 0.62)), Vector3(0.1, 0.12, 0.3), md)
