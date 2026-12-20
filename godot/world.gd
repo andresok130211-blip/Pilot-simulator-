@@ -1557,6 +1557,7 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 	var rnd := RandomNumberGenerator.new(); rnd.seed = int(len * 7.0)
 	for k in range(2):   # ангары
 		var hx := len * (0.22 + 0.07 * k)
+		if _kit_part(n, "maintenance_hangar", Vector3(hx, 0, 345 + dz), 0.55): continue
 		_box(n, Vector3(60, 14, 48), Color(0.75, 0.77, 0.8), Vector3(hx, 7, 330 + dz))
 		var rf := _cyl(n, 24.0, 60.0, Color(0.55, 0.6, 0.68), Vector3(hx, 14, 330 + dz), Vector3(0, 0, 90))
 		(rf.mesh as CylinderMesh).height = 60.0; rf.scale = Vector3(0.28, 1, 1); rf.rotation_degrees = Vector3(90, 0, 90)
@@ -1651,6 +1652,19 @@ func _pines(n: Node3D, pts: Array) -> void:
 		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.visibility_range_end = 1100.0; n.add_child(mmi)
 	inst.queue_free()
+
+# готовые здания из набора airport_kit (из модели международного аэропорта): башня, ангар, пожарная часть, склад
+var _kit_root: Node3D
+func _kit_part(n: Node3D, nm: String, pos: Vector3, sc: float, yaw := 0.0) -> bool:
+	if _kit_root == null:
+		var ps = load("res://assets/props/airport_kit.scn")
+		if ps == null: return false
+		_kit_root = (ps as PackedScene).instantiate()
+	var src: Node3D = _kit_root.get_node_or_null(nm)
+	if src == null: return false
+	var d: Node3D = src.duplicate()
+	d.position = pos; d.scale = Vector3(sc, sc, sc); d.rotation.y = yaw
+	n.add_child(d); return true
 
 # много коробок одним мешем: [позиция, размер] — дешевле, чем отдельные узлы
 func _merged(par: Node3D, list: Array, col: Color, alpha := 1.0, emit := 0.0) -> MeshInstance3D:
@@ -1750,10 +1764,14 @@ func _airport_surround(n: Node3D, len: float, tx0: float, tlen: float, dz: float
 		var tk := _cyl(n, 7.5, 10.0, Color(0.9, 0.9, 0.92), Vector3(ftx + (i % 2) * 20.0, 5.0, zc + 70.0 + (i / 2) * 20.0))
 		_cyl(n, 7.6, 0.6, Color(0.8, 0.2, 0.2), Vector3(ftx + (i % 2) * 20.0, 10.2, zc + 70.0 + (i / 2) * 20.0))
 	# пожарная часть и здание грузового терминала
-	_box(n, Vector3(30, 6, 14), Color(0.8, 0.82, 0.85), Vector3(len * 0.08, 3, zc - 120.0 if dz < 0.0 else 330.0 + dz))
-	_box(n, Vector3(30, 0.8, 15), Color(0.7, 0.15, 0.12), Vector3(len * 0.08, 6.4, zc - 120.0 if dz < 0.0 else 330.0 + dz))
-	_box(n, Vector3(90, 9, 40), Color(0.7, 0.72, 0.76), Vector3(len * 0.8, 4.5, zc + 10.0))
-	_box(n, Vector3(92, 0.8, 42), Color(0.4, 0.42, 0.46), Vector3(len * 0.8, 9.4, zc + 10.0))
+	var fpos := Vector3(len * 0.08, 0.0, zc - 120.0 if dz < 0.0 else 330.0 + dz)
+	if not _kit_part(n, "fire_station", fpos, 0.55):
+		_box(n, Vector3(30, 6, 14), Color(0.8, 0.82, 0.85), fpos + Vector3(0, 3, 0))
+		_box(n, Vector3(30, 0.8, 15), Color(0.7, 0.15, 0.12), fpos + Vector3(0, 6.4, 0))
+	if not _kit_part(n, "catering", Vector3(len * 0.8, 0.0, zc + 10.0), 1.3):
+		_box(n, Vector3(90, 9, 40), Color(0.7, 0.72, 0.76), Vector3(len * 0.8, 4.5, zc + 10.0))
+		_box(n, Vector3(92, 0.8, 42), Color(0.4, 0.42, 0.46), Vector3(len * 0.8, 9.4, zc + 10.0))
+	_kit_part(n, "airport_operations", Vector3(len * 0.8 + 90.0, 0.0, zc + 10.0), 1.0)
 
 func _tower(n: Node3D, style: String, p: Vector3) -> void:
 	match style:
@@ -1767,6 +1785,7 @@ func _tower(n: Node3D, style: String, p: Vector3) -> void:
 		"square":
 			_box(n, Vector3(14, 62, 14), Color(0.8, 0.82, 0.85), p + Vector3(0, 31, 0)); _box(n, Vector3(22, 9, 22), Color(0.25, 0.4, 0.5), p + Vector3(0, 66, 0)); _box(n, Vector3(24, 1.2, 24), Color(0.3, 0.3, 0.34), p + Vector3(0, 71, 0))
 		_:
+			if _kit_part(n, "tower", p, 0.7): return
 			_cyl(n, 4.0, 60.0, Color(0.8, 0.82, 0.85), p + Vector3(0, 30, 0))
 			_cyl(n, 8.0, 7.0, Color(0.25, 0.4, 0.5), p + Vector3(0, 63.5, 0))
 			_cyl(n, 9.0, 1.0, Color(0.3, 0.3, 0.34), p + Vector3(0, 67.5, 0))

@@ -182,6 +182,12 @@ func _queue(k: String, list: Array, real: bool) -> void:
 	if list.is_empty(): return
 	jobs.append({"key": k, "list": list, "i": 0, "v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "idx": PackedInt32Array(), "real": real})
 
+# место клетки относительно самолёта — задаём сразу при создании, иначе новая клетка один кадр рисуется в (0,0,0), прямо у самолёта
+func _cell_pos(k: String) -> Vector3:
+	var p2: PackedStringArray = k.split("_")
+	var o_lon := float(p2[0]) * STEP; var o_lat := float(p2[1]) * STEP
+	return Vector3((o_lon - cur.x) * 111320.0 * cos(deg_to_rad(o_lat)), 0.0, (cur.y - o_lat) * 110574.0)
+
 func _finish(j: Dictionary) -> void:
 	var k: String = j.key
 	if not cells.has(k) or (j.v as PackedVector3Array).is_empty(): return
@@ -194,7 +200,7 @@ func _finish(j: Dictionary) -> void:
 	cells[k].real = j.real
 	if boot_t > 0.0:
 		if old_node: old_node.queue_free()
-		add_child(mi); cells[k].node = mi
+		mi.position = _cell_pos(k); add_child(mi); cells[k].node = mi
 	else:
 		var gm: ShaderMaterial = mat.duplicate(); gm.set_shader_parameter("grow", 0.0)
 		mi.material_override = gm
@@ -203,7 +209,7 @@ func _finish(j: Dictionary) -> void:
 			for g in growing:
 				if g.key == k and is_instance_valid(g.mi): (g.mi as MeshInstance3D).material_override = mat; g.mi = null   # прежняя анимация клетки обрывается
 		else:
-			add_child(mi); cells[k].node = mi
+			mi.position = _cell_pos(k); add_child(mi); cells[k].node = mi
 		growing.append({"mi": mi, "mat": gm, "t": 0.0, "old": old_node, "key": k})
 	var rects: Array[Rect2] = []; var hs := PackedFloat32Array()
 	for e in j.list:
