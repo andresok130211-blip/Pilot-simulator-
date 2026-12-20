@@ -1503,7 +1503,9 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 			up = (inv * _ray_pt(pos, it)).y > 0.04
 			hud.call("_on_act", "fl-" if up else "fl+")
 		_:
-			if act.begins_with("light:"):
+			if act.begins_with("radioch:"):
+				pass
+			elif act.begins_with("light:"):
 				world.call("set_light", act.substr(6), bool(it["on"]))
 			else: hud.call("_on_act", act)
 	if it.has("lkind") and str(it.lkind) != "" and not act.begins_with("light:"): pass
