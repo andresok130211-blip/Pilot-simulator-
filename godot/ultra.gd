@@ -28,6 +28,9 @@ func _ready() -> void:
 	vig = _rect(P3 + "02_lens_vignette.gdshader")
 	chroma = _rect(P3 + "04_chromatic_aberration.gdshader")
 	grain = _rect(P3 + "03_film_grain.gdshader")
+	if grain.material: (grain.material as ShaderMaterial).set_shader_parameter("grain_strength", 0.004)
+	if chroma.material: (chroma.material as ShaderMaterial).set_shader_parameter("strength", 0.00035)
+	if tone.material: (tone.material as ShaderMaterial).set_shader_parameter("chromatic_aberration", 0.0002)
 	glass = _rect("res://shaders/packs/cinematic_camera_pack_08/cockpit_glass_overlay.gdshader")
 	if tone.material: (tone.material as ShaderMaterial).set_shader_parameter("exposure", 1.0)
 	if glass.material:
