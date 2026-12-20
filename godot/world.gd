@@ -82,6 +82,7 @@ func set_tod(tod: int):
 	light_k = [0.3, 0.7, 1.0][tod]
 	for lm in light_mats: lm.albedo_color = Color(1, 1, 1, light_k)
 	for pl in pools: if is_instance_valid(pl): (pl as Node3D).visible = light_k > 0.5
+	for rl in get_tree().get_nodes_in_group("airport_runway_lights"): (rl as Node3D).visible = light_k > 0.5
 
 func _build_env(tod: int):
 	var we := WorldEnvironment.new(); env = Environment.new()
@@ -1945,6 +1946,7 @@ func _profile_runway_lights(par: Node3D, rl: float) -> void:
 	var lights := MultiMeshInstance3D.new(); lights.multimesh = mm
 	lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lights.visible = light_k > 0.5
+	lights.add_to_group("airport_runway_lights")
 	par.add_child(lights)
 
 func _airport_profile(n: Node3D, id: String, len: float) -> void:
