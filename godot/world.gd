@@ -571,13 +571,32 @@ func _plane_verts(inst: Node3D) -> PackedVector3Array:
 	return out
 
 func _surf_plate(name_: String, kind: String, pos: Vector3, size: Vector3, side: float) -> void:
-	# pivot в передней кромке накладки; сама накладка уходит назад (+z)
-	var piv := Node3D.new(); piv.position = pos; plane.add_child(piv)
-	var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = size; mi.mesh = bm
-	var mt := StandardMaterial3D.new(); mt.albedo_color = Color(0.7, 0.72, 0.76); mt.roughness = 0.5
-	mi.material_override = mt; mi.position = Vector3(0, 0, size.z * 0.5)
+	# Подвижная секция с отдельными шарнирами: видна только при отклонении руля.
+	var piv := Node3D.new()
+	piv.position = pos
+	plane.add_child(piv)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(size.x, minf(size.y, 0.038), size.z)
+	mi.mesh = bm
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = Color(0.72, 0.75, 0.79) if kind != "spl" else Color(0.62, 0.65, 0.69)
+	mt.metallic = 0.22
+	mt.roughness = 0.38
+	mi.material_override = mt
+	mi.position = Vector3(0, 0, size.z * 0.5)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	piv.add_child(mi); piv.visible = false
+	piv.add_child(mi)
+	# Тонкая тёмная линия задней кромки помогает визуально отделить подвижную панель.
+	var edge := _box(piv, Vector3(size.x * 0.96, 0.018, 0.045), Color(0.28, 0.31, 0.35), Vector3(0, -0.004, size.z * 0.94))
+	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Три коротких металлических шарнира вдоль передней кромки.
+	var hinge_r := clampf(size.y * 0.72, 0.022, 0.045)
+	var hinge_len := maxf(0.16, size.x * 0.105)
+	for hx in [-0.34, 0.0, 0.34]:
+		_cyl(piv, hinge_r, hinge_len, Color(0.42, 0.45, 0.49),
+			Vector3(size.x * hx, 0.012, 0.025), Vector3(0, 0, 90))
+	piv.visible = false
 	surf[name_] = {"n": piv, "kind": kind, "side": side, "base": pos, "d": size.z}
 
 func _build_surfaces(inst: Node3D, L: float) -> void:
