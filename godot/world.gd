@@ -1677,6 +1677,15 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		var ac: Node3D = acs.instantiate(); n.add_child(ac)
 		var kk := 36.0 / float(MODEL_LEN["A320"])
 		ac.scale = Vector3.ONE * kk; ac.rotation_degrees = Vector3(0, -90.0, 0); ac.position = Vector3(gx, 3.0, 232.0 + dz)
+		# Наземное обслуживание у гейта: машины стоят сбоку от самолёта и не перекрывают телетрап.
+		var service_z := 232.0 + dz + 23.0
+		var service := Node3D.new(); service.position = Vector3(gx, 0.0, service_z); n.add_child(service)
+		_veh_fuel(service, Vector3(22.0, 0.0, 0.0), 0.0).rotation.y = PI
+		_veh_catering(service, Vector3(-22.0, 0.0, 3.0), 0.0).rotation.y = PI
+		_veh_tractor(service, Vector3(25.0, 0.0, 13.0), 0.0, 3)
+		if i % 2 == 0:
+			_veh_bus(service, Vector3(-27.0, 0.0, 18.0), 0.0)
+			_veh_stairs(service, Vector3(17.0, 0.0, -15.0), 0.0)
 	var c1 := n.get_child_count()
 	_tower(n, str(pr.get("tw", "std")), Vector3(tx0 + tlen + 60.0, 0.0, 320 + dz))
 	_concretize(n, c1)
