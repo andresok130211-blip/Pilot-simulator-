@@ -16,6 +16,8 @@ var tower_alt := 0.0
 var tower_set := false
 var cur_ll := Vector2.ZERO
 var plane_id := ""
+var beluga_door_tracks: Array[Dictionary] = []
+var beluga_door_closed := false
 var orbit := 0.0
 var tiles
 var bld
@@ -516,6 +518,56 @@ func _build_airframe_details(inst: Node3D, L: float) -> void:
 					Vector3(edge.x, edge.y, edge.z - 0.12 * span_k),
 					Vector3(90, 0, 0))
 
+func _beluga_prepare(inst: Node3D) -> void:
+	beluga_door_tracks.clear()
+	beluga_door_closed = false
+	var stack: Array[Node] = [inst]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children(): stack.append(child)
+		if not node is AnimationPlayer: continue
+		var ap := node as AnimationPlayer
+		var close_clip := ""
+		var open_clip := ""
+		for anim_name in ap.get_animation_list():
+			var anim := ap.get_animation(anim_name)
+			var label := str(anim_name).to_lower()
+			var has_door := label.contains("door") or label.contains("cargo") or label.contains("nose") or label.contains("hatch")
+			for track in range(anim.get_track_count()):
+				var track_path := str(anim.track_get_path(track)).to_lower()
+				if track_path.contains("door") or track_path.contains("cargo") or track_path.contains("nose") or track_path.contains("hatch"):
+					has_door = true
+			if not has_door: continue
+			if label.contains("close") or label.contains("closed"):
+				close_clip = str(anim_name)
+			elif label.contains("open") or open_clip == "":
+				open_clip = str(anim_name)
+		ap.autoplay = ""
+		ap.stop()
+		if close_clip != "":
+			beluga_door_tracks.append({"player": ap, "clip": close_clip, "reverse": false})
+		elif open_clip != "":
+			beluga_door_tracks.append({"player": ap, "clip": open_clip, "reverse": true})
+	if beluga_door_tracks.is_empty():
+		push_warning("Beluga: в GLB не найден клип анимации грузового люка; автоматическое закрытие недоступно.")
+
+func _beluga_cargo_tick(s: Dictionary) -> void:
+	if plane_id != "a3st": return
+	if bool(s.get("onGround", true)):
+		beluga_door_closed = false
+		return
+	if beluga_door_closed: return
+	beluga_door_closed = true
+	for track in beluga_door_tracks:
+		var ap: AnimationPlayer = track.player
+		if not is_instance_valid(ap): continue
+		if bool(track.reverse):
+			var anim := ap.get_animation(str(track.clip))
+			ap.play(str(track.clip), -1.0, -1.0, true)
+			ap.seek(anim.length, true)
+		else:
+			ap.play(str(track.clip))
+
 func build_plane(pid: String, color: Color):
 	if plane: plane.queue_free()
 	plane_id = pid
@@ -525,6 +577,9 @@ func build_plane(pid: String, color: Color):
 		if p.id == pid: seats = float(p.get("seats", 150))
 	var m: String = MODELS.get(pid, "A320")
 	var inst: Node3D = load("res://assets/planes/%s_nologo.glb" % m).instantiate()
+	if pid == "a3st": _beluga_prepare(inst)
+	else:
+		beluga_door_tracks.clear(); beluga_door_closed = false
 	var L := model_len(m, seats, pid)
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0)
@@ -2349,6 +2404,7 @@ func update_state(s: Dictionary, delta: float):
 	var hdg: float = s.hdg
 	plane.rotation_order = EULER_ORDER_YXZ
 	plane.rotation = Vector3(float(s.theta), -deg_to_rad(hdg), -float(s.phi))
+	_beluga_cargo_tick(s)
 	plane.visible = cam_mode != 1
 	_tcas_tick(s)
 	var gp: float = clampf(float(s.get("gear", 1.0)), 0.0, 1.0)
