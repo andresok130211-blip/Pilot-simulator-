@@ -1037,7 +1037,12 @@ func _side_consoles() -> void:
 		var sp := _panel(Vector3(x - sgn * 0.01, -0.35, 0.0), Vector3(-sgn, 0.25, 0.1), Vector3(0, 1, 0), Vector2(0.7, 0.3), dk)
 		_knob(sp, Vector3(-0.2 * sgn, 0.06, 0), "WINDOW", 3, "", 0.018, 1)
 		for i in range(6): _push(sp, Vector3(0.02 + i * 0.045 * sgn, 0.06, 0), Vector2(0.03, 0.02), Color(0.25, 0.26, 0.3), "", ["VENT", "HEAT", "SHADE", "SLIDE", "OXY", "TEST"][i])
-		for i in range(5): _tog(sp, Vector3(-0.1 + i * 0.05, -0.04, 0), ["MAP", "PA", "INT", "CALL", "ACP"][i], "", i % 2 == 0)
+		# Подписи к рядам органов управления: отдельные таблички, не перекрывающие кнопки.
+		for i in range(6):
+			_lab(sp, ["VENT", "HEAT", "SHADE", "SLIDE", "OXY", "TEST"][i], Vector3(0.02 + i * 0.045 * sgn, 0.039, 0.003), 0.0038, Color(0.78, 0.82, 0.88))
+		for i in range(5):
+			_tog(sp, Vector3(-0.1 + i * 0.05, -0.04, 0), ["MAP", "PA", "INT", "CALL", "ACP"][i], "", i % 2 == 0)
+			_lab(sp, ["MAP", "PA", "INT", "CALL", "ACP"][i], Vector3(-0.1 + i * 0.05, -0.073, 0.003), 0.0038, Color(0.78, 0.82, 0.88))
 		# Защитная окантовка бокового пульта и утопленные крепёжные винты.
 		var trim := Color(0.38, 0.41, 0.46)
 		for yy in [-0.145, 0.145]:
