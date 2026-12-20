@@ -1002,7 +1002,8 @@ func _pedestal() -> void:
 	for sx in [-1.0, 1.0]:
 		var tw := Node3D.new(); tw.position = Vector3(sx * 0.19, 0.0, 0.02); top.add_child(tw)
 		var tm := CylinderMesh.new(); tm.top_radius = 0.07; tm.bottom_radius = 0.07; tm.height = 0.02; tm.radial_segments = 20
-		var wmi := MeshInstance3D.new(); wmi.mesh = tm; wmi.material_override = _mat(Color(0.08, 0.08, 0.09)); wmi.rotation_degrees = Vector3(0, 0, 90); wmi.position = Vector3(0, -0.01, 0.0); tw.add_child(wmi)		for k in range(8):
+		var wmi := MeshInstance3D.new(); wmi.mesh = tm; wmi.material_override = _mat(Color(0.08, 0.08, 0.09)); wmi.rotation_degrees = Vector3(0, 0, 90); wmi.position = Vector3(0, -0.01, 0.0); tw.add_child(wmi)
+		for k in range(8):
 			var ang := TAU * k / 8.0
 			_sb(top.transform * _xf(Vector3(sx * 0.19, -0.01 + sin(ang) * 0.07, 0.02 + cos(ang) * 0.07)), Vector3(0.024, 0.006, 0.006), Color(0.9, 0.9, 0.92))
 		var ti := _item(tw, "knob", "", Vector3(0.03, 0.07, 0.07), Vector3.ZERO); ti["steps"] = 8; ti["spin"] = true
