@@ -297,8 +297,7 @@ func _eng_strip(par: Node3D, o: Vector3, rot_x := 0.0, sc := 1.0, roty := 0.0) -
 	var keep := _lab_on; _lab_on = true
 	_push(st, Vector3(-0.12, 0.0, 0.0), Vector2(0.11, 0.045), Color(0.14, 0.3, 0.16), "start", "ЗАПУСК ДВИГ.", Color(0.3, 1.0, 0.45))
 	_push(st, Vector3(0.05, 0.0, 0.0), Vector2(0.07, 0.045), Color(0.9, 0.06, 0.04), "ext", "ПОЖАР 1", Color(1.0, 0.2, 0.1))
-	_push(st, Vector3(0.14, 0.0, 0.0), Vector2(0.07, 0.045), Color(0.9, 0.06, 0.04), "ext", "ПОЖАР 2", Color(1.0, 0.2, 0.1))
-	_lab_on = keep
+	_push(st, Vector3(0.14, 0.0, 0.0), Vector2(0.07, 0.045), Color(0.9, 0.06, 0.04), "ext", "ПОЖАР 2", Color(1.0, 0.2, 0.1))	_lab_on = keep
 
 func _ap_strip(par: Node3D, o: Vector3, sc: float) -> void:
 	var st := Node3D.new(); st.position = o; st.basis = Basis.looking_at(o - Vector3(-0.56, 0.2, 0.0), Vector3.UP).scaled(Vector3.ONE * sc); par.add_child(st)
@@ -597,8 +596,7 @@ func _glb_fix(m: Node) -> void:
 	for mi in _meshes(m):
 		var me := (mi as MeshInstance3D).mesh
 		if me == null: continue
-		for i in range(me.get_surface_count()):
-			var mt := me.surface_get_material(i)
+		for i in range(me.get_surface_count()):			var mt := me.surface_get_material(i)
 			if mt is StandardMaterial3D and (str(mt.resource_name).contains("dash") or str(mt.resource_name).contains("standed_2") or str(mt.resource_name).contains("black_leather")):
 				var nm := (mt as StandardMaterial3D).duplicate() as StandardMaterial3D
 				nm.albedo_texture = null
@@ -624,6 +622,36 @@ func _tone_down(m: Node) -> void:
 					mm.set_surface_override_material(i, done[sm])
 				elif sm.albedo_texture != null and mm.name.to_lower().contains("frame"):
 					pass
+
+# Финишная настройка материалов кабины: металл, резина и мягкая обивка.
+# Работает поверх обеих GLB-моделей и не затрагивает живые экраны.
+func _cockpit_surface_finish(top: Node) -> void:
+	for node in _meshes(top):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null: continue
+		var node_name := mi.name.to_lower()
+		for i in range(mi.mesh.get_surface_count()):
+			var active_mat := mi.get_active_material(i)
+			if not active_mat is StandardMaterial3D: continue
+			var original := active_mat as StandardMaterial3D
+			var mat_name := str(original.resource_name).to_lower()
+			var key := mat_name + " " + node_name
+			var metal := key.contains("metal") or key.contains("aluminium") or key.contains("aluminum") or key.contains("steel") or key.contains("chrome") or key.contains("silver") or key.contains("knob") or key.contains("lever")
+			var rubber := key.contains("rubber") or key.contains("tyre") or key.contains("tire") or key.contains("seal") or key.contains("gasket")
+			var soft := key.contains("leather") or key.contains("fabric") or key.contains("seat") or key.contains("cushion") or key.contains("carpet")
+			if not metal and not rubber and not soft: continue
+			var mat := original.duplicate() as StandardMaterial3D
+			if metal:
+				mat.metallic = maxf(mat.metallic, 0.48)
+				mat.roughness = minf(maxf(mat.roughness, 0.24), 0.48)
+				mat.metallic_specular = 0.7
+			elif rubber:
+				mat.metallic = 0.0
+				mat.roughness = maxf(mat.roughness, 0.82)
+			elif soft:
+				mat.metallic = 0.0
+				mat.roughness = maxf(mat.roughness, 0.9)
+			mi.set_surface_override_material(i, mat)
 
 func _meshes(n: Node) -> Array:
 	var out := []
@@ -655,7 +683,9 @@ func _pilots_glb() -> void:
 # ---------- сборка ----------
 func _build() -> void:
 	if glb:
-		_build_glb(); return
+		_build_glb()
+		_cockpit_surface_finish(root)
+		return
 	var ab := style == "airbus"
 	var dk := Color(0.17, 0.19, 0.23) if ab else Color(0.13, 0.14, 0.16); var md := Color(0.3, 0.32, 0.36) if ab else Color(0.24, 0.25, 0.28); var wall := Color(0.55, 0.56, 0.6) if ab else Color(0.46, 0.47, 0.5); var ceil_c := Color(0.55, 0.56, 0.58)
 	var I := Transform3D.IDENTITY
@@ -897,8 +927,7 @@ func _pedestal() -> void:
 	for sx in [-1.0, 1.0]:
 		var tw := Node3D.new(); tw.position = Vector3(sx * 0.19, 0.0, 0.02); top.add_child(tw)
 		var tm := CylinderMesh.new(); tm.top_radius = 0.07; tm.bottom_radius = 0.07; tm.height = 0.02; tm.radial_segments = 20
-		var wmi := MeshInstance3D.new(); wmi.mesh = tm; wmi.material_override = _mat(Color(0.08, 0.08, 0.09)); wmi.rotation_degrees = Vector3(0, 0, 90); wmi.position = Vector3(0, -0.01, 0.0); tw.add_child(wmi)
-		for k in range(8):
+		var wmi := MeshInstance3D.new(); wmi.mesh = tm; wmi.material_override = _mat(Color(0.08, 0.08, 0.09)); wmi.rotation_degrees = Vector3(0, 0, 90); wmi.position = Vector3(0, -0.01, 0.0); tw.add_child(wmi)		for k in range(8):
 			var ang := TAU * k / 8.0
 			_sb(top.transform * _xf(Vector3(sx * 0.19, -0.01 + sin(ang) * 0.07, 0.02 + cos(ang) * 0.07)), Vector3(0.024, 0.006, 0.006), Color(0.9, 0.9, 0.92))
 		var ti := _item(tw, "knob", "", Vector3(0.03, 0.07, 0.07), Vector3.ZERO); ti["steps"] = 8; ti["spin"] = true
@@ -1197,8 +1226,7 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			var tg := 0.0
 			match act:
 				"gear": tg = 0.0 if c.gear else 0.7
-				"brake": tg = -0.6 if c.brake else 0.0
-				"fl": tg = float(c.flaps) * -0.12
+				"brake": tg = -0.6 if c.brake else 0.0				"fl": tg = float(c.flaps) * -0.12
 			it["ang"] = lerpf(float(it.ang), tg, minf(1.0, dt * 8.0))
 			n.transform.basis = (it.b0 as Basis) * Basis(it.get("axis", Vector3.RIGHT) as Vector3, float(it.ang))
 		elif kind == "mknob":
