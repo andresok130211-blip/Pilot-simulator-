@@ -130,9 +130,19 @@ func _deco_field(c: Vector3, nrm: Vector3, up: Vector3, size: Vector2, base: Col
 			elif t < 0.82:   # окошко-индикатор
 				_sb(n.transform * _xf(p3 + Vector3(0, 0, 0.003)), Vector3(px * 0.7, py * 0.4, 0.004), Color(0.04, 0.12, 0.2) if airbus else Color(0.2, 0.17, 0.12))
 			# остальное — пустое поле панели
-	# белые линии-разметка между блоками
+	# Белые линии-разметки между функциональными блоками.
 	for r in range(1, rows):
 		_sb(n.transform * _xf(Vector3(0, float(r) * py - size.y * 0.5, 0.0015)), Vector3(size.x * 0.96, 0.0012, 0.002), Color(0.6, 0.62, 0.66))
+	# Тонкая металлическая окантовка панели и крепёжные винты по углам.
+	var edge := Color(0.38, 0.41, 0.46)
+	var zf := 0.004
+	_sb(n.transform * _xf(Vector3(0, size.y * 0.5, zf)), Vector3(size.x, 0.003, 0.003), edge)
+	_sb(n.transform * _xf(Vector3(0, -size.y * 0.5, zf)), Vector3(size.x, 0.003, 0.003), edge)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var p := Vector3(sx * (size.x * 0.5 - 0.009), sy * (size.y * 0.5 - 0.009), zf + 0.002)
+			_sc(n.transform * _xf(p, Vector3(90, 0, 0)), 0.0032, 0.0018, Color(0.68, 0.7, 0.74))
+			_sb(n.transform * _xf(p + Vector3(0, 0, 0.0012)), Vector3(0.0038, 0.0008, 0.0008), Color(0.16, 0.17, 0.19))
 
 func _overhead_deco() -> void:
 	var ab := not is787
