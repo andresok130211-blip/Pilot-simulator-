@@ -984,6 +984,18 @@ func _yokes_seats() -> void:
 		_sb(_xf(Vector3(x - sgn * 0.3, -0.55, 0.15)), Vector3(0.07, 0.04, 0.38), dk)
 		_sb(_xf(Vector3(x, -0.9, 0.2)), Vector3(0.1, 0.25, 0.1), dk)
 		_seat_finish(x, sgn)
+		# Педали руля направления: отдельная пара под каждым креслом.
+		var pedal_dark := Color(0.075, 0.08, 0.09)
+		var pedal_metal := Color(0.34, 0.37, 0.42)
+		_sb(_xf(Vector3(x, -0.91, -0.48), Vector3(-12, 0, 0)), Vector3(0.34, 0.035, 0.16), pedal_dark)
+		for ps in [-1.0, 1.0]:
+			var pc := Vector3(x + ps * 0.105, -0.82, -0.57)
+			_sb(_xf(pc, Vector3(-18, 0, 0)), Vector3(0.085, 0.045, 0.19), pedal_metal)
+			_sb(_xf(pc + Vector3(0, 0.026, 0.008), Vector3(-18, 0, 0)), Vector3(0.073, 0.012, 0.16), pedal_dark)
+			# Рельефные поперечные накладки для сцепления обуви с педалью.
+			for groove in range(4):
+				_sb(_xf(pc + Vector3(0, 0.034, -0.052 + groove * 0.036), Vector3(-18, 0, 0)), Vector3(0.062, 0.004, 0.006), pedal_metal.lightened(0.12))
+			_sb(_xf(pc + Vector3(0, -0.055, 0.055), Vector3(-18, 0, 0)), Vector3(0.018, 0.11, 0.018), pedal_dark)
 		if style == "airbus":
 			# боковая ручка снаружи от каждого пилота
 			var sx: float = sgn * 0.88
