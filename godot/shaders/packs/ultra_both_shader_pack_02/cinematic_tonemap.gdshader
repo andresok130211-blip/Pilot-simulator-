@@ -9,7 +9,7 @@ uniform float bloom_strength : hint_range(0.0, 2.0) = 0.28;
 uniform float bloom_threshold : hint_range(0.5, 3.0) = 1.1;
 uniform float vignette_strength : hint_range(0.0, 1.0) = 0.13;
 uniform float vignette_radius : hint_range(0.2, 1.0) = 0.72;
-uniform float chromatic_aberration : hint_range(0.0, 0.006) = 0.0008;
+uniform float chromatic_aberration : hint_range(0.0, 0.006) = 0.0002;
 
 vec3 aces_fitted(vec3 x) {
     const float a=2.51, b=0.03, c=2.43, d=0.59, e=0.14;
