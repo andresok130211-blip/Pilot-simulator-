@@ -1337,13 +1337,27 @@ func _quad(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y: float
 # перрон: светлый бетон, швы плит, красные линии безопасности по краю
 func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float) -> void:
 	var conc := Color(0.30, 0.31, 0.32); var joint := Color(0.20, 0.21, 0.22)
+	var yellow := Color(0.96, 0.76, 0.12); var white := Color(0.92, 0.93, 0.91)
 	_quad(st, x0, x1, z0, z1, 0.30, conc)
+	# Плиты перрона и деформационные швы.
 	var x := x0 + 12.0
-	while x < x1: _quad(st, x - 0.15, x + 0.15, z0, z1, 0.31, joint); x += 12.0
+	while x < x1:
+		_quad(st, x - 0.12, x + 0.12, z0, z1, 0.31, joint); x += 12.0
 	var z := z0 + 12.0
-	while z < z1: _quad(st, x0, x1, z - 0.15, z + 0.15, 0.31, joint); z += 12.0
-	_quad(st, x0, x1, z0 + 6.0, z0 + 6.4, 0.34, Color(0.85, 0.2, 0.15))   # служебный проезд у терминала
-	_quad(st, x0, x1, z1 - 0.5, z1, 0.34, Color(0.9, 0.8, 0.2))
+	while z < z1:
+		_quad(st, x0, x1, z - 0.12, z + 0.12, 0.31, joint); z += 12.0
+	# Красная граница служебной зоны вдоль фасада терминала.
+	_quad(st, x0, x1, z0 + 6.0, z0 + 6.35, 0.34, Color(0.85, 0.2, 0.15))
+	# Жёлтая линия руления вдоль перрона и входы к стоянкам.
+	_quad(st, x0, x1, z1 - 1.0, z1 - 0.65, 0.35, yellow)
+	var stand_x := x0 + 40.0
+	while stand_x < x1 - 25.0:
+		# Осевая линия въезда, стоп-линия и контур безопасной зоны стоянки.
+		_quad(st, stand_x - 0.18, stand_x + 0.18, z0 + 16.0, z0 + 92.0, 0.36, yellow)
+		_quad(st, stand_x - 10.0, stand_x + 10.0, z0 + 80.0, z0 + 80.35, 0.37, white)
+		_quad(st, stand_x - 22.0, stand_x - 21.7, z0 + 38.0, z0 + 80.0, 0.35, white)
+		_quad(st, stand_x + 21.7, stand_x + 22.0, z0 + 38.0, z0 + 80.0, 0.35, white)
+		stand_x += 62.0
 
 # Стандартная разметка ВПП: покрытие 45 м, обочины до 60 м, пороги,
 # осевая, точки прицеливания и зоны приземления. Все размеры — в метрах.
@@ -1914,6 +1928,25 @@ func _rwy_mesh(rl: float) -> ArrayMesh:
 	m.surface_set_material(0, mt)
 	return m
 
+func _profile_runway_lights(par: Node3D, rl: float) -> void:
+	# Огни кромки и торцов дополнительных ВПП: отдельный MultiMesh не создаёт сотни узлов.
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
+	var bulb := SphereMesh.new(); bulb.radius = 0.75; bulb.height = 1.5; bulb.radial_segments = 6; bulb.rings = 3
+	var matl := StandardMaterial3D.new(); matl.albedo_color = Color(0.65, 0.82, 1.0); matl.emission_enabled = true; matl.emission = Color(0.35, 0.65, 1.0); matl.emission_energy_multiplier = 1.4
+	bulb.material = matl; mm.mesh = bulb
+	var pts: Array[Vector3] = []
+	var px := 0.0
+	while px <= rl:
+		pts.append(Vector3(px - rl * 0.5, 0.9, -24.0)); pts.append(Vector3(px - rl * 0.5, 0.9, 24.0))
+		px += 60.0
+	mm.instance_count = pts.size()
+	for i in range(pts.size()):
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, pts[i]))
+	var lights := MultiMeshInstance3D.new(); lights.multimesh = mm
+	lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lights.visible = light_k > 0.5
+	par.add_child(lights)
+
 func _airport_profile(n: Node3D, id: String, len: float) -> void:
 	var pr: Dictionary = AP.P.get(id, {})
 	var k := 0
@@ -1921,6 +1954,7 @@ func _airport_profile(n: Node3D, id: String, len: float) -> void:
 		var rl := float(r[1]); var rot := float(r[3])
 		var holder := Node3D.new(); holder.position = Vector3(len * 0.5 + float(r[2]), 0.03 * (1.0 + float(k)), float(r[0])); holder.rotation_degrees = Vector3(0, -rot, 0); n.add_child(holder)
 		var mi := MeshInstance3D.new(); mi.mesh = _rwy_mesh(rl); mi.position = Vector3(-rl * 0.5, 0, 0); holder.add_child(mi)
+		_profile_runway_lights(holder, rl)
 		k += 1
 	var ex: Array = pr.get("ex", [])
 	var dz := 73.0 if len >= 3600.0 else -27.0
