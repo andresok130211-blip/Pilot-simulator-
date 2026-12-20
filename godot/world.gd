@@ -413,11 +413,13 @@ func _polish_plane(root: Node, liv := "") -> void:
 		for c in nd.get_children(): stk.append(c)
 		if not (nd is MeshInstance3D): continue
 		var mi := nd as MeshInstance3D
-		for i in mi.get_surface_override_material_count():
+		var surface_count := mi.mesh.get_surface_count() if mi.mesh != null else 0
+		for i in range(surface_count):
 			var src := mi.get_active_material(i) as StandardMaterial3D
 			if src == null: continue
 			var mt := src.duplicate() as StandardMaterial3D
-			var nm := (mt.resource_name + " " + String(mi.name)).to_lower()
+			var node_path := str(mi.get_path()).to_lower()
+			var nm := (mt.resource_name + " " + String(mi.name) + " " + node_path).to_lower()
 			var glassy := mt.albedo_color.a < 0.95 or nm.contains("glass") or nm.contains("window") or nm.contains("wind")
 			var engine_part := nm.contains("engine") or nm.contains("nacelle") or nm.contains("fan") or nm.contains("turbine") or nm.contains("intake") or nm.contains("exhaust")
 			if glassy:
