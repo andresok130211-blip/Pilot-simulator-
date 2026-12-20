@@ -298,7 +298,6 @@ func _eng_strip(par: Node3D, o: Vector3, rot_x := 0.0, sc := 1.0, roty := 0.0) -
 	_push(st, Vector3(-0.12, 0.0, 0.0), Vector2(0.11, 0.045), Color(0.14, 0.3, 0.16), "start", "ЗАПУСК ДВИГ.", Color(0.3, 1.0, 0.45))
 	_push(st, Vector3(0.05, 0.0, 0.0), Vector2(0.07, 0.045), Color(0.9, 0.06, 0.04), "ext", "ПОЖАР 1", Color(1.0, 0.2, 0.1))
 	_push(st, Vector3(0.14, 0.0, 0.0), Vector2(0.07, 0.045), Color(0.9, 0.06, 0.04), "ext", "ПОЖАР 2", Color(1.0, 0.2, 0.1))	_lab_on = keep
-
 func _ap_strip(par: Node3D, o: Vector3, sc: float) -> void:
 	var st := Node3D.new(); st.position = o; st.basis = Basis.looking_at(o - Vector3(-0.56, 0.2, 0.0), Vector3.UP).scaled(Vector3.ONE * sc); par.add_child(st)
 	var keep := _lab_on; _lab_on = true
@@ -597,8 +596,7 @@ func _glb_fix(m: Node) -> void:
 		var me := (mi as MeshInstance3D).mesh
 		if me == null: continue
 		for i in range(me.get_surface_count()):			var mt := me.surface_get_material(i)
-			if mt is StandardMaterial3D and (str(mt.resource_name).contains("dash") or str(mt.resource_name).contains("standed_2") or str(mt.resource_name).contains("black_leather")):
-				var nm := (mt as StandardMaterial3D).duplicate() as StandardMaterial3D
+			if mt is StandardMaterial3D and (str(mt.resource_name).contains("dash") or str(mt.resource_name).contains("standed_2") or str(mt.resource_name).contains("black_leather")):				var nm := (mt as StandardMaterial3D).duplicate() as StandardMaterial3D
 				nm.albedo_texture = null
 				var rn := str(mt.resource_name)
 				nm.albedo_color = adash if rn.contains("dash") else ((Color(0.3, 0.34, 0.42) * (adash * 3.2 + Color(0.2, 0.2, 0.2)).lerp(Color.WHITE, 0.5)) if rn.contains("standed_2") else adash.lerp(Color(0.2, 0.22, 0.28), 0.5))
@@ -898,7 +896,6 @@ func _overhead() -> void:
 	_knob(ov, Vector3(-0.46, -0.34, 0), "FLT ALT", 5, "", 0.013, 2); _knob(ov, Vector3(-0.54, -0.34, 0), "LAND ALT", 5, "", 0.013, 2); _knob(ov, Vector3(-0.62, -0.34, 0), "MODE", 3, "", 0.013, 0)
 	_tog(ov, Vector3(-0.7, -0.34, 0), "OUTFLOW", "", false); _tog(ov, Vector3(-0.76, -0.34, 0), "PAX OXY", "", false)
 	_lab(ov, "OVERHEAD", Vector3(-0.0, -0.405, 0), 0.01, Color(0.6, 0.62, 0.66))
-
 func _pedestal() -> void:
 	var dk := Color(0.1, 0.105, 0.115); var md := Color(0.2, 0.21, 0.23)
 	_sb(_xf(Vector3(0, -0.8, 0.0)), Vector3(0.36, 0.5, 1.4), dk)
@@ -976,6 +973,7 @@ func _yokes_seats() -> void:
 		_sb(_xf(Vector3(x + sgn * 0.3, -0.55, 0.15)), Vector3(0.07, 0.04, 0.38), dk)
 		_sb(_xf(Vector3(x - sgn * 0.3, -0.55, 0.15)), Vector3(0.07, 0.04, 0.38), dk)
 		_sb(_xf(Vector3(x, -0.9, 0.2)), Vector3(0.1, 0.25, 0.1), dk)
+		_seat_finish(x, sgn)
 		if style == "airbus":
 			# боковая ручка снаружи от каждого пилота
 			var sx: float = sgn * 0.88
@@ -996,6 +994,30 @@ func _yokes_seats() -> void:
 			var gp := MeshInstance3D.new(); var gm := BoxMesh.new(); gm.size = Vector3(0.025, 0.07, 0.03); gp.mesh = gm; gp.material_override = _mat(Color(0.05, 0.05, 0.06)); gp.position = Vector3(sx2 * 0.118, 0.0, 0.0); y.add_child(gp)
 			var bt := MeshInstance3D.new(); var bb2 := BoxMesh.new(); bb2.size = Vector3(0.012, 0.012, 0.012); bt.mesh = bb2; bt.material_override = _mat(Color(0.9, 0.9, 0.2)); bt.position = Vector3(sx2 * 0.118, 0.025, 0.02); y.add_child(bt)
 		yokes.append(y)
+
+# Небольшие конструктивные детали кресла: окантовка, направляющие и замки ремней.
+func _seat_finish(x: float, sgn: float) -> void:
+	var seam := Color(0.29, 0.32, 0.39)
+	var frame := Color(0.34, 0.37, 0.42)
+	var belt := Color(0.11, 0.13, 0.16)
+	var buckle := Color(0.72, 0.65, 0.43)
+	# Тонкая окантовка подушки и швы по бокам спинки.
+	for side in [-1.0, 1.0]:
+		_sb(_xf(Vector3(x + side * 0.225, -0.724, 0.18)), Vector3(0.012, 0.008, 0.43), seam)
+		_sb(_xf(Vector3(x + side * 0.218, -0.34, 0.363)), Vector3(0.012, 0.52, 0.008), seam)
+		# Направляющие и короткие металлические опоры подлокотников.
+		_sb(_xf(Vector3(x + side * 0.235, -0.83, 0.18)), Vector3(0.018, 0.025, 0.42), frame)
+		_sb(_xf(Vector3(x + side * 0.235, -0.55, 0.18)), Vector3(0.018, 0.018, 0.32), frame)
+	# Две застёжки ремней у передних краёв подушки — не перекрывают фигуру пилота.
+	for side in [-1.0, 1.0]:
+		var bx := x + side * 0.17
+		_sb(_xf(Vector3(bx, -0.69, -0.035)), Vector3(0.018, 0.012, 0.16), belt)
+		_sb(_xf(Vector3(bx, -0.682, -0.105)), Vector3(0.034, 0.026, 0.012), buckle)
+		_sb(_xf(Vector3(bx, -0.682, -0.097)), Vector3(0.012, 0.012, 0.004), Color(0.12, 0.13, 0.15))
+	# Регулировочная рукоятка на внешней стороне основания.
+	var hx := x + sgn * 0.27
+	_sb(_xf(Vector3(hx, -0.79, 0.31)), Vector3(0.035, 0.018, 0.12), frame)
+	_sb(_xf(Vector3(hx, -0.765, 0.31)), Vector3(0.012, 0.035, 0.018), Color(0.12, 0.13, 0.15))
 
 func _side_consoles() -> void:
 	var dk := Color(0.1, 0.105, 0.115); var md := Color(0.2, 0.21, 0.23)
@@ -1197,8 +1219,7 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			"spda": it["on"] = c.get("spdSel") != null
 			"start": it["on"] = (float(s.eng[0]) > 0.5 and float(s.eng[1]) > 0.5) or fmod(tt, 1.0) < 0.5
 			"ext":
-				var fl := false
-				for al in s.alerts: if str(al).begins_with("ПОЖАР"): fl = true
+				var fl := false				for al in s.alerts: if str(al).begins_with("ПОЖАР"): fl = true
 				it["on"] = fl and fmod(tt, 0.6) < 0.3
 		if it.has("hot") and not act in ["appr", "nav"]: pass
 		if it.has("flash"): it["on"] = warn and fmod(tt, 0.8) < 0.4
