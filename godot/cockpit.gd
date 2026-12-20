@@ -611,7 +611,8 @@ func _tone_down(m: Node) -> void:
 	var done := {}
 	for mi in _meshes(m):
 		var mm := mi as MeshInstance3D
-		for i in range(mm.get_surface_override_material_count()):
+		if mm.mesh == null: continue
+		for i in range(mm.mesh.get_surface_count()):
 			var mat := mm.get_active_material(i)
 			if mat is StandardMaterial3D:
 				var sm := mat as StandardMaterial3D
