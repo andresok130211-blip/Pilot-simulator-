@@ -244,7 +244,7 @@ func _mk(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO) -> MeshInsta
 	mi.position = pos; mi.rotation_degrees = rot; return mi
 
 # модели самолётов: amvlab/aircraft-models (CC BY 4.0), см. assets/planes/LICENSE-CC-BY-4.0.txt
-const MODELS := {"ssj": "A320", "crj2": "CRJ200", "e190": "A320", "e175": "A320", "mc21": "A320", "t204": "TU204", "a320": "A320", "b738": "B737",
+const MODELS := {"ssj": "CRJ200", "crj2": "CRJ200", "e190": "A320", "e175": "CRJ200", "mc21": "A321", "t204": "TU204", "a320": "A320", "b738": "B737",
 	"a223": "A320", "a321": "A321", "b763": "B767", "a333": "A330", "b789": "B787", "a359": "A350", "b77w": "B77W", "b748": "B748", "a388": "A388", "a3st": "A3ST"}
 const AP := preload("res://airport_profiles.gd")
 const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4,
