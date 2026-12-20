@@ -1371,7 +1371,7 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			"rev": it["on"] = bool(c.rev)
 			"hdgm": it["on"] = bool(c.get("hdgM", false))
 			"spda": it["on"] = c.get("spdSel") != null
-			"start": it["on"] = (float(s.eng[0]) > 0.5 and float(s.eng[1]) > 0.5) or fmod(tt, 1.0) < 0.5
+			"start": it["on"] = float(s.eng[0]) > 0.5 and float(s.eng[1]) > 0.5
 			"ext":
 				var fire_alert := false
 				for al in s.get("alerts", []):
