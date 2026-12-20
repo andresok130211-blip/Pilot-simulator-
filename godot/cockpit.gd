@@ -703,6 +703,20 @@ func _build() -> void:
 	_sb(_xf(Vector3(0, -0.1, 1.1)), Vector3(2.4, 1.9, 0.06), wall)                                      # задняя стена
 	_sb(_xf(Vector3(0.0, -0.25, 1.065)), Vector3(0.75, 1.5, 0.03), Color(0.32, 0.33, 0.36))           # дверь
 	_sb(_xf(Vector3(0.28, -0.3, 1.045)), Vector3(0.04, 0.14, 0.03), Color(0.7, 0.7, 0.72))             # ручка двери
+	# Дверная фурнитура: накладка замка, петли и табличка аварийного выхода.
+	var door_metal := Color(0.48, 0.51, 0.56)
+	var door_dark := Color(0.12, 0.13, 0.15)
+	_sb(_xf(Vector3(0.28, -0.3, 1.025)), Vector3(0.095, 0.19, 0.012), door_dark)
+	_sb(_xf(Vector3(0.28, -0.3, 1.016)), Vector3(0.075, 0.15, 0.008), door_metal)
+	_sb(_xf(Vector3(0.28, -0.3, 1.009)), Vector3(0.012, 0.105, 0.012), door_dark)
+	for hy in [-0.78, 0.28]:
+		_sb(_xf(Vector3(-0.345, hy, 1.025)), Vector3(0.055, 0.16, 0.012), door_metal)
+		_sb(_xf(Vector3(-0.345, hy, 1.015)), Vector3(0.018, 0.13, 0.01), door_dark)
+		for sy in [-1.0, 1.0]:
+			_sc(_xf(Vector3(-0.345 + sy * 0.014, hy + 0.052, 1.007), Vector3(90, 0, 0)), 0.004, 0.002, Color(0.72, 0.74, 0.78))
+	_sb(_xf(Vector3(-0.12, 0.48, 1.024)), Vector3(0.3, 0.075, 0.012), door_dark)
+	_sb(_xf(Vector3(-0.12, 0.48, 1.016)), Vector3(0.27, 0.052, 0.006), Color(0.72, 0.42, 0.12))
+	_lab(root, "EMERGENCY EXIT", Vector3(-0.25, 0.465, 1.006), 0.009, Color(0.12, 0.08, 0.03))
 	for sx in [-1.0, 1.0]:
 		_sb(_xf(Vector3(sx * 1.17, -0.62, 0.1)), Vector3(0.06, 0.8, 2.2), wall)                         # боковая стена снизу
 		_sb(_xf(Vector3(sx * 1.17, 0.55, 0.1)), Vector3(0.06, 0.55, 2.2), wall)                         # сверху
