@@ -99,18 +99,48 @@ func _screen():
 	match kind:
 		"pfd":
 			var fg := Color(0.4, 1, 0.5)
-			_t(Vector2(8, 20), "SPD" if c.atOn else "", 15, fg); _t(Vector2(70, 20), ("LNAV" if c.get("nav", false) else "HDG") if c.apOn else "", 15, fg)
-			_t(Vector2(140, 20), ("G/S" if c.appr else "ALT") if c.apOn else "", 15, fg); _t(Vector2(206, 20), "CMD" if c.apOn else "FD", 15, Color(0.9, 0.9, 0.9))
+			_t(Vector2(8, 20), "A/T" if c.get("atOn", false) else "", 14, fg); _t(Vector2(62, 20), ("LNAV" if c.get("nav", false) else "HDG") if c.get("apOn", false) else "FD", 14, fg)
+			_t(Vector2(138, 20), ("APP" if c.get("appr", false) else "ALT") if c.get("apOn", false) else "", 14, fg); _t(Vector2(206, 20), "CMD" if c.get("apOn", false) else "FD", 14, Color(0.9, 0.9, 0.9))
 			_pfd(Vector2(58, 58), 70.0)
 			var hd := float(s.hdg)
 			draw_rect(Rect2(88, 214, 80, 26), Color(0, 0, 0)); draw_rect(Rect2(88, 214, 80, 26), Color(1, 1, 1, 0.6), false, 1.0)
 			_t(Vector2(100, 233), "%03d°" % hd, 20, Color(1, 1, 1))
-			_t(Vector2(8, 240), "V/S %+d" % float(s.vs), 14, Color(0.7, 0.9, 1)); _t(Vector2(180, 240), "M %.2f" % float(s.mach), 14, Color(0.7, 0.9, 1))
+			var target_spd := c.get("spdSel", null)
+			_t(Vector2(8, 253), "V/S %+d" % float(s.vs), 13, Color(0.7, 0.9, 1))
+			_t(Vector2(112, 253), "ALT %d" % int(c.get("apAlt", 0)), 13, Color(0.7, 0.9, 1))
+			_t(Vector2(196, 253), "M %.2f" % float(s.mach), 13, Color(0.7, 0.9, 1))
 		"nd":
-			_radar(Vector2(sz.x * 0.5, sz.y * 0.5), minf(sz.x, sz.y) * 0.46)
-			_t(Vector2(8, 18), "GS %d" % (float(s.v) * 3.6), 15, Color(0.4, 1, 0.5)); _t(Vector2(sz.x - 90, 18), "HDG %03d" % float(s.hdg), 15, Color(1, 1, 1))
-		"eng": _eicas(Vector2(48, 24)); _t(Vector2(52, 12), "N1 / EGT", 13, Color(0.7, 0.85, 1))
-		"sys": _eng(Vector2(14, 22))
+			_radar(Vector2(sz.x * 0.5, sz.y * 0.5), minf(sz.x, sz.y) * 0.39)
+			_t(Vector2(8, 18), "GS %d" % (float(s.v) * 3.6), 14, Color(0.4, 1, 0.5)); _t(Vector2(sz.x - 90, 18), "HDG %03d" % float(s.hdg), 14, Color(1, 1, 1))
+			_t(Vector2(8, sz.y - 8), "%s  %d км" % [str(s.get("rw1", {}).get("id", "DEST")), int(float(s.get("dist", 0.0)) / 1000.0)], 13, Color(0.7, 0.9, 1))
+		"eng": _eicas(Vector2(48, 24)); _t(Vector2(52, 12), "ENGINE / EICAS", 13, Color(0.7, 0.85, 1))
+		"sys": _systems(sz)
+
+func _systems(sz: Vector2i) -> void:
+	var c: Dictionary = s.get("c", {})
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.015, 0.025, 0.035))
+	_t(Vector2(10, 20), "AIRCRAFT SYSTEMS", 15, Color(0.55, 0.85, 1.0))
+	var rows := [
+		["LANDING GEAR", "DOWN" if float(s.get("gear", 0.0)) > 0.98 else ("MOVING" if float(s.get("gear", 0.0)) > 0.02 else "UP"), Color(0.35, 1, 0.55) if float(s.get("gear", 0.0)) > 0.98 else Color(1, 0.78, 0.25)],
+		["FLAPS", str(s.get("flapName", "0")) , Color(0.8, 0.9, 1)],
+		["PARK BRAKE", "SET" if c.get("brake", false) else "RELEASED", Color(1, 0.78, 0.25) if c.get("brake", false) else Color(0.35, 1, 0.55)],
+		["AUTOPILOT", "ON" if c.get("apOn", false) else "OFF", Color(0.35, 1, 0.55) if c.get("apOn", false) else Color(0.7, 0.75, 0.8)],
+		["AUTO THROTTLE", "ON" if c.get("atOn", false) else "OFF", Color(0.35, 1, 0.55) if c.get("atOn", false) else Color(0.7, 0.75, 0.8)],
+		["APPROACH", "ARMED" if c.get("appr", false) else "OFF", Color(0.35, 1, 0.55) if c.get("appr", false) else Color(0.7, 0.75, 0.8)],
+		["FUEL", "%d kg" % int(float(s.get("fuel", 0.0))), Color(0.4, 1, 0.6)]
+	]
+	var y := 46.0
+	for row in rows:
+		draw_line(Vector2(8, y + 7), Vector2(sz.x - 8, y + 7), Color(0.18, 0.25, 0.3), 1.0)
+		_t(Vector2(10, y), str(row[0]), 12, Color(0.7, 0.78, 0.85))
+		_t(Vector2(142, y), str(row[1]), 12, row[2])
+		y += 27.0
+	var alerts: Array = s.get("alerts", [])
+	var warnings: Array = s.get("warnings", [])
+	if not alerts.is_empty():
+		_t(Vector2(10, sz.y - 22), "ALERT: " + str(alerts[0]).substr(0, 22), 11, Color(1, 0.25, 0.2))
+	elif not warnings.is_empty():
+		_t(Vector2(10, sz.y - 22), "WARN: " + str(warnings[0]).substr(0, 22), 11, Color(1, 0.78, 0.2))
 
 func _eicas(o: Vector2):
 	draw_rect(Rect2(o, Vector2(160, 130)), Color(0, 0, 0, 0.85))
