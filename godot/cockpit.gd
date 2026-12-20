@@ -861,9 +861,17 @@ func _glareshield() -> void:
 	# дисплеи MCP
 	var vals := [["SPD", -0.30], ["HDG", -0.1], ["ALT", 0.12], ["V/S", 0.31]]
 	for v in vals:
-		_sb(gs.transform * _xf(Vector3(float(v[1]), 0.036, 0.0)), Vector3(0.1, 0.026, 0.004), Color(0.0, 0.0, 0.0))
-		mcp[str(v[0])] = _lab(gs, "---", Vector3(float(v[1]) - 0.04, 0.036 + 0.0105, 0.0), 0.017, Color(1.0, 0.6, 0.15))
-		_lab(gs, str(v[0]), Vector3(float(v[1]) - 0.045, 0.057, 0), 0.0055, Color(0.8, 0.8, 0.85))
+		var screen_x := float(v[1])
+		_sb(gs.transform * _xf(Vector3(screen_x, 0.036, 0.0)), Vector3(0.1, 0.026, 0.004), Color(0.0, 0.0, 0.0))
+		# Тонкая металлическая окантовка каждого окна FCU/MCP.
+		var screen_edge := Color(0.48, 0.51, 0.56)
+		for side in [-1.0, 1.0]:
+			_sb(gs.transform * _xf(Vector3(screen_x + side * 0.052, 0.036, 0.003)), Vector3(0.003, 0.03, 0.003), screen_edge)
+			_sb(gs.transform * _xf(Vector3(screen_x, 0.036 + side * 0.015, 0.003)), Vector3(0.106, 0.003, 0.003), screen_edge)
+		for side in [-1.0, 1.0]:
+			_sc(gs.transform * _xf(Vector3(screen_x + side * 0.048, 0.036 + side * 0.011, 0.005), Vector3(90, 0, 0)), 0.0018, 0.0012, Color(0.72, 0.74, 0.78))
+		mcp[str(v[0])] = _lab(gs, "---", Vector3(screen_x - 0.04, 0.036 + 0.0105, 0.0), 0.017, Color(1.0, 0.6, 0.15))
+		_lab(gs, str(v[0]), Vector3(screen_x - 0.045, 0.057, 0), 0.0055, Color(0.8, 0.8, 0.85))
 	_hint(gs, "АВТОПИЛОТ", Vector3(0.42, 0.1, 0.05)); _hint(gs, "АВТОТЯГА", Vector3(-0.43, 0.1, 0.05)); _hint(gs, "ВЫСОТА ▲▼", Vector3(0.135, -0.075, 0.05)); _hint(gs, "ПОСАДКА", Vector3(-0.046, -0.06, 0.05)); _hint(gs, "НАВИГАЦИЯ", Vector3(0.328, -0.06, 0.05))
 	# ручки
 	_knob(gs, Vector3(-0.30, 0.0, 0), "", 8, "", 0.016); _knob(gs, Vector3(-0.1, 0.0, 0), "", 8, "", 0.016); _knob(gs, Vector3(0.12, 0.0, 0), "", 8, "", 0.016); _knob(gs, Vector3(0.31, 0.0, 0), "", 8, "", 0.016)
