@@ -1651,14 +1651,6 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		cn.visible = light_k > 0.5; n.add_child(cn); pools.append(cn)
 		for li in range(6):
 			var lp := _box(n, Vector3(0.9, 0.7, 0.2), Color(1, 1, 1), Vector3(mv.x - 2.7 + li * 1.08, 28.9 + (li % 2) * 0.9, mv.z + face * 1.1)); lp.material_override = hm
-	var cols := [Color(0.95, 0.75, 0.1), Color(0.9, 0.9, 0.92), Color(0.85, 0.3, 0.2), Color(0.2, 0.5, 0.85)]
-	for i in range(14):   # наземная техника
-		var vx := len * (0.3 + 0.35 * rnd.randf()); var vz := 200.0 + rnd.randf() * 40.0
-		var c: Color = cols[i % 4]
-		_box(n, Vector3(5.0, 2.0, 2.4), c, Vector3(vx, 1.3, vz))
-		_box(n, Vector3(2.0, 1.4, 2.3), Color(0.15, 0.2, 0.28), Vector3(vx + 1.6, 2.7, vz))
-		if i % 3 == 0:
-			for j in range(3): _box(n, Vector3(2.6, 1.0, 1.8), Color(0.35, 0.37, 0.4), Vector3(vx - 4.5 - j * 3.0, 0.9, vz))   # багажные тележки
 	# терминал со стеклом, телетрапы, припаркованные самолёты, диспетчерская башня, ветроуказатель
 	var tx0 := len * 0.30; var tlen := len * 0.30 * float(pr.get("tl", 1.0))
 	if tstyle == "small": tx0 = len * 0.45 - 160.0; tlen = 120.0
