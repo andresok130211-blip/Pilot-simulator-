@@ -72,7 +72,14 @@ void fragment() {
 		float fh = max(ftr - r * 0.5, 0.5);
 		float ld = length(vec2(tz - 0.085 * lm.w, yr - (r * 0.5 + fh * 0.5)));
 		k = mix(k, c_logo.rgb, c_logo.a * fin * (1.0 - smoothstep(fh * 0.26, fh * 0.30, ld)));
-		float cov = max(fus, max(fin, cone));
+		// Небольшие фирменные цветные панели на законцовках крыла.
+		// Ограничение по продольной координате не даёт окрашивать горизонтальное оперение.
+		float wing_surface = smoothstep(0.65, 0.88, abs(ln.y));
+		float wing_span = smoothstep(r * 3.2, r * 4.1, abs(pp.x)) * (1.0 - smoothstep(r * 5.6, r * 6.4, abs(pp.x)));
+		float wing_chord = smoothstep(lm.z + 0.30 * lm.w, lm.z + 0.40 * lm.w, pp.z) * (1.0 - smoothstep(lm.z + 0.64 * lm.w, lm.z + 0.74 * lm.w, pp.z));
+		float wing_tip = wing_surface * wing_span * wing_chord;
+		k = mix(k, c_stripe, wing_tip);
+		float cov = max(fus, max(fin, max(cone, wing_tip)));
 		float sat = max(paint.r, max(paint.g, paint.b)) - min(paint.r, min(paint.g, paint.b));
 		float dark = 1.0 - smoothstep(0.05, 0.2, dot(paint.rgb, vec3(0.3, 0.59, 0.11)));
 		float win = 1.0 - dark * (1.0 - smoothstep(0.05, 0.16, sat));   // остаются только тёмные нейтральные детали (окна); старые надписи и полосы закрашиваются
