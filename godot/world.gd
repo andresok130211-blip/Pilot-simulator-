@@ -1345,46 +1345,75 @@ func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float) 
 	_quad(st, x0, x1, z0 + 6.0, z0 + 6.4, 0.34, Color(0.85, 0.2, 0.15))   # служебный проезд у терминала
 	_quad(st, x0, x1, z1 - 0.5, z1, 0.34, Color(0.9, 0.8, 0.2))
 
+# Стандартная разметка ВПП: покрытие 45 м, обочины до 60 м, пороги,
+# осевая, точки прицеливания и зоны приземления. Все размеры — в метрах.
+func _runway_markings(st: SurfaceTool, rl: float, width := 45.0) -> void:
+	var white := Color(0.94, 0.94, 0.92)
+	var half := width * 0.5
+	_quad(st, 0, rl, -half + 1.4, -half + 2.2, 0.405, white)
+	_quad(st, 0, rl, half - 2.2, half - 1.4, 0.405, white)
+	# Пороговые полосы («пианино»); число полос зависит от ширины ВПП.
+	var count := 8 if width >= 45.0 else 6
+	var step := width / float(count + 1)
+	for i in range(count):
+		var z := -half + step * float(i + 1)
+		_quad(st, 8, 38, z - 0.9, z + 0.9, 0.41, white)
+		_quad(st, rl - 38, rl - 8, z - 0.9, z + 0.9, 0.41, white)
+	# Осевая линия: штрихи 30 м с промежутками 20 м.
+	var x := 65.0
+	while x < rl - 95.0:
+		_quad(st, x, x + 30.0, -0.55, 0.55, 0.41, white)
+		x += 50.0
+	# Точки прицеливания на удалении 300 м (короткая ВПП — 150 м).
+	var aim := 300.0 if rl >= 2400.0 else 150.0
+	var aim_len := 45.0 if rl >= 2400.0 else 30.0
+	var aim_w := 10.0 if width >= 45.0 else 6.0
+	for side in [-1.0, 1.0]:
+		var zc := side * (half * 0.48)
+		_quad(st, aim, aim + aim_len, zc - aim_w * 0.5, zc + aim_w * 0.5, 0.412, white)
+		# Знаки зоны приземления: пары коротких прямоугольников.
+		for k in range(3):
+			var tx := aim + aim_len + 90.0 + float(k) * 150.0
+			if tx + 22.0 < rl - 120.0:
+				_quad(st, tx, tx + 22.0, zc - 1.0, zc + 1.0, 0.412, white)
+
 func _airport_mesh(len: float) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var asph := Color(0.17, 0.18, 0.20); var white := Color(0.93, 0.93, 0.93)
-	_quad(st, -60, len + 60, -30, 30, 0.35, asph)                       # полоса
-	_quad(st, 0, len, -30, -29.2, 0.40, white); _quad(st, 0, len, 29.2, 30, 0.40, white)
-	var x := 80.0
-	while x < len - 120.0:
-		_quad(st, x, x + 30, -0.5, 0.5, 0.40, white); x += 50.0
-	for k in range(-5, 6):
-		if k == 0: continue
-		_quad(st, 10, 55, k * 4.8 - 1.2, k * 4.8 + 1.2, 0.40, white); _quad(st, len - 55, len - 10, k * 4.8 - 1.2, k * 4.8 + 1.2, 0.40, white)
+	var shoulder := Color(0.13, 0.14, 0.15)
+	var asph := Color(0.19, 0.20, 0.22)
+	var white := Color(0.94, 0.94, 0.92)
+	# Обочины и основное покрытие ВПП разделены по ширине.
+	_quad(st, -60, len + 60, -30, 30, 0.34, shoulder)
+	_quad(st, 0, len, -22.5, 22.5, 0.36, asph)
+	_runway_markings(st, len, 45.0)
 	var tz := 106.0; var gz := 205.0
 	var tw := asph.lightened(0.04)
 	if len >= 3600.0:
-		# большой аэропорт: Альфа, Браво, связки, 5 съездов, большой перрон
+		# Параллельные рулёжные дорожки шириной 30 м и соединительные съезды.
 		var tz2 := 196.0; var gzb := 305.0
-		_quad(st, -40, len + 40, tz - 24, tz + 24, 0.30, tw)
-		_quad(st, -40, len + 40, tz - 0.3, tz + 0.3, 0.33, Color(0.9, 0.8, 0.2))
+		_quad(st, -40, len + 40, tz - 15, tz + 15, 0.30, tw)
+		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
-			_quad(st, len * f - 10, len * f + 40, 29, tz, 0.30, tw)
-		_quad(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 24, tz2 + 24, 0.30, tw)
+			_quad(st, len * f - 10, len * f + 40, 22.5, tz, 0.30, tw)
+		_quad(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 15, tz2 + 15, 0.30, tw)
 		for f in [0.2, 0.45, 0.7]:
-			_quad(st, len * f - 24, len * f + 24, tz, tz2, 0.30, tw)
-		_apron_detail(st, len * 0.2, len * 0.7, tz2 + 24, 345)
-		# стоянки: жёлтые осевые к гейтам
-		var gk := 0
+			_quad(st, len * f - 12, len * f + 12, tz + 15, tz2 - 15, 0.30, tw)
+		_apron_detail(st, len * 0.2, len * 0.7, tz2 + 15, 345)
 		var gxp := len * 0.2 + 40.0
 		while gxp < len * 0.7 - 20.0:
-			_quad(st, gxp - 0.35, gxp + 0.35, tz2 + 24, gzb, 0.36, Color(0.9, 0.8, 0.2)); gxp += 60.0; gk += 1
-		_quad(st, len * 0.45 - 20, len * 0.45 + 20, tz2 + 24, gzb, 0.34, tw)
-		_quad(st, len * 0.45 - 0.5, len * 0.45 + 0.5, tz2 + 24, gzb, 0.37, Color(0.95, 0.85, 0.25))
-		_quad(st, len * 0.2, len * 0.7, tz2 - 0.35, tz2 + 0.35, 0.36, Color(0.9, 0.8, 0.2))
+			_quad(st, gxp - 0.35, gxp + 0.35, tz2 + 15, gzb, 0.36, Color(0.96, 0.76, 0.12)); gxp += 60.0
+		_quad(st, len * 0.45 - 20, len * 0.45 + 20, tz2 + 15, gzb, 0.34, tw)
+		_quad(st, len * 0.45 - 0.5, len * 0.45 + 0.5, tz2 + 15, gzb, 0.37, Color(0.96, 0.76, 0.12))
+		_quad(st, len * 0.2, len * 0.7, tz2 - 0.35, tz2 + 0.35, 0.36, Color(0.96, 0.76, 0.12))
 	else:
-		_quad(st, -40, len + 40, tz - 24, tz + 24, 0.30, tw)   # рулёжная
-		_quad(st, -40, len + 40, tz - 0.3, tz + 0.3, 0.33, Color(0.9, 0.8, 0.2))   # осевая
+		# Компактный аэропорт: рулёжная дорожка 24 м, съезды 18 м.
+		_quad(st, -40, len + 40, tz - 12, tz + 12, 0.30, tw)
+		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.06, 0.5, 0.93]:
-			_quad(st, len * f - 10, len * f + 40, 29, tz, 0.30, tw)
-		_apron_detail(st, len * 0.28, len * 0.62, tz + 24, 235)  # перрон
-		_quad(st, len * 0.45 - 20, len * 0.45 + 20, tz + 24, gz, 0.33, tw)
-		_quad(st, len * 0.45 - 0.5, len * 0.45 + 0.5, tz + 24, gz, 0.36, Color(0.9, 0.8, 0.2))
+			_quad(st, len * f - 9, len * f + 27, 22.5, tz, 0.30, tw)
+		_apron_detail(st, len * 0.28, len * 0.62, tz + 12, 235)
+		_quad(st, len * 0.45 - 12, len * 0.45 + 12, tz + 12, gz, 0.33, tw)
+		_quad(st, len * 0.45 - 0.4, len * 0.45 + 0.4, tz + 12, gz, 0.36, Color(0.96, 0.76, 0.12))
 	var m := st.commit()
 	if ultra_on:
 		var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/airport_ground.gdshader"); gm.set_shader_parameter("detail", load("res://assets/tex/asphalt.jpg"))
@@ -1875,15 +1904,11 @@ func _in_avoid(avoid: Array, x: float, z: float) -> bool:
 
 func _rwy_mesh(rl: float) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var asph := Color(0.17, 0.18, 0.20); var white := Color(0.93, 0.93, 0.93)
-	_quad(st, -60, rl + 60, -30, 30, 0.35, asph)
-	_quad(st, 0, rl, -30, -29.2, 0.40, white); _quad(st, 0, rl, 29.2, 30, 0.40, white)
-	var x := 80.0
-	while x < rl - 120.0:
-		_quad(st, x, x + 30, -0.5, 0.5, 0.40, white); x += 50.0
-	for k in range(-5, 6):
-		if k == 0: continue
-		_quad(st, 10, 55, k * 4.8 - 1.2, k * 4.8 + 1.2, 0.40, white); _quad(st, rl - 55, rl - 10, k * 4.8 - 1.2, k * 4.8 + 1.2, 0.40, white)
+	var shoulder := Color(0.13, 0.14, 0.15)
+	var asph := Color(0.19, 0.20, 0.22)
+	_quad(st, -60, rl + 60, -30, 30, 0.34, shoulder)
+	_quad(st, 0, rl, -22.5, 22.5, 0.36, asph)
+	_runway_markings(st, rl, 45.0)
 	var m := st.commit()
 	var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 1.0; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.surface_set_material(0, mt)
