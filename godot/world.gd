@@ -1360,6 +1360,18 @@ func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float) 
 		_quad(st, stand_x + 21.7, stand_x + 22.0, z0 + 38.0, z0 + 80.0, 0.35, white)
 		stand_x += 62.0
 
+# Разметка соединительной рулёжной дорожки: осевая и стоп-линия перед ВПП.
+func _taxiway_connector(st: SurfaceTool, x: float, z0: float, z1: float, width: float) -> void:
+	var yellow := Color(0.96, 0.76, 0.12)
+	var y := 0.365
+	_quad(st, x - 0.22, x + 0.22, z0, z1, y, yellow)
+	# Линия ожидания расположена перед кромкой ВПП, поперёк рулёжной дорожки.
+	var hx := x - width * 0.5
+	_quad(st, hx, hx + 0.18, z0 - 8.0, z0 - 7.5, y + 0.01, yellow)
+	_quad(st, hx, hx + 0.18, z0 - 5.5, z0 - 5.0, y + 0.01, yellow)
+	_quad(st, x + width * 0.5 - 0.18, x + width * 0.5, z0 - 8.0, z0 - 7.5, y + 0.01, yellow)
+	_quad(st, x + width * 0.5 - 0.18, x + width * 0.5, z0 - 5.5, z0 - 5.0, y + 0.01, yellow)
+
 # Стандартная разметка ВПП: покрытие 45 м, обочины до 60 м, пороги,
 # осевая, точки прицеливания и зоны приземления. Все размеры — в метрах.
 func _runway_markings(st: SurfaceTool, rl: float, width := 45.0) -> void:
@@ -1409,7 +1421,9 @@ func _airport_mesh(len: float) -> ArrayMesh:
 		_quad(st, -40, len + 40, tz - 15, tz + 15, 0.30, tw)
 		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
-			_quad(st, len * f - 10, len * f + 40, 22.5, tz, 0.30, tw)
+			var cx := len * f + 15.0
+			_quad(st, cx - 15.0, cx + 15.0, 22.5, tz, 0.30, tw)
+			_taxiway_connector(st, cx, 22.5, tz, 30.0)
 		_quad(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 15, tz2 + 15, 0.30, tw)
 		for f in [0.2, 0.45, 0.7]:
 			_quad(st, len * f - 12, len * f + 12, tz + 15, tz2 - 15, 0.30, tw)
@@ -1425,7 +1439,9 @@ func _airport_mesh(len: float) -> ArrayMesh:
 		_quad(st, -40, len + 40, tz - 12, tz + 12, 0.30, tw)
 		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.06, 0.5, 0.93]:
-			_quad(st, len * f - 9, len * f + 27, 22.5, tz, 0.30, tw)
+			var cx := len * f + 9.0
+			_quad(st, cx - 12.0, cx + 12.0, 22.5, tz, 0.30, tw)
+			_taxiway_connector(st, cx, 22.5, tz, 24.0)
 		_apron_detail(st, len * 0.28, len * 0.62, tz + 12, 235)
 		_quad(st, len * 0.45 - 12, len * 0.45 + 12, tz + 12, gz, 0.33, tw)
 		_quad(st, len * 0.45 - 0.4, len * 0.45 + 0.4, tz + 12, gz, 0.36, Color(0.96, 0.76, 0.12))
