@@ -123,6 +123,17 @@ func _eicas(o: Vector2):
 		draw_arc(c, 28, deg_to_rad(150), deg_to_rad(150 + 240 * n1 / 100.0), 24, Color(0.3, 1, 0.45) if on else Color(0.8, 0.2, 0.2), 4.0)
 		_t(c + Vector2(-17, 6), "%d" % n1, 16); _t(c + Vector2(-14, 44), "EGT %d" % ((350.0 + 480.0 * thr) if on else 30.0), 11, Color(0.8, 0.9, 1))
 	_t(o + Vector2(8, 100), "ТОПЛ %d" % float(s.fuel), 14, Color(0.4, 1, 0.5)); _t(o + Vector2(8, 120), "ЗАКР %s  ШАСС %s" % [str(s.flapName), "▼" if float(s.gear) > 0.98 else "▲"], 13)
+	# Реальные предупреждения и сообщения симулятора на экране двигателей.
+	var alerts: Array = s.get("alerts", [])
+	var warnings: Array = s.get("warnings", [])
+	var msg_y := 142.0
+	for msg in alerts.slice(0, 2):
+		_t(o + Vector2(8, msg_y), str(msg).substr(0, 22), 11, Color(1.0, 0.28, 0.18))
+		msg_y += 13.0
+	for msg in warnings.slice(0, 2):
+		if msg_y > 176.0: break
+		_t(o + Vector2(8, msg_y), str(msg).substr(0, 22), 11, Color(1.0, 0.78, 0.25))
+		msg_y += 13.0
 
 func _pfd(o: Vector2, r: float):
 	var c := o + Vector2(r, r)
