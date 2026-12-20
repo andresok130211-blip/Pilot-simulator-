@@ -1036,7 +1036,11 @@ func _pedestal() -> void:
 	var ra := _push(rp, Vector3(-0.1, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "radio", "RADIO"); ra["lit_on"] = false
 	_push(rp, Vector3(0.0, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "", "XFER"); _push(rp, Vector3(0.1, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "", "TEST")
 	_knob(rp, Vector3(-0.1, 0.0, 0), "COM", 4, "", 0.016, 1); _knob(rp, Vector3(0.1, 0.0, 0), "NAV", 4, "", 0.016, 1); _knob(rp, Vector3(0.0, 0.0, 0), "VOL", 5, "", 0.014, 3)
-	for i in range(8): _push(rp, Vector3(-0.115 + i * 0.033, -0.06, 0), Vector2(0.024, 0.016), Color(0.25, 0.26, 0.3), "", ["VHF1", "VHF2", "HF", "INT", "CAB", "PA", "NAV", "ADF"][i], Color(0.3, 1, 0.5), i < 2)
+	for i in range(8):
+		var key_x := -0.115 + i * 0.033
+		_push(rp, Vector3(key_x, -0.06, 0), Vector2(0.024, 0.016), Color(0.25, 0.26, 0.3), "", ["VHF1", "VHF2", "HF", "INT", "CAB", "PA", "NAV", "ADF"][i], Color(0.3, 1, 0.5), i < 2)
+		# Маленький индикатор над клавишей выбранного канала.
+		_sc(rp.transform * _xf(Vector3(key_x, -0.041, 0.006), Vector3(90, 0, 0)), 0.0032, 0.0018, Color(0.25, 0.95, 0.48) if i < 2 else Color(0.16, 0.19, 0.2))
 	var xp := _panel(Vector3(0, -0.545, 0.88), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector2(0.34, 0.2), md)
 	_sb(xp.transform * _xf(Vector3(0, 0.05, 0.0)), Vector3(0.14, 0.036, 0.004), Color(0, 0, 0))
 	# Окантовка окна транспондера и контрастная маркировка блока.
