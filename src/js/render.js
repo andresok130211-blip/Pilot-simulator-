@@ -1273,7 +1273,7 @@ function drawAircraft(f, pal, t) {
   const p = f.p, M = modelCache[p.id] || (modelCache[p.id] = buildModel(p));
   const th = f.theta, ph = f.phi || 0, ps = f.psi || 0;
   const cT = Math.cos(th), sT = Math.sin(th), cP = Math.cos(ph), sP = Math.sin(ph);
-  const X0 = f.x, Z0 = f.yPos || 0, Y0 = f.h + M.gh, pyc = Math.cos(ps), pys = Math.sin(ps);
+  const X0 = f.x, Z0 = f.yPos || 0, Y0 = f.h + M.gh + (f.gearBounce || 0), pyc = Math.cos(ps), pys = Math.sin(ps);
   const tr = (x, y, z, out) => {
     const x1 = x * cT - y * sT, y1 = x * sT + y * cT;
     const y2 = y1 * cP - z * sP, z2 = y1 * sP + z * cP;
