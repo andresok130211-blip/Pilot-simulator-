@@ -711,6 +711,18 @@ func _build() -> void:
 			_sb(_xf(Vector3(sx * 1.16, 0.12, zz)), Vector3(0.07, 0.62, 0.05), dk)                       # стойки боковых окон
 		_sb(_xf(Vector3(sx * 1.16, 0.43, -0.2)), Vector3(0.07, 0.05, 1.3), dk)
 		_sb(_xf(Vector3(sx * 1.1, -0.2, -0.3)), Vector3(0.1, 0.06, 1.3), md)                            # подоконник
+		# Внутренние поручни у боковых окон с металлическими опорами.
+		var rail_x := sx * 1.075
+		var rail_dark := Color(0.075, 0.08, 0.09)
+		var rail_metal := Color(0.52, 0.55, 0.6)
+		_sb(_xf(Vector3(rail_x, 0.12, -0.52)), Vector3(0.022, 0.19, 0.025), rail_dark)
+		for ry in [-0.045, 0.275]:
+			_sb(_xf(Vector3(rail_x, ry, -0.52)), Vector3(0.065, 0.025, 0.045), rail_metal)
+		_sb(_xf(Vector3(rail_x - sx * 0.012, 0.12, -0.52)), Vector3(0.009, 0.145, 0.012), rail_metal)
+		# Фиксатор бокового окна и его небольшая маркировочная площадка.
+		_sb(_xf(Vector3(sx * 1.065, 0.31, -0.82)), Vector3(0.018, 0.055, 0.09), rail_dark)
+		_sb(_xf(Vector3(sx * 1.052, 0.31, -0.82)), Vector3(0.012, 0.012, 0.035), Color(0.72, 0.74, 0.78))
+		_sb(_xf(Vector3(sx * 1.045, 0.245, -0.82)), Vector3(0.008, 0.012, 0.065), Color(0.32, 0.34, 0.38))
 	# лобовые: стёкла наклонены назад на 15°, нижняя кромка стекла — 1,1 м от пола кабины (пол y=-1.02, кромка y=0.08)
 	var rk := 15.0; var tk := tan(deg_to_rad(rk)); var yb := 0.08; var gh := 0.62
 	var zr := func(y: float) -> float: return -1.2 + (y - yb) * tk
