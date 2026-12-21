@@ -33,6 +33,8 @@ var fov_now := 70.0
 var pinch := 1.0
 var active := false
 var items: Array = []
+var radio_channel := 0
+const RADIO_CHANNELS := ["118.100", "121.500", "123.450", "121.700", "122.800", "121.900", "113.000", "110.500"]
 var _st := {}
 var _mats := {}
 var scr := {}
@@ -130,9 +132,19 @@ func _deco_field(c: Vector3, nrm: Vector3, up: Vector3, size: Vector2, base: Col
 			elif t < 0.82:   # окошко-индикатор
 				_sb(n.transform * _xf(p3 + Vector3(0, 0, 0.003)), Vector3(px * 0.7, py * 0.4, 0.004), Color(0.04, 0.12, 0.2) if airbus else Color(0.2, 0.17, 0.12))
 			# остальное — пустое поле панели
-	# белые линии-разметка между блоками
+	# Белые линии-разметки между функциональными блоками.
 	for r in range(1, rows):
 		_sb(n.transform * _xf(Vector3(0, float(r) * py - size.y * 0.5, 0.0015)), Vector3(size.x * 0.96, 0.0012, 0.002), Color(0.6, 0.62, 0.66))
+	# Тонкая металлическая окантовка панели и крепёжные винты по углам.
+	var edge := Color(0.38, 0.41, 0.46)
+	var zf := 0.004
+	_sb(n.transform * _xf(Vector3(0, size.y * 0.5, zf)), Vector3(size.x, 0.003, 0.003), edge)
+	_sb(n.transform * _xf(Vector3(0, -size.y * 0.5, zf)), Vector3(size.x, 0.003, 0.003), edge)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var p := Vector3(sx * (size.x * 0.5 - 0.009), sy * (size.y * 0.5 - 0.009), zf + 0.002)
+			_sc(n.transform * _xf(p, Vector3(90, 0, 0)), 0.0032, 0.0018, Color(0.68, 0.7, 0.74))
+			_sb(n.transform * _xf(p + Vector3(0, 0, 0.0012)), Vector3(0.0038, 0.0008, 0.0008), Color(0.16, 0.17, 0.19))
 
 func _overhead_deco() -> void:
 	var ab := not is787
@@ -299,7 +311,6 @@ func _eng_strip(par: Node3D, o: Vector3, rot_x := 0.0, sc := 1.0, roty := 0.0) -
 	_push(st, Vector3(0.05, 0.0, 0.0), Vector2(0.07, 0.045), Color(0.9, 0.06, 0.04), "ext", "ПОЖАР 1", Color(1.0, 0.2, 0.1))
 	_push(st, Vector3(0.14, 0.0, 0.0), Vector2(0.07, 0.045), Color(0.9, 0.06, 0.04), "ext", "ПОЖАР 2", Color(1.0, 0.2, 0.1))
 	_lab_on = keep
-
 func _ap_strip(par: Node3D, o: Vector3, sc: float) -> void:
 	var st := Node3D.new(); st.position = o; st.basis = Basis.looking_at(o - Vector3(-0.56, 0.2, 0.0), Vector3.UP).scaled(Vector3.ONE * sc); par.add_child(st)
 	var keep := _lab_on; _lab_on = true
@@ -400,12 +411,12 @@ func _bind_lever(m: Node3D, ids: Array, act: String, label: String, base := 0.25
 	l.free()
 	return it
 
-func _levers_real(m: Node3D) -> bool:
-	var ok := true
-	ok = not _bind_lever(m, [2724, 2723], "gear", "ШАССИ", 0.5).is_empty() and ok
-	ok = not _bind_lever(m, [1320, 1319], "fl", "ЗАКРЫЛКИ").is_empty() and ok
-	ok = not _bind_lever(m, [1186, 1185], "brake", "СТОЯН.ТОРМ").is_empty() and ok
-	return ok
+func _levers_real(m: Node3D) -> Dictionary:
+	return {
+		"gear": not _bind_lever(m, [2724, 2723], "gear", "ШАССИ", 0.5).is_empty(),
+		"fl": not _bind_lever(m, [1320, 1319], "fl", "ЗАКРЫЛКИ").is_empty(),
+		"brake": not _bind_lever(m, [1186, 1185], "brake", "СТОЯН.ТОРМ").is_empty()
+	}
 
 func _build_787() -> void:
 	var m: Node3D = (load("res://assets/planes/B787_cockpit.glb") as PackedScene).instantiate()
@@ -470,14 +481,18 @@ func _build_787() -> void:
 	_lab_on = true
 	_eng_strip(m, Vector3(0.0, 0.4, -1.4), -70.0, 1.0)
 	_lab_on = false
-	# шасси, закрылки и стояночный тормоз — настоящие рычаги модели
-	if not _levers_real(m):
+	# Если в конкретной GLB нет собственного рычага, добавляем только отсутствующий орган управления.
+	var lever_ok := _levers_real(m)
+	if not bool(lever_ok.gear):
 		var gp := _pad(m, Vector3(0.0, 0.64, -2.03), 0.0)
 		_push(gp, Vector3(0, 0, 0), Vector2(0.085, 0.045), Color(0.34, 0.16, 0.14), "gear", "ШАССИ", Color(0.3, 1.0, 0.45))
+	if not bool(lever_ok.brake) or not bool(lever_ok.fl):
 		var pd := _pad(m, Vector3(0.0, 0.575, -1.32), -75.0)
-		_push(pd, Vector3(-0.16, 0, 0), Vector2(0.085, 0.045), Color(0.34, 0.16, 0.14), "brake", "СТОЯН.", Color(1.0, 0.45, 0.2))
-		_push(pd, Vector3(0.0, 0, 0), Vector2(0.085, 0.045), Color(0.2, 0.22, 0.27), "fl-", "ЗАКР. −", Color(0.3, 1.0, 0.45))
-		_push(pd, Vector3(0.16, 0, 0), Vector2(0.085, 0.045), Color(0.2, 0.22, 0.27), "fl+", "ЗАКР. +", Color(0.3, 1.0, 0.45))
+		if not bool(lever_ok.brake):
+			_push(pd, Vector3(-0.16, 0, 0), Vector2(0.085, 0.045), Color(0.34, 0.16, 0.14), "brake", "СТОЯН.", Color(1.0, 0.45, 0.2))
+		if not bool(lever_ok.fl):
+			_push(pd, Vector3(0.0, 0, 0), Vector2(0.085, 0.045), Color(0.2, 0.22, 0.27), "fl-", "ЗАКР. −", Color(0.3, 1.0, 0.45))
+			_push(pd, Vector3(0.16, 0, 0), Vector2(0.085, 0.045), Color(0.2, 0.22, 0.27), "fl+", "ЗАКР. +", Color(0.3, 1.0, 0.45))
 	_lab_on = false
 	_lights_in()
 	_pilots_glb()
@@ -611,7 +626,8 @@ func _tone_down(m: Node) -> void:
 	var done := {}
 	for mi in _meshes(m):
 		var mm := mi as MeshInstance3D
-		for i in range(mm.get_surface_override_material_count()):
+		if mm.mesh == null: continue
+		for i in range(mm.mesh.get_surface_count()):
 			var mat := mm.get_active_material(i)
 			if mat is StandardMaterial3D:
 				var sm := mat as StandardMaterial3D
@@ -623,6 +639,36 @@ func _tone_down(m: Node) -> void:
 					mm.set_surface_override_material(i, done[sm])
 				elif sm.albedo_texture != null and mm.name.to_lower().contains("frame"):
 					pass
+
+# Финишная настройка материалов кабины: металл, резина и мягкая обивка.
+# Работает поверх обеих GLB-моделей и не затрагивает живые экраны.
+func _cockpit_surface_finish(top: Node) -> void:
+	for node in _meshes(top):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null: continue
+		var node_name := mi.name.to_lower()
+		for i in range(mi.mesh.get_surface_count()):
+			var active_mat := mi.get_active_material(i)
+			if not active_mat is StandardMaterial3D: continue
+			var original := active_mat as StandardMaterial3D
+			var mat_name := str(original.resource_name).to_lower()
+			var key := mat_name + " " + node_name
+			var metal := key.contains("metal") or key.contains("aluminium") or key.contains("aluminum") or key.contains("steel") or key.contains("chrome") or key.contains("silver") or key.contains("knob") or key.contains("lever")
+			var rubber := key.contains("rubber") or key.contains("tyre") or key.contains("tire") or key.contains("seal") or key.contains("gasket")
+			var soft := key.contains("leather") or key.contains("fabric") or key.contains("seat") or key.contains("cushion") or key.contains("carpet")
+			if not metal and not rubber and not soft: continue
+			var mat := original.duplicate() as StandardMaterial3D
+			if metal:
+				mat.metallic = maxf(mat.metallic, 0.48)
+				mat.roughness = minf(maxf(mat.roughness, 0.24), 0.48)
+				mat.metallic_specular = 0.7
+			elif rubber:
+				mat.metallic = 0.0
+				mat.roughness = maxf(mat.roughness, 0.82)
+			elif soft:
+				mat.metallic = 0.0
+				mat.roughness = maxf(mat.roughness, 0.9)
+			mi.set_surface_override_material(i, mat)
 
 func _meshes(n: Node) -> Array:
 	var out := []
@@ -654,7 +700,9 @@ func _pilots_glb() -> void:
 # ---------- сборка ----------
 func _build() -> void:
 	if glb:
-		_build_glb(); return
+		_build_glb()
+		_cockpit_surface_finish(root)
+		return
 	var ab := style == "airbus"
 	var dk := Color(0.17, 0.19, 0.23) if ab else Color(0.13, 0.14, 0.16); var md := Color(0.3, 0.32, 0.36) if ab else Color(0.24, 0.25, 0.28); var wall := Color(0.55, 0.56, 0.6) if ab else Color(0.46, 0.47, 0.5); var ceil_c := Color(0.55, 0.56, 0.58)
 	var I := Transform3D.IDENTITY
@@ -664,6 +712,20 @@ func _build() -> void:
 	_sb(_xf(Vector3(0, -0.1, 1.1)), Vector3(2.4, 1.9, 0.06), wall)                                      # задняя стена
 	_sb(_xf(Vector3(0.0, -0.25, 1.065)), Vector3(0.75, 1.5, 0.03), Color(0.32, 0.33, 0.36))           # дверь
 	_sb(_xf(Vector3(0.28, -0.3, 1.045)), Vector3(0.04, 0.14, 0.03), Color(0.7, 0.7, 0.72))             # ручка двери
+	# Дверная фурнитура: накладка замка, петли и табличка аварийного выхода.
+	var door_metal := Color(0.48, 0.51, 0.56)
+	var door_dark := Color(0.12, 0.13, 0.15)
+	_sb(_xf(Vector3(0.28, -0.3, 1.025)), Vector3(0.095, 0.19, 0.012), door_dark)
+	_sb(_xf(Vector3(0.28, -0.3, 1.016)), Vector3(0.075, 0.15, 0.008), door_metal)
+	_sb(_xf(Vector3(0.28, -0.3, 1.009)), Vector3(0.012, 0.105, 0.012), door_dark)
+	for hy in [-0.78, 0.28]:
+		_sb(_xf(Vector3(-0.345, hy, 1.025)), Vector3(0.055, 0.16, 0.012), door_metal)
+		_sb(_xf(Vector3(-0.345, hy, 1.015)), Vector3(0.018, 0.13, 0.01), door_dark)
+		for sy in [-1.0, 1.0]:
+			_sc(_xf(Vector3(-0.345 + sy * 0.014, hy + 0.052, 1.007), Vector3(90, 0, 0)), 0.004, 0.002, Color(0.72, 0.74, 0.78))
+	_sb(_xf(Vector3(-0.12, 0.48, 1.024)), Vector3(0.3, 0.075, 0.012), door_dark)
+	_sb(_xf(Vector3(-0.12, 0.48, 1.016)), Vector3(0.27, 0.052, 0.006), Color(0.72, 0.42, 0.12))
+	_lab(root, "EMERGENCY EXIT", Vector3(-0.25, 0.465, 1.006), 0.009, Color(0.12, 0.08, 0.03))
 	for sx in [-1.0, 1.0]:
 		_sb(_xf(Vector3(sx * 1.17, -0.62, 0.1)), Vector3(0.06, 0.8, 2.2), wall)                         # боковая стена снизу
 		_sb(_xf(Vector3(sx * 1.17, 0.55, 0.1)), Vector3(0.06, 0.55, 2.2), wall)                         # сверху
@@ -672,6 +734,18 @@ func _build() -> void:
 			_sb(_xf(Vector3(sx * 1.16, 0.12, zz)), Vector3(0.07, 0.62, 0.05), dk)                       # стойки боковых окон
 		_sb(_xf(Vector3(sx * 1.16, 0.43, -0.2)), Vector3(0.07, 0.05, 1.3), dk)
 		_sb(_xf(Vector3(sx * 1.1, -0.2, -0.3)), Vector3(0.1, 0.06, 1.3), md)                            # подоконник
+		# Внутренние поручни у боковых окон с металлическими опорами.
+		var rail_x: float = sx * 1.075
+		var rail_dark := Color(0.075, 0.08, 0.09)
+		var rail_metal := Color(0.52, 0.55, 0.6)
+		_sb(_xf(Vector3(rail_x, 0.12, -0.52)), Vector3(0.022, 0.19, 0.025), rail_dark)
+		for ry in [-0.045, 0.275]:
+			_sb(_xf(Vector3(rail_x, ry, -0.52)), Vector3(0.065, 0.025, 0.045), rail_metal)
+		_sb(_xf(Vector3(rail_x - sx * 0.012, 0.12, -0.52)), Vector3(0.009, 0.145, 0.012), rail_metal)
+		# Фиксатор бокового окна и его небольшая маркировочная площадка.
+		_sb(_xf(Vector3(sx * 1.065, 0.31, -0.82)), Vector3(0.018, 0.055, 0.09), rail_dark)
+		_sb(_xf(Vector3(sx * 1.052, 0.31, -0.82)), Vector3(0.012, 0.012, 0.035), Color(0.72, 0.74, 0.78))
+		_sb(_xf(Vector3(sx * 1.045, 0.245, -0.82)), Vector3(0.008, 0.012, 0.065), Color(0.32, 0.34, 0.38))
 	# лобовые: стёкла наклонены назад на 15°, нижняя кромка стекла — 1,1 м от пола кабины (пол y=-1.02, кромка y=0.08)
 	var rk := 15.0; var tk := tan(deg_to_rad(rk)); var yb := 0.08; var gh := 0.62
 	var zr := func(y: float) -> float: return -1.2 + (y - yb) * tk
@@ -715,6 +789,27 @@ func _main_panel(pn: Node3D) -> void:
 	_display(pn, Vector2(0.0, -0.025), Vector2(0.17, 0.2), "sys", Vector2i(280, 340))
 	_display(pn, Vector2(0.44, 0.115), Vector2(0.22, 0.22), "nd", Vector2i(256, 256))
 	_display(pn, Vector2(0.7, 0.115), Vector2(0.22, 0.22), "pfd", Vector2i(256, 256))
+	# Защитные рамки основных экранов: металлическая окантовка и угловые винты.
+	var display_frames := [
+		[Vector2(-0.7, 0.115), Vector2(0.22, 0.22)],
+		[Vector2(-0.44, 0.115), Vector2(0.22, 0.22)],
+		[Vector2(0.0, 0.17), Vector2(0.19, 0.13)],
+		[Vector2(0.0, -0.025), Vector2(0.17, 0.2)],
+		[Vector2(0.44, 0.115), Vector2(0.22, 0.22)],
+		[Vector2(0.7, 0.115), Vector2(0.22, 0.22)]
+	]
+	var frame_col := Color(0.38, 0.41, 0.46)
+	for display in display_frames:
+		var center: Vector2 = display[0]
+		var dims: Vector2 = display[1]
+		var hx := dims.x * 0.5 + 0.005
+		var hy := dims.y * 0.5 + 0.005
+		for side in [-1.0, 1.0]:
+			_sb(pn.transform * _xf(Vector3(center.x + side * hx, center.y, 0.004)), Vector3(0.0035, dims.y + 0.014, 0.003), frame_col)
+			_sb(pn.transform * _xf(Vector3(center.x, center.y + side * hy, 0.004)), Vector3(dims.x + 0.014, 0.0035, 0.003), frame_col)
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				_sc(pn.transform * _xf(Vector3(center.x + sx * hx, center.y + sy * hy, 0.006), Vector3(90, 0, 0)), 0.0022, 0.0014, Color(0.7, 0.72, 0.76))
 	# ряды кнопок под дисплеями (DSPL, MENU, CTR, TFC, WXR, STA, WPT, ARPT, DATA, POS)
 	var nd_l := ["WXR", "STA", "WPT", "ARPT", "DATA", "POS", "TFC", "CTR"]
 	for side in [-1.0, 1.0]:
@@ -775,9 +870,17 @@ func _glareshield() -> void:
 	# дисплеи MCP
 	var vals := [["SPD", -0.30], ["HDG", -0.1], ["ALT", 0.12], ["V/S", 0.31]]
 	for v in vals:
-		_sb(gs.transform * _xf(Vector3(float(v[1]), 0.036, 0.0)), Vector3(0.1, 0.026, 0.004), Color(0.0, 0.0, 0.0))
-		mcp[str(v[0])] = _lab(gs, "---", Vector3(float(v[1]) - 0.04, 0.036 + 0.0105, 0.0), 0.017, Color(1.0, 0.6, 0.15))
-		_lab(gs, str(v[0]), Vector3(float(v[1]) - 0.045, 0.057, 0), 0.0055, Color(0.8, 0.8, 0.85))
+		var screen_x := float(v[1])
+		_sb(gs.transform * _xf(Vector3(screen_x, 0.036, 0.0)), Vector3(0.1, 0.026, 0.004), Color(0.0, 0.0, 0.0))
+		# Тонкая металлическая окантовка каждого окна FCU/MCP.
+		var screen_edge := Color(0.48, 0.51, 0.56)
+		for side in [-1.0, 1.0]:
+			_sb(gs.transform * _xf(Vector3(screen_x + side * 0.052, 0.036, 0.003)), Vector3(0.003, 0.03, 0.003), screen_edge)
+			_sb(gs.transform * _xf(Vector3(screen_x, 0.036 + side * 0.015, 0.003)), Vector3(0.106, 0.003, 0.003), screen_edge)
+		for side in [-1.0, 1.0]:
+			_sc(gs.transform * _xf(Vector3(screen_x + side * 0.048, 0.036 + side * 0.011, 0.005), Vector3(90, 0, 0)), 0.0018, 0.0012, Color(0.72, 0.74, 0.78))
+		mcp[str(v[0])] = _lab(gs, "---", Vector3(screen_x - 0.04, 0.036 + 0.0105, 0.0), 0.017, Color(1.0, 0.6, 0.15))
+		_lab(gs, str(v[0]), Vector3(screen_x - 0.045, 0.057, 0), 0.0055, Color(0.8, 0.8, 0.85))
 	_hint(gs, "АВТОПИЛОТ", Vector3(0.42, 0.1, 0.05)); _hint(gs, "АВТОТЯГА", Vector3(-0.43, 0.1, 0.05)); _hint(gs, "ВЫСОТА ▲▼", Vector3(0.135, -0.075, 0.05)); _hint(gs, "ПОСАДКА", Vector3(-0.046, -0.06, 0.05)); _hint(gs, "НАВИГАЦИЯ", Vector3(0.328, -0.06, 0.05))
 	# ручки
 	_knob(gs, Vector3(-0.30, 0.0, 0), "", 8, "", 0.016); _knob(gs, Vector3(-0.1, 0.0, 0), "", 8, "", 0.016); _knob(gs, Vector3(0.12, 0.0, 0), "", 8, "", 0.016); _knob(gs, Vector3(0.31, 0.0, 0), "", 8, "", 0.016)
@@ -867,7 +970,6 @@ func _overhead() -> void:
 	_knob(ov, Vector3(-0.46, -0.34, 0), "FLT ALT", 5, "", 0.013, 2); _knob(ov, Vector3(-0.54, -0.34, 0), "LAND ALT", 5, "", 0.013, 2); _knob(ov, Vector3(-0.62, -0.34, 0), "MODE", 3, "", 0.013, 0)
 	_tog(ov, Vector3(-0.7, -0.34, 0), "OUTFLOW", "", false); _tog(ov, Vector3(-0.76, -0.34, 0), "PAX OXY", "", false)
 	_lab(ov, "OVERHEAD", Vector3(-0.0, -0.405, 0), 0.01, Color(0.6, 0.62, 0.66))
-
 func _pedestal() -> void:
 	var dk := Color(0.1, 0.105, 0.115); var md := Color(0.2, 0.21, 0.23)
 	_sb(_xf(Vector3(0, -0.8, 0.0)), Vector3(0.36, 0.5, 1.4), dk)
@@ -879,6 +981,15 @@ func _pedestal() -> void:
 		var cm := BoxMesh.new(); cm.size = Vector3(0.016, 0.012, 0.13)
 		var arm := MeshInstance3D.new(); arm.mesh = cm; arm.material_override = _mat(Color(0.12, 0.12, 0.13)); arm.position = Vector3(0, 0.0, 0.0); piv.add_child(arm)
 		var kn := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.02; sm.height = 0.04; kn.mesh = sm; kn.material_override = _mat(Color(0.06, 0.06, 0.07)); kn.position = Vector3(0, 0.0, -0.07); piv.add_child(kn)
+		# Металлическая втулка у основания и фактурные насечки на рукоятке тяги.
+		var collar := MeshInstance3D.new(); var collar_mesh := CylinderMesh.new()
+		collar_mesh.top_radius = 0.012; collar_mesh.bottom_radius = 0.012; collar_mesh.height = 0.018; collar_mesh.radial_segments = 12
+		collar.mesh = collar_mesh; collar.material_override = _mat(Color(0.48, 0.5, 0.54)); collar.position = Vector3(0, 0.0, -0.025); collar.rotation_degrees = Vector3(90, 0, 0); piv.add_child(collar)
+		for groove in range(3):
+			var grip_line := MeshInstance3D.new(); var line_mesh := BoxMesh.new()
+			line_mesh.size = Vector3(0.022, 0.003, 0.003); grip_line.mesh = line_mesh
+			grip_line.material_override = _mat(Color(0.28, 0.29, 0.32))
+			grip_line.position = Vector3(0, -0.012 + groove * 0.012, -0.07); piv.add_child(grip_line)
 		thr_lev.append(piv)
 		_item(piv, "lever", "", Vector3(0.03, 0.04, 0.09), Vector3(0, 0, -0.04))
 	_push(top, Vector3(-0.04, 0.005, 0.07), Vector2(0.03, 0.02), Color(0.7, 0.7, 0.72), "ga", "TO/GA")
@@ -906,6 +1017,14 @@ func _pedestal() -> void:
 	for ci in range(2):
 		var ox := -0.08 + ci * 0.16 if false else (-0.08 if ci == 0 else 0.08)
 		_sb(cdu.transform * _xf(Vector3(ox, 0.07, 0.0)), Vector3(0.12, 0.08, 0.004), Color(0.0, 0.03, 0.0))
+		# Тонкая рамка дисплея CDU с угловыми креплениями.
+		var bezel := Color(0.43, 0.46, 0.51)
+		for edge in [-1.0, 1.0]:
+			_sb(cdu.transform * _xf(Vector3(ox + edge * 0.062, 0.07, 0.003)), Vector3(0.004, 0.086, 0.004), bezel)
+			_sb(cdu.transform * _xf(Vector3(ox, 0.07 + edge * 0.042, 0.003)), Vector3(0.128, 0.004, 0.004), bezel)
+		for fx in [-1.0, 1.0]:
+			for fy in [-1.0, 1.0]:
+				_sc(cdu.transform * _xf(Vector3(ox + fx * 0.057, 0.07 + fy * 0.036, 0.006), Vector3(90, 0, 0)), 0.0028, 0.0015, Color(0.72, 0.74, 0.78))
 		var lt := _lab(cdu, "FMC  %s\nIDENT\nACTIVE NAV DATA" % ["CDU-L", "CDU-R"][ci], Vector3(ox - 0.055, 0.1, 0.0), 0.0075, Color(0.35, 1, 0.5)); mcp["cdu%d" % ci] = lt
 		for r in range(6):
 			for c in range(5):
@@ -915,13 +1034,32 @@ func _pedestal() -> void:
 	# радио и связь
 	var rp := _panel(Vector3(0, -0.545, 0.55), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector2(0.34, 0.3), md)
 	_sb(rp.transform * _xf(Vector3(0, 0.1, 0.0)), Vector3(0.28, 0.04, 0.004), Color(0, 0, 0))
+	# Металлическая рамка дисплея радиостанции и винты крепления.
+	var radio_edge := Color(0.48, 0.51, 0.56)
+	for side in [-1.0, 1.0]:
+		_sb(rp.transform * _xf(Vector3(side * 0.143, 0.1, 0.003)), Vector3(0.004, 0.046, 0.004), radio_edge)
+		_sb(rp.transform * _xf(Vector3(0, 0.122 * side + 0.1, 0.003)), Vector3(0.29, 0.004, 0.004), radio_edge)
+	for side in [-1.0, 1.0]:
+		for yy in [0.085, 0.115]:
+			_sc(rp.transform * _xf(Vector3(side * 0.136, yy, 0.006), Vector3(90, 0, 0)), 0.0025, 0.0015, Color(0.72, 0.74, 0.78))
 	mcp["com"] = _lab(rp, "118.100    121.500", Vector3(-0.065, 0.113, 0), 0.015, Color(1.0, 0.55, 0.15))
 	var ra := _push(rp, Vector3(-0.1, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "radio", "RADIO"); ra["lit_on"] = false
 	_push(rp, Vector3(0.0, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "", "XFER"); _push(rp, Vector3(0.1, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "", "TEST")
 	_knob(rp, Vector3(-0.1, 0.0, 0), "COM", 4, "", 0.016, 1); _knob(rp, Vector3(0.1, 0.0, 0), "NAV", 4, "", 0.016, 1); _knob(rp, Vector3(0.0, 0.0, 0), "VOL", 5, "", 0.014, 3)
-	for i in range(8): _push(rp, Vector3(-0.115 + i * 0.033, -0.06, 0), Vector2(0.024, 0.016), Color(0.25, 0.26, 0.3), "", ["VHF1", "VHF2", "HF", "INT", "CAB", "PA", "NAV", "ADF"][i], Color(0.3, 1, 0.5), i < 2)
+	for i in range(8):
+		var key_x := -0.115 + i * 0.033
+		var ch := _push(rp, Vector3(key_x, -0.06, 0), Vector2(0.024, 0.016), Color(0.25, 0.26, 0.3), "radioch:%d" % i, ["VHF1", "VHF2", "HF", "INT", "CAB", "PA", "NAV", "ADF"][i], Color(0.3, 1, 0.5), i == radio_channel)
+		ch["lit_on"] = true
 	var xp := _panel(Vector3(0, -0.545, 0.88), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector2(0.34, 0.2), md)
-	_sb(xp.transform * _xf(Vector3(0, 0.05, 0.0)), Vector3(0.14, 0.036, 0.004), Color(0, 0, 0)); _lab(xp, "XPNDR 2000", Vector3(-0.06, 0.06, 0), 0.015, Color(1, 0.55, 0.15))
+	_sb(xp.transform * _xf(Vector3(0, 0.05, 0.0)), Vector3(0.14, 0.036, 0.004), Color(0, 0, 0))
+	# Окантовка окна транспондера и контрастная маркировка блока.
+	var xp_edge := Color(0.48, 0.51, 0.56)
+	for side in [-1.0, 1.0]:
+		_sb(xp.transform * _xf(Vector3(side * 0.073, 0.05, 0.003)), Vector3(0.004, 0.041, 0.004), xp_edge)
+		_sb(xp.transform * _xf(Vector3(0, 0.05 + side * 0.02, 0.003)), Vector3(0.15, 0.004, 0.004), xp_edge)
+	for side in [-1.0, 1.0]:
+		_sc(xp.transform * _xf(Vector3(side * 0.066, 0.05 + side * 0.014, 0.006), Vector3(90, 0, 0)), 0.0024, 0.0015, Color(0.72, 0.74, 0.78))
+	_lab(xp, "XPNDR 2000", Vector3(-0.06, 0.06, 0), 0.015, Color(1, 0.55, 0.15))
 	for i in range(8): _push(xp, Vector3(-0.115 + i * 0.033, -0.02, 0), Vector2(0.024, 0.016), Color(0.25, 0.26, 0.3), "", str(i))
 	_knob(xp, Vector3(-0.12, -0.07, 0), "MODE", 5, "", 0.013, 2); _tog(xp, Vector3(0.0, -0.07, 0), "IDENT", "", false); _tog(xp, Vector3(0.1, -0.07, 0), "TCAS", "", true)
 
@@ -946,6 +1084,19 @@ func _yokes_seats() -> void:
 		_sb(_xf(Vector3(x + sgn * 0.3, -0.55, 0.15)), Vector3(0.07, 0.04, 0.38), dk)
 		_sb(_xf(Vector3(x - sgn * 0.3, -0.55, 0.15)), Vector3(0.07, 0.04, 0.38), dk)
 		_sb(_xf(Vector3(x, -0.9, 0.2)), Vector3(0.1, 0.25, 0.1), dk)
+		_seat_finish(x, sgn)
+		# Педали руля направления: отдельная пара под каждым креслом.
+		var pedal_dark := Color(0.075, 0.08, 0.09)
+		var pedal_metal := Color(0.34, 0.37, 0.42)
+		_sb(_xf(Vector3(x, -0.91, -0.48), Vector3(-12, 0, 0)), Vector3(0.34, 0.035, 0.16), pedal_dark)
+		for ps in [-1.0, 1.0]:
+			var pc := Vector3(x + ps * 0.105, -0.82, -0.57)
+			_sb(_xf(pc, Vector3(-18, 0, 0)), Vector3(0.085, 0.045, 0.19), pedal_metal)
+			_sb(_xf(pc + Vector3(0, 0.026, 0.008), Vector3(-18, 0, 0)), Vector3(0.073, 0.012, 0.16), pedal_dark)
+			# Рельефные поперечные накладки для сцепления обуви с педалью.
+			for groove in range(4):
+				_sb(_xf(pc + Vector3(0, 0.034, -0.052 + groove * 0.036), Vector3(-18, 0, 0)), Vector3(0.062, 0.004, 0.006), pedal_metal.lightened(0.12))
+			_sb(_xf(pc + Vector3(0, -0.055, 0.055), Vector3(-18, 0, 0)), Vector3(0.018, 0.11, 0.018), pedal_dark)
 		if style == "airbus":
 			# боковая ручка снаружи от каждого пилота
 			var sx: float = sgn * 0.88
@@ -962,10 +1113,48 @@ func _yokes_seats() -> void:
 		var tm := TorusMesh.new(); tm.inner_radius = 0.1; tm.outer_radius = 0.118; tm.rings = 18; tm.ring_segments = 8
 		var ti := MeshInstance3D.new(); ti.mesh = tm; ti.material_override = _mat(Color(0.06, 0.06, 0.07)); ti.rotation_degrees = Vector3(90, 0, 0); y.add_child(ti)
 		var hub := MeshInstance3D.new(); var hm2 := CylinderMesh.new(); hm2.top_radius = 0.035; hm2.bottom_radius = 0.035; hm2.height = 0.06; hub.mesh = hm2; hub.material_override = _mat(dk); hub.rotation_degrees = Vector3(90, 0, 0); y.add_child(hub)
+		# Центральная накладка ступицы и металлический обод.
+		var badge := MeshInstance3D.new(); var badge_mesh := CylinderMesh.new(); badge_mesh.top_radius = 0.022; badge_mesh.bottom_radius = 0.022; badge_mesh.height = 0.008
+		badge.mesh = badge_mesh; badge.material_override = _mat(Color(0.28, 0.31, 0.36)); badge.rotation_degrees = Vector3(90, 0, 0); badge.position = Vector3(0, -0.034, 0); y.add_child(badge)
 		for sx2 in [-1.0, 1.0]:
 			var gp := MeshInstance3D.new(); var gm := BoxMesh.new(); gm.size = Vector3(0.025, 0.07, 0.03); gp.mesh = gm; gp.material_override = _mat(Color(0.05, 0.05, 0.06)); gp.position = Vector3(sx2 * 0.118, 0.0, 0.0); y.add_child(gp)
+			# Небольшие рифлёные накладки на рукоятках для хвата.
+			for grip_line in range(3):
+				var rib := MeshInstance3D.new(); var rib_mesh := BoxMesh.new(); rib_mesh.size = Vector3(0.027, 0.008, 0.032)
+				rib.mesh = rib_mesh; rib.material_override = _mat(Color(0.16, 0.17, 0.19)); rib.position = Vector3(sx2 * 0.118, -0.018 + grip_line * 0.018, 0.017); y.add_child(rib)
 			var bt := MeshInstance3D.new(); var bb2 := BoxMesh.new(); bb2.size = Vector3(0.012, 0.012, 0.012); bt.mesh = bb2; bt.material_override = _mat(Color(0.9, 0.9, 0.2)); bt.position = Vector3(sx2 * 0.118, 0.025, 0.02); y.add_child(bt)
 		yokes.append(y)
+
+# Небольшие конструктивные детали кресла: окантовка, направляющие и замки ремней.
+func _seat_finish(x: float, sgn: float) -> void:
+	var seam := Color(0.29, 0.32, 0.39)
+	var frame := Color(0.34, 0.37, 0.42)
+	var belt := Color(0.11, 0.13, 0.16)
+	var buckle := Color(0.72, 0.65, 0.43)
+	# Тонкая окантовка подушки и швы по бокам спинки.
+	for side in [-1.0, 1.0]:
+		_sb(_xf(Vector3(x + side * 0.225, -0.724, 0.18)), Vector3(0.012, 0.008, 0.43), seam)
+		_sb(_xf(Vector3(x + side * 0.218, -0.34, 0.363)), Vector3(0.012, 0.52, 0.008), seam)
+		# Направляющие и короткие металлические опоры подлокотников.
+		_sb(_xf(Vector3(x + side * 0.235, -0.83, 0.18)), Vector3(0.018, 0.025, 0.42), frame)
+		_sb(_xf(Vector3(x + side * 0.235, -0.55, 0.18)), Vector3(0.018, 0.018, 0.32), frame)
+		# Торцевые заглушки и фиксаторы продольной регулировки кресла.
+		for rail_z in [-0.025, 0.385]:
+			_sb(_xf(Vector3(x + side * 0.235, -0.812, rail_z)), Vector3(0.026, 0.032, 0.018), Color(0.2, 0.22, 0.25))
+			_sc(_xf(Vector3(x + side * 0.235, -0.791, rail_z), Vector3(90, 0, 0)), 0.006, 0.003, Color(0.68, 0.7, 0.73))
+		# Короткая шкала положения на полу рядом с направляющей.
+		for mark in range(5):
+			_sb(_xf(Vector3(x + side * 0.27, -0.846, -0.015 + mark * 0.09)), Vector3(0.003, 0.002, 0.025), Color(0.42, 0.44, 0.48))
+	# Две застёжки ремней у передних краёв подушки — не перекрывают фигуру пилота.
+	for side in [-1.0, 1.0]:
+		var bx: float = x + side * 0.17
+		_sb(_xf(Vector3(bx, -0.69, -0.035)), Vector3(0.018, 0.012, 0.16), belt)
+		_sb(_xf(Vector3(bx, -0.682, -0.105)), Vector3(0.034, 0.026, 0.012), buckle)
+		_sb(_xf(Vector3(bx, -0.682, -0.097)), Vector3(0.012, 0.012, 0.004), Color(0.12, 0.13, 0.15))
+	# Регулировочная рукоятка на внешней стороне основания.
+	var hx := x + sgn * 0.27
+	_sb(_xf(Vector3(hx, -0.79, 0.31)), Vector3(0.035, 0.018, 0.12), frame)
+	_sb(_xf(Vector3(hx, -0.765, 0.31)), Vector3(0.012, 0.035, 0.018), Color(0.12, 0.13, 0.15))
 
 func _side_consoles() -> void:
 	var dk := Color(0.1, 0.105, 0.115); var md := Color(0.2, 0.21, 0.23)
@@ -975,10 +1164,32 @@ func _side_consoles() -> void:
 		var sp := _panel(Vector3(x - sgn * 0.01, -0.35, 0.0), Vector3(-sgn, 0.25, 0.1), Vector3(0, 1, 0), Vector2(0.7, 0.3), dk)
 		_knob(sp, Vector3(-0.2 * sgn, 0.06, 0), "WINDOW", 3, "", 0.018, 1)
 		for i in range(6): _push(sp, Vector3(0.02 + i * 0.045 * sgn, 0.06, 0), Vector2(0.03, 0.02), Color(0.25, 0.26, 0.3), "", ["VENT", "HEAT", "SHADE", "SLIDE", "OXY", "TEST"][i])
-		for i in range(5): _tog(sp, Vector3(-0.1 + i * 0.05, -0.04, 0), ["MAP", "PA", "INT", "CALL", "ACP"][i], "", i % 2 == 0)
+		# Подписи к рядам органов управления: отдельные таблички, не перекрывающие кнопки.
+		for i in range(6):
+			_lab(sp, ["VENT", "HEAT", "SHADE", "SLIDE", "OXY", "TEST"][i], Vector3(0.02 + i * 0.045 * sgn, 0.039, 0.003), 0.0038, Color(0.78, 0.82, 0.88))
+		for i in range(5):
+			_tog(sp, Vector3(-0.1 + i * 0.05, -0.04, 0), ["MAP", "PA", "INT", "CALL", "ACP"][i], "", i % 2 == 0)
+			_lab(sp, ["MAP", "PA", "INT", "CALL", "ACP"][i], Vector3(-0.1 + i * 0.05, -0.073, 0.003), 0.0038, Color(0.78, 0.82, 0.88))
+		# Защитная окантовка бокового пульта и утопленные крепёжные винты.
+		var trim := Color(0.38, 0.41, 0.46)
+		for yy in [-0.145, 0.145]:
+			_sb(sp.transform * _xf(Vector3(0, yy, 0.006)), Vector3(0.68, 0.004, 0.004), trim)
+		for xx in [-0.345, 0.345]:
+			_sb(sp.transform * _xf(Vector3(xx, 0, 0.006)), Vector3(0.004, 0.29, 0.004), trim)
+		for xx in [-0.325, 0.325]:
+			for yy in [-0.125, 0.125]:
+				_sc(sp.transform * _xf(Vector3(xx, yy, 0.009), Vector3(90, 0, 0)), 0.004, 0.0018, Color(0.66, 0.68, 0.72))
+				_sb(sp.transform * _xf(Vector3(xx, yy, 0.010)), Vector3(0.0045, 0.0008, 0.0008), Color(0.13, 0.14, 0.16))
 		# тиллер
 		var tl := _panel(Vector3(x - sgn * 0.12, -0.55, -0.25), Vector3(-sgn * 0.5, 0.7, 0.5), Vector3(0, 1, -0.5), Vector2(0.12, 0.12), md)
 		var tk := _knob(tl, Vector3(0, 0.0, 0), "TILLER", 3, "", 0.03, 1)
+		# Тактильная шкала вокруг ручки управления носовым колесом.
+		var tick_col := Color(0.68, 0.72, 0.78)
+		for side in [-1.0, 1.0]:
+			_sb(tl.transform * _xf(Vector3(side * 0.047, 0, 0.008)), Vector3(0.0025, 0.018, 0.002), tick_col)
+			_sb(tl.transform * _xf(Vector3(0, side * 0.047, 0.008)), Vector3(0.018, 0.0025, 0.002), tick_col)
+		_lab(tl, "L", Vector3(-0.047, -0.014, 0.009), 0.004, Color(0.9, 0.82, 0.48))
+		_lab(tl, "R", Vector3(0.039, -0.014, 0.009), 0.004, Color(0.9, 0.82, 0.48))
 		_item(tl, "scr", "", Vector3(0.001, 0.001, 0.001), Vector3(100, 0, 0))
 		# карманы, кружка, наушники
 		_sb(_xf(Vector3(x - sgn * 0.06, -0.15, 0.62)), Vector3(0.1, 0.12, 0.3), md)
@@ -1165,11 +1376,13 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			"rev": it["on"] = bool(c.rev)
 			"hdgm": it["on"] = bool(c.get("hdgM", false))
 			"spda": it["on"] = c.get("spdSel") != null
-			"start": it["on"] = (float(s.eng[0]) > 0.5 and float(s.eng[1]) > 0.5) or fmod(tt, 1.0) < 0.5
+			"start": it["on"] = float(s.eng[0]) > 0.5 and float(s.eng[1]) > 0.5
 			"ext":
-				var fl := false
-				for al in s.alerts: if str(al).begins_with("ПОЖАР"): fl = true
-				it["on"] = fl and fmod(tt, 0.6) < 0.3
+				var fire_alert := false
+				for al in s.get("alerts", []):
+					if str(al).begins_with("ПОЖАР"):
+						fire_alert = true
+				it["on"] = fire_alert and fmod(tt, 0.6) < 0.3
 		if it.has("hot") and not act in ["appr", "nav"]: pass
 		if it.has("flash"): it["on"] = warn and fmod(tt, 0.8) < 0.4
 		if kind == "push":
@@ -1285,6 +1498,13 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 		it["step"] = (int(it["step"]) + 1) % maxi(int(it["steps"]), 2)
 	elif kind == "push" and not act in ["gear", "ap", "at", "appr", "nav", "brake", "rev"]:
 		if it.get("lit_on", true) != false: it["on"] = not bool(it["on"])
+	if act.begins_with("radioch:"):
+		radio_channel = clampi(int(act.get_slice(":", 1)), 0, RADIO_CHANNELS.size() - 1)
+		if mcp.has("com"):
+			(mcp["com"] as Label3D).text = "%s  %s" % [RADIO_CHANNELS[radio_channel], RADIO_CHANNELS[(radio_channel + 1) % RADIO_CHANNELS.size()]]
+		for rit in items:
+			if str(rit.act).begins_with("radioch:"):
+				rit["on"] = int(str(rit.act).get_slice(":", 1)) == radio_channel
 	match act:
 		"": pass
 		"ndrange": (scr["nd"].ins as Control).call("cycle_range")
@@ -1295,7 +1515,9 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 			up = (inv * _ray_pt(pos, it)).y > 0.04
 			hud.call("_on_act", "fl-" if up else "fl+")
 		_:
-			if act.begins_with("light:"):
+			if act.begins_with("radioch:"):
+				pass
+			elif act.begins_with("light:"):
 				world.call("set_light", act.substr(6), bool(it["on"]))
 			else: hud.call("_on_act", act)
 	if it.has("lkind") and str(it.lkind) != "" and not act.begins_with("light:"): pass

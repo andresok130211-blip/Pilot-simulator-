@@ -1273,7 +1273,7 @@ function drawAircraft(f, pal, t) {
   const p = f.p, M = modelCache[p.id] || (modelCache[p.id] = buildModel(p));
   const th = f.theta, ph = f.phi || 0, ps = f.psi || 0;
   const cT = Math.cos(th), sT = Math.sin(th), cP = Math.cos(ph), sP = Math.sin(ph);
-  const X0 = f.x, Z0 = f.yPos || 0, Y0 = f.h + M.gh, pyc = Math.cos(ps), pys = Math.sin(ps);
+  const X0 = f.x, Z0 = f.yPos || 0, Y0 = f.h + M.gh + (f.gearBounce || 0), pyc = Math.cos(ps), pys = Math.sin(ps);
   const tr = (x, y, z, out) => {
     const x1 = x * cT - y * sT, y1 = x * sT + y * cT;
     const y2 = y1 * cP - z * sP, z2 = y1 * sP + z * cP;
@@ -1353,6 +1353,65 @@ function drawAircraft(f, pal, t) {
         g.addColorStop(0, 'rgba(40,40,40,.5)'); g.addColorStop(1, 'rgba(40,40,40,0)');
         ctx.fillStyle = g; ctx.fillRect(SP.x - r0, SP.y - r0, r0 * 2, r0 * 2);
       }
+    }
+  }
+  // Детализация шасси: амортизаторы, обода, тормозные диски и вращение колёс.
+  if (gearDown) {
+    const age = f.td ? Math.max(0, t - f.td.t) : 0;
+    const settle = f.td ? Math.exp(-age * 2.8) : 0;
+    const compression = clamp((f.gearBounce || 0) * 0.75 + settle * 0.045, -0.10, 0.10);
+    const wheelPhase = t * Math.max(0, f.v || 0) * 1.7;
+    const S2 = { x: 0, y: 0, f: 0 };
+    const line3 = (a, b, color, width) => {
+      const A = [0,0,0], B = [0,0,0];
+      tr(a[0], a[1], a[2], A); tr(b[0], b[1], b[2], B);
+      if (!toScreen(A[0], A[1], A[2], SP) || !toScreen(B[0], B[1], B[2], S2)) return;
+      ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, width * U); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(SP.x, SP.y); ctx.lineTo(S2.x, S2.y); ctx.stroke();
+    };
+    const wheel = (x, y, z, radius, phase) => {
+      const pts = [];
+      for (let j = 0; j < 18; j++) {
+        const a = j * Math.PI * 2 / 18;
+        const q = [0,0,0]; tr(x + Math.cos(a) * radius, y + Math.sin(a) * radius, z, q);
+        if (toScreen(q[0], q[1], q[2], SP)) pts.push([SP.x, SP.y]);
+      }
+      if (pts.length > 2) {
+        ctx.strokeStyle = '#111820'; ctx.lineWidth = Math.max(2, 3.2 * U); ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]); for (let j=1;j<pts.length;j++) ctx.lineTo(pts[j][0],pts[j][1]); ctx.closePath(); ctx.stroke();
+      }
+      const hub = [0,0,0]; tr(x, y, z + 0.012, hub);
+      if (!toScreen(hub[0], hub[1], hub[2], SP)) return;
+      const cx = SP.x, cy = SP.y, rr = Math.max(1.5 * U, 0.13 * radius * F / Math.max(1, SP.f));
+      ctx.fillStyle = '#9aa7b5'; ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = 'rgba(205,215,225,.85)'; ctx.lineWidth = Math.max(1, U);
+      for (let k=0;k<6;k++) {
+        const a = phase + k * Math.PI / 3;
+        ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx + Math.cos(a)*rr*1.9, cy + Math.sin(a)*rr*1.9); ctx.stroke();
+      }
+    };
+    for (const sg of [-1, 1]) {
+      const mz = sg * M.span * 0.11, mx = -0.05 * M.L, wh = 1.15;
+      const topY = -M.gh + wh, bottomY = -M.r * 0.5 + compression;
+      // гидравлическая стойка и блестящий шток
+      line3([mx, topY, mz], [mx, bottomY + 0.18, mz], '#303b49', 4);
+      line3([mx + 0.025, topY - 0.12, mz + sg*0.025], [mx + 0.025, bottomY + 0.32, mz + sg*0.025], '#c4ccd5', 2);
+      line3([mx - 0.16, bottomY + 0.28, mz], [mx + 0.16, bottomY + 0.28, mz], '#7e8998', 3);
+      for (const dz of [-0.32, 0.32]) wheel(mx, bottomY - 0.18, mz + dz, 0.43, wheelPhase + dz * 2);
+      // тормозной узел и короткие тяги
+      line3([mx - 0.28, bottomY + 0.12, mz - 0.34], [mx + 0.28, bottomY + 0.12, mz + 0.34], '#596575', 2);
+    }
+    // носовая стойка: отдельный амортизатор и сдвоенные колёса
+    const nx = 0.33 * M.L, ny = -M.gh + compression * 0.55;
+    line3([nx, -M.gh + 0.8, 0], [nx, -M.r * 0.8 + 0.12, 0], '#aeb8c5', 2.6);
+    line3([nx - 0.13, ny + 0.22, 0], [nx + 0.13, ny + 0.22, 0], '#566273', 2);
+    wheel(nx, ny - 0.12, -0.22, 0.32, wheelPhase * 1.08);
+    wheel(nx, ny - 0.12, 0.22, 0.32, wheelPhase * 1.08);
+    // створки ниш и шарниры при выпущенном шасси
+    for (const sg of [-1,1]) {
+      const z = sg * M.span * 0.11;
+      line3([-0.34*M.L, -M.gh + 0.18, z], [-0.17*M.L, -M.gh + 0.18, z], '#8b96a5', 2);
+      line3([-0.34*M.L, -M.gh + 0.12, z], [-0.34*M.L, -M.gh + 0.34, z], '#d0d6de', 1.4);
     }
   }
   // ходовые огни

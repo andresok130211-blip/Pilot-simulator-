@@ -16,6 +16,8 @@ var tower_alt := 0.0
 var tower_set := false
 var cur_ll := Vector2.ZERO
 var plane_id := ""
+var beluga_door_tracks: Array[Dictionary] = []
+var beluga_door_closed := false
 var orbit := 0.0
 var tiles
 var bld
@@ -82,6 +84,7 @@ func set_tod(tod: int):
 	light_k = [0.3, 0.7, 1.0][tod]
 	for lm in light_mats: lm.albedo_color = Color(1, 1, 1, light_k)
 	for pl in pools: if is_instance_valid(pl): (pl as Node3D).visible = light_k > 0.5
+	for rl in get_tree().get_nodes_in_group("airport_runway_lights"): (rl as Node3D).visible = light_k > 0.5
 
 func _build_env(tod: int):
 	var we := WorldEnvironment.new(); env = Environment.new()
@@ -90,8 +93,8 @@ func _build_env(tod: int):
 	sky.sky_material = sky_mat; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.fog_enabled = true; env.fog_density = 0.00003; env.fog_sky_affect = 0.0
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.25; env.tonemap_white = 8.0
-	env.adjustment_enabled = true; env.adjustment_saturation = 1.05; env.adjustment_contrast = 1.08
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.08; env.tonemap_white = 6.5
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.10
 	we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); add_child(sun)
 	var gfx := ConfigFile.new(); gfx.load("user://gfx.cfg")
@@ -162,10 +165,14 @@ func set_quality(q: int) -> void:
 	for n in get_tree().get_nodes_in_group("traffic"): (n as Node3D).visible = q >= 2
 	for d in get_tree().get_nodes_in_group("det"): (d as Node3D).visible = q >= 1
 	for i in range(cloud_nodes.size()): cloud_nodes[i].visible = (q >= 1 or i == 0) and not (q >= 3 and i == 0)
-	get_viewport().msaa_3d = Viewport.MSAA_4X if q >= 2 else Viewport.MSAA_DISABLED
-	sun.directional_shadow_max_distance = 320.0 if q >= 2 else 220.0
-	Engine.max_fps = 30 if q == 0 else 60
+	# Настройки подобраны по уровням: не тратим GPU на тяжёлые эффекты на средних телефонах.
+	get_viewport().msaa_3d = Viewport.MSAA_4X if q >= 3 else (Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED)
+	sun.directional_shadow_max_distance = 420.0 if q >= 3 else (280.0 if q >= 2 else 180.0)
+	RenderingServer.directional_shadow_atlas_set_size(4096 if q >= 3 else (2048 if q >= 2 else 1024), true)
+	Engine.max_fps = 30 if q == 0 else (45 if q == 1 else 60)
 	mat.set_shader_parameter("lite", 1.0 if q == 0 else 0.0)
+	for cloud in clouds:
+		cloud.set_shader_parameter("detail_octaves", 2 if q == 0 else (3 if q == 1 else 4))
 
 var cloud_cover := 0.5
 var uc: MultiMeshInstance3D
@@ -218,7 +225,7 @@ func _uc_update(gx: float, gz: float) -> void:
 	uc.position = Vector3(uc_anchor.x - gx, 0, uc_anchor.y - gz)
 
 func _build_clouds():
-	var pm := PlaneMesh.new(); pm.size = Vector2(320000, 320000); pm.subdivide_width = 64; pm.subdivide_depth = 64
+	var pm := PlaneMesh.new(); pm.size = Vector2(320000, 320000); pm.subdivide_width = 24; pm.subdivide_depth = 24
 	var defs := [[2300.0, 0.50, 5200.0], [7200.0, 0.34, 9000.0]]
 	for d in defs:
 		var m := ShaderMaterial.new(); m.shader = load("res://cloud.gdshader")
@@ -243,7 +250,7 @@ func _mk(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO) -> MeshInsta
 	mi.position = pos; mi.rotation_degrees = rot; return mi
 
 # модели самолётов: amvlab/aircraft-models (CC BY 4.0), см. assets/planes/LICENSE-CC-BY-4.0.txt
-const MODELS := {"ssj": "A320", "crj2": "CRJ200", "e190": "A320", "e175": "A320", "mc21": "A320", "t204": "TU204", "a320": "A320", "b738": "B737",
+const MODELS := {"ssj": "CRJ200", "crj2": "CRJ200", "e190": "A320", "e175": "CRJ200", "mc21": "A321", "t204": "TU204", "a320": "A320", "b738": "B737",
 	"a223": "A320", "a321": "A321", "b763": "B767", "a333": "A330", "b789": "B787", "a359": "A350", "b77w": "B77W", "b748": "B748", "a388": "A388", "a3st": "A3ST"}
 const AP := preload("res://airport_profiles.gd")
 const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4,
@@ -412,26 +419,40 @@ func _polish_plane(root: Node, liv := "") -> void:
 		for c in nd.get_children(): stk.append(c)
 		if not (nd is MeshInstance3D): continue
 		var mi := nd as MeshInstance3D
-		for i in mi.get_surface_override_material_count():
+		var surface_count := mi.mesh.get_surface_count() if mi.mesh != null else 0
+		for i in range(surface_count):
 			var src := mi.get_active_material(i) as StandardMaterial3D
 			if src == null: continue
 			var mt := src.duplicate() as StandardMaterial3D
-			var nm := (mt.resource_name + " " + String(mi.name)).to_lower()
+			var node_path := str(mi.get_path()).to_lower()
+			var nm := (mt.resource_name + " " + String(mi.name) + " " + node_path).to_lower()
 			var glassy := mt.albedo_color.a < 0.95 or nm.contains("glass") or nm.contains("window") or nm.contains("wind")
+			var engine_part := nm.contains("engine") or nm.contains("nacelle") or nm.contains("fan") or nm.contains("turbine") or nm.contains("intake") or nm.contains("exhaust")
 			if glassy:
 				mt.metallic = 0.0; mt.roughness = 0.04; mt.metallic_specular = 1.0
+			elif engine_part:
+				# Отдельные детали двигателя получают более тёмный термостойкий металл.
+				# Не добавляем геометрию поверх GLB: это исключает двойные воздухозаборники.
+				mt.metallic = 0.62; mt.roughness = 0.42; mt.metallic_specular = 0.85
+				mt.clearcoat = 0.18; mt.clearcoat_roughness = 0.3
 			else:
 				mt.metallic = 0.28; mt.roughness = 0.34; mt.metallic_specular = 0.7
-				if ultra_on and (mt.albedo_texture != null or not ld.is_empty()):
+				if mt.albedo_texture != null or not ld.is_empty():
 					var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/plane_skin.gdshader")
-					if mt.albedo_texture != null: sm.set_shader_parameter("livery_tex", mt.albedo_texture)
+					if mt.albedo_texture != null:
+						sm.set_shader_parameter("livery_tex", mt.albedo_texture)
 					else:
-						sm.set_shader_parameter("livery_tex", _white_tex()); sm.set_shader_parameter("base_col", Vector3(mt.albedo_color.r, mt.albedo_color.g, mt.albedo_color.b))
+						sm.set_shader_parameter("livery_tex", _white_tex())
+					sm.set_shader_parameter("base_col", Vector3(mt.albedo_color.r, mt.albedo_color.g, mt.albedo_color.b))
+					# Ливрея работает на любом качестве; мелкие эффекты упрощены для мобильных устройств.
+					sm.set_shader_parameter("seam_amount", 0.55 if ultra_on else 0.14)
+					sm.set_shader_parameter("dirt_amount", 0.6 if ultra_on else 0.16)
 					var bb := mi.get_aabb(); var sz := bb.size
 					var axv := Vector3(1, 0, 0) if (sz.x >= sz.y and sz.x >= sz.z) else (Vector3(0, 0, 1) if sz.z >= sz.y else Vector3(0, 1, 0))
 					sm.set_shader_parameter("bmin", bb.position); sm.set_shader_parameter("bsize", sz); sm.set_shader_parameter("ax", axv)
 					sm.set_shader_parameter("mpu", (root as Node3D).scale.x)
 					if not ld.is_empty():
+						# Сохраняем тёмные окна, но перекрываем старые цветные логотипы и полосы модели.
 						sm.set_shader_parameter("liv_on", 1.0)
 						sm.set_shader_parameter("m2p", Projection(_rel_xf(mi, root.get_parent())))
 						sm.set_shader_parameter("fin_top", liv_fin)
@@ -443,6 +464,116 @@ func _polish_plane(root: Node, liv := "") -> void:
 					mi.set_surface_override_material(i, sm); continue
 			mi.set_surface_override_material(i, mt)
 
+# Небольшие внешние детали планера, которых часто не хватает в упрощённых GLB.
+# Все размеры привязаны к фактической геометрии модели, поэтому подходят разным типам.
+func _build_airframe_details(inst: Node3D, L: float) -> void:
+	var vs := _plane_verts(inst)
+	if vs.size() < 100: return
+	var half_span := 0.0
+	var z0 := 1e9
+	var z1 := -1e9
+	var top_y := -1e9
+	var fuselage_r := 0.0
+	for v in vs:
+		half_span = maxf(half_span, absf(v.x))
+		z0 = minf(z0, v.z)
+		z1 = maxf(z1, v.z)
+		if absf(v.x) < maxf(0.8, L * 0.018) and v.z > z0 + L * 0.34 and v.z < z0 + L * 0.72:
+			top_y = maxf(top_y, v.y)
+			fuselage_r = maxf(fuselage_r, absf(v.x))
+	if z1 <= z0 or top_y < -1e8: return
+	var span_k := clampf(L / 40.0, 0.65, 1.8)
+	var dark := Color(0.16, 0.18, 0.21)
+	var metal := Color(0.58, 0.61, 0.65)
+	# Радиоантенны и обтекатели на верхней линии фюзеляжа.
+	for p in [0.43, 0.57, 0.72]:
+		var zz := lerpf(z0, z1, p)
+		var h := 0.16 * span_k
+		_cyl(plane, 0.045 * span_k, h, dark, Vector3(0, top_y + h * 0.5, zz))
+		var cap := SphereMesh.new()
+		cap.radius = 0.055 * span_k
+		cap.height = 0.09 * span_k
+		var dome := MeshInstance3D.new()
+		dome.mesh = cap
+		dome.material_override = _m(metal)
+		dome.position = Vector3(0, top_y + h, zz)
+		plane.add_child(dome)
+	# Два датчика воздушных параметров у носовой части.
+	var nose_z := z1 - L * 0.055
+	var nose_y := top_y - maxf(0.35, fuselage_r * 0.35)
+	for side in [-1.0, 1.0]:
+		var probe_len := 0.42 * span_k
+		_cyl(plane, 0.025 * span_k, probe_len, metal,
+			Vector3(side * maxf(0.42, fuselage_r * 0.8), nose_y, nose_z),
+			Vector3(0, 0, 90))
+	# Тонкие разрядники на задней кромке крыла.
+	for side in [-1.0, 1.0]:
+		for fraction in [0.48, 0.72, 0.9]:
+			var xx: float = side * half_span * fraction
+			var edge := Vector3.ZERO
+			var found := false
+			for v in vs:
+				if signf(v.x) == side and absf(absf(v.x) - absf(xx)) < half_span * 0.045 and v.z < z0 + L * 0.72 and v.z > z0 + L * 0.22:
+					if not found or v.z < edge.z:
+						edge = v
+						found = true
+			if found:
+				_cyl(plane, 0.012 * span_k, 0.34 * span_k, metal,
+					Vector3(edge.x, edge.y, edge.z - 0.12 * span_k),
+					Vector3(90, 0, 0))
+
+func _beluga_prepare(inst: Node3D) -> void:
+	beluga_door_tracks.clear()
+	beluga_door_closed = false
+	var stack: Array[Node] = [inst]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children(): stack.append(child)
+		if not node is AnimationPlayer: continue
+		var ap := node as AnimationPlayer
+		var close_clip := ""
+		var open_clip := ""
+		for anim_name in ap.get_animation_list():
+			var anim := ap.get_animation(anim_name)
+			var label := str(anim_name).to_lower()
+			var has_door := label.contains("door") or label.contains("cargo") or label.contains("nose") or label.contains("hatch")
+			for track in range(anim.get_track_count()):
+				var track_path := str(anim.track_get_path(track)).to_lower()
+				if track_path.contains("door") or track_path.contains("cargo") or track_path.contains("nose") or track_path.contains("hatch"):
+					has_door = true
+			if not has_door: continue
+			if label.contains("close") or label.contains("closed"):
+				close_clip = str(anim_name)
+			elif label.contains("open") or open_clip == "":
+				open_clip = str(anim_name)
+		if close_clip != "":
+			ap.autoplay = ""
+			ap.stop()
+			beluga_door_tracks.append({"player": ap, "clip": close_clip, "reverse": false})
+		elif open_clip != "":
+			ap.autoplay = ""
+			ap.stop()
+			beluga_door_tracks.append({"player": ap, "clip": open_clip, "reverse": true})
+	if beluga_door_tracks.is_empty():
+		push_warning("Beluga: в GLB не найден клип анимации грузового люка; автоматическое закрытие недоступно.")
+
+func _beluga_cargo_tick(s: Dictionary) -> void:
+	if plane_id != "a3st": return
+	if bool(s.get("onGround", true)):
+		beluga_door_closed = false
+		return
+	if beluga_door_closed: return
+	beluga_door_closed = true
+	for track in beluga_door_tracks:
+		var ap: AnimationPlayer = track.player
+		if not is_instance_valid(ap): continue
+		if bool(track.reverse):
+			var anim := ap.get_animation(str(track.clip))
+			ap.play(str(track.clip), -1.0, -1.0, true)
+			ap.seek(anim.length, true)
+		else:
+			ap.play(str(track.clip))
+
 func build_plane(pid: String, color: Color):
 	if plane: plane.queue_free()
 	plane_id = pid
@@ -452,6 +583,9 @@ func build_plane(pid: String, color: Color):
 		if p.id == pid: seats = float(p.get("seats", 150))
 	var m: String = MODELS.get(pid, "A320")
 	var inst: Node3D = load("res://assets/planes/%s_nologo.glb" % m).instantiate()
+	if pid == "a3st": _beluga_prepare(inst)
+	else:
+		beluga_door_tracks.clear(); beluga_door_closed = false
 	var L := model_len(m, seats, pid)
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0)
@@ -475,6 +609,7 @@ func build_plane(pid: String, color: Color):
 	gnd = float(plc.gnd)
 	_build_gear(L)
 	_build_surfaces(inst, L)
+	_build_airframe_details(inst, L)
 	if OS.get_cmdline_user_args().has("--surfdbg"): _surf_dbg()
 	_build_lights(L)
 	_lights_ready()
@@ -505,13 +640,32 @@ func _plane_verts(inst: Node3D) -> PackedVector3Array:
 	return out
 
 func _surf_plate(name_: String, kind: String, pos: Vector3, size: Vector3, side: float) -> void:
-	# pivot в передней кромке накладки; сама накладка уходит назад (+z)
-	var piv := Node3D.new(); piv.position = pos; plane.add_child(piv)
-	var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = size; mi.mesh = bm
-	var mt := StandardMaterial3D.new(); mt.albedo_color = Color(0.7, 0.72, 0.76); mt.roughness = 0.5
-	mi.material_override = mt; mi.position = Vector3(0, 0, size.z * 0.5)
+	# Подвижная секция с отдельными шарнирами: видна только при отклонении руля.
+	var piv := Node3D.new()
+	piv.position = pos
+	plane.add_child(piv)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(size.x, minf(size.y, 0.038), size.z)
+	mi.mesh = bm
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = Color(0.72, 0.75, 0.79) if kind != "spl" else Color(0.62, 0.65, 0.69)
+	mt.metallic = 0.22
+	mt.roughness = 0.38
+	mi.material_override = mt
+	mi.position = Vector3(0, 0, size.z * 0.5)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	piv.add_child(mi); piv.visible = false
+	piv.add_child(mi)
+	# Тонкая тёмная линия задней кромки помогает визуально отделить подвижную панель.
+	var edge := _box(piv, Vector3(size.x * 0.96, 0.018, 0.045), Color(0.28, 0.31, 0.35), Vector3(0, -0.004, size.z * 0.94))
+	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Три коротких металлических шарнира вдоль передней кромки.
+	var hinge_r := clampf(size.y * 0.72, 0.022, 0.045)
+	var hinge_len := maxf(0.16, size.x * 0.105)
+	for hx in [-0.34, 0.0, 0.34]:
+		_cyl(piv, hinge_r, hinge_len, Color(0.42, 0.45, 0.49),
+			Vector3(size.x * hx, 0.012, 0.025), Vector3(0, 0, 90))
+	piv.visible = false
 	surf[name_] = {"n": piv, "kind": kind, "side": side, "base": pos, "d": size.z}
 
 func _build_surfaces(inst: Node3D, L: float) -> void:
@@ -1335,56 +1489,120 @@ func _quad(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y: float
 		st.add_vertex(p)
 
 # перрон: светлый бетон, швы плит, красные линии безопасности по краю
-func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float) -> void:
+func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, stand_start := -1.0) -> void:
 	var conc := Color(0.30, 0.31, 0.32); var joint := Color(0.20, 0.21, 0.22)
+	var yellow := Color(0.96, 0.76, 0.12); var white := Color(0.92, 0.93, 0.91)
 	_quad(st, x0, x1, z0, z1, 0.30, conc)
+	# Плиты перрона и деформационные швы.
 	var x := x0 + 12.0
-	while x < x1: _quad(st, x - 0.15, x + 0.15, z0, z1, 0.31, joint); x += 12.0
+	while x < x1:
+		_quad(st, x - 0.12, x + 0.12, z0, z1, 0.31, joint); x += 12.0
 	var z := z0 + 12.0
-	while z < z1: _quad(st, x0, x1, z - 0.15, z + 0.15, 0.31, joint); z += 12.0
-	_quad(st, x0, x1, z0 + 6.0, z0 + 6.4, 0.34, Color(0.85, 0.2, 0.15))   # служебный проезд у терминала
-	_quad(st, x0, x1, z1 - 0.5, z1, 0.34, Color(0.9, 0.8, 0.2))
+	while z < z1:
+		_quad(st, x0, x1, z - 0.12, z + 0.12, 0.31, joint); z += 12.0
+	# Красная граница служебной зоны вдоль фасада терминала.
+	_quad(st, x0, x1, z0 + 6.0, z0 + 6.35, 0.34, Color(0.85, 0.2, 0.15))
+	# Красная штриховка: зона, в которой нельзя оставлять наземную технику.
+	var hatch_x := x0 + 1.0
+	while hatch_x < x1 - 1.0:
+		_quad(st, hatch_x, hatch_x + 0.35, z0 + 7.0, z0 + 12.0, 0.345, Color(0.78, 0.18, 0.14))
+		hatch_x += 3.0
+	# Жёлтая линия руления вдоль перрона и входы к стоянкам.
+	_quad(st, x0, x1, z1 - 1.0, z1 - 0.65, 0.35, yellow)
+	var stand_x := stand_start if stand_start >= x0 else x0 + 40.0
+	while stand_x < x1 - 25.0:
+		# Осевая линия въезда, стоп-линия и контур безопасной зоны стоянки.
+		_quad(st, stand_x - 0.18, stand_x + 0.18, z0 + 16.0, z0 + 92.0, 0.36, yellow)
+		_quad(st, stand_x - 10.0, stand_x + 10.0, z0 + 80.0, z0 + 80.35, 0.37, white)
+		_quad(st, stand_x - 22.0, stand_x - 21.7, z0 + 38.0, z0 + 80.0, 0.35, white)
+		_quad(st, stand_x + 21.7, stand_x + 22.0, z0 + 38.0, z0 + 80.0, 0.35, white)
+		stand_x += 62.0
+
+# Разметка соединительной рулёжной дорожки: осевая и стоп-линия перед ВПП.
+func _taxiway_connector(st: SurfaceTool, x: float, z0: float, z1: float, width: float) -> void:
+	var yellow := Color(0.96, 0.76, 0.12)
+	var y := 0.365
+	_quad(st, x - 0.22, x + 0.22, z0, z1, y, yellow)
+	# Линия ожидания расположена перед кромкой ВПП, поперёк рулёжной дорожки.
+	var hx := x - width * 0.5
+	_quad(st, hx, hx + 0.18, z0 + 7.5, z0 + 8.0, y + 0.01, yellow)
+	_quad(st, hx, hx + 0.18, z0 + 5.0, z0 + 5.5, y + 0.01, yellow)
+	_quad(st, x + width * 0.5 - 0.18, x + width * 0.5, z0 + 7.5, z0 + 8.0, y + 0.01, yellow)
+	_quad(st, x + width * 0.5 - 0.18, x + width * 0.5, z0 + 5.0, z0 + 5.5, y + 0.01, yellow)
+
+# Стандартная разметка ВПП: покрытие 45 м, обочины до 60 м, пороги,
+# осевая, точки прицеливания и зоны приземления. Все размеры — в метрах.
+func _runway_markings(st: SurfaceTool, rl: float, width := 45.0) -> void:
+	var white := Color(0.94, 0.94, 0.92)
+	var half := width * 0.5
+	_quad(st, 0, rl, -half + 1.4, -half + 2.2, 0.405, white)
+	_quad(st, 0, rl, half - 2.2, half - 1.4, 0.405, white)
+	# Пороговые полосы («пианино»); число полос зависит от ширины ВПП.
+	var count := 8 if width >= 45.0 else 6
+	var step := width / float(count + 1)
+	for i in range(count):
+		var z := -half + step * float(i + 1)
+		_quad(st, 8, 38, z - 0.9, z + 0.9, 0.41, white)
+		_quad(st, rl - 38, rl - 8, z - 0.9, z + 0.9, 0.41, white)
+	# Осевая линия: штрихи 30 м с промежутками 20 м.
+	var x := 65.0
+	while x < rl - 95.0:
+		_quad(st, x, x + 30.0, -0.55, 0.55, 0.41, white)
+		x += 50.0
+	# Точки прицеливания на удалении 300 м (короткая ВПП — 150 м).
+	var aim := 300.0 if rl >= 2400.0 else 150.0
+	var aim_len := 45.0 if rl >= 2400.0 else 30.0
+	var aim_w := 10.0 if width >= 45.0 else 6.0
+	for side in [-1.0, 1.0]:
+		var zc: float = float(side) * (half * 0.48)
+		_quad(st, aim, aim + aim_len, zc - aim_w * 0.5, zc + aim_w * 0.5, 0.412, white)
+		# Знаки зоны приземления: пары коротких прямоугольников.
+		for k in range(3):
+			var tx := aim + aim_len + 90.0 + float(k) * 150.0
+			if tx + 22.0 < rl - 120.0:
+				_quad(st, tx, tx + 22.0, zc - 1.0, zc + 1.0, 0.412, white)
 
 func _airport_mesh(len: float) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var asph := Color(0.17, 0.18, 0.20); var white := Color(0.93, 0.93, 0.93)
-	_quad(st, -60, len + 60, -30, 30, 0.35, asph)                       # полоса
-	_quad(st, 0, len, -30, -29.2, 0.40, white); _quad(st, 0, len, 29.2, 30, 0.40, white)
-	var x := 80.0
-	while x < len - 120.0:
-		_quad(st, x, x + 30, -0.5, 0.5, 0.40, white); x += 50.0
-	for k in range(-5, 6):
-		if k == 0: continue
-		_quad(st, 10, 55, k * 4.8 - 1.2, k * 4.8 + 1.2, 0.40, white); _quad(st, len - 55, len - 10, k * 4.8 - 1.2, k * 4.8 + 1.2, 0.40, white)
+	var shoulder := Color(0.13, 0.14, 0.15)
+	var asph := Color(0.19, 0.20, 0.22)
+	var white := Color(0.94, 0.94, 0.92)
+	# Обочины и основное покрытие ВПП разделены по ширине.
+	_quad(st, -60, len + 60, -30, 30, 0.34, shoulder)
+	_quad(st, 0, len, -22.5, 22.5, 0.36, asph)
+	_runway_markings(st, len, 45.0)
 	var tz := 106.0; var gz := 205.0
 	var tw := asph.lightened(0.04)
 	if len >= 3600.0:
-		# большой аэропорт: Альфа, Браво, связки, 5 съездов, большой перрон
+		# Параллельные рулёжные дорожки шириной 30 м и соединительные съезды.
 		var tz2 := 196.0; var gzb := 305.0
-		_quad(st, -40, len + 40, tz - 24, tz + 24, 0.30, tw)
-		_quad(st, -40, len + 40, tz - 0.3, tz + 0.3, 0.33, Color(0.9, 0.8, 0.2))
+		_quad(st, -40, len + 40, tz - 15, tz + 15, 0.30, tw)
+		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
-			_quad(st, len * f - 10, len * f + 40, 29, tz, 0.30, tw)
-		_quad(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 24, tz2 + 24, 0.30, tw)
+			var cx_big: float = len * f + 15.0
+			_quad(st, cx_big - 15.0, cx_big + 15.0, 22.5, tz, 0.30, tw)
+			_taxiway_connector(st, cx_big, 22.5, tz, 30.0)
+		_quad(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 15, tz2 + 15, 0.30, tw)
 		for f in [0.2, 0.45, 0.7]:
-			_quad(st, len * f - 24, len * f + 24, tz, tz2, 0.30, tw)
-		_apron_detail(st, len * 0.2, len * 0.7, tz2 + 24, 345)
-		# стоянки: жёлтые осевые к гейтам
-		var gk := 0
+			_quad(st, len * f - 12, len * f + 12, tz + 15, tz2 - 15, 0.30, tw)
+		_apron_detail(st, len * 0.2, len * 0.7, tz2 + 15, 345, len * 0.3 + 40.0)
 		var gxp := len * 0.2 + 40.0
 		while gxp < len * 0.7 - 20.0:
-			_quad(st, gxp - 0.35, gxp + 0.35, tz2 + 24, gzb, 0.36, Color(0.9, 0.8, 0.2)); gxp += 60.0; gk += 1
-		_quad(st, len * 0.45 - 20, len * 0.45 + 20, tz2 + 24, gzb, 0.34, tw)
-		_quad(st, len * 0.45 - 0.5, len * 0.45 + 0.5, tz2 + 24, gzb, 0.37, Color(0.95, 0.85, 0.25))
-		_quad(st, len * 0.2, len * 0.7, tz2 - 0.35, tz2 + 0.35, 0.36, Color(0.9, 0.8, 0.2))
+			_quad(st, gxp - 0.35, gxp + 0.35, tz2 + 15, gzb, 0.36, Color(0.96, 0.76, 0.12)); gxp += 60.0
+		_quad(st, len * 0.45 - 20, len * 0.45 + 20, tz2 + 15, gzb, 0.34, tw)
+		_quad(st, len * 0.45 - 0.5, len * 0.45 + 0.5, tz2 + 15, gzb, 0.37, Color(0.96, 0.76, 0.12))
+		_quad(st, len * 0.2, len * 0.7, tz2 - 0.35, tz2 + 0.35, 0.36, Color(0.96, 0.76, 0.12))
 	else:
-		_quad(st, -40, len + 40, tz - 24, tz + 24, 0.30, tw)   # рулёжная
-		_quad(st, -40, len + 40, tz - 0.3, tz + 0.3, 0.33, Color(0.9, 0.8, 0.2))   # осевая
+		# Компактный аэропорт: рулёжная дорожка 24 м, съезды 18 м.
+		_quad(st, -40, len + 40, tz - 12, tz + 12, 0.30, tw)
+		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.06, 0.5, 0.93]:
-			_quad(st, len * f - 10, len * f + 40, 29, tz, 0.30, tw)
-		_apron_detail(st, len * 0.28, len * 0.62, tz + 24, 235)  # перрон
-		_quad(st, len * 0.45 - 20, len * 0.45 + 20, tz + 24, gz, 0.33, tw)
-		_quad(st, len * 0.45 - 0.5, len * 0.45 + 0.5, tz + 24, gz, 0.36, Color(0.9, 0.8, 0.2))
+			var cx_small: float = len * f + 9.0
+			_quad(st, cx_small - 12.0, cx_small + 12.0, 22.5, tz, 0.30, tw)
+			_taxiway_connector(st, cx_small, 22.5, tz, 24.0)
+		_apron_detail(st, len * 0.28, len * 0.62, tz + 12, 235, len * 0.30 + 40.0)
+		_quad(st, len * 0.45 - 12, len * 0.45 + 12, tz + 12, gz, 0.33, tw)
+		_quad(st, len * 0.45 - 0.4, len * 0.45 + 0.4, tz + 12, gz, 0.36, Color(0.96, 0.76, 0.12))
 	var m := st.commit()
 	if ultra_on:
 		var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/airport_ground.gdshader"); gm.set_shader_parameter("detail", load("res://assets/tex/asphalt.jpg"))
@@ -1397,7 +1615,7 @@ func _airport_mesh(len: float) -> ArrayMesh:
 	var tmi := MeshInstance3D.new(); tmi.mesh = tb
 	return m
 
-func _light_node(len: float) -> Node3D:
+func _light_node(len: float, xia := false) -> Node3D:
 	var pts := []   # [pos, color]
 	var W := Color(1, 0.95, 0.85); var G := Color(0.2, 1, 0.3); var Rr := Color(1, 0.2, 0.15); var B := Color(0.3, 0.5, 1); var A := Color(1, 0.75, 0.2)
 	var x := 0.0
@@ -1416,9 +1634,18 @@ func _light_node(len: float) -> Node3D:
 		pts.append([Vector3(300.0, 0.8, -32.0 - k * 5.0), Rr if k < 2 else W])   # PAPI
 		pts.append([Vector3(len - 300.0, 0.8, 32.0 + k * 5.0), Rr if k < 2 else W])
 	var tx := -40.0
-	while tx < len + 40.0:
+	if xia:
+		# рулёжки А (z=183) и Б (z=263) большого аэропорта из 3D-модели: синие боковые огни
+		var ax := 30.0
+		while ax < 2780.0:
+			pts.append([Vector3(ax, 0.6, 183.0 - 12.5), B]); pts.append([Vector3(ax, 0.6, 183.0 + 12.5), B]); ax += 45.0
+		ax = 100.0
+		while ax < 2700.0:
+			pts.append([Vector3(ax, 0.6, 263.0 - 12.5), B]); pts.append([Vector3(ax, 0.6, 263.0 + 12.5), B]); ax += 45.0
+	while tx < len + 40.0 and not xia:
 		pts.append([Vector3(tx, 0.6, 106.0 - 18.0), B]); pts.append([Vector3(tx, 0.6, 106.0 + 18.0), B]); tx += 45.0
-	if len >= 3600.0:
+	if xia: pass
+	elif len >= 3600.0:
 		for k in range(10): pts.append([Vector3(len * 0.2 + k * len * 0.05, 12.0, 345.0), W])
 		var bx := len * 0.2
 		while bx <= len * 0.7: pts.append([Vector3(bx, 0.6, 196.0 - 18.0), B]); pts.append([Vector3(bx, 0.6, 196.0 + 18.0), B]); bx += 45.0
@@ -1437,6 +1664,7 @@ func _light_node(len: float) -> Node3D:
 	light_mats.append(mt)
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mt
 	mi.custom_aabb = AABB(Vector3(-400, -5, -300), Vector3(len + 800, 60, 600)); mi.extra_cull_margin = 200.0
+	if xia: mi.custom_aabb = AABB(Vector3(-400, -5, -300), Vector3(len + 800, 60, 1700)); mi.extra_cull_margin = 300.0
 	return mi
 
 var _gt: GradientTexture2D
@@ -1529,6 +1757,9 @@ func set_airports(aps: Array, route_brg: float):
 	airports.clear(); brg = route_brg
 	for a in aps:
 		var n := Node3D.new(); add_child(n)
+		if str(a.id) == "XIA":
+			_xia_airport(n, a, route_brg)
+			continue
 		var mi := MeshInstance3D.new(); mi.mesh = _airport_mesh(float(a.len)); n.add_child(mi)
 		if ultra_on:
 			var tsh: Shader = load("res://shaders/packs/airport_ground_pbr_pack_10/rubber_tire_marks_decal.gdshader"); var ttx: Texture2D = load("res://assets/tex/tire_marks.png")
@@ -1548,6 +1779,19 @@ func set_airports(aps: Array, route_brg: float):
 		var hd: float = float(a.hd) if a.has("hd") and a.hd != null else route_brg
 		airports.append({"node": n, "lat": a.lat, "lon": a.lon, "elev": a.elev, "len": a.len, "id": a.id, "hd": hd})
 		n.rotation.y = deg_to_rad(90.0 - hd)
+
+# вымышленный большой аэропорт XIA: целиком 3D-модель пользователя (две ВПП, терминал с пирсами, телетрапы, ангары, башня)
+# систему координат аэродрома задаёт sim.js: ВПП 1 по оси X от торца (x 0..2800), z вправо; модель сдвинута на (+1500, +640)
+func _xia_airport(n: Node3D, a: Dictionary, route_brg: float) -> void:
+	var ps = load("res://assets/props/big_airport.scn")
+	if ps != null:
+		var m: Node3D = (ps as PackedScene).instantiate()
+		m.position = Vector3(1500.0, -0.05, 640.0)
+		n.add_child(m)
+	n.add_child(_light_node(float(a.len), true))
+	var hd: float = float(a.hd) if a.has("hd") and a.hd != null else route_brg
+	airports.append({"node": n, "lat": a.lat, "lon": a.lon, "elev": a.elev, "len": a.len, "id": a.id, "hd": hd})
+	n.rotation.y = deg_to_rad(90.0 - hd)
 
 func _airport_details(par: Node3D, len: float, id := "") -> void:
 	var n := Node3D.new(); n.add_to_group("det"); par.add_child(n)
@@ -1586,14 +1830,6 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		cn.visible = light_k > 0.5; n.add_child(cn); pools.append(cn)
 		for li in range(6):
 			var lp := _box(n, Vector3(0.9, 0.7, 0.2), Color(1, 1, 1), Vector3(mv.x - 2.7 + li * 1.08, 28.9 + (li % 2) * 0.9, mv.z + face * 1.1)); lp.material_override = hm
-	var cols := [Color(0.95, 0.75, 0.1), Color(0.9, 0.9, 0.92), Color(0.85, 0.3, 0.2), Color(0.2, 0.5, 0.85)]
-	for i in range(14):   # наземная техника
-		var vx := len * (0.3 + 0.35 * rnd.randf()); var vz := 200.0 + rnd.randf() * 40.0
-		var c: Color = cols[i % 4]
-		_box(n, Vector3(5.0, 2.0, 2.4), c, Vector3(vx, 1.3, vz))
-		_box(n, Vector3(2.0, 1.4, 2.3), Color(0.15, 0.2, 0.28), Vector3(vx + 1.6, 2.7, vz))
-		if i % 3 == 0:
-			for j in range(3): _box(n, Vector3(2.6, 1.0, 1.8), Color(0.35, 0.37, 0.4), Vector3(vx - 4.5 - j * 3.0, 0.9, vz))   # багажные тележки
 	# терминал со стеклом, телетрапы, припаркованные самолёты, диспетчерская башня, ветроуказатель
 	var tx0 := len * 0.30; var tlen := len * 0.30 * float(pr.get("tl", 1.0))
 	if tstyle == "small": tx0 = len * 0.45 - 160.0; tlen = 120.0
@@ -1612,6 +1848,25 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		var ac: Node3D = acs.instantiate(); n.add_child(ac)
 		var kk := 36.0 / float(MODEL_LEN["A320"])
 		ac.scale = Vector3.ONE * kk; ac.rotation_degrees = Vector3(0, -90.0, 0); ac.position = Vector3(gx, 3.0, 232.0 + dz)
+		# Наземное обслуживание у гейта: машины стоят сбоку от самолёта и не перекрывают телетрап.
+		var service_z := 232.0 + dz + 23.0
+		var service := Node3D.new(); service.position = Vector3(gx, 0.0, service_z); n.add_child(service)
+		_veh_fuel(service, Vector3(22.0, 0.0, 0.0), 0.0).rotation.y = PI
+		_veh_catering(service, Vector3(-22.0, 0.0, 3.0), 0.0).rotation.y = PI
+		_veh_tractor(service, Vector3(25.0, 0.0, 13.0), 0.0, 3)
+		if i % 2 == 0:
+			_veh_bus(service, Vector3(-27.0, 0.0, 18.0), 0.0)
+			_veh_stairs(service, Vector3(17.0, 0.0, -15.0), 0.0)
+	# Движение транспорта по отдельной служебной полосе позади стоянок.
+	# Маршруты ограничены перроном и не пересекают ВПП или места стоянки самолётов.
+	if tlen > 75.0:
+		var lane_x0 := tx0 + 18.0
+		var lane_x1 := tx0 + tlen - 18.0
+		var lane_z := 232.0 + dz + 48.0
+		var shuttle := _veh_bus(n, Vector3(lane_x0, 0.0, lane_z), 0.0)
+		movers.append({"n": shuttle, "x0": lane_x0, "x1": lane_x1, "z": lane_z, "v": 5.5, "ph": float(n.get_instance_id() % 37), "wait": 5.0})
+		var baggage := _veh_tractor(n, Vector3(lane_x1, 0.0, lane_z + 8.0), 0.0, 3)
+		movers.append({"n": baggage, "x0": lane_x0, "x1": lane_x1, "z": lane_z + 8.0, "v": 4.0, "ph": 19.0 + float(n.get_instance_id() % 23), "wait": 3.0})
 	var c1 := n.get_child_count()
 	_tower(n, str(pr.get("tw", "std")), Vector3(tx0 + tlen + 60.0, 0.0, 320 + dz))
 	_concretize(n, c1)
@@ -1875,19 +2130,35 @@ func _in_avoid(avoid: Array, x: float, z: float) -> bool:
 
 func _rwy_mesh(rl: float) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var asph := Color(0.17, 0.18, 0.20); var white := Color(0.93, 0.93, 0.93)
-	_quad(st, -60, rl + 60, -30, 30, 0.35, asph)
-	_quad(st, 0, rl, -30, -29.2, 0.40, white); _quad(st, 0, rl, 29.2, 30, 0.40, white)
-	var x := 80.0
-	while x < rl - 120.0:
-		_quad(st, x, x + 30, -0.5, 0.5, 0.40, white); x += 50.0
-	for k in range(-5, 6):
-		if k == 0: continue
-		_quad(st, 10, 55, k * 4.8 - 1.2, k * 4.8 + 1.2, 0.40, white); _quad(st, rl - 55, rl - 10, k * 4.8 - 1.2, k * 4.8 + 1.2, 0.40, white)
+	var shoulder := Color(0.13, 0.14, 0.15)
+	var asph := Color(0.19, 0.20, 0.22)
+	_quad(st, -60, rl + 60, -30, 30, 0.34, shoulder)
+	_quad(st, 0, rl, -22.5, 22.5, 0.36, asph)
+	_runway_markings(st, rl, 45.0)
 	var m := st.commit()
 	var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 1.0; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.surface_set_material(0, mt)
 	return m
+
+func _profile_runway_lights(par: Node3D, rl: float) -> void:
+	# Огни кромки и торцов дополнительных ВПП: отдельный MultiMesh не создаёт сотни узлов.
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
+	var bulb := SphereMesh.new(); bulb.radius = 0.75; bulb.height = 1.5; bulb.radial_segments = 6; bulb.rings = 3
+	var matl := StandardMaterial3D.new(); matl.albedo_color = Color(0.65, 0.82, 1.0); matl.emission_enabled = true; matl.emission = Color(0.35, 0.65, 1.0); matl.emission_energy_multiplier = 1.4
+	bulb.material = matl; mm.mesh = bulb
+	var pts: Array[Vector3] = []
+	var px := 0.0
+	while px <= rl:
+		pts.append(Vector3(px - rl * 0.5, 0.9, -24.0)); pts.append(Vector3(px - rl * 0.5, 0.9, 24.0))
+		px += 60.0
+	mm.instance_count = pts.size()
+	for i in range(pts.size()):
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, pts[i]))
+	var lights := MultiMeshInstance3D.new(); lights.multimesh = mm
+	lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lights.visible = light_k > 0.5
+	lights.add_to_group("airport_runway_lights")
+	par.add_child(lights)
 
 func _airport_profile(n: Node3D, id: String, len: float) -> void:
 	var pr: Dictionary = AP.P.get(id, {})
@@ -1896,6 +2167,7 @@ func _airport_profile(n: Node3D, id: String, len: float) -> void:
 		var rl := float(r[1]); var rot := float(r[3])
 		var holder := Node3D.new(); holder.position = Vector3(len * 0.5 + float(r[2]), 0.03 * (1.0 + float(k)), float(r[0])); holder.rotation_degrees = Vector3(0, -rot, 0); n.add_child(holder)
 		var mi := MeshInstance3D.new(); mi.mesh = _rwy_mesh(rl); mi.position = Vector3(-rl * 0.5, 0, 0); holder.add_child(mi)
+		_profile_runway_lights(holder, rl)
 		k += 1
 	var ex: Array = pr.get("ex", [])
 	var dz := 73.0 if len >= 3600.0 else -27.0
@@ -2155,7 +2427,9 @@ func update_state(s: Dictionary, delta: float):
 	if bld.apts_key != akey:
 		bld.apts_key = akey; bld.reset_cells()
 		bld.apts = []
-		for a in airports: bld.apts.append([a.lon, a.lat, float(a.hd), float(a.len)])
+		for a in airports:
+			if str(a.id) == "XIA": bld.apts.append([a.lon, a.lat, float(a.hd), float(a.len), -420.0, 1750.0])
+			else: bld.apts.append([a.lon, a.lat, float(a.hd), float(a.len)])
 	bld.hdg = float(s.hdg)
 	bld.update(lon, lat, float(s.h), mat, float(mat.get_shader_parameter("night")))
 	geo.update(lon, lat, float(s.h), mat, float(mat.get_shader_parameter("night")))
@@ -2164,6 +2438,7 @@ func update_state(s: Dictionary, delta: float):
 	var hdg: float = s.hdg
 	plane.rotation_order = EULER_ORDER_YXZ
 	plane.rotation = Vector3(float(s.theta), -deg_to_rad(hdg), -float(s.phi))
+	_beluga_cargo_tick(s)
 	plane.visible = cam_mode != 1
 	_tcas_tick(s)
 	var gp: float = clampf(float(s.get("gear", 1.0)), 0.0, 1.0)

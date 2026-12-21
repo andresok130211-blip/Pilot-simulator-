@@ -1,6 +1,6 @@
 shader_type canvas_item;
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
-uniform float strength : hint_range(0.0, 0.008) = 0.0012;
+uniform float strength : hint_range(0.0, 0.008) = 0.00035;
 uniform float edge_falloff : hint_range(0.0, 2.0) = 1.0;
 void fragment() {
     vec2 centered = SCREEN_UV - 0.5;

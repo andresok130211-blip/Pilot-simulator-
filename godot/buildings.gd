@@ -111,7 +111,7 @@ static func lat_c(cy: int) -> float:
 
 func _process(dt: float) -> void:
 	var budget := 50
-	if boot_t > 0.0: boot_t -= dt; budget = 600
+	if boot_t > 0.0: boot_t -= dt; budget = 140
 	_grow(dt)
 	while budget > 0 and not jobs.is_empty():
 		var j: Dictionary = jobs[0]
@@ -227,7 +227,9 @@ func _in_apt_zone(lon: float, lat: float) -> bool:
 		var dx := (lon - float(a[0])) * 111320.0 * cos(deg_to_rad(lat)); var dn := (lat - float(a[1])) * 110574.0
 		var hd := deg_to_rad(float(a[2]))
 		var along := dx * sin(hd) + dn * cos(hd); var across := dx * cos(hd) - dn * sin(hd)
-		if along > -1500.0 and along < float(a[3]) + 1500.0 and absf(across) < 1400.0: return true
+		var lo := -1400.0; var hi := 1400.0
+		if a.size() > 5: lo = float(a[4]); hi = float(a[5])
+		if along > -1500.0 and along < float(a[3]) + 1500.0 and across > lo and across < hi: return true
 	return false
 
 func _from_real(k: String, data: Array) -> Array:
