@@ -98,6 +98,11 @@ func _screen():
 	var c: Dictionary = s.c
 	match kind:
 		"pfd":
+			# Сохраняем круглый горизонт и пропорции шкал на широких LCD B787.
+			# На квадратном экране A320 масштаб остаётся 1:1.
+			var pfd_scale := minf(float(sz.x) / 256.0, float(sz.y) / 256.0)
+			var pfd_offset := (Vector2(sz) - Vector2(256.0, 256.0) * pfd_scale) * 0.5
+			draw_set_transform(pfd_offset, 0.0, Vector2.ONE * pfd_scale)
 			var fg := Color(0.4, 1, 0.5)
 			_t(Vector2(8, 20), "A/T" if c.get("atOn", false) else "", 14, fg); _t(Vector2(62, 20), ("LNAV" if c.get("nav", false) else "HDG") if c.get("apOn", false) else "FD", 14, fg)
 			_t(Vector2(138, 20), ("APP" if c.get("appr", false) else "ALT") if c.get("apOn", false) else "", 14, fg); _t(Vector2(206, 20), "CMD" if c.get("apOn", false) else "FD", 14, Color(0.9, 0.9, 0.9))
