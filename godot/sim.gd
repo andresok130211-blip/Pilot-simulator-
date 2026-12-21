@@ -1,14 +1,29 @@
 extends Node
 # Обёртка над встроенным JS-движком: вся логика игры живёт в assets/sim.js (тот же код, что в версии для браузера).
-var vm: JSVM
+var vm: Variant
 var ok := false
 var data: Dictionary = {}
 
 func boot() -> bool:
 	if ok: return true
-	vm = JSVM.new()
-	if not vm.init():
-		push_error("JS init failed"); return false
+	# Загружаем GDExtension явно до создания JSVM. Это исключает зависимость
+	# от порядка первого сканирования .godot/extension_list.cfg в CI.
+	if not ClassDB.class_exists("JSVM"):
+		var ext_path := ProjectSettings.globalize_path("res://jsvm.gdextension")
+		var ext_status: int = GDExtensionManager.load_extension(ext_path)
+		if ext_status != GDExtensionManager.LOAD_STATUS_OK and not ClassDB.class_exists("JSVM"):
+			push_error("JSVM GDExtension load failed; status=%d" % ext_status)
+			return false
+	if not ClassDB.class_exists("JSVM"):
+		push_error("JSVM native class is not registered after loading extension")
+		return false
+	vm = ClassDB.instantiate("JSVM")
+	if vm == null:
+		push_error("Could not instantiate JSVM")
+		return false
+	if not bool(vm.init()):
+		push_error("JS init failed")
+		return false
 	var f := FileAccess.open("res://assets/sim.js", FileAccess.READ)
 	var r: String = vm.eval(f.get_as_text(), "sim.js")
 	if r.begins_with("ERR"):
