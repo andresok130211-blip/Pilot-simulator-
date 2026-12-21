@@ -1,6 +1,13 @@
 name: Build Godot APK
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'godot/**'
+      - 'tools/buildsim.mjs'
+      - 'tools/build_ext.sh'
+      - '.github/workflows/build-godot.yml'
   workflow_dispatch:
 
 permissions:
