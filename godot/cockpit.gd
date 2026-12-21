@@ -595,8 +595,8 @@ func _build_glb() -> void:
 	# Используем atlas UV острова модели, без QuadMesh-плоскостей поверх приборной доски.
 	_bind_model_display(m, "Cube.026_main panel_0", "pfd", Vector2i(312, 256), false, true)
 	_bind_model_display(m, "Cube.025_main panel_0", "nd", Vector2i(312, 256), true, true)
-	_bind_model_display(m, "Cube.023_main panel_0", "eng", Vector2i(330, 256), false, true)
-	_bind_model_display(m, "Cube.024_main panel_0", "sys", Vector2i(312, 256), false, true)
+	_bind_model_display(m, "Cube.024_main panel_0", "eng", Vector2i(312, 256), false, true)
+	_bind_model_display(m, "Cube.023_main panel_0", "sys", Vector2i(330, 256), false, true)
 	_bind_model_display(m, "Cube.028_main panel_0", "nd", Vector2i(312, 256), true, true)
 	_bind_model_display(m, "Cube.027_main panel_0", "pfd", Vector2i(312, 256), false, true)
 	_lights_in()
