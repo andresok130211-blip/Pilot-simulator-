@@ -13,6 +13,10 @@ if [ "$1" = "android" ] || [ "$1" = "android32" ]; then
     -DANDROID_ABI=$ABI -DANDROID_PLATFORM=android-24 -DGODOTCPP_TARGET=template_release -DJSVM_SUFFIX=$SUF
   ninja -C build-$1
 else
-  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJSVM_SUFFIX=linux.x86_64
+  # Хостовая библиотека загружается редактором Godot при проверке проекта.
+  # Собираем её с editor API, а не с Android/template API.
+  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGODOTCPP_TARGET=editor -DJSVM_SUFFIX=linux.x86_64
+  ninja -C build
+  nm -D ../bin/libjsvm.linux.x86_64.so | grep -q "jsvm_library_init"
   ninja -C build
 fi
