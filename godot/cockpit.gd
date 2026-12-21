@@ -38,6 +38,8 @@ const RADIO_CHANNELS := ["118.100", "121.500", "123.450", "121.700", "122.800", 
 var _st := {}
 var _mats := {}
 var scr := {}
+# Поверхности экранов исходной GLB-кабины: не используем один и тот же полигон повторно.
+var _display_claims := {}
 var thr_lev: Array = []
 var yokes: Array = []
 var gear_lever: Node3D
@@ -94,7 +96,7 @@ func configure(pid: String) -> void:
 	geye = Vector3(-0.55, 1.18, -1.05) if is787 else Vector3(1.05, 0.115, -0.075)
 	if not look_set: tpitch = def_pitch; pitch = def_pitch
 	for c in root.get_children(): c.queue_free()
-	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear()
+	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear(); _display_claims.clear()
 	_build(); _flush()
 
 
@@ -478,9 +480,8 @@ func _build_787() -> void:
 				var bb2: AABB = _lt(mi, m) * (mi as MeshInstance3D).get_aabb()
 				print("CKDBG ", rn2, " ", bb2.position, " ", bb2.size)
 	_mcp_real(m)
-	_lab_on = true
-	_eng_strip(m, Vector3(0.0, 0.4, -1.4), -70.0, 1.0)
-	_lab_on = false
+	# Не создаём дополнительную декоративную полосу запуска/пожара поверх штатного пьедестала.
+	# Запуск и аварийные команды остаются доступны через функциональные элементы HUD.
 	# Если в конкретной GLB нет собственного рычага, добавляем только отсутствующий орган управления.
 	var lever_ok := _levers_real(m)
 	if not bool(lever_ok.gear):
@@ -684,7 +685,9 @@ func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, r
 		var sv := SubViewport.new(); sv.size = px; sv.render_target_update_mode = SubViewport.UPDATE_DISABLED; sv.transparent_bg = false; add_child(sv)
 		var ins := Control.new(); ins.set_script(load("res://instr.gd")); ins.set("kind", kind); sv.add_child(ins)
 		scr[kind] = {"vp": sv, "ins": ins}
-	var expected := Vector2(sz, sz * (0.69 if kind == "eng" else 1.0))
+	# Для B787 вызывающая сторона передаёт фактический размер экрана в back;
+	# для A320 используется расчётный квадратный размер.
+	var expected := back if back != Vector2.ZERO else Vector2(sz, sz * (0.69 if kind == "eng" else 1.0))
 	var normal_x := absf(roty) > 45.0
 	var scale_ref := maxf(expected.x, expected.y)
 	var best: MeshInstance3D = null
@@ -704,14 +707,21 @@ func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, r
 		if distance > scale_ref * 1.5: continue
 		var named_surfaces: Array[int] = []
 		for si in range(candidate.mesh.get_surface_count()):
+			var claim_key := "%d:%d" % [candidate.get_instance_id(), si]
+			if _display_claims.has(claim_key): continue
 			var source := candidate.get_active_material(si)
 			var material_name := str(source.resource_name).to_lower() if source != null else ""
 			if material_name.contains("display") or material_name.contains("screen") or material_name.contains("lcd") or material_name.contains("flame"):
 				named_surfaces.append(si)
-		var usable := named_surfaces
-		if usable.is_empty() and candidate.mesh.get_surface_count() == 1:
-			usable.append(0)
-		if usable.is_empty(): continue
+		# Если GLB не подписывает материал экрана, допускаем только отдельный одно-поверхностный
+		# экранный меш. Многоповерхностные детали без названий неоднозначны — их не портим.
+		var usable: Array[int] = []
+		if named_surfaces.size() == 1:
+			usable = named_surfaces
+		elif named_surfaces.is_empty() and candidate.mesh.get_surface_count() == 1:
+			var only_key := "%d:0" % candidate.get_instance_id()
+			if not _display_claims.has(only_key): usable.append(0)
+		if usable.size() != 1: continue
 		var shape_error := absf(face.x - expected.x) / expected.x + absf(face.y - expected.y) / expected.y
 		var score := distance / scale_ref + shape_error * 0.35
 		if score < best_score:
@@ -732,8 +742,13 @@ func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, r
 		display_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		display_mat.roughness = 1.0
 		display_mat.metallic = 0.0
-		display_mat.emission_enabled = false
+		# Мягкая подсветка самой матрицы, а не отдельная светящаяся плоскость перед ней.
+		display_mat.emission_enabled = true
+		display_mat.emission = Color(0.72, 0.82, 1.0)
+		display_mat.emission_texture = texture
+		display_mat.emission_energy_multiplier = 0.45
 		best.set_surface_override_material(si, display_mat)
+		_display_claims["%d:%d" % [best.get_instance_id(), si]] = true
 	if kind == "nd":
 		_item(best, "scr", "ndrange", best_local_box.size * 0.5, best_local_box.get_center())
 
