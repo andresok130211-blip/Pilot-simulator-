@@ -457,7 +457,8 @@ func _build_787() -> void:
 	# живые экраны: PFD / ND / ND / PFD
 	var xs := [-0.575, -0.225, 0.225, 0.575]; var ks := ["pfd", "nd", "nd", "pfd"]
 	for i in range(4):
-		_gdisplay(m, Vector3(float(xs[i]), 0.69, -2.036), 0.22, str(ks[i]), Vector2i(256, 256), 0.0, Vector2(0.31, 0.22))
+		# Панели B787 широкоформатные: пропорции текстуры соответствуют физическому LCD.
+		_gdisplay(m, Vector3(float(xs[i]), 0.69, -2.036), 0.22, str(ks[i]), Vector2i(356, 256), 0.0, Vector2(0.31, 0.22))
 	_gdisplay(m, Vector3(0.0, 0.735, -2.036), 0.2, "eng", Vector2i(256, 176), 0.0, Vector2(0.22, 0.16))
 	_gdisplay(m, Vector3(0.0, 0.57, -2.036), 0.17, "sys", Vector2i(280, 340), 0.0, Vector2(0.19, 0.19))
 	if SMALL_NAME.has(cur_pid):   # табличка типа над экранами (малые самолёты)
@@ -682,9 +683,13 @@ func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, r
 	# Данные выводятся прямо на штатную поверхность дисплея исходной GLB-модели.
 	# Новую QuadMesh-панель поверх приборной доски больше не создаём.
 	if not scr.has(kind):
-		var sv := SubViewport.new(); sv.size = px; sv.render_target_update_mode = SubViewport.UPDATE_DISABLED; sv.transparent_bg = false; add_child(sv)
+		var sv := SubViewport.new(); sv.size = px; sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED; sv.transparent_bg = false; add_child(sv)
 		var ins := Control.new(); ins.set_script(load("res://instr.gd")); ins.set("kind", kind); sv.add_child(ins)
 		scr[kind] = {"vp": sv, "ins": ins}
+	else:
+		# При смене семейства самолёта сохраняем viewport, но подгоняем его под пропорции нового дисплея.
+		var existing_vp: SubViewport = scr[kind]["vp"] as SubViewport
+		if existing_vp.size != px: existing_vp.size = px
 	# Для B787 вызывающая сторона передаёт фактический размер экрана в back;
 	# для A320 используется расчётный квадратный размер.
 	var expected := back if back != Vector2.ZERO else Vector2(sz, sz * (0.69 if kind == "eng" else 1.0))
@@ -697,6 +702,10 @@ func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, r
 	for node in _meshes(par):
 		var candidate := node as MeshInstance3D
 		if candidate.mesh == null or candidate.is_queued_for_deletion(): continue
+		# Один MeshInstance имеет общий AABB для всех поверхностей: после привязки
+		# не пытаемся выдать другую его поверхность за соседний физический экран.
+		var node_claim := str(candidate.get_instance_id())
+		if _display_claims.has(node_claim): continue
 		var box := _lt(candidate, par) * candidate.get_aabb()
 		var face := Vector2(box.size.y, box.size.z) if normal_x else Vector2(box.size.x, box.size.y)
 		var thick := box.size.x if normal_x else box.size.z
@@ -707,8 +716,6 @@ func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, r
 		if distance > scale_ref * 1.5: continue
 		var named_surfaces: Array[int] = []
 		for si in range(candidate.mesh.get_surface_count()):
-			var claim_key := "%d:%d" % [candidate.get_instance_id(), si]
-			if _display_claims.has(claim_key): continue
 			var source := candidate.get_active_material(si)
 			var material_name := str(source.resource_name).to_lower() if source != null else ""
 			if material_name.contains("display") or material_name.contains("screen") or material_name.contains("lcd") or material_name.contains("flame"):
@@ -719,8 +726,7 @@ func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, r
 		if named_surfaces.size() == 1:
 			usable = named_surfaces
 		elif named_surfaces.is_empty() and candidate.mesh.get_surface_count() == 1:
-			var only_key := "%d:0" % candidate.get_instance_id()
-			if not _display_claims.has(only_key): usable.append(0)
+			usable.append(0)
 		if usable.size() != 1: continue
 		var shape_error := absf(face.x - expected.x) / expected.x + absf(face.y - expected.y) / expected.y
 		var score := distance / scale_ref + shape_error * 0.35
@@ -748,7 +754,7 @@ func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, r
 		display_mat.emission_texture = texture
 		display_mat.emission_energy_multiplier = 0.45
 		best.set_surface_override_material(si, display_mat)
-		_display_claims["%d:%d" % [best.get_instance_id(), si]] = true
+	_display_claims[str(best.get_instance_id())] = true
 	if kind == "nd":
 		_item(best, "scr", "ndrange", best_local_box.size * 0.5, best_local_box.get_center())
 
