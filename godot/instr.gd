@@ -72,7 +72,7 @@ func _cockpit():
 	draw_rect(Rect2(626, 64, 28, 250), dk)
 	draw_rect(Rect2(0, 300, 1280, 340), Color(0.11, 0.12, 0.14)); draw_rect(Rect2(0, 300, 1280, 36), Color(0.05, 0.06, 0.07))
 	draw_rect(Rect2(330, 305, 620, 26), Color(0.02, 0.02, 0.03))   # MCP
-	var vals := [["СК", "%d" % (float(s.ias) * 3.6)], ["КУРС", "%03d" % float(s.hdg)], ["ВЫС", "%d" % float(s.c.apAlt)], ["В/С", "%+d" % float(s.vs)], ["М", "%.2f" % float(s.mach)]]
+	var vals := [["СК", "%d" % (float(s.ias) * 3.6)], ["КУРС", "%03d" % float(s.hdg)], ["ВЫС", "%d" % float(s.c.apAlt)], ["В/С М/МИН", "%+d" % int(round(float(s.vs) * 60.0))], ["М", "%.2f" % float(s.mach)]]
 	for i in range(5):
 		_t(Vector2(346 + i * 120, 324), "%s %s" % [vals[i][0], vals[i][1]], 16, Color(0.4, 1, 0.5))
 	_pfd(Vector2(200, 340), 70.0); _pfd(Vector2(950, 340), 70.0)
@@ -84,7 +84,7 @@ func _cockpit():
 func _panel():
 	draw_rect(Rect2(0, 300, 1280, 190), Color(0.03, 0.035, 0.04))
 	draw_rect(Rect2(330, 305, 620, 26), Color(0.0, 0.0, 0.0))   # MCP
-	var vals := [["СК", "%d" % (float(s.ias) * 3.6)], ["КУРС", "%03d" % float(s.hdg)], ["ВЫС", "%d" % float(s.c.apAlt)], ["В/С", "%+d" % float(s.vs)], ["М", "%.2f" % float(s.mach)]]
+	var vals := [["СК", "%d" % (float(s.ias) * 3.6)], ["КУРС", "%03d" % float(s.hdg)], ["ВЫС", "%d" % float(s.c.apAlt)], ["В/С М/МИН", "%+d" % int(round(float(s.vs) * 60.0))], ["М", "%.2f" % float(s.mach)]]
 	for i in range(5): _t(Vector2(346 + i * 120, 324), "%s %s" % [vals[i][0], vals[i][1]], 16, Color(0.4, 1, 0.5))
 	for x in [160.0, 380.0, 560.0, 720.0, 900.0, 1120.0]: draw_rect(Rect2(x - 2, 336, 4, 150), Color(0.1, 0.11, 0.13))
 	_pfd(Vector2(200, 340), 70.0); _pfd(Vector2(950, 340), 70.0)
@@ -326,7 +326,7 @@ func _pfd(o: Vector2, r: float):
 	draw_rect(Rect2(ax, c.y - 12, 66, 24), Color(0, 0, 0, 0.9)); _t(Vector2(ax + 4, c.y + 7), "%d" % alt, 20, Color(0.5, 1, 0.6))
 	if s.c.apOn: _t(Vector2(ax, top - 4), "ЦЕЛЬ %d" % float(s.c.apAlt), 15, Color(1, 0.4, 1))
 	if cockpit: return
-	_t(Vector2(c.x - 110, bot + 24), "КУРС %03d°   В/С %+d" % [float(s.hdg), float(s.vs)], 20)
+	_t(Vector2(c.x - 110, bot + 24), "КУРС %03d°   В/С %+d М/МИН" % [float(s.hdg), int(round(float(s.vs) * 60.0))], 20)
 	_t(Vector2(c.x - 110, bot + 48), "V1 %d  Vr %d  V2 %d" % [float(s.v1) * 3.6, float(s.vr) * 3.6, float(s.v2) * 3.6], 15, Color(0.7, 0.85, 1))
 
 func _eng(o: Vector2):
