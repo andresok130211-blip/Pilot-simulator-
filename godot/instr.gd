@@ -195,8 +195,8 @@ func _pfd_airbus(sz: Vector2i) -> void:
 		if ay > tape_y + 4 and ay < tape_y + tape_h - 4:
 			draw_line(Vector2(w - 47, ay), Vector2(w - 41, ay), Color.WHITE, 1.0)
 			_t(Vector2(w - 39, ay + 4), "%d" % int(av), 10, Color(0.9, 0.95, 1))
-	draw_rect(Rect2(4, center.y - 10, 44, 20), Color(0, 0, 0.95))
-	draw_rect(Rect2(w - 48, center.y - 10, 44, 20), Color(0, 0, 0.95))
+	draw_rect(Rect2(4, center.y - 10, 44, 20), Color(0.0, 0.0, 0.0, 0.95))
+	draw_rect(Rect2(w - 48, center.y - 10, 44, 20), Color(0.0, 0.0, 0.0, 0.95))
 	_t(Vector2(8, center.y + 4), "%d" % int(speed), 11, fg)
 	_t(Vector2(w - 45, center.y + 4), "%d" % int(altitude), 11, fg)
 	var footer := "HDG %03d°   V/S %+d" % [int(float(s.get("hdg", 0.0))), int(float(s.get("vs", 0.0)) * 196.85)]
