@@ -509,7 +509,7 @@ func _build_airframe_details(inst: Node3D, L: float) -> void:
 	# Тонкие разрядники на задней кромке крыла.
 	for side in [-1.0, 1.0]:
 		for fraction in [0.48, 0.72, 0.9]:
-			var xx := side * half_span * fraction
+			var xx: float = side * half_span * fraction
 			var edge := Vector3.ZERO
 			var found := false
 			for v in vs:
@@ -1579,7 +1579,7 @@ func _airport_mesh(len: float) -> ArrayMesh:
 		_quad(st, -40, len + 40, tz - 15, tz + 15, 0.30, tw)
 		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
-			var cx_big := len * f + 15.0
+			var cx_big: float = len * f + 15.0
 			_quad(st, cx_big - 15.0, cx_big + 15.0, 22.5, tz, 0.30, tw)
 			_taxiway_connector(st, cx_big, 22.5, tz, 30.0)
 		_quad(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 15, tz2 + 15, 0.30, tw)
@@ -1597,7 +1597,7 @@ func _airport_mesh(len: float) -> ArrayMesh:
 		_quad(st, -40, len + 40, tz - 12, tz + 12, 0.30, tw)
 		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.06, 0.5, 0.93]:
-			var cx_small := len * f + 9.0
+			var cx_small: float = len * f + 9.0
 			_quad(st, cx_small - 12.0, cx_small + 12.0, 22.5, tz, 0.30, tw)
 			_taxiway_connector(st, cx_small, 22.5, tz, 24.0)
 		_apron_detail(st, len * 0.28, len * 0.62, tz + 12, 235, len * 0.30 + 40.0)

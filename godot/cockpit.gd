@@ -309,7 +309,8 @@ func _eng_strip(par: Node3D, o: Vector3, rot_x := 0.0, sc := 1.0, roty := 0.0) -
 	var keep := _lab_on; _lab_on = true
 	_push(st, Vector3(-0.12, 0.0, 0.0), Vector2(0.11, 0.045), Color(0.14, 0.3, 0.16), "start", "ЗАПУСК ДВИГ.", Color(0.3, 1.0, 0.45))
 	_push(st, Vector3(0.05, 0.0, 0.0), Vector2(0.07, 0.045), Color(0.9, 0.06, 0.04), "ext", "ПОЖАР 1", Color(1.0, 0.2, 0.1))
-	_push(st, Vector3(0.14, 0.0, 0.0), Vector2(0.07, 0.045), Color(0.9, 0.06, 0.04), "ext", "ПОЖАР 2", Color(1.0, 0.2, 0.1))	_lab_on = keep
+	_push(st, Vector3(0.14, 0.0, 0.0), Vector2(0.07, 0.045), Color(0.9, 0.06, 0.04), "ext", "ПОЖАР 2", Color(1.0, 0.2, 0.1))
+	_lab_on = keep
 func _ap_strip(par: Node3D, o: Vector3, sc: float) -> void:
 	var st := Node3D.new(); st.position = o; st.basis = Basis.looking_at(o - Vector3(-0.56, 0.2, 0.0), Vector3.UP).scaled(Vector3.ONE * sc); par.add_child(st)
 	var keep := _lab_on; _lab_on = true
@@ -734,7 +735,7 @@ func _build() -> void:
 		_sb(_xf(Vector3(sx * 1.16, 0.43, -0.2)), Vector3(0.07, 0.05, 1.3), dk)
 		_sb(_xf(Vector3(sx * 1.1, -0.2, -0.3)), Vector3(0.1, 0.06, 1.3), md)                            # подоконник
 		# Внутренние поручни у боковых окон с металлическими опорами.
-		var rail_x := sx * 1.075
+		var rail_x: float = sx * 1.075
 		var rail_dark := Color(0.075, 0.08, 0.09)
 		var rail_metal := Color(0.52, 0.55, 0.6)
 		_sb(_xf(Vector3(rail_x, 0.12, -0.52)), Vector3(0.022, 0.19, 0.025), rail_dark)
@@ -1146,7 +1147,7 @@ func _seat_finish(x: float, sgn: float) -> void:
 			_sb(_xf(Vector3(x + side * 0.27, -0.846, -0.015 + mark * 0.09)), Vector3(0.003, 0.002, 0.025), Color(0.42, 0.44, 0.48))
 	# Две застёжки ремней у передних краёв подушки — не перекрывают фигуру пилота.
 	for side in [-1.0, 1.0]:
-		var bx := x + side * 0.17
+		var bx: float = x + side * 0.17
 		_sb(_xf(Vector3(bx, -0.69, -0.035)), Vector3(0.018, 0.012, 0.16), belt)
 		_sb(_xf(Vector3(bx, -0.682, -0.105)), Vector3(0.034, 0.026, 0.012), buckle)
 		_sb(_xf(Vector3(bx, -0.682, -0.097)), Vector3(0.012, 0.012, 0.004), Color(0.12, 0.13, 0.15))

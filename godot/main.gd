@@ -74,7 +74,7 @@ func _ready():
 		world.tiles.start_prefetch(pts)
 		var h = Sim.g("game_hub")
 		for a in Sim.data.airports:
-			if a.id == h.loc: world.bld.prefetch(float(a.lon), float(a.lat)); world.geo.prefetch(float(a.lon), float(a.lat))
+			if a.id == h.loc: world.bld.prefetch(float(a.lon), float(a.lat)); world.geo.prefetch(float(a.lon), float(a.lat)))
 	menu.poi_request.connect(func(): _apply_poi(true))
 	ld.queue_free(); ready_ok = true
 	if not _args(): _show_menu()
