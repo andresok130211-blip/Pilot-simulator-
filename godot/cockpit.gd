@@ -1451,9 +1451,11 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 	var tt := Time.get_ticks_msec() * 0.001
 	var warn: bool = s.alerts.size() > 0 or s.warnings.size() > 0
 	if not fcu_lbl.is_empty():
-		(fcu_lbl["spd"] as Label3D).text = str(int(float(c.spdSel) * 3.6)) if c.get("spdSel") != null else "АВТО"
+		# В модели симулятора выбранная скорость уже хранится в узлах (kt),
+		# а высота — в метрах. На Airbus FCU показываем kt и переводим метры в ft.
+		(fcu_lbl["spd"] as Label3D).text = str(int(round(float(c.spdSel)))) if c.get("spdSel") != null else "АВТО"
 		(fcu_lbl["hdg"] as Label3D).text = "%03d" % (int(float(c.hdgSel)) if c.get("hdgSel") != null else int(round(float(s.hdg))))
-		(fcu_lbl["alt"] as Label3D).text = str(int(c.apAlt))
+		(fcu_lbl["alt"] as Label3D).text = "%05d" % int(round(float(c.apAlt) * 3.28084))
 	for it in items:
 		var n: Node3D = it.n
 		var kind: String = it.kind
