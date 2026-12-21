@@ -685,7 +685,7 @@ func _meshes(n: Node) -> Array:
 	for c in n.get_children(): out.append_array(_meshes(c))
 	return out
 
-func _screen_view(kind: String, px: Vector2i) -> SubViewport:
+func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport:
 	if not scr.has(kind):
 		var sv := SubViewport.new()
 		sv.size = px
@@ -695,12 +695,14 @@ func _screen_view(kind: String, px: Vector2i) -> SubViewport:
 		var ins := Control.new()
 		ins.set_script(load("res://instr.gd"))
 		ins.set("kind", kind)
+		ins.set("airbus", is_airbus)
 		sv.add_child(ins)
 		scr[kind] = {"vp": sv, "ins": ins}
 	else:
 		var existing_vp := scr[kind].vp as SubViewport
 		if existing_vp.size != px:
 			existing_vp.size = px
+		(scr[kind].ins as Control).set("airbus", is_airbus)
 	return scr[kind].vp as SubViewport
 
 # Привязывает показания к конкретной физической поверхности LCD внутри исходной GLB.
@@ -737,7 +739,7 @@ func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2
 	if uv_size.x < 0.0001 or uv_size.y < 0.0001:
 		push_warning("Cockpit display UV range invalid: " + node_name)
 		return false
-	var screen := _screen_view(kind, px)
+	var screen := _screen_view(kind, px, allow_main_panel)
 	var source := mi.get_active_material(surface_index)
 	var mat := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
 	mat.uv1_scale = Vector3(1.0 / uv_size.x, 1.0 / uv_size.y, 1.0)
