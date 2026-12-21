@@ -551,7 +551,7 @@ func _fcu_lab(m: Node3D, key: String, z: float, head: String) -> void:
 
 func _fcu_real(m: Node3D) -> void:
 	fcu_lbl.clear()
-	_fcu_lab(m, "spd", -0.028, "СКОР"); _fcu_lab(m, "hdg", -0.001, "КУРС"); _fcu_lab(m, "alt", 0.027, "ВЫС")
+	_fcu_lab(m, "spd", -0.028, "СКОР КМ/Ч"); _fcu_lab(m, "hdg", -0.001, "КУРС"); _fcu_lab(m, "alt", 0.027, "ВЫС М")
 	# Четыре отдельные небольшие mesh-детали FCU найдены в исходной GLB.
 	# Привязываем именно их, не трогая Cube.022/.032/.033 — это поверхности панели.
 	_bind_node(m, "Cube.100_main panel_0", "knob", "spd", ["spd-", "spd+"])
