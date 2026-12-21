@@ -85,12 +85,9 @@ func configure(pid: String) -> void:
 	cur_pid = pid
 	tint = TINT.get(pid, Color(1, 1, 1)); adash = ADASH.get(pid, Color(0.13, 0.19, 0.31))
 	style = st
-	# Используем готовую кабину только для тех типов, которым она действительно соответствует.
-	# Остальным самолётам строим полноценную объёмную кабину с полом, стенами и рабочими органами управления,
-	# вместо того чтобы показывать одну и ту же чужую GLB-кабину на всём флоте.
-	glb = pid in ["a320", "a321", "b789"]
+	glb = true
 	thr787.clear(); mcpd.clear()
-	is787 = pid == "b789"
+	is787 = st != "airbus"
 	SEAT_X = 0.55 if is787 else 0.5625
 	def_pitch = -0.4 if is787 else -0.42
 	gscale = 1.0 if is787 else 7.5
