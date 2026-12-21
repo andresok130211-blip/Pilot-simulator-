@@ -45,6 +45,8 @@ export const AIRPORTS = [
   { id: 'SYD', city: 'Сидней', name: 'Кингсфорд-Смит', lat: -33.9399, lon: 151.1753, rwy: 3962, elev: 6 },
   { id: 'LAX', city: 'Лос-Анджелес', name: 'Лос-Анджелес', lat: 33.9425, lon: -118.4081, rwy: 3930, elev: 38 },
   { id: 'GRU', city: 'Сан-Паулу', name: 'Гуарульюс', lat: -23.4356, lon: -46.4731, rwy: 3700, elev: 750 },
+  // вымышленный большой международный аэропорт: целиком 3D-модель (godot/assets/props/big_airport.scn), две ВПП, пирсы с телетрапами
+  { id: 'XIA', city: 'Приволжск', name: 'Международный аэропорт (вымышленный)', lat: 51.4, lon: 46.3, rwy: 2800, elev: 110, model: true },
 ];
 export const AP_BY = Object.fromEntries(AIRPORTS.map(a => [a.id, a]));
 

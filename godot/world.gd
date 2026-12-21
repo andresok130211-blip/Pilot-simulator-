@@ -1615,7 +1615,7 @@ func _airport_mesh(len: float) -> ArrayMesh:
 	var tmi := MeshInstance3D.new(); tmi.mesh = tb
 	return m
 
-func _light_node(len: float) -> Node3D:
+func _light_node(len: float, xia := false) -> Node3D:
 	var pts := []   # [pos, color]
 	var W := Color(1, 0.95, 0.85); var G := Color(0.2, 1, 0.3); var Rr := Color(1, 0.2, 0.15); var B := Color(0.3, 0.5, 1); var A := Color(1, 0.75, 0.2)
 	var x := 0.0
@@ -1634,9 +1634,18 @@ func _light_node(len: float) -> Node3D:
 		pts.append([Vector3(300.0, 0.8, -32.0 - k * 5.0), Rr if k < 2 else W])   # PAPI
 		pts.append([Vector3(len - 300.0, 0.8, 32.0 + k * 5.0), Rr if k < 2 else W])
 	var tx := -40.0
-	while tx < len + 40.0:
+	if xia:
+		# рулёжки А (z=183) и Б (z=263) большого аэропорта из 3D-модели: синие боковые огни
+		var ax := 30.0
+		while ax < 2780.0:
+			pts.append([Vector3(ax, 0.6, 183.0 - 12.5), B]); pts.append([Vector3(ax, 0.6, 183.0 + 12.5), B]); ax += 45.0
+		ax = 100.0
+		while ax < 2700.0:
+			pts.append([Vector3(ax, 0.6, 263.0 - 12.5), B]); pts.append([Vector3(ax, 0.6, 263.0 + 12.5), B]); ax += 45.0
+	while tx < len + 40.0 and not xia:
 		pts.append([Vector3(tx, 0.6, 106.0 - 18.0), B]); pts.append([Vector3(tx, 0.6, 106.0 + 18.0), B]); tx += 45.0
-	if len >= 3600.0:
+	if xia: pass
+	elif len >= 3600.0:
 		for k in range(10): pts.append([Vector3(len * 0.2 + k * len * 0.05, 12.0, 345.0), W])
 		var bx := len * 0.2
 		while bx <= len * 0.7: pts.append([Vector3(bx, 0.6, 196.0 - 18.0), B]); pts.append([Vector3(bx, 0.6, 196.0 + 18.0), B]); bx += 45.0
@@ -1655,6 +1664,7 @@ func _light_node(len: float) -> Node3D:
 	light_mats.append(mt)
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mt
 	mi.custom_aabb = AABB(Vector3(-400, -5, -300), Vector3(len + 800, 60, 600)); mi.extra_cull_margin = 200.0
+	if xia: mi.custom_aabb = AABB(Vector3(-400, -5, -300), Vector3(len + 800, 60, 1700)); mi.extra_cull_margin = 300.0
 	return mi
 
 var _gt: GradientTexture2D
@@ -1747,6 +1757,9 @@ func set_airports(aps: Array, route_brg: float):
 	airports.clear(); brg = route_brg
 	for a in aps:
 		var n := Node3D.new(); add_child(n)
+		if str(a.id) == "XIA":
+			_xia_airport(n, a, route_brg)
+			continue
 		var mi := MeshInstance3D.new(); mi.mesh = _airport_mesh(float(a.len)); n.add_child(mi)
 		if ultra_on:
 			var tsh: Shader = load("res://shaders/packs/airport_ground_pbr_pack_10/rubber_tire_marks_decal.gdshader"); var ttx: Texture2D = load("res://assets/tex/tire_marks.png")
@@ -1766,6 +1779,19 @@ func set_airports(aps: Array, route_brg: float):
 		var hd: float = float(a.hd) if a.has("hd") and a.hd != null else route_brg
 		airports.append({"node": n, "lat": a.lat, "lon": a.lon, "elev": a.elev, "len": a.len, "id": a.id, "hd": hd})
 		n.rotation.y = deg_to_rad(90.0 - hd)
+
+# вымышленный большой аэропорт XIA: целиком 3D-модель пользователя (две ВПП, терминал с пирсами, телетрапы, ангары, башня)
+# систему координат аэродрома задаёт sim.js: ВПП 1 по оси X от торца (x 0..2800), z вправо; модель сдвинута на (+1500, +640)
+func _xia_airport(n: Node3D, a: Dictionary, route_brg: float) -> void:
+	var ps = load("res://assets/props/big_airport.scn")
+	if ps != null:
+		var m: Node3D = (ps as PackedScene).instantiate()
+		m.position = Vector3(1500.0, -0.05, 640.0)
+		n.add_child(m)
+	n.add_child(_light_node(float(a.len), true))
+	var hd: float = float(a.hd) if a.has("hd") and a.hd != null else route_brg
+	airports.append({"node": n, "lat": a.lat, "lon": a.lon, "elev": a.elev, "len": a.len, "id": a.id, "hd": hd})
+	n.rotation.y = deg_to_rad(90.0 - hd)
 
 func _airport_details(par: Node3D, len: float, id := "") -> void:
 	var n := Node3D.new(); n.add_to_group("det"); par.add_child(n)
@@ -2401,7 +2427,9 @@ func update_state(s: Dictionary, delta: float):
 	if bld.apts_key != akey:
 		bld.apts_key = akey; bld.reset_cells()
 		bld.apts = []
-		for a in airports: bld.apts.append([a.lon, a.lat, float(a.hd), float(a.len)])
+		for a in airports:
+			if str(a.id) == "XIA": bld.apts.append([a.lon, a.lat, float(a.hd), float(a.len), -420.0, 1750.0])
+			else: bld.apts.append([a.lon, a.lat, float(a.hd), float(a.len)])
 	bld.hdg = float(s.hdg)
 	bld.update(lon, lat, float(s.h), mat, float(mat.get_shader_parameter("night")))
 	geo.update(lon, lat, float(s.h), mat, float(mat.get_shader_parameter("night")))

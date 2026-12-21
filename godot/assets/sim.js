@@ -48,6 +48,8 @@ const AIRPORTS = [
   { id: 'SYD', city: 'Сидней', name: 'Кингсфорд-Смит', lat: -33.9399, lon: 151.1753, rwy: 3962, elev: 6 },
   { id: 'LAX', city: 'Лос-Анджелес', name: 'Лос-Анджелес', lat: 33.9425, lon: -118.4081, rwy: 3930, elev: 38 },
   { id: 'GRU', city: 'Сан-Паулу', name: 'Гуарульюс', lat: -23.4356, lon: -46.4731, rwy: 3700, elev: 750 },
+  // вымышленный большой международный аэропорт: целиком 3D-модель (godot/assets/props/big_airport.scn), две ВПП, пирсы с телетрапами
+  { id: 'XIA', city: 'Приволжск', name: 'Международный аэропорт (вымышленный)', lat: 51.4, lon: 46.3, rwy: 2800, elev: 110, model: true },
 ];
 const AP_BY = Object.fromEntries(AIRPORTS.map(a => [a.id, a]));
 
@@ -1912,7 +1914,29 @@ const FLARE_H = 14;
 const TAXI_Z = 106, GATE_Z = 205;
 // большие аэропорты (длинная полоса): 5 съездов, вторая рулёжка «Браво», связки и большой перрон с дальним гейтом
 const BIG_LEN = 3600, TAXI_Z2 = 196, GATE_Z_BIG = 305;
-const frameOf = (x0, len) => {
+// вымышленный аэропорт XIA целиком из 3D-модели: рулёжки, съезды и гейт взяты из самой модели
+// (система: X вдоль полосы от торца, Z вправо; модель сдвинута на +1500 по X и +640 по Z)
+const XIA_RECTS = (() => {
+  const r = [[-60, 2860, -40, 40], [420, 2940, 1240, 1320],      // ВПП 1 и 2 (с концевыми площадками)
+    [12, 2788, 164, 202], [92, 2708, 244, 282],                     // рулёжки А и Б (у ВПП 1)
+    [492, 2868, 1078, 1116], [112, 2808, 998, 1036]];               // рулёжки Ц и Д (у ВПП 2)
+  for (const c of [20, 1120, 1660, 2780]) r.push([c - 14, c + 14, 30, 185]);        // съезды N1..N4
+  for (const c of [500, 1340, 1920, 2860]) r.push([c - 14, c + 14, 1095, 1250]);    // съезды S1..S4
+  for (const c of [840, 1400, 1920, 2360, 2700]) r.push([c - 14, c + 14, 180, 266]);  // связки А-Б
+  for (const c of [510, 1040, 1600, 2060, 2680, 2790]) r.push([c - 14, c + 14, 1018, 1100]);  // связки Д-Ц
+  r.push([860, 1700, 280, 1000]);                                  // главный перрон
+  return r;
+})();
+// скоростные съезды: отрезки (x1,z1)->(x2,z2), полуширина 22 м
+const XIA_EXITS = [[1789, 0, 2127, 183], [2189, 0, 2527, 183], [1011, 0, 673, 183], [611, 0, 273, 183],
+  [2169, 1280, 2507, 1097], [2469, 1280, 2807, 1097], [853, 1280, 1191, 1097], [553, 1280, 891, 1097]];
+const segDist = (px, pz, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(px - ax - t * dx, pz - az - t * dz); };
+const frameOf = (x0, len, id) => {
+  if (id === 'XIA') {
+    return { x0, len, big: true, xia: true, gx: x0 + 1300.5, gz: 429, tz: 183, tz2: 263,
+      conn: [20, 1120, 1660, 2780].map(c => x0 + c), links: [840, 1400, 1920].map(c => x0 + c),
+      term: { ax0: 840, ax1: 1640, z: 470 } };
+  }
   const big = len >= BIG_LEN;
   return { x0, len, big, gx: x0 + len * 0.45, gz: big ? GATE_Z_BIG : GATE_Z, tz: TAXI_Z, tz2: big ? TAXI_Z2 : null,
     conn: (big ? [0.05, 0.2, 0.5, 0.8, 0.94] : [0.06, 0.5, 0.93]).map(f => x0 + len * f + 12), links: big ? [0.2, 0.45, 0.7].map(f => x0 + len * f) : null };
@@ -1972,7 +1996,7 @@ class Flight {
 
     this.yPos = 0; this.psi = 0; this.phi = 0; this.brg = o.bearing || 0; // боковое смещение, курс и крен относительно оси ВПП
     this.taxiOps = o.taxi !== false; // полный цикл: гейт → рулёжка → ВПП → ... → гейт
-    this.fr0 = frameOf(0, o.from.rwy); this.fr1 = frameOf(this.D, o.to.rwy);
+    this.fr0 = frameOf(0, o.from.rwy, o.from.id); this.fr1 = frameOf(this.D, o.to.rwy, o.to.id);
     this.x = 40; this.h = 0; this.v = 0; this.gamma = 0; this.theta = 0;
     if (this.taxiOps) { this.x = this.fr0.gx; this.yPos = this.fr0.gz; this.psi = o.cold ? Math.PI / 2 : -Math.PI / 2; } // холодный старт: носом к терминалу, выезд пушбэком; иначе носом к рулёжке
     this.thrAct = 0; this.thrA = [0, 0]; this.Ti = [0, 0]; this.gearPos = 1; this.flapAct = 2;
@@ -2048,6 +2072,11 @@ class Flight {
   onPaved(x = this.x, y = this.yPos) {
     for (const f of [this.fr0, this.fr1]) {
       const ax = x - f.x0;
+      if (f.xia) {
+        for (const r of XIA_RECTS) if (ax >= r[0] && ax <= r[1] && y >= r[2] && y <= r[3]) return true;
+        for (const e of XIA_EXITS) if (segDist(ax, y, e[0], e[1], e[2], e[3]) <= 22) return true;
+        continue;
+      }
       if (ax >= -60 && ax <= f.len + 60 && Math.abs(y) <= 40) return true;
       if (ax >= -40 && ax <= f.len + 40 && y >= 86 && y <= 126) return true;
       if (y >= 30 && y <= 100) for (const c of f.conn) if (Math.abs(x - c) <= 22) return true;
@@ -2715,6 +2744,7 @@ class Flight {
       if (paved && !onRwy && this.v > 20) this.incident('taxispeed', 'Превышение скорости руления', 2, 30);
       for (const f of [this.fr0, this.fr1]) {
         const ax = this.x - f.x0;
+        if (f.xia) { if (this.yPos > f.term.z && ax > f.term.ax0 && ax < f.term.ax1 && this.yPos < 520 && this.v > 1) { this.finish('crash', 'Столкновение с терминалом.'); return; } continue; }
         if (this.yPos > (f.big ? 348 : 238) && ax > f.len * (f.big ? 0.2 : 0.28) && ax < f.len * (f.big ? 0.7 : 0.65) && this.v > 1) { this.finish('crash', 'Столкновение с терминалом.'); return; }
       }
     }
@@ -2968,7 +2998,7 @@ class Flight {
     const hdgW = this.tf.a + this.psi;
     this.tf = { a, c: Math.cos(a), s: Math.sin(a), ox: p.x, oz: p.z };
     this.psi = wrapPi(hdgW - a); this.x = 0; this.yPos = 0;
-    this.D = d; this.toAp = w.ap; this.rwy1 = { s: d, e: d + w.len }; this.fr1 = frameOf(d, w.len);
+    this.D = d; this.toAp = w.ap; this.rwy1 = { s: d, e: d + w.len }; this.fr1 = frameOf(d, w.len, w.id);
     this.rwy0 = { s: -1e7, e: -1e7 + 10 }; this.fr0 = frameOf(-1e7, 10);
     this.elevA = this.elev; this.diverted = true; this.divTo = w.id; this.evq = []; this.rwyBlocked = false;
     {
