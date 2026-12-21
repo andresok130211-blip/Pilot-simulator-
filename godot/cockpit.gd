@@ -1439,10 +1439,10 @@ func tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> vo
 	_sync(s, c, dt)
 
 func _mcp(s: Dictionary, c: Dictionary) -> void:
-	# MCP target values use aviation units: knots, degrees and feet.
-	(mcp["SPD"] as Label3D).text = "%03d" % int(round(float(c.spdSel))) if c.atOn and c.get("spdSel") != null else "---"
+	# Cockpit speed is displayed in km/h and altitude in metres.
+	(mcp["SPD"] as Label3D).text = "%03d" % int(round(float(c.spdSel) * 3.6)) if c.atOn and c.get("spdSel") != null else "---"
 	(mcp["HDG"] as Label3D).text = "%03d" % int(round(float(c.hdgSel))) if c.get("hdgSel") != null else "%03d" % int(round(float(s.hdg)))
-	(mcp["ALT"] as Label3D).text = "%05d" % int(round(float(c.apAlt) * 3.28084))
+	(mcp["ALT"] as Label3D).text = "%05d" % int(round(float(c.apAlt)))
 	(mcp["V/S"] as Label3D).text = "%+04d" % int(float(s.vs) * 196.85) if c.apOn else "----"
 	var tm := Time.get_ticks_msec() / 1000
 	(mcp["clk"] as Label3D).text = "%02d:%02d:%02d" % [(tm / 3600) % 24, (tm / 60) % 60, tm % 60]
@@ -1453,9 +1453,9 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 	if not fcu_lbl.is_empty():
 		# В модели симулятора выбранная скорость уже хранится в узлах (kt),
 		# а высота — в метрах. На Airbus FCU показываем kt и переводим метры в ft.
-		(fcu_lbl["spd"] as Label3D).text = str(int(round(float(c.spdSel)))) if c.get("spdSel") != null else "АВТО"
+		(fcu_lbl["spd"] as Label3D).text = str(int(round(float(c.spdSel) * 3.6))) if c.get("spdSel") != null else "АВТО"
 		(fcu_lbl["hdg"] as Label3D).text = "%03d" % (int(float(c.hdgSel)) if c.get("hdgSel") != null else int(round(float(s.hdg))))
-		(fcu_lbl["alt"] as Label3D).text = "%05d" % int(round(float(c.apAlt) * 3.28084))
+		(fcu_lbl["alt"] as Label3D).text = "%05d" % int(round(float(c.apAlt)))
 	for it in items:
 		var n: Node3D = it.n
 		var kind: String = it.kind
@@ -1526,9 +1526,9 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 				n.rotation.z = lerpf(n.rotation.z, tz, minf(1.0, dt * 14.0))
 	if mcpd.has("hdg"):
 		(mcpd["hdg"] as Label3D).text = "%03d" % (int(float(c.hdgSel)) if c.get("hdgSel") != null else int(round(float(s.hdg))))
-		# B787 MCP windows: selected speed is already in knots; altitude is stored in metres.
-		(mcpd["spd"] as Label3D).text = ("%d" % int(round(float(c.spdSel)))) if c.get("spdSel") != null else "АВТО"
-		(mcpd["alt"] as Label3D).text = "%d" % int(round(float(c.apAlt) * 3.28084))
+		# B787 MCP windows: simulator speed is stored in m/s; display km/h and metres.
+		(mcpd["spd"] as Label3D).text = ("%d" % int(round(float(c.spdSel) * 3.6))) if c.get("spdSel") != null else "АВТО"
+		(mcpd["alt"] as Label3D).text = "%d" % int(round(float(c.apAlt)))
 		if mcpd.has("vs"): (mcpd["vs"] as Label3D).text = ("%+d" % int(c.get("vsSel", 0))) if bool(c.get("vsHold", false)) else "----"
 	# автоторможение — ручка показывает режим
 	if mcp.has("abrk"):
