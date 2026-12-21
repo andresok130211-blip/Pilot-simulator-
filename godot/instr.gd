@@ -4,6 +4,7 @@ var s := {}
 var mode := 0
 var cockpit := false
 var kind := ""      # экран кабины: pfd / nd / eng / sys
+var airbus := false  # Airbus использует отдельную компоновку PFD/ECAM
 var panel := false   # отрисовка приборной панели в текстуру 3D-кабины
 var font: Font
 
@@ -98,34 +99,149 @@ func _screen():
 	var c: Dictionary = s.c
 	match kind:
 		"pfd":
-			# Сохраняем круглый горизонт и пропорции шкал на широких LCD B787.
-			# На квадратном экране A320 масштаб остаётся 1:1.
-			var pfd_scale := minf(float(sz.x) / 256.0, float(sz.y) / 256.0)
-			var pfd_offset := (Vector2(sz) - Vector2(256.0, 256.0) * pfd_scale) * 0.5
-			draw_set_transform(pfd_offset, 0.0, Vector2.ONE * pfd_scale)
-			var fg := Color(0.4, 1, 0.5)
-			_t(Vector2(8, 20), "A/T" if c.get("atOn", false) else "", 14, fg); _t(Vector2(62, 20), ("LNAV" if c.get("nav", false) else "HDG") if c.get("apOn", false) else "FD", 14, fg)
-			_t(Vector2(138, 20), ("APP" if c.get("appr", false) else "ALT") if c.get("apOn", false) else "", 14, fg); _t(Vector2(206, 20), "CMD" if c.get("apOn", false) else "FD", 14, Color(0.9, 0.9, 0.9))
-			_pfd(Vector2(58, 58), 70.0)
-			var hd := float(s.hdg)
-			draw_rect(Rect2(88, 214, 80, 26), Color(0, 0, 0)); draw_rect(Rect2(88, 214, 80, 26), Color(1, 1, 1, 0.6), false, 1.0)
-			_t(Vector2(100, 233), "%03d°" % hd, 20, Color(1, 1, 1))
-			var target_spd: Variant = c.get("spdSel", null)
-			_t(Vector2(8, 251), "SPD SEL %s" % (str(int(float(target_spd) * 3.6)) if target_spd != null else "---"), 12, Color(0.7, 0.9, 1))
-			_t(Vector2(8, 239), "V/S %+d" % float(s.vs), 12, Color(0.7, 0.9, 1))
-			_t(Vector2(112, 239), "ALT %d" % int(c.get("apAlt", 0)), 12, Color(0.7, 0.9, 1))
-			_t(Vector2(196, 239), "M %.2f" % float(s.mach), 12, Color(0.7, 0.9, 1))
+			if airbus:
+				_pfd_airbus(sz)
+			else:
+				# Горизонт Boeing сохраняет круговую геометрию на широком дисплее.
+				var pfd_scale := minf(float(sz.x) / 256.0, float(sz.y) / 256.0)
+				var pfd_offset := (Vector2(sz) - Vector2(256.0, 256.0) * pfd_scale) * 0.5
+				draw_set_transform(pfd_offset, 0.0, Vector2.ONE * pfd_scale)
+				var fg := Color(0.4, 1, 0.5)
+				_t(Vector2(8, 20), "A/T" if c.get("atOn", false) else "", 14, fg); _t(Vector2(62, 20), ("LNAV" if c.get("nav", false) else "HDG") if c.get("apOn", false) else "FD", 14, fg)
+				_t(Vector2(138, 20), ("APP" if c.get("appr", false) else "ALT") if c.get("apOn", false) else "", 14, fg); _t(Vector2(206, 20), "CMD" if c.get("apOn", false) else "FD", 14, Color(0.9, 0.9, 0.9))
+				_pfd(Vector2(58, 58), 70.0)
+				var hd := float(s.hdg)
+				draw_rect(Rect2(88, 214, 80, 26), Color(0, 0, 0)); draw_rect(Rect2(88, 214, 80, 26), Color(1, 1, 1, 0.6), false, 1.0)
+				_t(Vector2(100, 233), "%03d°" % hd, 20, Color(1, 1, 1))
+				var target_spd: Variant = c.get("spdSel", null)
+				_t(Vector2(8, 251), "SPD SEL %s" % (str(int(float(target_spd) * 3.6)) if target_spd != null else "---"), 12, Color(0.7, 0.9, 1))
+				_t(Vector2(8, 239), "V/S %+d" % float(s.vs), 12, Color(0.7, 0.9, 1))
+				_t(Vector2(112, 239), "ALT %d" % int(c.get("apAlt", 0)), 12, Color(0.7, 0.9, 1))
+				_t(Vector2(196, 239), "M %.2f" % float(s.mach), 12, Color(0.7, 0.9, 1))
 		"nd":
 			_radar(Vector2(sz.x * 0.5, sz.y * 0.5), minf(sz.x, sz.y) * 0.39)
-			_t(Vector2(8, 18), "GS %d" % (float(s.v) * 3.6), 14, Color(0.4, 1, 0.5)); _t(Vector2(sz.x - 90, 18), "HDG %03d" % float(s.hdg), 14, Color(1, 1, 1))
+			_t(Vector2(8, 18), "ARC NAV" if airbus else "GS %d" % (float(s.v) * 3.6), 14, Color(0.4, 1, 0.5))
+			_t(Vector2(sz.x - 90, 18), "HDG %03d" % float(s.hdg), 14, Color(1, 1, 1))
 			_t(Vector2(8, sz.y - 8), "%s  %d км" % [str(s.rw1.id), int(float(s.get("dist", 0.0)) / 1000.0)], 13, Color(0.7, 0.9, 1))
-		"eng": _eicas(Vector2(48, 24)); _t(Vector2(52, 12), "ENGINE / EICAS", 13, Color(0.7, 0.85, 1))
-		"sys": _systems(sz)
+		"eng":
+			if airbus:
+				_ecam_engine(sz)
+			else:
+				_eicas(Vector2(48, 24)); _t(Vector2(52, 12), "ENGINE / EICAS", 13, Color(0.7, 0.85, 1))
+		"sys": _systems(sz, "ECAM STATUS" if airbus else "AIRCRAFT SYSTEMS")
 
-func _systems(sz: Vector2i) -> void:
+
+# Airbus PFD: раздельные шкалы скорости/высоты, FMA и прямоугольное окно горизонта.
+func _pfd_airbus(sz: Vector2i) -> void:
+	var w := float(sz.x)
+	var h := float(sz.y)
+	var c: Dictionary = s.get("c", {})
+	var fg := Color(0.42, 1.0, 0.62)
+	var mode_nav := "NAV" if bool(c.get("nav", true)) else "HDG"
+	draw_rect(Rect2(4, 4, w - 8, 25), Color(0.03, 0.05, 0.07))
+	for i in range(4):
+		var x := 6.0 + float(i) * (w - 12.0) / 4.0
+		draw_line(Vector2(x, 5), Vector2(x, 28), Color(0.28, 0.34, 0.38), 1.0)
+	_t(Vector2(10, 21), "THR CLB" if bool(c.get("atOn", false)) else "MAN THR", 11, fg)
+	_t(Vector2(w * 0.25 + 3, 21), mode_nav, 11, fg)
+	_t(Vector2(w * 0.50 + 3, 21), "ALT" if not bool(c.get("vsHold", false)) else "V/S", 11, fg)
+	_t(Vector2(w * 0.75 + 3, 21), "AP1" if bool(c.get("apOn", false)) else "FD", 11, fg)
+
+	var frame := Rect2(54, 38, w - 108, h - 83)
+	draw_rect(frame, Color(0.03, 0.04, 0.06))
+	draw_rect(frame, Color(0.65, 0.72, 0.78), false, 1.0)
+	var center := frame.get_center()
+	var pitch := clampf(rad_to_deg(float(s.get("theta", 0.0))), -30.0, 30.0)
+	var roll := float(s.get("phi", 0.0))
+	var offset := pitch * 2.2
+	draw_rect(frame, Color(0.20, 0.43, 0.70))
+	var half_w := frame.size.x * 2.0
+	var ground := PackedVector2Array([
+		Vector2(-half_w, offset), Vector2(half_w, offset),
+		Vector2(half_w, frame.size.y * 3.0), Vector2(-half_w, frame.size.y * 3.0)
+	])
+	var rotated_ground := PackedVector2Array()
+	for p in ground:
+		rotated_ground.append(center + p.rotated(-roll))
+	var frame_poly := PackedVector2Array([
+		frame.position, Vector2(frame.end.x, frame.position.y),
+		frame.end, Vector2(frame.position.x, frame.end.y)
+	])
+	for poly in Geometry2D.intersect_polygons(frame_poly, rotated_ground):
+		draw_colored_polygon(poly, Color(0.43, 0.30, 0.18))
+	for d in [-20, -10, -5, 5, 10, 20]:
+		var yy := offset - float(d) * 2.2
+		var half := 18.0 if abs(d) == 5 else 13.0
+		draw_line(center + Vector2(-half, yy).rotated(-roll), center + Vector2(half, yy).rotated(-roll), Color.WHITE, 1.2)
+	draw_line(center + Vector2(-29, 0), center + Vector2(-9, 0), Color(1.0, 0.84, 0.12), 3.0)
+	draw_line(center + Vector2(9, 0), center + Vector2(29, 0), Color(1.0, 0.84, 0.12), 3.0)
+	draw_circle(center, 2.8, Color(1.0, 0.84, 0.12))
+	draw_arc(center + Vector2(0, -frame.size.y * 0.37), 13, PI, TAU, 20, Color(1, 0.8, 0.2), 1.2)
+
+	var speed := float(s.get("ias", 0.0)) * 3.6
+	var altitude := float(s.get("alt", 0.0))
+	var tape_y := frame.position.y
+	var tape_h := frame.size.y
+	draw_rect(Rect2(5, tape_y, 43, tape_h), Color(0.01, 0.02, 0.03))
+	draw_rect(Rect2(w - 48, tape_y, 43, tape_h), Color(0.01, 0.02, 0.03))
+	for k in range(-4, 5):
+		var sv := roundf(speed / 10.0) * 10.0 + float(k) * 10.0
+		var sy := center.y - (sv - speed) * 1.55
+		if sy > tape_y + 4 and sy < tape_y + tape_h - 4 and sv >= 0:
+			draw_line(Vector2(39, sy), Vector2(45, sy), Color.WHITE, 1.0)
+			_t(Vector2(7, sy + 4), "%d" % int(sv), 10, Color(0.9, 0.95, 1))
+		var av := roundf(altitude / 50.0) * 50.0 + float(k) * 50.0
+		var ay := center.y - (av - altitude) * 0.48
+		if ay > tape_y + 4 and ay < tape_y + tape_h - 4:
+			draw_line(Vector2(w - 47, ay), Vector2(w - 41, ay), Color.WHITE, 1.0)
+			_t(Vector2(w - 39, ay + 4), "%d" % int(av), 10, Color(0.9, 0.95, 1))
+	draw_rect(Rect2(4, center.y - 10, 44, 20), Color(0, 0, 0.95))
+	draw_rect(Rect2(w - 48, center.y - 10, 44, 20), Color(0, 0, 0.95))
+	_t(Vector2(8, center.y + 4), "%d" % int(speed), 11, fg)
+	_t(Vector2(w - 45, center.y + 4), "%d" % int(altitude), 11, fg)
+	var footer := "HDG %03d°   V/S %+d" % [int(float(s.get("hdg", 0.0))), int(float(s.get("vs", 0.0)) * 196.85)]
+	_t(Vector2(8, h - 8), footer, 11, Color(0.75, 0.9, 1.0))
+	var selected_speed: Variant = c.get("spdSel", null)
+	if selected_speed != null:
+		_t(Vector2(8, h - 22), "SPEED %d" % int(float(selected_speed) * 3.6), 10, fg)
+	_t(Vector2(w - 84, h - 8), "M %.2f" % float(s.get("mach", 0.0)), 11, Color(0.75, 0.9, 1.0))
+
+# Airbus ECAM engine page: twin engine columns and compact fuel/flap/gear status.
+func _ecam_engine(sz: Vector2i) -> void:
+	var w := float(sz.x)
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	_t(Vector2(10, 18), "ENG", 14, Color(0.5, 1.0, 0.65))
+	var thr := float(s.get("thr", 0.0))
+	for i in range(2):
+		var x := 14.0 + float(i) * (w * 0.5)
+		var running := int(s.eng[i]) == 1
+		var n1 := (22.0 + 78.0 * thr) if running else 0.0
+		var n2 := (55.0 + 45.0 * thr) if running else 0.0
+		var egt := (350.0 + 480.0 * thr) if running else 30.0
+		var bar := Rect2(x + 5, 38, 18, 112)
+		draw_rect(bar, Color(0.12, 0.16, 0.16))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x, bar.size.y * n1 / 100.0)), Color(0.24, 0.85, 0.48) if running else Color(0.55, 0.18, 0.16))
+		_t(Vector2(x + 30, 50), "ENG %d" % (i + 1), 11, Color(0.72, 0.86, 0.9))
+		_t(Vector2(x + 30, 72), "N1 %d%%" % int(n1), 12, Color(0.45, 1.0, 0.6) if running else Color(1, 0.35, 0.28))
+		_t(Vector2(x + 30, 92), "N2 %d%%" % int(n2), 11, Color(0.88, 0.92, 0.94))
+		_t(Vector2(x + 30, 112), "EGT %d°" % int(egt), 11, Color(0.88, 0.92, 0.94))
+		_t(Vector2(x + 30, 133), "RUN" if running else "OFF", 10, Color(0.45, 1, 0.6) if running else Color(1, 0.35, 0.28))
+	draw_line(Vector2(w * 0.5, 34), Vector2(w * 0.5, 158), Color(0.25, 0.32, 0.34), 1.0)
+	draw_line(Vector2(8, 166), Vector2(w - 8, 166), Color(0.28, 0.36, 0.36), 1.0)
+	_t(Vector2(10, 185), "FUEL %d KG" % int(float(s.get("fuel", 0.0))), 12, Color(0.45, 1, 0.6))
+	_t(Vector2(10, 205), "FLAPS %s" % str(s.get("flapName", "0")), 11, Color(0.8, 0.9, 0.95))
+	_t(Vector2(10, 224), "GEAR %s" % ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else "UP"), 11, Color(0.8, 0.9, 0.95))
+	var alerts: Array = s.get("alerts", [])
+	var warnings: Array = s.get("warnings", [])
+	if not alerts.is_empty():
+		_t(Vector2(w * 0.52, 185), str(alerts[0]).substr(0, 22), 10, Color(1.0, 0.28, 0.18))
+	elif not warnings.is_empty():
+		_t(Vector2(w * 0.52, 185), str(warnings[0]).substr(0, 22), 10, Color(1.0, 0.78, 0.25))
+
+func _systems(sz: Vector2i, heading := "AIRCRAFT SYSTEMS") -> void:
 	var c: Dictionary = s.get("c", {})
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.015, 0.025, 0.035))
-	_t(Vector2(10, 20), "AIRCRAFT SYSTEMS", 15, Color(0.55, 0.85, 1.0))
+	_t(Vector2(10, 20), heading, 15, Color(0.55, 0.85, 1.0))
 	var rows := [
 		["LANDING GEAR", "DOWN" if float(s.get("gear", 0.0)) > 0.98 else ("MOVING" if float(s.get("gear", 0.0)) > 0.02 else "UP"), Color(0.35, 1, 0.55) if float(s.get("gear", 0.0)) > 0.98 else Color(1, 0.78, 0.25)],
 		["FLAPS", str(s.get("flapName", "0")) , Color(0.8, 0.9, 1)],
