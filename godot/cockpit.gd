@@ -1643,4 +1643,5 @@ func _ray_pt(pos: Vector2, it: Dictionary) -> Vector3:
 	var p := Vector2(pos.x / vs.x * float(vp.size.x), pos.y / vs.y * float(vp.size.y))
 	var o := cam.project_ray_origin(p); var d := cam.project_ray_normal(p)
 	var n: Node3D = it.n
-	return o + d * (o.distance_to(n.global_position) * 1.0)
+	var depth := maxf((n.global_position - o).dot(d), 0.0)
+	return o + d * depth
