@@ -1240,7 +1240,8 @@ func _dress(n: Node, idx: int) -> void:
 		for l in ["Left", "Right"]: _g(sk, l + "ForeArm", Basis(Vector3(1, 0, 0), -0.9), false)
 	for mi in _meshes(n):
 		var nm := String((mi as Node).name).to_lower()
-		for k in ["head", "hair", "eye", "teeth", "glass", "beard", "brow", "lash", "cap", "hat"]:
+		# Не скрываем лицо целиком: пилот должен выглядеть как человек, а не как пустая форма.
+		for k in ["hair", "cap", "hat"]:
 			if nm.contains(k): (mi as MeshInstance3D).visible = false
 	_tint(n, idx)
 
