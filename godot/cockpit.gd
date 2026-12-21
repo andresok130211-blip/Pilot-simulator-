@@ -529,9 +529,9 @@ func _fcu_real(m: Node3D) -> void:
 	fcu_lbl.clear()
 	_fcu_lab(m, "spd", -0.028, "СКОР"); _fcu_lab(m, "hdg", -0.001, "КУРС"); _fcu_lab(m, "alt", 0.027, "ВЫС")
 	_bind_node(m, "Cube.033_main panel_0", "knob", "spd", ["spd-", "spd+"])
-	_bind_node(m, "Cube.024_main panel_0", "knob", "hdg", ["hdg-", "hdg+"])
+	# Cube.024 — это штатная поверхность центрального дисплея, не ручка курса.
 	_bind_node(m, "Cube.032_main panel_0", "knob", "alt", ["altd", "altu"])
-	_bind_node(m, "Cube.023_main panel_0", "push", "hdgm")
+	# Cube.023 — второй штатный центральный дисплей, не кнопка HDG.
 	_bind_node(m, "Cube.022_main panel_0", "push", "spda")
 
 # A320: в модели нет отдельных рычагов шасси/закрылков/тормоза — делаем объёмные рычаги, которые двигаются
@@ -591,8 +591,14 @@ func _build_glb() -> void:
 	_tone_down(m)
 	for mi in _meshes(m):
 		if String((mi as Node).name).begins_with("Cylinder_026") or String((mi as Node).name) == "Cylinder_fuselarge_0" or String((mi as Node).name).begins_with("Cylinder_002_white"): (mi as MeshInstance3D).visible = false
-	# Оставляем встроенную текстуру приборов A320 на штатной геометрии панели.
-	# Не закрываем реальные дисплеи дополнительными экранными плоскостями.
+	# Шесть живых экранов привязаны непосредственно к шести LCD-мешам из исходной GLB.
+	# Используем atlas UV острова модели, без QuadMesh-плоскостей поверх приборной доски.
+	_bind_model_display(m, "Cube.026_main panel_0", "pfd", Vector2i(312, 256), false, true)
+	_bind_model_display(m, "Cube.025_main panel_0", "nd", Vector2i(312, 256), true, true)
+	_bind_model_display(m, "Cube.023_main panel_0", "eng", Vector2i(330, 256), false, true)
+	_bind_model_display(m, "Cube.024_main panel_0", "sys", Vector2i(312, 256), false, true)
+	_bind_model_display(m, "Cube.028_main panel_0", "nd", Vector2i(312, 256), true, true)
+	_bind_model_display(m, "Cube.027_main panel_0", "pfd", Vector2i(312, 256), false, true)
 	_lights_in()
 	_pilots_glb()
 	_rear(1.9, 1.3, -1.0, 0.95, 0.4)
@@ -699,7 +705,7 @@ func _screen_view(kind: String, px: Vector2i) -> SubViewport:
 
 # Привязывает показания к конкретной физической поверхности LCD внутри исходной GLB.
 # UV-остров экрана нормализуется до 0..1, чтобы viewport занимал всю матрицу дисплея.
-func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false) -> bool:
+func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false, allow_main_panel := false) -> bool:
 	var mi := m.find_child(node_name, true, false) as MeshInstance3D
 	if mi == null or mi.mesh == null:
 		push_warning("Cockpit display node not found: " + node_name)
@@ -711,7 +717,7 @@ func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2
 	for si in range(mi.mesh.get_surface_count()):
 		var source := mi.get_active_material(si)
 		var material_name := str(source.resource_name).to_lower() if source != null else ""
-		if material_name.contains("main_display") or material_name.contains("side_display"):
+		if material_name.contains("main_display") or material_name.contains("side_display") or (allow_main_panel and material_name == "main_panel"):
 			surface_index = si
 			break
 	if surface_index < 0:
