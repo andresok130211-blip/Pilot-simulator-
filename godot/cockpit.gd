@@ -88,6 +88,12 @@ func configure(pid: String) -> void:
 	style = st
 	glb = true
 	thr787.clear(); mcpd.clear()
+	# После смены самолёта старые процедурные рычаги уже не принадлежат новой кабине.
+	# Сбрасываем ссылки, чтобы _sync не обращался к узлам предыдущей модели.
+	gear_lever = null
+	flap_lever = null
+	park_lever = null
+	spd_lever = null
 	is787 = st != "airbus"
 	SEAT_X = 0.55 if is787 else 0.5625
 	def_pitch = -0.4 if is787 else -0.42
@@ -1433,13 +1439,17 @@ func tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> vo
 		else:
 			(y as Node3D).rotation.z = -roll * 0.9; (y as Node3D).position.z = -0.5 + stick * 0.06
 	var gr := float(s.gear)
-	gear_lever.rotation.x = 0.0 if c.gear else -0.0
-	gear_lever.position.y = (-0.12 + (0.03 if c.gear else -0.02)) if false else gear_lever.position.y
-	var gy := -0.1 if c.gear else -0.14
-	gear_lever.position.y = lerpf(gear_lever.position.y, gy, minf(1.0, dt * 8.0))
+	# Процедурные кабины используют отдельные ссылки на рычаги.
+	# В исходных GLB-кабинах органы управления привязаны к узлам модели,
+	# поэтому эти ссылки могут отсутствовать.
+	if is_instance_valid(gear_lever):
+		var gy := -0.1 if c.gear else -0.14
+		gear_lever.position.y = lerpf(gear_lever.position.y, gy, minf(1.0, dt * 8.0))
+	if is_instance_valid(flap_lever):
+		flap_lever.position.z = lerpf(flap_lever.position.z, 0.03 + float(c.flaps) * 0.022, minf(1.0, dt * 6.0))
+	if is_instance_valid(park_lever):
+		park_lever.rotation.x = lerpf(park_lever.rotation.x, -0.9 if c.brake else 0.0, minf(1.0, dt * 8.0))
 	for lm in mcp.get("gl", []): (lm as StandardMaterial3D).emission_enabled = gr > 0.98
-	flap_lever.position.z = lerpf(flap_lever.position.z, 0.03 + float(c.flaps) * 0.022, minf(1.0, dt * 6.0))
-	park_lever.rotation.x = lerpf(park_lever.rotation.x, -0.9 if c.brake else 0.0, minf(1.0, dt * 8.0))
 	_sync(s, c, dt)
 
 func _mcp(s: Dictionary, c: Dictionary) -> void:
