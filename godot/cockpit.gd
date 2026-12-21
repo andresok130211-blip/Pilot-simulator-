@@ -1439,10 +1439,10 @@ func tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> vo
 	_sync(s, c, dt)
 
 func _mcp(s: Dictionary, c: Dictionary) -> void:
-	var v: float = float(s.ias) * 3.6
-	(mcp["SPD"] as Label3D).text = "%03d" % int(v) if c.atOn else "---"
-	(mcp["HDG"] as Label3D).text = "%03d" % int(float(s.hdg))
-	(mcp["ALT"] as Label3D).text = "%05d" % int(float(c.apAlt))
+	# MCP target values use aviation units: knots, degrees and feet.
+	(mcp["SPD"] as Label3D).text = "%03d" % int(round(float(c.spdSel))) if c.atOn and c.get("spdSel") != null else "---"
+	(mcp["HDG"] as Label3D).text = "%03d" % int(round(float(c.hdgSel))) if c.get("hdgSel") != null else "%03d" % int(round(float(s.hdg)))
+	(mcp["ALT"] as Label3D).text = "%05d" % int(round(float(c.apAlt) * 3.28084))
 	(mcp["V/S"] as Label3D).text = "%+04d" % int(float(s.vs) * 196.85) if c.apOn else "----"
 	var tm := Time.get_ticks_msec() / 1000
 	(mcp["clk"] as Label3D).text = "%02d:%02d:%02d" % [(tm / 3600) % 24, (tm / 60) % 60, tm % 60]
@@ -1526,8 +1526,9 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 				n.rotation.z = lerpf(n.rotation.z, tz, minf(1.0, dt * 14.0))
 	if mcpd.has("hdg"):
 		(mcpd["hdg"] as Label3D).text = "%03d" % (int(float(c.hdgSel)) if c.get("hdgSel") != null else int(round(float(s.hdg))))
-		(mcpd["spd"] as Label3D).text = ("%d" % int(float(c.spdSel) * 3.6)) if c.get("spdSel") != null else "АВТО"
-		(mcpd["alt"] as Label3D).text = "%d" % int(c.apAlt)
+		# B787 MCP windows: selected speed is already in knots; altitude is stored in metres.
+		(mcpd["spd"] as Label3D).text = ("%d" % int(round(float(c.spdSel)))) if c.get("spdSel") != null else "АВТО"
+		(mcpd["alt"] as Label3D).text = "%d" % int(round(float(c.apAlt) * 3.28084))
 		if mcpd.has("vs"): (mcpd["vs"] as Label3D).text = ("%+d" % int(c.get("vsSel", 0))) if bool(c.get("vsHold", false)) else "----"
 	# автоторможение — ручка показывает режим
 	if mcp.has("abrk"):
