@@ -517,13 +517,37 @@ func _bind_node(m: Node3D, pat: String, kind: String, act: String, acts := [], t
 
 var fcu_lbl := {}
 func _fcu_lab(m: Node3D, key: String, z: float, head: String) -> void:
-	for k in range(1):
-		var l := Label3D.new(); l.font_size = 64 if k == 0 else 30; l.pixel_size = 0.0001 if k == 0 else 0.00007
-		l.modulate = Color(1.0, 0.72, 0.15) if k == 0 else Color(0.85, 0.95, 1.0); l.outline_size = 12; l.outline_modulate = Color(0, 0, 0, 1)
-		l.shaded = false; l.double_sided = true; l.render_priority = 4
-		l.position = Vector3(1.122, 0.074 if k == 0 else 0.083, z); l.no_depth_test = true; l.rotation_degrees = Vector3(0, -90, 0)
-		l.text = head if k == 1 else "---"; m.add_child(l)
-		if k == 0: fcu_lbl[key] = l
+	# Отдельные подпись и цифровое значение: раньше цикл range(1) создавал
+	# только пустое значение и никогда не выводил название параметра.
+	var caption := Label3D.new()
+	caption.text = head
+	caption.font_size = 30
+	caption.pixel_size = 0.00007
+	caption.modulate = Color(0.85, 0.95, 1.0)
+	caption.outline_size = 12
+	caption.outline_modulate = Color(0, 0, 0, 1)
+	caption.shaded = false
+	caption.double_sided = true
+	caption.render_priority = 4
+	caption.position = Vector3(1.122, 0.083, z)
+	caption.no_depth_test = true
+	caption.rotation_degrees = Vector3(0, -90, 0)
+	m.add_child(caption)
+	var value := Label3D.new()
+	value.text = "---"
+	value.font_size = 64
+	value.pixel_size = 0.0001
+	value.modulate = Color(1.0, 0.72, 0.15)
+	value.outline_size = 12
+	value.outline_modulate = Color(0, 0, 0, 1)
+	value.shaded = false
+	value.double_sided = true
+	value.render_priority = 4
+	value.position = Vector3(1.122, 0.074, z)
+	value.no_depth_test = true
+	value.rotation_degrees = Vector3(0, -90, 0)
+	m.add_child(value)
+	fcu_lbl[key] = value
 
 func _fcu_real(m: Node3D) -> void:
 	fcu_lbl.clear()
