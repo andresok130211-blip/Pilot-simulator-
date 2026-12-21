@@ -115,7 +115,7 @@ func _screen():
 				_t(Vector2(100, 233), "%03d°" % hd, 20, Color(1, 1, 1))
 				var target_spd: Variant = c.get("spdSel", null)
 				_t(Vector2(8, 251), "SPD SEL %s" % (str(int(float(target_spd) * 3.6)) if target_spd != null else "---"), 12, Color(0.7, 0.9, 1))
-				_t(Vector2(8, 239), "V/S %+d" % float(s.vs), 12, Color(0.7, 0.9, 1))
+				_t(Vector2(8, 239), "В/С %+d М/МИН" % int(round(float(s.vs) * 60.0)), 12, Color(0.7, 0.9, 1))
 				_t(Vector2(112, 239), "ALT %d" % int(c.get("apAlt", 0)), 12, Color(0.7, 0.9, 1))
 				_t(Vector2(196, 239), "M %.2f" % float(s.mach), 12, Color(0.7, 0.9, 1))
 		"nd":
