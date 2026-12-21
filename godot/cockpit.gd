@@ -732,6 +732,15 @@ func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, r
 		var surface_arrays: Array = (candidate.mesh as ArrayMesh).surface_get_arrays(usable[0])
 		var uv_data: PackedVector2Array = surface_arrays[Mesh.ARRAY_TEX_UV]
 		if uv_data.is_empty(): continue
+		var uv_min_candidate := Vector2(INF, INF)
+		var uv_max_candidate := Vector2(-INF, -INF)
+		for uv in uv_data:
+			uv_min_candidate.x = minf(uv_min_candidate.x, uv.x); uv_min_candidate.y = minf(uv_min_candidate.y, uv.y)
+			uv_max_candidate.x = maxf(uv_max_candidate.x, uv.x); uv_max_candidate.y = maxf(uv_max_candidate.y, uv.y)
+		var uv_span_candidate := uv_max_candidate - uv_min_candidate
+		# Некоторые соседние детали имеют такой же AABB, но нулевые UV.
+		# Их нельзя выбирать вместо настоящей плоскости LCD с рабочей UV-развёрткой.
+		if uv_span_candidate.x < 0.0001 or uv_span_candidate.y < 0.0001: continue
 		var shape_error := absf(face.x - expected.x) / expected.x + absf(face.y - expected.y) / expected.y
 		var score := distance / scale_ref + shape_error * 0.35
 		if score < best_score:
