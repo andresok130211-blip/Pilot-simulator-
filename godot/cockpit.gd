@@ -85,9 +85,12 @@ func configure(pid: String) -> void:
 	cur_pid = pid
 	tint = TINT.get(pid, Color(1, 1, 1)); adash = ADASH.get(pid, Color(0.13, 0.19, 0.31))
 	style = st
-	glb = true
+	# Используем готовую кабину только для тех типов, которым она действительно соответствует.
+	# Остальным самолётам строим полноценную объёмную кабину с полом, стенами и рабочими органами управления,
+	# вместо того чтобы показывать одну и ту же чужую GLB-кабину на всём флоте.
+	glb = pid in ["a320", "a321", "b789"]
 	thr787.clear(); mcpd.clear()
-	is787 = st != "airbus"
+	is787 = pid == "b789"
 	SEAT_X = 0.55 if is787 else 0.5625
 	def_pitch = -0.4 if is787 else -0.42
 	gscale = 1.0 if is787 else 7.5
@@ -426,7 +429,8 @@ func _build_787() -> void:
 	var inv := m.global_transform.affine_inverse()
 	for mi in _meshes(m):
 		var c: Vector3 = (inv * (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()).get_center()
-		if absf(c.x) > 1.7 or c.z < -3.2 or c.z > 0.3 or c.y > 2.3 or c.y < -0.2: mi.queue_free()
+		# Не удаляем нижнюю часть модели: это пол кабины и основания кресел.
+		if absf(c.x) > 1.7 or c.z < -3.2 or c.z > 0.3 or c.y > 2.3: mi.queue_free()
 	# стекло
 	for mi in _meshes(m):
 		var me := (mi as MeshInstance3D).mesh
