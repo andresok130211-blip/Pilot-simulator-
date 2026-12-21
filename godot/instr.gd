@@ -203,7 +203,10 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	draw_rect(Rect2(w - 48, center.y - 10, 44, 20), Color(0.0, 0.0, 0.0, 0.95))
 	_t(Vector2(8, center.y + 4), "%d" % int(speed), 11, fg)
 	_t(Vector2(w - 45, center.y + 4), "%d" % int(altitude), 11, fg)
-	var footer := "HDG %03d°   V/S %+d FPM" % [int(float(s.get("hdg", 0.0))), int(float(s.get("vs", 0.0)) * 196.85)]
+	var vertical_speed_mpm := float(s.get("vs", 0.0)) * 60.0
+	if bool(c.get("vsHold", false)):
+		vertical_speed_mpm = float(c.get("vsSel", 0.0)) * 0.3048
+	var footer := "КУРС %03d°   В/С %+d М/МИН" % [int(float(s.get("hdg", 0.0))), int(round(vertical_speed_mpm))]
 	_t(Vector2(8, h - 8), footer, 10, Color(0.75, 0.9, 1.0))
 	var selected_speed: Variant = c.get("spdSel", null)
 	if selected_speed != null:
