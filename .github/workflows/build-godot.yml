@@ -39,7 +39,9 @@ jobs:
           sudo apt-get install -y ninja-build >/dev/null 2>&1 || true
           echo "NDK: $ANDROID_NDK_ROOT / $ANDROID_NDK_LATEST_HOME"
           bash tools/build_ext.sh android
-          bash tools/build_ext.sh android32 || echo "arm32 ext failed"
+          bash tools/build_ext.sh android32
+          # Хостовая версия нужна редактору Godot для проверки GDExtension при импорте проекта.
+          bash tools/build_ext.sh linux
           ls -la godot/bin
 
       - name: Godot 4.3 и шаблоны экспорта
@@ -81,7 +83,12 @@ jobs:
 
       - name: Импорт и экспорт
         run: |
-          ./godot-bin --headless --path godot --import
+          ./godot-bin --headless --path godot --import 2>&1 | tee godot-import.log
+          ./godot-bin --headless --editor --path godot --quit 2>&1 | tee godot-parse-check.log
+          if grep -E "SCRIPT ERROR:|ERROR: Failed to load script|ERROR: Failed to create an autoload|GDExtension dynamic library not found" godot-import.log godot-parse-check.log; then
+            echo "Godot project contains script or extension errors; refusing to export APK."
+            exit 1
+          fi
           ./godot-bin --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/pilot-sim-3d.apk"
           ls -la pilot-sim-3d.apk
           # 32-битная сборка (armeabi-v7a) для старых телефонов
