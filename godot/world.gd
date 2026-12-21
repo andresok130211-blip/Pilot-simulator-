@@ -16,8 +16,6 @@ var tower_alt := 0.0
 var tower_set := false
 var cur_ll := Vector2.ZERO
 var plane_id := ""
-var beluga_door_tracks: Array[Dictionary] = []
-var beluga_door_closed := false
 var orbit := 0.0
 var tiles
 var bld
@@ -523,66 +521,14 @@ func _build_airframe_details(inst: Node3D, L: float) -> void:
 					Vector3(90, 0, 0))
 
 func _beluga_prepare(inst: Node3D) -> void:
-	beluga_door_tracks.clear()
-	beluga_door_closed = false
-	var stack: Array[Node] = [inst]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		for child in node.get_children(): stack.append(child)
-		if not node is AnimationPlayer: continue
-		var ap := node as AnimationPlayer
-		var close_clip := ""
-		var open_clip := ""
-		for anim_name in ap.get_animation_list():
-			var anim := ap.get_animation(anim_name)
-			var label := str(anim_name).to_lower()
-			var has_door := label.contains("door") or label.contains("cargo") or label.contains("nose") or label.contains("hatch")
-			for track in range(anim.get_track_count()):
-				var track_path := str(anim.track_get_path(track)).to_lower()
-				if track_path.contains("door") or track_path.contains("cargo") or track_path.contains("nose") or track_path.contains("hatch"):
-					has_door = true
-			if not has_door: continue
-			if label.contains("close") or label.contains("closed"):
-				close_clip = str(anim_name)
-			elif label.contains("open") or open_clip == "":
-				open_clip = str(anim_name)
-		if close_clip != "":
-			ap.autoplay = ""
-			ap.stop()
-			beluga_door_tracks.append({"player": ap, "clip": close_clip, "reverse": false})
-		elif open_clip != "":
-			ap.autoplay = ""
-			ap.stop()
-			beluga_door_tracks.append({"player": ap, "clip": open_clip, "reverse": true})
-	if beluga_door_tracks.is_empty():
-		push_warning("Beluga: в GLB не найден клип грузового люка; проверьте модель и её анимации.")
+	# В текущей GLB у Beluga нет AnimationPlayer и анимаций люка:
+	# носовая створка Door_3 сохранена в открытом положении прямо в исходной геометрии.
+	# Возвращаем её в закрытое положение при создании самолёта.
+	var nose_door := inst.find_child("Door_3", true, false) as Node3D
+	if nose_door != null:
+		nose_door.rotation = Vector3.ZERO
 	else:
-		# Закрываем носовой грузовой отсек сразу после добавления модели в сцену,
-		# а не ждём первого взлёта.
-		call_deferred("_beluga_apply_closed_pose")
-
-func _beluga_apply_closed_pose() -> void:
-	if plane_id != "a3st" or beluga_door_tracks.is_empty(): return
-	var applied := false
-	for track in beluga_door_tracks:
-		var ap: AnimationPlayer = track.player
-		if not is_instance_valid(ap): continue
-		var clip := str(track.clip)
-		var anim := ap.get_animation(clip)
-		if anim == null: continue
-		ap.stop()
-		ap.play(clip)
-		# Для клипа закрытия закрытое положение находится в конце;
-		# для клипа открытия — в начале.
-		ap.seek(0.0 if bool(track.reverse) else anim.length, true)
-		ap.pause()
-		applied = true
-	beluga_door_closed = applied
-
-func _beluga_cargo_tick(s: Dictionary) -> void:
-	if plane_id != "a3st" or beluga_door_closed: return
-	if bool(s.get("onGround", true)): return
-	_beluga_apply_closed_pose()
+		push_warning("Beluga: узел Door_3 не найден; носовой грузовой люк не удалось закрыть.")
 
 func build_plane(pid: String, color: Color):
 	if plane: plane.queue_free()
@@ -593,8 +539,6 @@ func build_plane(pid: String, color: Color):
 		if p.id == pid: seats = float(p.get("seats", 150))
 	var m: String = MODELS.get(pid, "A320")
 	var inst: Node3D = load("res://assets/planes/%s_nologo.glb" % m).instantiate()
-	if pid != "a3st":
-		beluga_door_tracks.clear(); beluga_door_closed = false
 	var L := model_len(m, seats, pid)
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0)
@@ -2455,7 +2399,6 @@ func update_state(s: Dictionary, delta: float):
 	var hdg: float = s.hdg
 	plane.rotation_order = EULER_ORDER_YXZ
 	plane.rotation = Vector3(float(s.theta), -deg_to_rad(hdg), -float(s.phi))
-	_beluga_cargo_tick(s)
 	plane.visible = cam_mode != 1
 	_tcas_tick(s)
 	var gp: float = clampf(float(s.get("gear", 1.0)), 0.0, 1.0)
