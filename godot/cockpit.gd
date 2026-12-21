@@ -381,7 +381,8 @@ func _mcp_window(m: Node3D, id: String, key: String, cap: String) -> void:
 func _mcp_real(m: Node3D) -> void:
 	_mcp_window(m, "1743", "spd", "СКОРОСТЬ"); _mcp_window(m, "1746", "hdg", "КУРС")
 	_mcp_window(m, "1749", "vs", "ВЕРТ.СК."); _mcp_window(m, "1752", "alt", "ВЫСОТА")
-	_bind(m, -0.119, 0.875, "knob", "spd", "", ["spd-", "spd+"])
+	# Ручка установки скорости на B787 находится левее окна IAS в оригинальной GLB.
+	_bind(m, -0.2195, 0.8939, "knob", "spd", "", ["spd-", "spd+"])
 	_bind(m, -0.01, 0.887, "knob", "hdg", "", ["hdg-", "hdg+"])
 	_bind(m, 0.111, 0.888, "knob", "alt", "", ["altd", "altu"])
 	_bind(m, -0.157, 0.882, "push", "at", "А/Т")
