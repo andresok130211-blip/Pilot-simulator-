@@ -678,17 +678,64 @@ func _meshes(n: Node) -> Array:
 	return out
 
 func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, roty := -90.0, back := Vector2.ZERO) -> void:
+	# Данные выводятся прямо на штатную поверхность дисплея исходной GLB-модели.
+	# Новую QuadMesh-панель поверх приборной доски больше не создаём.
 	if not scr.has(kind):
 		var sv := SubViewport.new(); sv.size = px; sv.render_target_update_mode = SubViewport.UPDATE_DISABLED; sv.transparent_bg = false; add_child(sv)
 		var ins := Control.new(); ins.set_script(load("res://instr.gd")); ins.set("kind", kind); sv.add_child(ins)
 		scr[kind] = {"vp": sv, "ins": ins}
-	var qm := QuadMesh.new(); qm.size = Vector2(sz, sz * (0.69 if kind == "eng" else 1.0))
-	var mi := MeshInstance3D.new(); mi.mesh = qm; mi.position = p; mi.rotation_degrees = Vector3(0, roty, 0)
-	if back != Vector2.ZERO:
-		var bq := QuadMesh.new(); bq.size = back; var bm := MeshInstance3D.new(); bm.mesh = bq; bm.position = p + Vector3(0, 0, -0.0015); bm.material_override = _mat(Color(0.02, 0.02, 0.03)); par.add_child(bm)
-	var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.albedo_texture = (scr[kind].vp as SubViewport).get_texture(); mi.material_override = mt
-	par.add_child(mi)
-	if kind == "nd": _item(mi, "scr", "ndrange", Vector3(sz * 0.5, sz * 0.5, 0.01), Vector3.ZERO)
+	var expected := Vector2(sz, sz * (0.69 if kind == "eng" else 1.0))
+	var normal_x := absf(roty) > 45.0
+	var scale_ref := maxf(expected.x, expected.y)
+	var best: MeshInstance3D = null
+	var best_score := INF
+	var best_surfaces: Array[int] = []
+	var best_local_box := AABB()
+	for node in _meshes(par):
+		var candidate := node as MeshInstance3D
+		if candidate.mesh == null or candidate.is_queued_for_deletion(): continue
+		var box := _lt(candidate, par) * candidate.get_aabb()
+		var face := Vector2(box.size.y, box.size.z) if normal_x else Vector2(box.size.x, box.size.y)
+		var thick := box.size.x if normal_x else box.size.z
+		if face.x < expected.x * 0.45 or face.x > expected.x * 1.8: continue
+		if face.y < expected.y * 0.45 or face.y > expected.y * 1.8: continue
+		if thick > scale_ref * 0.3: continue
+		var distance := box.get_center().distance_to(p)
+		if distance > scale_ref * 1.5: continue
+		var named_surfaces: Array[int] = []
+		for si in range(candidate.mesh.get_surface_count()):
+			var source := candidate.get_active_material(si)
+			var material_name := str(source.resource_name).to_lower() if source != null else ""
+			if material_name.contains("display") or material_name.contains("screen") or material_name.contains("lcd") or material_name.contains("flame"):
+				named_surfaces.append(si)
+		var usable := named_surfaces
+		if usable.is_empty() and candidate.mesh.get_surface_count() == 1:
+			usable.append(0)
+		if usable.is_empty(): continue
+		var shape_error := absf(face.x - expected.x) / expected.x + absf(face.y - expected.y) / expected.y
+		var score := distance / scale_ref + shape_error * 0.35
+		if score < best_score:
+			best = candidate
+			best_score = score
+			best_surfaces = usable
+			best_local_box = candidate.get_aabb()
+	if best == null:
+		push_warning("Cockpit display '%s': штатная поверхность экрана рядом с %s не найдена; накладной экран не создаётся." % [kind, str(p)])
+		return
+	var texture := (scr[kind].vp as SubViewport).get_texture()
+	for si in best_surfaces:
+		var source := best.get_active_material(si)
+		var display_mat := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
+		display_mat.albedo_texture = texture
+		display_mat.albedo_color = Color.WHITE
+		display_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		display_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		display_mat.roughness = 1.0
+		display_mat.metallic = 0.0
+		display_mat.emission_enabled = false
+		best.set_surface_override_material(si, display_mat)
+	if kind == "nd":
+		_item(best, "scr", "ndrange", best_local_box.size * 0.5, best_local_box.get_center())
 
 func _pilots_glb() -> void:
 	for i in range(2):
