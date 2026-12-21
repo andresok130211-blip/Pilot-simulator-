@@ -96,7 +96,6 @@ func configure(pid: String) -> void:
 	for c in root.get_children(): c.queue_free()
 	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear()
 	_build(); _flush()
-	if glb: _overhead_deco()
 
 
 # ---------- потолочная панель и боковые щитки: плотные ряды кнопок, тумблеров и ламп ----------
@@ -408,7 +407,7 @@ func _bind_lever(m: Node3D, ids: Array, act: String, label: String, base := 0.25
 	it["b0"] = pv.transform.basis; it["ang"] = 0.0
 	var l := Label3D.new(); l.text = label; l.font_size = 40; l.pixel_size = 0.0005; l.modulate = Color(1, 0.95, 0.6); l.outline_size = 10; l.outline_modulate = Color(0, 0, 0, 0.95)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.shaded = false; l.position = bb.get_center() + Vector3(0, bb.size.y * 0.5 + 0.02, 0.01); l.render_priority = 5
-	l.free()
+	m.add_child(l)
 	return it
 
 func _levers_real(m: Node3D) -> Dictionary:
@@ -543,8 +542,8 @@ func _lever3d(m: Node3D, p: Vector3, act: String, label: String, col: Color) -> 
 	var it := _item(pv, "mlever", act, Vector3(0.013, 0.02, 0.013), Vector3(0, 0.012, 0))
 	it["b0"] = pv.transform.basis; it["ang"] = 0.0; it["axis"] = Vector3(0, 0, 1)
 	var l := Label3D.new(); l.text = label; l.font_size = 40; l.pixel_size = 0.00007; l.modulate = Color(1, 0.95, 0.6); l.outline_size = 10; l.outline_modulate = Color(0, 0, 0, 0.95)
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.shaded = false; l.position = p + Vector3(0, 0.036, 0); l.render_priority = 5
-	l.free()
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.shaded = false; l.position = Vector3(0, 0.04, 0.012); l.render_priority = 5
+	pv.add_child(l)
 
 func _bind_lever_node(m: Node3D, pat: String, act: String, label: String, axis: Vector3) -> void:
 	var mi := m.find_child(pat, true, false) as MeshInstance3D
@@ -557,7 +556,7 @@ func _bind_lever_node(m: Node3D, pat: String, act: String, label: String, axis: 
 	it["b0"] = pv.transform.basis; it["ang"] = 0.0; it["axis"] = axis
 	var l := Label3D.new(); l.text = label; l.font_size = 40; l.pixel_size = 0.00007; l.modulate = Color(1, 0.95, 0.6); l.outline_size = 10; l.outline_modulate = Color(0, 0, 0, 0.95)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.shaded = false; l.position = b.get_center() + Vector3(0, 0.03, 0); l.render_priority = 5
-	l.free()
+	m.add_child(l)
 
 func _build_glb() -> void:
 	if is787:
@@ -576,13 +575,14 @@ func _build_glb() -> void:
 		var cb: AABB = (inv0 * (mi as MeshInstance3D).global_transform) * (mi as MeshInstance3D).get_aabb()
 		if cb.get_center().z > 0.3 and cb.position.z > 0.0: mi.queue_free()
 	_fcu_real(m)
-	_ap_strip(root, (m.transform * Vector3(1.115, 0.098, 0.0)), 0.9)
+	# Управление FCU привязано к штатным ручкам и кнопкам модели.
+	# Рычаг шасси добавлен только потому, что отдельного подвижного рычага в этой GLB нет.
 	_lever3d(m, Vector3(1.0, 0.003, 0.02), "gear", "ШАССИ", Color(0.9, 0.15, 0.12))
 	_bind_lever_node(m, "a random_060_cockpit*", "fl", "ЗАКРЫЛКИ", Vector3(0, 0, 1))
 	_bind_lever_node(m, "Cube_030__0", "brake", "СТОЯН.ТОРМ", Vector3(1, 0, 0))
 	_lab_on = true
-	_eng_strip(root, Vector3(-0.12, -0.30, -0.35), -35.0, 0.6)
-	_fire_pair(root, Vector3(0.16, 0.53, -0.13), 0.0, 0.9)
+	# Не перекрываем штатные органы управления дополнительными дублирующими панелями.
+	# Запуск двигателей и остальные системные команды доступны через штатные элементы HUD.
 	_lab_on = false
 	_tone_down(m)
 	for mi in _meshes(m):
