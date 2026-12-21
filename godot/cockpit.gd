@@ -1617,7 +1617,7 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 		"fl":
 			var up: bool = true
 			var inv := (it.n as Node3D).global_transform.affine_inverse()
-			up = (inv * _ray_pt(pos, it)).y > 0.04
+			up = (inv * _ray_pt(pos, it)).y > 0.0
 			hud.call("_on_act", "fl-" if up else "fl+")
 		_:
 			if act.begins_with("radioch:"):
