@@ -39,7 +39,6 @@ var _st := {}
 var _mats := {}
 var scr := {}
 # Поверхности экранов исходной GLB-кабины: не используем один и тот же полигон повторно.
-var _display_claims := {}
 var thr_lev: Array = []
 var yokes: Array = []
 var gear_lever: Node3D
@@ -96,7 +95,7 @@ func configure(pid: String) -> void:
 	geye = Vector3(-0.55, 1.18, -1.05) if is787 else Vector3(1.05, 0.115, -0.075)
 	if not look_set: tpitch = def_pitch; pitch = def_pitch
 	for c in root.get_children(): c.queue_free()
-	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear(); _display_claims.clear()
+	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear()
 	_build(); _flush()
 
 
@@ -454,14 +453,13 @@ func _build_787() -> void:
 			if str(mm.mesh.surface_get_material(k).resource_name) == "material_21": hid = true
 		if not hid and bb.get_center().y > 0.2 and bb.get_center().y < 0.5 and absf(absf(bb.get_center().x) - 0.46) < 0.2 and absf(bb.get_center().z + 0.545) < 0.06 and bb.size.length() < 0.6: hid = true
 		if hid: mm.visible = false
-	# живые экраны: PFD / ND / ND / PFD
-	var xs := [-0.575, -0.225, 0.225, 0.575]; var ks := ["pfd", "nd", "nd", "pfd"]
-	for i in range(4):
-		# Панели B787 широкоформатные: пропорции текстуры соответствуют физическому LCD.
-		_gdisplay(m, Vector3(float(xs[i]), 0.69, -2.036), 0.22, str(ks[i]), Vector2i(356, 256), 0.0, Vector2(0.31, 0.22))
-	# Размеры указаны по фактическим дисплеям в исходной модели.
-	_gdisplay(m, Vector3(0.0, 0.735, -2.036), 0.2, "eng", Vector2i(256, 176), 0.0, Vector2(0.084, 0.081))
-	_gdisplay(m, Vector3(0.0, 0.57, -2.036), 0.17, "sys", Vector2i(280, 340), 0.0, Vector2(0.100, 0.161))
+	# Подключаем приборы к шести подтверждённым LCD-мешам исходной B787 GLB.
+	_bind_model_display(m, "Object_2785", "pfd", Vector2i(356, 256))
+	_bind_model_display(m, "Object_2774", "nd", Vector2i(356, 256), true)
+	_bind_model_display(m, "Object_2777", "nd", Vector2i(356, 256), true)
+	_bind_model_display(m, "Object_2788", "pfd", Vector2i(356, 256))
+	_bind_model_display(m, "Object_2762", "eng", Vector2i(256, 248))
+	_bind_model_display(m, "Object_2729", "sys", Vector2i(210, 340))
 	if SMALL_NAME.has(cur_pid):   # табличка типа над экранами (малые самолёты)
 		_sb(m.transform * _xf(Vector3(0.0, 0.832, -2.03)), Vector3(0.16, 0.026, 0.006), Color(0.05, 0.055, 0.065))
 		_lab(m, SMALL_NAME[cur_pid], Vector3(0.0, 0.832, -2.025), 0.016, Color(0.85, 0.88, 0.92))
@@ -678,115 +676,78 @@ func _meshes(n: Node) -> Array:
 	for c in n.get_children(): out.append_array(_meshes(c))
 	return out
 
-func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, roty := -90.0, back := Vector2.ZERO) -> void:
-	# Данные выводятся прямо на штатную поверхность дисплея исходной GLB-модели.
-	# Новую QuadMesh-панель поверх приборной доски больше не создаём.
+func _screen_view(kind: String, px: Vector2i) -> SubViewport:
 	if not scr.has(kind):
-		var sv := SubViewport.new(); sv.size = px; sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED; sv.transparent_bg = false; add_child(sv)
-		var ins := Control.new(); ins.set_script(load("res://instr.gd")); ins.set("kind", kind); sv.add_child(ins)
+		var sv := SubViewport.new()
+		sv.size = px
+		sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+		sv.transparent_bg = false
+		add_child(sv)
+		var ins := Control.new()
+		ins.set_script(load("res://instr.gd"))
+		ins.set("kind", kind)
+		sv.add_child(ins)
 		scr[kind] = {"vp": sv, "ins": ins}
 	else:
-		# При смене семейства самолёта сохраняем viewport, но подгоняем его под пропорции нового дисплея.
-		var existing_vp: SubViewport = scr[kind]["vp"] as SubViewport
-		if existing_vp.size != px: existing_vp.size = px
-	# Для B787 вызывающая сторона передаёт фактический размер экрана в back;
-	# для A320 используется расчётный квадратный размер.
-	var expected := back if back != Vector2.ZERO else Vector2(sz, sz * (0.69 if kind == "eng" else 1.0))
-	var normal_x := absf(roty) > 45.0
-	var scale_ref := maxf(expected.x, expected.y)
-	var best: MeshInstance3D = null
-	var best_score := INF
-	var best_surfaces: Array[int] = []
-	var best_local_box := AABB()
-	for node in _meshes(par):
-		var candidate := node as MeshInstance3D
-		if candidate.mesh == null or candidate.is_queued_for_deletion(): continue
-		# Один MeshInstance имеет общий AABB для всех поверхностей: после привязки
-		# не пытаемся выдать другую его поверхность за соседний физический экран.
-		var node_claim := str(candidate.get_instance_id())
-		if _display_claims.has(node_claim): continue
-		var box := _lt(candidate, par) * candidate.get_aabb()
-		var face := Vector2(box.size.y, box.size.z) if normal_x else Vector2(box.size.x, box.size.y)
-		var thick := box.size.x if normal_x else box.size.z
-		if face.x < expected.x * 0.45 or face.x > expected.x * 1.8: continue
-		if face.y < expected.y * 0.45 or face.y > expected.y * 1.8: continue
-		if thick > scale_ref * 0.3: continue
-		var distance := box.get_center().distance_to(p)
-		if distance > scale_ref * 1.5: continue
-		var named_surfaces: Array[int] = []
-		for si in range(candidate.mesh.get_surface_count()):
-			var source := candidate.get_active_material(si)
-			var material_name := str(source.resource_name).to_lower() if source != null else ""
-			if material_name.contains("display") or material_name.contains("screen") or material_name.contains("lcd") or material_name.contains("flame"):
-				named_surfaces.append(si)
-		# Если GLB не подписывает материал экрана, допускаем только отдельный одно-поверхностный
-		# экранный меш. Многоповерхностные детали без названий неоднозначны — их не портим.
-		var usable: Array[int] = []
-		if named_surfaces.size() == 1:
-			usable = named_surfaces
-		elif named_surfaces.is_empty() and candidate.mesh.get_surface_count() == 1:
-			usable.append(0)
-		if usable.size() != 1 or not candidate.mesh is ArrayMesh: continue
-		# Экранная поверхность должна иметь собственную UV-развёртку.
-		# Это исключает рамку/кнопку без UV, на которую раньше мог попасть весь дисплей.
-		var surface_arrays: Array = (candidate.mesh as ArrayMesh).surface_get_arrays(usable[0])
-		var uv_data: PackedVector2Array = surface_arrays[Mesh.ARRAY_TEX_UV]
-		if uv_data.is_empty(): continue
-		var uv_min_candidate := Vector2(INF, INF)
-		var uv_max_candidate := Vector2(-INF, -INF)
-		for uv in uv_data:
-			uv_min_candidate.x = minf(uv_min_candidate.x, uv.x); uv_min_candidate.y = minf(uv_min_candidate.y, uv.y)
-			uv_max_candidate.x = maxf(uv_max_candidate.x, uv.x); uv_max_candidate.y = maxf(uv_max_candidate.y, uv.y)
-		var uv_span_candidate := uv_max_candidate - uv_min_candidate
-		# Некоторые соседние детали имеют такой же AABB, но нулевые UV.
-		# Их нельзя выбирать вместо настоящей плоскости LCD с рабочей UV-развёрткой.
-		if uv_span_candidate.x < 0.0001 or uv_span_candidate.y < 0.0001: continue
-		var shape_error := absf(face.x - expected.x) / expected.x + absf(face.y - expected.y) / expected.y
-		var score := distance / scale_ref + shape_error * 0.35
-		if score < best_score:
-			best = candidate
-			best_score = score
-			best_surfaces = usable
-			best_local_box = candidate.get_aabb()
-	if best == null:
-		push_warning("Cockpit display '%s': штатная поверхность экрана рядом с %s не найдена; накладной экран не создаётся." % [kind, str(p)])
-		return
-	var texture := (scr[kind].vp as SubViewport).get_texture()
-	for si in best_surfaces:
-		var source := best.get_active_material(si)
-		var display_mat := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
-		var arrays: Array = (best.mesh as ArrayMesh).surface_get_arrays(si)
-		var uv_data: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-		if uv_data.is_empty():
-			push_warning("Cockpit display '%s': у экранной поверхности нет UV." % kind)
-			return
-		var uv_min := Vector2(INF, INF)
-		var uv_max := Vector2(-INF, -INF)
-		for uv in uv_data:
-			uv_min.x = minf(uv_min.x, uv.x); uv_min.y = minf(uv_min.y, uv.y)
-			uv_max.x = maxf(uv_max.x, uv.x); uv_max.y = maxf(uv_max.y, uv.y)
-		var uv_size := uv_max - uv_min
-		if uv_size.x < 0.0001 or uv_size.y < 0.0001:
-			push_warning("Cockpit display '%s': некорректная UV-область." % kind)
-			return
-		# Растягиваем всю текстуру прибора ровно по UV-острову штатного LCD.
-		display_mat.uv1_scale = Vector3(1.0 / uv_size.x, 1.0 / uv_size.y, 1.0)
-		display_mat.uv1_offset = Vector3(-uv_min.x / uv_size.x, -uv_min.y / uv_size.y, 0.0)
-		display_mat.albedo_texture = texture
-		display_mat.albedo_color = Color.WHITE
-		display_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		display_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		display_mat.roughness = 1.0
-		display_mat.metallic = 0.0
-		# Мягкая подсветка самой матрицы, а не отдельная светящаяся плоскость перед ней.
-		display_mat.emission_enabled = true
-		display_mat.emission = Color(0.72, 0.82, 1.0)
-		display_mat.emission_texture = texture
-		display_mat.emission_energy_multiplier = 0.45
-		best.set_surface_override_material(si, display_mat)
-	_display_claims[str(best.get_instance_id())] = true
-	if kind == "nd":
-		_item(best, "scr", "ndrange", best_local_box.size * 0.5, best_local_box.get_center())
+		var existing_vp := scr[kind].vp as SubViewport
+		if existing_vp.size != px:
+			existing_vp.size = px
+	return scr[kind].vp as SubViewport
+
+# Привязывает показания к конкретной физической поверхности LCD внутри исходной GLB.
+# UV-остров экрана нормализуется до 0..1, чтобы viewport занимал всю матрицу дисплея.
+func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false) -> bool:
+	var mi := m.find_child(node_name, true, false) as MeshInstance3D
+	if mi == null or mi.mesh == null:
+		push_warning("Cockpit display node not found: " + node_name)
+		return false
+	if not mi.mesh is ArrayMesh:
+		push_warning("Cockpit display is not an ArrayMesh: " + node_name)
+		return false
+	var surface_index := -1
+	for si in range(mi.mesh.get_surface_count()):
+		var source := mi.get_active_material(si)
+		var material_name := str(source.resource_name).to_lower() if source != null else ""
+		if material_name.contains("main_display") or material_name.contains("side_display"):
+			surface_index = si
+			break
+	if surface_index < 0:
+		push_warning("Cockpit display material not found: " + node_name)
+		return false
+	var arrays: Array = (mi.mesh as ArrayMesh).surface_get_arrays(surface_index)
+	var uv_data: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	if uv_data.is_empty():
+		push_warning("Cockpit display UV data missing: " + node_name)
+		return false
+	var uv_min := Vector2(INF, INF)
+	var uv_max := Vector2(-INF, -INF)
+	for uv in uv_data:
+		uv_min.x = minf(uv_min.x, uv.x); uv_min.y = minf(uv_min.y, uv.y)
+		uv_max.x = maxf(uv_max.x, uv.x); uv_max.y = maxf(uv_max.y, uv.y)
+	var uv_size := uv_max - uv_min
+	if uv_size.x < 0.0001 or uv_size.y < 0.0001:
+		push_warning("Cockpit display UV range invalid: " + node_name)
+		return false
+	var screen := _screen_view(kind, px)
+	var source := mi.get_active_material(surface_index)
+	var mat := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
+	mat.uv1_scale = Vector3(1.0 / uv_size.x, 1.0 / uv_size.y, 1.0)
+	mat.uv1_offset = Vector3(-uv_min.x / uv_size.x, -uv_min.y / uv_size.y, 0.0)
+	mat.albedo_texture = screen.get_texture()
+	mat.albedo_color = Color.WHITE
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = 1.0
+	mat.metallic = 0.0
+	mat.emission_enabled = true
+	mat.emission = Color(0.72, 0.82, 1.0)
+	mat.emission_texture = screen.get_texture()
+	mat.emission_energy_multiplier = 0.45
+	mi.set_surface_override_material(surface_index, mat)
+	if clickable:
+		var a := mi.mesh.get_aabb()
+		_item(mi, "scr", "ndrange", a.size * 0.5, a.get_center())
+	return true
 
 func _pilots_glb() -> void:
 	for i in range(2):
