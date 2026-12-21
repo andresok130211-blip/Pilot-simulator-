@@ -701,7 +701,7 @@ func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2
 	if mi == null or mi.mesh == null:
 		push_warning("Cockpit display node not found: " + node_name)
 		return false
-	if not mi.mesh is ArrayMesh:
+	if not (mi.mesh is ArrayMesh):
 		push_warning("Cockpit display is not an ArrayMesh: " + node_name)
 		return false
 	var surface_index := -1
