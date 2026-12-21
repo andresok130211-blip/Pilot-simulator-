@@ -528,11 +528,11 @@ func _fcu_lab(m: Node3D, key: String, z: float, head: String) -> void:
 func _fcu_real(m: Node3D) -> void:
 	fcu_lbl.clear()
 	_fcu_lab(m, "spd", -0.028, "СКОР"); _fcu_lab(m, "hdg", -0.001, "КУРС"); _fcu_lab(m, "alt", 0.027, "ВЫС")
-	_bind_node(m, "Cube_033_main*", "knob", "spd", ["spd-", "spd+"])
-	_bind_node(m, "Cube_024_main*", "knob", "hdg", ["hdg-", "hdg+"])
-	_bind_node(m, "Cube_032_main*", "knob", "alt", ["altd", "altu"])
-	_bind_node(m, "Cube_023_main*", "push", "hdgm")
-	_bind_node(m, "Cube_022_main*", "push", "spda")
+	_bind_node(m, "Cube.033_main panel_0", "knob", "spd", ["spd-", "spd+"])
+	_bind_node(m, "Cube.024_main panel_0", "knob", "hdg", ["hdg-", "hdg+"])
+	_bind_node(m, "Cube.032_main panel_0", "knob", "alt", ["altd", "altu"])
+	_bind_node(m, "Cube.023_main panel_0", "push", "hdgm")
+	_bind_node(m, "Cube.022_main panel_0", "push", "spda")
 
 # A320: в модели нет отдельных рычагов шасси/закрылков/тормоза — делаем объёмные рычаги, которые двигаются
 func _lever3d(m: Node3D, p: Vector3, act: String, label: String, col: Color) -> void:
@@ -582,8 +582,8 @@ func _build_glb() -> void:
 	# Управление FCU привязано к штатным ручкам и кнопкам модели.
 	# Рычаг шасси добавлен только потому, что отдельного подвижного рычага в этой GLB нет.
 	_lever3d(m, Vector3(1.0, 0.003, 0.02), "gear", "ШАССИ", Color(0.9, 0.15, 0.12))
-	_bind_lever_node(m, "a random_060_cockpit*", "fl", "ЗАКРЫЛКИ", Vector3(0, 0, 1))
-	_bind_lever_node(m, "Cube_030__0", "brake", "СТОЯН.ТОРМ", Vector3(1, 0, 0))
+	_bind_lever_node(m, "a random.060_cockpit center_0", "fl", "ЗАКРЫЛКИ", Vector3(0, 0, 1))
+	_bind_lever_node(m, "Cube.030__0", "brake", "СТОЯН.ТОРМ", Vector3(1, 0, 0))
 	_lab_on = true
 	# Не перекрываем штатные органы управления дополнительными дублирующими панелями.
 	# Запуск двигателей и остальные системные команды доступны через штатные элементы HUD.
