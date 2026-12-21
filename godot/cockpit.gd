@@ -1496,7 +1496,7 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 		(mcpd["hdg"] as Label3D).text = "%03d" % (int(float(c.hdgSel)) if c.get("hdgSel") != null else int(round(float(s.hdg))))
 		(mcpd["spd"] as Label3D).text = ("%d" % int(float(c.spdSel) * 3.6)) if c.get("spdSel") != null else "АВТО"
 		(mcpd["alt"] as Label3D).text = "%d" % int(c.apAlt)
-		if mcpd.has("vs"): (mcpd["vs"] as Label3D).text = "%+d" % int(float(s.vs) * 196.85)
+		if mcpd.has("vs"): (mcpd["vs"] as Label3D).text = ("%+d" % int(c.get("vsSel", 0))) if bool(c.get("vsHold", false)) else "----"
 	# автоторможение — ручка показывает режим
 	if mcp.has("abrk"):
 		var ab: Dictionary = mcp["abrk"]
