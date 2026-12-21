@@ -589,10 +589,8 @@ func _build_glb() -> void:
 	_tone_down(m)
 	for mi in _meshes(m):
 		if String((mi as Node).name).begins_with("Cylinder_026") or String((mi as Node).name) == "Cylinder_fuselarge_0" or String((mi as Node).name).begins_with("Cylinder_002_white"): (mi as MeshInstance3D).visible = false
-	# живые экраны поверх макетных
-	var fx := 1.1294 - 0.0004
-	for it in [[-0.0911, 0.0543, "pfd", Vector2i(256, 256)], [-0.0586, 0.0543, "nd", Vector2i(256, 256)], [-0.0011, 0.0573, "eng", Vector2i(256, 176)], [-0.0011, 0.0287, "sys", Vector2i(280, 340)], [0.0564, 0.0543, "nd", Vector2i(256, 256)], [0.0889, 0.0543, "pfd", Vector2i(256, 256)]]:
-		_gdisplay(m, Vector3(fx, float(it[1]), float(it[0])), 0.0235 if it[2] != "eng" else 0.0235, str(it[2]), it[3])
+	# Оставляем встроенную текстуру приборов A320 на штатной геометрии панели.
+	# Не закрываем реальные дисплеи дополнительными экранными плоскостями.
 	_lights_in()
 	_pilots_glb()
 	_rear(1.9, 1.3, -1.0, 0.95, 0.4)
@@ -727,7 +725,12 @@ func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, r
 			usable = named_surfaces
 		elif named_surfaces.is_empty() and candidate.mesh.get_surface_count() == 1:
 			usable.append(0)
-		if usable.size() != 1: continue
+		if usable.size() != 1 or not candidate.mesh is ArrayMesh: continue
+		# Экранная поверхность должна иметь собственную UV-развёртку.
+		# Это исключает рамку/кнопку без UV, на которую раньше мог попасть весь дисплей.
+		var surface_arrays: Array = (candidate.mesh as ArrayMesh).surface_get_arrays(usable[0])
+		var uv_data: PackedVector2Array = surface_arrays[Mesh.ARRAY_TEX_UV] as PackedVector2Array
+		if uv_data.is_empty(): continue
 		var shape_error := absf(face.x - expected.x) / expected.x + absf(face.y - expected.y) / expected.y
 		var score := distance / scale_ref + shape_error * 0.35
 		if score < best_score:
@@ -742,6 +745,23 @@ func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, r
 	for si in best_surfaces:
 		var source := best.get_active_material(si)
 		var display_mat := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
+		var arrays: Array = (best.mesh as ArrayMesh).surface_get_arrays(si)
+		var uv_data: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] as PackedVector2Array
+		if uv_data.is_empty():
+			push_warning("Cockpit display '%s': у экранной поверхности нет UV." % kind)
+			return
+		var uv_min := Vector2(INF, INF)
+		var uv_max := Vector2(-INF, -INF)
+		for uv in uv_data:
+			uv_min.x = minf(uv_min.x, uv.x); uv_min.y = minf(uv_min.y, uv.y)
+			uv_max.x = maxf(uv_max.x, uv.x); uv_max.y = maxf(uv_max.y, uv.y)
+		var uv_size := uv_max - uv_min
+		if uv_size.x < 0.0001 or uv_size.y < 0.0001:
+			push_warning("Cockpit display '%s': некорректная UV-область." % kind)
+			return
+		# Растягиваем всю текстуру прибора ровно по UV-острову штатного LCD.
+		display_mat.uv1_scale = Vector3(1.0 / uv_size.x, 1.0 / uv_size.y, 1.0)
+		display_mat.uv1_offset = Vector3(-uv_min.x / uv_size.x, -uv_min.y / uv_size.y, 0.0)
 		display_mat.albedo_texture = texture
 		display_mat.albedo_color = Color.WHITE
 		display_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
