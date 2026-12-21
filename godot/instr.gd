@@ -179,15 +179,15 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	draw_circle(center, 2.8, Color(1.0, 0.84, 0.12))
 	draw_arc(center + Vector2(0, -frame.size.y * 0.37), 13, PI, TAU, 20, Color(1, 0.8, 0.2), 1.2)
 
-	# Airbus PFD: IAS в узлах, высота в футах.
-	var speed := float(s.get("ias", 0.0)) * 1.94384
-	var altitude := float(s.get("alt", 0.0)) * 3.28084
+	# Airbus PFD: скорость в км/ч, высота в метрах.
+	var speed := float(s.get("ias", 0.0)) * 3.6
+	var altitude := float(s.get("alt", 0.0))
 	var tape_y := frame.position.y
 	var tape_h := frame.size.y
 	draw_rect(Rect2(5, tape_y, 43, tape_h), Color(0.01, 0.02, 0.03))
 	draw_rect(Rect2(w - 48, tape_y, 43, tape_h), Color(0.01, 0.02, 0.03))
-	_t(Vector2(10, tape_y + 10), "KT", 9, Color(0.55, 0.8, 0.9))
-	_t(Vector2(w - 41, tape_y + 10), "FT", 9, Color(0.55, 0.8, 0.9))
+	_t(Vector2(10, tape_y + 10), "КМ/Ч", 9, Color(0.55, 0.8, 0.9))
+	_t(Vector2(w - 41, tape_y + 10), "М", 9, Color(0.55, 0.8, 0.9))
 	for k in range(-4, 5):
 		var sv := roundf(speed / 10.0) * 10.0 + float(k) * 10.0
 		var sy := center.y - (sv - speed) * 1.55
@@ -207,9 +207,9 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	_t(Vector2(8, h - 8), footer, 10, Color(0.75, 0.9, 1.0))
 	var selected_speed: Variant = c.get("spdSel", null)
 	if selected_speed != null:
-		_t(Vector2(8, h - 22), "SPD SEL %d KT" % int(float(selected_speed) * 1.94384), 10, fg)
+		_t(Vector2(8, h - 22), "СКОР. %d КМ/Ч" % int(float(selected_speed) * 3.6), 10, fg)
 	_t(Vector2(w - 108, h - 8), "M %.2f" % float(s.get("mach", 0.0)), 10, Color(0.75, 0.9, 1.0))
-	_t(Vector2(w - 106, 44), "ALT %05d FT" % int(float(c.get("apAlt", 0.0)) * 3.28084), 10, fg)
+	_t(Vector2(w - 106, 44), "ВЫС %05d М" % int(float(c.get("apAlt", 0.0))), 10, fg)
 
 # Airbus ECAM engine page: twin engine columns and compact fuel/flap/gear status.
 func _ecam_engine(sz: Vector2i) -> void:
