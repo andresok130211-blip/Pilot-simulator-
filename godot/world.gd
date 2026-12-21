@@ -576,10 +576,6 @@ func _beluga_apply_closed_pose() -> void:
 		# для клипа открытия — в начале.
 		ap.seek(0.0 if bool(track.reverse) else anim.length, true)
 		ap.pause()
-		ap.stop()
-		ap.play(clip)
-		ap.seek(0.0 if bool(track.reverse) else anim.length, true)
-		ap.pause()
 		applied = true
 	beluga_door_closed = applied
 
