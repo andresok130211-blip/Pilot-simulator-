@@ -555,24 +555,38 @@ func _beluga_prepare(inst: Node3D) -> void:
 			ap.stop()
 			beluga_door_tracks.append({"player": ap, "clip": open_clip, "reverse": true})
 	if beluga_door_tracks.is_empty():
-		push_warning("Beluga: в GLB не найден клип анимации грузового люка; автоматическое закрытие недоступно.")
+		push_warning("Beluga: в GLB не найден клип грузового люка; проверьте модель и её анимации.")
+	else:
+		# Закрываем носовой грузовой отсек сразу после добавления модели в сцену,
+		# а не ждём первого взлёта.
+		call_deferred("_beluga_apply_closed_pose")
 
-func _beluga_cargo_tick(s: Dictionary) -> void:
-	if plane_id != "a3st": return
-	if bool(s.get("onGround", true)):
-		beluga_door_closed = false
-		return
-	if beluga_door_closed: return
-	beluga_door_closed = true
+func _beluga_apply_closed_pose() -> void:
+	if plane_id != "a3st" or beluga_door_tracks.is_empty(): return
+	var applied := false
 	for track in beluga_door_tracks:
 		var ap: AnimationPlayer = track.player
 		if not is_instance_valid(ap): continue
-		if bool(track.reverse):
-			var anim := ap.get_animation(str(track.clip))
-			ap.play(str(track.clip), -1.0, -1.0, true)
-			ap.seek(anim.length, true)
-		else:
-			ap.play(str(track.clip))
+		var clip := str(track.clip)
+		var anim := ap.get_animation(clip)
+		if anim == null: continue
+		ap.stop()
+		ap.play(clip)
+		# Для клипа закрытия закрытое положение находится в конце;
+		# для клипа открытия — в начале.
+		ap.seek(0.0 if bool(track.reverse) else anim.length, true)
+		ap.pause()
+		ap.stop()
+		ap.play(clip)
+		ap.seek(0.0 if bool(track.reverse) else anim.length, true)
+		ap.pause()
+		applied = true
+	beluga_door_closed = applied
+
+func _beluga_cargo_tick(s: Dictionary) -> void:
+	if plane_id != "a3st" or beluga_door_closed: return
+	if bool(s.get("onGround", true)): return
+	_beluga_apply_closed_pose()
 
 func build_plane(pid: String, color: Color):
 	if plane: plane.queue_free()
@@ -583,14 +597,14 @@ func build_plane(pid: String, color: Color):
 		if p.id == pid: seats = float(p.get("seats", 150))
 	var m: String = MODELS.get(pid, "A320")
 	var inst: Node3D = load("res://assets/planes/%s_nologo.glb" % m).instantiate()
-	if pid == "a3st": _beluga_prepare(inst)
-	else:
+	if pid != "a3st":
 		beluga_door_tracks.clear(); beluga_door_closed = false
 	var L := model_len(m, seats, pid)
 	var k: float = L / float(MODEL_LEN[m])
 	inst.scale = Vector3.ONE * k; inst.rotation_degrees = Vector3(0, MODEL_YAW, 0)
 	inst.position.y = _baked_dy(m, k, L)
 	plane.add_child(inst)
+	if pid == "a3st": _beluga_prepare(inst)
 	var liv := liv_get(pid)
 	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--liv="): liv = ua.substr(6)
 	_polish_plane(inst, liv)
@@ -1755,7 +1769,13 @@ func set_airports(aps: Array, route_brg: float):
 	for a in airports: a.node.queue_free()
 	light_mats.clear(); pools.clear()
 	airports.clear(); brg = route_brg
+	var seen_airport_ids: Dictionary = {}
 	for a in aps:
+		var airport_id := str(a.get("id", ""))
+		if airport_id != "" and seen_airport_ids.has(airport_id):
+			continue
+		if airport_id != "":
+			seen_airport_ids[airport_id] = true
 		var n := Node3D.new(); add_child(n)
 		if str(a.id) == "XIA":
 			_xia_airport(n, a, route_brg)
