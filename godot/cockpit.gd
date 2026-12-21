@@ -528,11 +528,9 @@ func _fcu_lab(m: Node3D, key: String, z: float, head: String) -> void:
 func _fcu_real(m: Node3D) -> void:
 	fcu_lbl.clear()
 	_fcu_lab(m, "spd", -0.028, "СКОР"); _fcu_lab(m, "hdg", -0.001, "КУРС"); _fcu_lab(m, "alt", 0.027, "ВЫС")
-	_bind_node(m, "Cube.033_main panel_0", "knob", "spd", ["spd-", "spd+"])
-	# Cube.024 — это штатная поверхность центрального дисплея, не ручка курса.
-	_bind_node(m, "Cube.032_main panel_0", "knob", "alt", ["altd", "altu"])
-	# Cube.023 — второй штатный центральный дисплей, не кнопка HDG.
-	_bind_node(m, "Cube.022_main panel_0", "push", "spda")
+	# Cube.022, Cube.032 и Cube.033 — поверхности панели/дисплеев,
+	# а не органы управления. Не перепривязываем их к FCU: это ломает исходную геометрию.
+	# Реальные FCU-ручки будут подключаться только после проверки их отдельных mesh-узлов.
 
 # A320: в модели нет отдельных рычагов шасси/закрылков/тормоза — делаем объёмные рычаги, которые двигаются
 func _lever3d(m: Node3D, p: Vector3, act: String, label: String, col: Color) -> void:
