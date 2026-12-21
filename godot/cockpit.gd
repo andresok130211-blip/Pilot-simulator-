@@ -459,8 +459,9 @@ func _build_787() -> void:
 	for i in range(4):
 		# Панели B787 широкоформатные: пропорции текстуры соответствуют физическому LCD.
 		_gdisplay(m, Vector3(float(xs[i]), 0.69, -2.036), 0.22, str(ks[i]), Vector2i(356, 256), 0.0, Vector2(0.31, 0.22))
-	_gdisplay(m, Vector3(0.0, 0.735, -2.036), 0.2, "eng", Vector2i(256, 176), 0.0, Vector2(0.22, 0.16))
-	_gdisplay(m, Vector3(0.0, 0.57, -2.036), 0.17, "sys", Vector2i(280, 340), 0.0, Vector2(0.19, 0.19))
+	# Размеры указаны по фактическим дисплеям в исходной модели.
+	_gdisplay(m, Vector3(0.0, 0.735, -2.036), 0.2, "eng", Vector2i(256, 176), 0.0, Vector2(0.084, 0.081))
+	_gdisplay(m, Vector3(0.0, 0.57, -2.036), 0.17, "sys", Vector2i(280, 340), 0.0, Vector2(0.100, 0.161))
 	if SMALL_NAME.has(cur_pid):   # табличка типа над экранами (малые самолёты)
 		_sb(m.transform * _xf(Vector3(0.0, 0.832, -2.03)), Vector3(0.16, 0.026, 0.006), Color(0.05, 0.055, 0.065))
 		_lab(m, SMALL_NAME[cur_pid], Vector3(0.0, 0.832, -2.025), 0.016, Color(0.85, 0.88, 0.92))
@@ -729,7 +730,7 @@ func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, r
 		# Экранная поверхность должна иметь собственную UV-развёртку.
 		# Это исключает рамку/кнопку без UV, на которую раньше мог попасть весь дисплей.
 		var surface_arrays: Array = (candidate.mesh as ArrayMesh).surface_get_arrays(usable[0])
-		var uv_data: PackedVector2Array = surface_arrays[Mesh.ARRAY_TEX_UV] as PackedVector2Array
+		var uv_data: PackedVector2Array = surface_arrays[Mesh.ARRAY_TEX_UV]
 		if uv_data.is_empty(): continue
 		var shape_error := absf(face.x - expected.x) / expected.x + absf(face.y - expected.y) / expected.y
 		var score := distance / scale_ref + shape_error * 0.35
@@ -746,7 +747,7 @@ func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, r
 		var source := best.get_active_material(si)
 		var display_mat := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
 		var arrays: Array = (best.mesh as ArrayMesh).surface_get_arrays(si)
-		var uv_data: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] as PackedVector2Array
+		var uv_data: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 		if uv_data.is_empty():
 			push_warning("Cockpit display '%s': у экранной поверхности нет UV." % kind)
 			return
