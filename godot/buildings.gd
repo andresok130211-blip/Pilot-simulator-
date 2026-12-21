@@ -110,8 +110,9 @@ static func lat_c(cy: int) -> float:
 	return (float(cy) + 0.5) * STEP
 
 func _process(dt: float) -> void:
-	var budget := 50
-	if boot_t > 0.0: boot_t -= dt; budget = 140
+	# Spread procedural mesh creation across frames to avoid CPU spikes on mobile.
+	var budget := 8
+	if boot_t > 0.0: boot_t -= dt; budget = 14
 	_grow(dt)
 	while budget > 0 and not jobs.is_empty():
 		var j: Dictionary = jobs[0]
