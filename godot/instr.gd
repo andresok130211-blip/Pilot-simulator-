@@ -169,6 +169,7 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	])
 	for poly in Geometry2D.intersect_polygons(frame_poly, rotated_ground):
 		draw_colored_polygon(poly, Color(0.43, 0.30, 0.18))
+	draw_line(center + Vector2(-frame.size.x, offset).rotated(-roll), center + Vector2(frame.size.x, offset).rotated(-roll), Color(0.94, 0.91, 0.82), 1.4)
 	for d in [-20, -10, -5, 5, 10, 20]:
 		var yy := offset - float(d) * 2.2
 		var half := 18.0 if abs(d) == 5 else 13.0
@@ -185,6 +186,8 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	var tape_h := frame.size.y
 	draw_rect(Rect2(5, tape_y, 43, tape_h), Color(0.01, 0.02, 0.03))
 	draw_rect(Rect2(w - 48, tape_y, 43, tape_h), Color(0.01, 0.02, 0.03))
+	_t(Vector2(10, tape_y + 10), "KT", 9, Color(0.55, 0.8, 0.9))
+	_t(Vector2(w - 41, tape_y + 10), "FT", 9, Color(0.55, 0.8, 0.9))
 	for k in range(-4, 5):
 		var sv := roundf(speed / 10.0) * 10.0 + float(k) * 10.0
 		var sy := center.y - (sv - speed) * 1.55
