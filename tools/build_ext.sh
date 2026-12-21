@@ -18,5 +18,4 @@ else
   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGODOTCPP_TARGET=editor -DJSVM_SUFFIX=linux.x86_64
   ninja -C build
   nm -D ../bin/libjsvm.linux.x86_64.so | grep -q "jsvm_library_init"
-  ninja -C build
 fi
