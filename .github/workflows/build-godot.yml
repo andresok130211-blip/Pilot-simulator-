@@ -81,7 +81,7 @@ jobs:
 
       - name: Импорт и экспорт
         run: |
-          ./godot-bin --headless --path godot --import || true
+          ./godot-bin --headless --path godot --import
           ./godot-bin --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/pilot-sim-3d.apk"
           ls -la pilot-sim-3d.apk
           # 32-битная сборка (armeabi-v7a) для старых телефонов
