@@ -329,6 +329,7 @@ func _check_update() -> void:
 		if n > mine:
 			menu.upd_num = n; menu.upd_url = "https://github.com/andresok130211-blip/Pilot-simulator-/releases/tag/" + tag
 			if menu.scr == "hub" and menu.root != null: menu._render()
+	)
 	hr.request("https://api.github.com/repos/andresok130211-blip/Pilot-simulator-/releases/tags/" + tag, ["User-Agent: PilotSim"])
 var atc_voice_id := ""
 func _atc_voice(s: Dictionary) -> void:
