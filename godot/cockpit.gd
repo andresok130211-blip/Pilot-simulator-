@@ -1447,7 +1447,10 @@ func _mcp(s: Dictionary, c: Dictionary) -> void:
 	(mcp["SPD"] as Label3D).text = "%03d" % int(round(float(c.spdSel) * 3.6)) if c.get("spdSel") != null else "---"
 	(mcp["HDG"] as Label3D).text = "%03d" % int(round(float(c.hdgSel))) if c.get("hdgSel") != null else "%03d" % int(round(float(s.hdg)))
 	(mcp["ALT"] as Label3D).text = "%05d" % int(round(float(c.apAlt)))
-	(mcp["V/S"] as Label3D).text = "%+04d" % int(round(float(s.vs) * 60.0)) if c.apOn else "----"
+	# Если выбран режим V/S, показываем заданную вертикальную скорость в м/мин.
+	# В симуляторе уставка хранится в ft/min, поэтому переводим её в метры.
+	var vs_display := float(c.get("vsSel", 0.0)) * 0.3048 if c.get("vsHold", false) else float(s.vs) * 60.0
+	(mcp["V/S"] as Label3D).text = "%+04d" % int(round(vs_display)) if c.apOn else "----"
 	var tm := Time.get_ticks_msec() / 1000
 	(mcp["clk"] as Label3D).text = "%02d:%02d:%02d" % [(tm / 3600) % 24, (tm / 60) % 60, tm % 60]
 
