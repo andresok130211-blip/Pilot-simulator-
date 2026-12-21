@@ -152,7 +152,7 @@ func _traffic_build() -> void:
 			traffic.append({"n": n, "r": 5500.0 + j * 1500.0, "v": 85.0 + j * 15.0, "ph": float(k * 2 + j) * 1.7, "cx": float(a.len) * 0.5, "cz": 0.0, "dir": 1.0 if j == 0 else -1.0})
 		k += 1
 func _traffic_tick(t: float) -> void:
-	if quality < 2: return
+	if quality < 3: return
 	_traffic_build()
 	for tr in traffic:
 		var n: Node3D = tr.n
@@ -2413,7 +2413,8 @@ func update_state(s: Dictionary, delta: float):
 	tiles.update_pos(lon, lat)
 	dem.update_pos(lon, lat)
 	_tc_n += 1
-	if tcpu != null and not bool(s.onGround) and (_tc_n % 3 == 0 or float(s.h) < 600.0):
+	# CPU terrain sampling is expensive on mobile; keep it at 1/4 frame even near the runway.
+	if tcpu != null and not bool(s.onGround) and _tc_n % 4 == 0:
 		var hr := deg_to_rad(float(s.hdg)); var cl := cos(deg_to_rad(lat))
 		var tt: Array = [snappedf(tcpu.height(lon, lat), 0.1)]
 		for kk in [1200.0, 2600.0, 4500.0]:
