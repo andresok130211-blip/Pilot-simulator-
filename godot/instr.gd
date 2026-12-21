@@ -178,8 +178,9 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	draw_circle(center, 2.8, Color(1.0, 0.84, 0.12))
 	draw_arc(center + Vector2(0, -frame.size.y * 0.37), 13, PI, TAU, 20, Color(1, 0.8, 0.2), 1.2)
 
-	var speed := float(s.get("ias", 0.0)) * 3.6
-	var altitude := float(s.get("alt", 0.0))
+	# Airbus PFD: IAS в узлах, высота в футах.
+	var speed := float(s.get("ias", 0.0)) * 1.94384
+	var altitude := float(s.get("alt", 0.0)) * 3.28084
 	var tape_y := frame.position.y
 	var tape_h := frame.size.y
 	draw_rect(Rect2(5, tape_y, 43, tape_h), Color(0.01, 0.02, 0.03))
@@ -190,8 +191,8 @@ func _pfd_airbus(sz: Vector2i) -> void:
 		if sy > tape_y + 4 and sy < tape_y + tape_h - 4 and sv >= 0:
 			draw_line(Vector2(39, sy), Vector2(45, sy), Color.WHITE, 1.0)
 			_t(Vector2(7, sy + 4), "%d" % int(sv), 10, Color(0.9, 0.95, 1))
-		var av := roundf(altitude / 50.0) * 50.0 + float(k) * 50.0
-		var ay := center.y - (av - altitude) * 0.48
+		var av := roundf(altitude / 100.0) * 100.0 + float(k) * 100.0
+		var ay := center.y - (av - altitude) * 0.15
 		if ay > tape_y + 4 and ay < tape_y + tape_h - 4:
 			draw_line(Vector2(w - 47, ay), Vector2(w - 41, ay), Color.WHITE, 1.0)
 			_t(Vector2(w - 39, ay + 4), "%d" % int(av), 10, Color(0.9, 0.95, 1))
@@ -199,12 +200,13 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	draw_rect(Rect2(w - 48, center.y - 10, 44, 20), Color(0.0, 0.0, 0.0, 0.95))
 	_t(Vector2(8, center.y + 4), "%d" % int(speed), 11, fg)
 	_t(Vector2(w - 45, center.y + 4), "%d" % int(altitude), 11, fg)
-	var footer := "HDG %03d°   V/S %+d" % [int(float(s.get("hdg", 0.0))), int(float(s.get("vs", 0.0)) * 196.85)]
-	_t(Vector2(8, h - 8), footer, 11, Color(0.75, 0.9, 1.0))
+	var footer := "HDG %03d°   V/S %+d FPM" % [int(float(s.get("hdg", 0.0))), int(float(s.get("vs", 0.0)) * 196.85)]
+	_t(Vector2(8, h - 8), footer, 10, Color(0.75, 0.9, 1.0))
 	var selected_speed: Variant = c.get("spdSel", null)
 	if selected_speed != null:
-		_t(Vector2(8, h - 22), "SPEED %d" % int(float(selected_speed) * 3.6), 10, fg)
-	_t(Vector2(w - 84, h - 8), "M %.2f" % float(s.get("mach", 0.0)), 11, Color(0.75, 0.9, 1.0))
+		_t(Vector2(8, h - 22), "SPD SEL %d KT" % int(float(selected_speed) * 1.94384), 10, fg)
+	_t(Vector2(w - 108, h - 8), "M %.2f" % float(s.get("mach", 0.0)), 10, Color(0.75, 0.9, 1.0))
+	_t(Vector2(w - 106, 44), "ALT %05d FT" % int(float(c.get("apAlt", 0.0)) * 3.28084), 10, fg)
 
 # Airbus ECAM engine page: twin engine columns and compact fuel/flap/gear status.
 func _ecam_engine(sz: Vector2i) -> void:
@@ -247,7 +249,7 @@ func _systems(sz: Vector2i, heading := "AIRCRAFT SYSTEMS") -> void:
 		["FLAPS", str(s.get("flapName", "0")) , Color(0.8, 0.9, 1)],
 		["PARK BRAKE", "SET" if c.get("brake", false) else "RELEASED", Color(1, 0.78, 0.25) if c.get("brake", false) else Color(0.35, 1, 0.55)],
 		["AUTOPILOT", "ON" if c.get("apOn", false) else "OFF", Color(0.35, 1, 0.55) if c.get("apOn", false) else Color(0.7, 0.75, 0.8)],
-		["AUTO THROTTLE", "ON" if c.get("atOn", false) else "OFF", Color(0.35, 1, 0.55) if c.get("atOn", false) else Color(0.7, 0.75, 0.8)],
+		["AUTO THRUST" if heading == "ECAM STATUS" else "AUTO THROTTLE", "ON" if c.get("atOn", false) else "OFF", Color(0.35, 1, 0.55) if c.get("atOn", false) else Color(0.7, 0.75, 0.8)],
 		["APPROACH", "ARMED" if c.get("appr", false) else "OFF", Color(0.35, 1, 0.55) if c.get("appr", false) else Color(0.7, 0.75, 0.8)],
 		["FUEL", "%d kg" % int(float(s.get("fuel", 0.0))), Color(0.4, 1, 0.6)]
 	]
