@@ -132,7 +132,14 @@ func set_viewer(on: bool) -> void:
 	(ckbar.get_child(ckbar.get_child_count() - 1) as Button).text = "ВЫХОД" if on else "ПАУЗА"
 	for n in [info, hint, alert, log_l, evbox, get_node("link"), get_node("start")]: n.visible = not on
 	if on:
-		var t := _lbl(24); t.name = "view_t"; t.position = Vector2(20, 12); t.text = "ОСМОТР САМОЛЁТА — ВИД: двигайте пальцем; кабина: нажимайте тумблеры"; add_child(t)
+		var t := _lbl(18)
+		t.name = "view_t"
+		t.position = Vector2(16, 10)
+		t.custom_minimum_size = Vector2(900, 34)
+		t.clip_text = true
+		t.add_theme_font_size_override("font_size", 18)
+		t.text = "ОСМОТР • двигайте пальцем для обзора; нажимайте элементы кабины"
+		add_child(t)
 		svcbar = VBoxContainer.new(); svcbar.add_theme_constant_override("separation", 4); svcbar.position = Vector2(14, 64); add_child(svcbar)
 		var ht := _lbl(16); ht.text = "НАЗЕМНЫЕ СЛУЖБЫ"; svcbar.add_child(ht)
 		for it in [["jet", "Телетрап"], ["fuel", "Топливозаправщик"], ["cat", "Кейтеринг"], ["tug", "Буксировщик / пушбэк"], ["walk", "Обход самолёта"]]:
