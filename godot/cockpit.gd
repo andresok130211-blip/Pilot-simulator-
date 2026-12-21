@@ -1535,7 +1535,7 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 		# B787 MCP windows: simulator speed is stored in m/s; display km/h and metres.
 		(mcpd["spd"] as Label3D).text = ("%d" % int(round(float(c.spdSel) * 3.6))) if c.get("spdSel") != null else "АВТО"
 		(mcpd["alt"] as Label3D).text = "%d" % int(round(float(c.apAlt)))
-		if mcpd.has("vs"): (mcpd["vs"] as Label3D).text = ("%+d" % int(c.get("vsSel", 0))) if bool(c.get("vsHold", false)) else "----"
+		if mcpd.has("vs"): (mcpd["vs"] as Label3D).text = ("%+d" % int(round(float(c.get("vsSel", 0.0)) * 0.3048))) if bool(c.get("vsHold", false)) else "----"
 	# автоторможение — ручка показывает режим
 	if mcp.has("abrk"):
 		var ab: Dictionary = mcp["abrk"]
