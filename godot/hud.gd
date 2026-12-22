@@ -132,6 +132,7 @@ func _lamp(k: String) -> void:
 
 func set_viewer(on: bool) -> void:
 	viewer = on
+	if on and checklist_panel != null and is_instance_valid(checklist_panel): checklist_panel.visible = false
 	pads.visible = not on
 	for k2 in ["c_warp"]: btn[k2].visible = not on
 	if lightp: lightp.visible = false
@@ -156,6 +157,7 @@ func set_viewer(on: bool) -> void:
 
 func boarding(left: float):
 	var on := left > 0.0
+	if on and checklist_panel != null and is_instance_valid(checklist_panel): checklist_panel.visible = false
 	var l = get_node_or_null("board_l")
 	if l == null:
 		l = _lbl(34); l.name = "board_l"; l.position = Vector2(200, 130); add_child(l)
@@ -335,6 +337,7 @@ func _refresh_checklist_progress() -> void:
 	checklist_progress_label.text = "Выполнено: %d из %d" % [completed, checklist_buttons.size()]
 
 func reset_checklist() -> void:
+	if checklist_panel != null and is_instance_valid(checklist_panel): checklist_panel.visible = false
 	checklist_state.clear()
 	for key in checklist_buttons:
 		var button := checklist_buttons[key] as Button
