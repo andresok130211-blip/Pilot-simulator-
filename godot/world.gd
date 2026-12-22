@@ -532,6 +532,8 @@ func _beluga_prepare(inst: Node3D) -> void:
 
 func build_plane(pid: String, color: Color):
 	if plane: plane.queue_free()
+	gear_failure_fx = null
+	gear_failure_started = false
 	plane_id = pid
 	plane = Node3D.new(); add_child(plane)
 	var seats := 150.0
@@ -2607,6 +2609,34 @@ func _dmg_tick(s: Dictionary) -> void:
 var crashfx: Node3D = null
 var crash_shake := 0.0
 var crash_boom := false
+var gear_failure_fx: Node3D = null
+var gear_failure_started := false
+
+func _gear_failure_check(s: Dictionary) -> void:
+	var fxd: Dictionary = s.get("fx", {})
+	var slide := float(fxd.get("slide", 0.0))
+	var on_ground := bool(s.get("onGround", false))
+	var speed := float(s.get("v", 0.0))
+	if gear_failure_started:
+		if gear_failure_fx != null and is_instance_valid(gear_failure_fx):
+			crash_shake = maxf(crash_shake, float(gear_failure_fx.shake))
+		return
+	if slide < 0.5 or not on_ground or speed < 8.0:
+		return
+	var result = s.get("res", null)
+	if bool(s.get("done", false)) and result is Dictionary and str(result.get("kind", "")) == "crash":
+		return
+	gear_failure_started = true
+	cam_mode = 0
+	orbit_d = 2.2
+	orbit_up = 0.7
+	gear_failure_fx = (load("res://gear_failure_fx.gd") as GDScript).new()
+	plane.add_child(gear_failure_fx)
+	var side := float(fxd.get("g1", 1.0))
+	gear_failure_fx.start(side, speed, board_L)
+	crash_shake = 0.45
+	crash_boom = true
+
 func _crash_check(s: Dictionary) -> void:
 	var res = s.get("res", null)
 	var is_crash: bool = bool(s.get("done", false)) and res is Dictionary and str((res as Dictionary).get("kind", "")) == "crash"
@@ -2622,6 +2652,7 @@ func _crash_check(s: Dictionary) -> void:
 
 func update_state(s: Dictionary, delta: float):
 	_crash_check(s)
+	_gear_failure_check(s)
 	_fighters_tick(s, delta)
 	_weather_fx(s)
 	_movers_tick(Time.get_ticks_msec() / 1000.0)
