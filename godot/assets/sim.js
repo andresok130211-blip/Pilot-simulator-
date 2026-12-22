@@ -2005,7 +2005,7 @@ class Flight {
     this.thrAct = 0; this.thrA = [0, 0]; this.Ti = [0, 0]; this.gearPos = 1; this.flapAct = 2;
     this.onGround = true; this.airborneOnce = false;
     this.time = 0; this.simTime = 0; this.acc = 0;
-    this.c = { stick: 0, thr: 0, gear: true, flaps: 2, brake: true, spoiler: 0, rev: false, abrk: 0, split: false, t1: 0, t2: 0, apOn: false, apAlt: 1500, vsHold: false, vsSel: 0, appr: false, atOn: false, warp: 1, roll: 0, nav: true, hdgM: false, hdgSel: null, spdSel: null, qnh: null, rud: 0, rudUse: !!o.rudUse };
+    this.c = { stick: 0, thr: 0, gear: true, flaps: 2, brake: true, spoiler: 0, rev: false, abrk: 0, split: false, t1: 0, t2: 0, apOn: false, fdOn: false, apAlt: 1500, vsHold: false, vsSel: 0, appr: false, atOn: false, warp: 1, roll: 0, nav: true, hdgM: false, hdgSel: null, spdSel: null, qnh: null, rud: 0, rudUse: !!o.rudUse };
     this.apprCap = false; this.vsCmdS = 0; this.gHold = null;
     this.td = null; this.done = false; this.result = null;
     this.warnings = new Set(); this.incidents = []; this.msgs = []; this.track = []; this.marks = []; this._rec = -9; this.radio = []; this.atcDone = {}; this.trf = []; this.hold = null; this.trfId = 0; this.clrTo = true; this.trfPlan = {};
@@ -3718,6 +3718,7 @@ function sim_act(a) {
     case 'brake': c.brake = !c.brake; break;
     case 'spoiler': c.spoiler = Number(c.spoiler || 0) > 0.5 ? 0 : 1; break;
     case 'anti': f.fx.anti = !f.fx.anti; break;
+    case 'fd': c.fdOn = !c.fdOn; break;
     case 'ap': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } c.apOn = !c.apOn; c.vsHold = false; c.vsSel = 0; if (c.apOn) { c.apAlt = Math.max(300, Math.round(f.h / 100) * 100); } else { c.appr = false; c.hdgM = false; } break;
     case 'at': if (f.atLock > 0) { f.msg('Автомат тяги неисправен'); break; } c.atOn = !c.atOn; break;
     case 'appr': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } if (!c.apOn && !f.onGround) { c.apOn = true; c.atOn = true; } c.appr = !c.appr; if (c.appr) { c.nav = true; c.hdgM = false; c.spdSel = null; c.vsHold = false; c.vsSel = 0; } else f.apprCap = false; break;
@@ -3770,7 +3771,7 @@ function sim_state() {
     psi: f.psi, phi: f.phi, theta: f.theta, gamma: f.gamma, v: f.v, ias: f.ias, vs: f.vs, mach: f.mach,
     push: f.push && !f.push.done ? 1 : 0, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
     onGround: f.onGround, air: f.airborneOnce, fuel: f.fuel, mass: f.mass, vr: f.vr, v1: f.v1, v2: f.v2,
-    c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, atOn: c.atOn, apAlt: c.apAlt, vsHold: !!c.vsHold, vsSel: c.vsSel || 0, appr: c.appr, nav: c.nav, hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, qnh: c.qnh, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, spoiler: c.spoiler || 0, steer: f.steerAng || 0 },
+    c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, fdOn: !!c.fdOn, atOn: c.atOn, apAlt: c.apAlt, vsHold: !!c.vsHold, vsSel: c.vsSel || 0, appr: c.appr, nav: c.nav, hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, qnh: c.qnh, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, spoiler: c.spoiler || 0, steer: f.steerAng || 0 },
     warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text), hint: f.assist.hints && !f.done ? f.hint() : '',
     tut: { cold: !!f.cold, clr: !!f.clrTo, lined: !!f.lined, gate: !!(f.gate && f.gate.done), td: !!f.td, tx: !!f.taxiOps, hold: !!f.hold, vec: !!f.vecLeg, tod: Math.round(f.todDist ? f.todDist() : 0) },
     fx: { anti: !!f.fx.anti, turb: f.fx.turb || 0, flash: f.fx.flash || 0, g1: f.fx.gearOne || 0, tire: f.fx.tire || 0, slide: f.fx.slide || 0, icp: f.fx.icp ? { a: f.fx.icp.a, lv: f.fx.icp.lv, hj: f.fx.icp.hj || 0 } : null },

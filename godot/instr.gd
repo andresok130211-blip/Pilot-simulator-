@@ -5,6 +5,7 @@ var mode := 0
 var cockpit := false
 var kind := ""      # экран кабины: pfd / nd / eng / sys / stby / mcdu
 var nd_mode := 0
+var ecam_page := "STS"
 var airbus := false  # Airbus использует отдельную компоновку PFD/ECAM
 var panel := false   # отрисовка приборной панели в текстуру 3D-кабины
 var font: Font
@@ -133,6 +134,7 @@ func _screen():
 			else:
 				_eicas(Vector2(48, 24)); _t(Vector2(52, 12), "ENGINE / EICAS", 13, Color(0.7, 0.85, 1))
 		"sys": _systems(sz, "ECAM STATUS" if airbus else "AIRCRAFT SYSTEMS")
+		"ecam": _ecam_selected(sz)
 
 
 # Airbus PFD: раздельные шкалы скорости/высоты, FMA и прямоугольное окно горизонта.
@@ -153,7 +155,7 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	var actual_qnh := float(weather.get("qnh", 1013.25))
 	var selected_qnh := actual_qnh if c.get("qnh", null) == null else float(c.qnh)
 	var qnh_text := "STD" if absf(selected_qnh - 1013.25) < 0.1 else "QNH %d" % int(round(selected_qnh))
-	_t(Vector2(w * 0.75 + 3, 21), ("AP1" if bool(c.get("apOn", false)) else "FD") + " " + qnh_text, 9, fg)
+	_t(Vector2(w * 0.75 + 3, 21), ("AP1" if bool(c.get("apOn", false)) else ("FD" if bool(c.get("fdOn", false)) else "FD OFF")) + " " + qnh_text, 9, fg)
 
 	var frame := Rect2(54, 38, w - 108, h - 83)
 	draw_rect(frame, Color(0.03, 0.04, 0.06))
@@ -222,6 +224,57 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	_t(Vector2(w - 108, h - 8), "M %.2f" % float(s.get("mach", 0.0)), 10, Color(0.75, 0.9, 1.0))
 	_t(Vector2(w - 106, 44), "ВЫС %05d М" % int(float(c.get("apAlt", 0.0))), 10, fg)
 
+func _ecam_selected(sz: Vector2i) -> void:
+	match ecam_page:
+		"ENG": _ecam_engine(sz)
+		"STS", "ALL": _systems(sz, "ECAM STATUS" if ecam_page == "STS" else "ECAM ALL / AVAILABLE DATA")
+		"FUEL": _ecam_fuel(sz)
+		"WHEEL": _ecam_wheel(sz)
+		"F/CTL": _ecam_fctl(sz)
+		_: _ecam_unavailable(sz, ecam_page)
+
+func _ecam_unavailable(sz: Vector2i, page: String) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	_t(Vector2(10, 20), "ECAM " + page, 15, Color(0.7, 0.85, 1.0))
+	draw_line(Vector2(8, 28), Vector2(sz.x - 8, 28), Color(0.25, 0.32, 0.36), 1.0)
+	_t(Vector2(12, 72), "SYSTEM NOT SIMULATED", 16, Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 101), "Эта система пока не реализована", 12, Color(0.82, 0.86, 0.9))
+	_t(Vector2(12, 129), "Показания не подменяются условными значениями", 10, Color(0.6, 0.68, 0.74))
+
+func _ecam_fuel(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	_t(Vector2(10, 20), "FUEL", 15, Color(0.55, 1.0, 0.65))
+	var total := float(s.get("fuel", 0.0))
+	var w := float(sz.x)
+	_t(Vector2(12, 57), "TOTAL FUEL", 12, Color(0.75, 0.85, 0.9))
+	_t(Vector2(12, 91), "%d KG" % int(round(total)), 25, Color(0.45, 1.0, 0.62))
+	_t(Vector2(12, 132), "ENGINE 1", 11, Color(0.75, 0.85, 0.9))
+	_t(Vector2(w * 0.55, 132), "ENGINE 2", 11, Color(0.75, 0.85, 0.9))
+	_t(Vector2(12, 158), "RUN" if int(s.eng[0]) == 1 else "OFF", 14, Color(0.45, 1.0, 0.62) if int(s.eng[0]) == 1 else Color(1.0, 0.45, 0.3))
+	_t(Vector2(w * 0.55, 158), "RUN" if int(s.eng[1]) == 1 else "OFF", 14, Color(0.45, 1.0, 0.62) if int(s.eng[1]) == 1 else Color(1.0, 0.45, 0.3))
+	_t(Vector2(12, 207), "FUEL QUANTITY IS MODELLED AS A SINGLE TOTAL", 9, Color(0.65, 0.72, 0.78))
+
+func _ecam_wheel(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	var c: Dictionary = s.get("c", {})
+	_t(Vector2(10, 20), "WHEEL", 15, Color(0.55, 1.0, 0.65))
+	var gear_pos := float(s.get("gear", 0.0))
+	_t(Vector2(12, 61), "LANDING GEAR", 12, Color(0.75, 0.85, 0.9))
+	_t(Vector2(12, 92), "DOWN" if gear_pos > 0.98 else ("MOVING" if gear_pos > 0.02 else "UP"), 22, Color(0.45, 1.0, 0.62) if gear_pos > 0.98 else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 131), "GROUND SPEED  %d KM/H" % int(round(float(s.get("v", 0.0)) * 3.6)), 13, Color(0.8, 0.9, 1.0))
+	_t(Vector2(12, 161), "BRAKE  " + ("SET" if bool(c.get("brake", false)) else "RELEASED"), 13, Color(1.0, 0.78, 0.25) if bool(c.get("brake", false)) else Color(0.45, 1.0, 0.62))
+	_t(Vector2(12, 190), "SPEEDBRAKE  %s" % ("EXTENDED" if float(c.get("spoiler", 0.0)) > 0.5 else "RETRACTED"), 12, Color(0.8, 0.9, 1.0))
+
+func _ecam_fctl(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	var c: Dictionary = s.get("c", {})
+	_t(Vector2(10, 20), "F/CTL", 15, Color(0.55, 1.0, 0.65))
+	_t(Vector2(12, 57), "PITCH  %+.1f°" % rad_to_deg(float(s.get("theta", 0.0))), 13, Color(0.8, 0.9, 1.0))
+	_t(Vector2(12, 85), "ROLL   %+.1f°" % rad_to_deg(float(s.get("phi", 0.0))), 13, Color(0.8, 0.9, 1.0))
+	_t(Vector2(12, 113), "RUDDER %+.2f" % float(c.get("rud", 0.0)), 13, Color(0.8, 0.9, 1.0))
+	_t(Vector2(12, 146), "FLAPS  " + str(s.get("flapName", "0")), 13, Color(0.8, 0.9, 1.0))
+	_t(Vector2(12, 174), "GEAR   " + ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else "UP / MOVING"), 13, Color(0.8, 0.9, 1.0))
+	_t(Vector2(12, 202), "SPEEDBRAKE  %s" % ("EXTENDED" if float(c.get("spoiler", 0.0)) > 0.5 else "RETRACTED"), 11, Color(0.8, 0.9, 1.0))
 # Airbus ECAM engine page: twin engine columns and compact fuel/flap/gear status.
 func _ecam_engine(sz: Vector2i) -> void:
 	var w := float(sz.x)

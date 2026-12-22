@@ -41,7 +41,8 @@ const RADIO_CHANNELS := ["118.100", "121.500", "123.450", "121.700", "122.800", 
 var _st := {}
 var _mats := {}
 var scr := {}
-var display_brightness := {"pfd": 1.0, "nd": 1.0, "eng": 1.0, "sys": 1.0, "stby": 1.0, "mcdu": 1.0}
+var display_brightness := {"pfd": 1.0, "nd": 1.0, "eng": 1.0, "ecam": 1.0, "sys": 1.0, "stby": 1.0, "mcdu": 1.0}
+var ecam_page := "STS"
 # Поверхности экранов исходной GLB-кабины: не используем один и тот же полигон повторно.
 var thr_lev: Array = []
 var yokes: Array = []
@@ -746,6 +747,8 @@ func _build_a320neo() -> void:
 	_bind_lever_group(m, ["SpdBrk"], "spoiler", "ВОЗДУШНЫЙ ТОРМОЗ", Vector3(0, 0, 1))
 	_bind_lever_group(m, ["rev_l"], "rev", "РЕВЕРС", Vector3(0, 0, 1))
 	_bind_lever_group(m, ["rev_r"], "rev", "РЕВЕРС", Vector3(0, 0, 1))
+	_bind_a320neo_button(m, "fd1", "fd")
+	_bind_a320neo_button(m, "fd2", "fd")
 	# FCU: AP1/AP2, auto-thrust, approach and physical speed/heading/altitude selectors.
 	_bind_a320neo_button(m, "ap1", "ap", "ap1_led")
 	_bind_a320neo_button(m, "ap2", "ap", "ap2_led")
@@ -761,6 +764,23 @@ func _build_a320neo() -> void:
 	_bind_a320neo_button(m, "nd_range", "ndrange")
 	_bind_a320neo_button(m, "nd_mode_fo", "ndmode")
 	_bind_a320neo_button(m, "nd_range_fo", "ndrange")
+	# ECAM lower-display page buttons select data pages supported by this sim.
+	_bind_a320neo_button(m, "ecam_eng", "ecam:ENG")
+	_bind_a320neo_button(m, "ecam_fuel", "ecam:FUEL")
+	_bind_a320neo_button(m, "ecam_wheel", "ecam:WHEEL")
+	_bind_a320neo_button(m, "ecam_fctl", "ecam:F/CTL")
+	_bind_a320neo_button(m, "ecam_sts", "ecam:STS")
+	_bind_a320neo_button(m, "ecam_all", "ecam:ALL")
+	_bind_a320neo_button(m, "ecam_clr_l", "ecam:STS")
+	_bind_a320neo_button(m, "ecam_clr_r", "ecam:STS")
+	# Unsupported subsystem pages explicitly display that their systems are not modelled.
+	_bind_a320neo_button(m, "ecam_bleed", "ecam:BLEED")
+	_bind_a320neo_button(m, "ecam_press", "ecam:PRESS")
+	_bind_a320neo_button(m, "ecam_elec", "ecam:ELEC")
+	_bind_a320neo_button(m, "ecam_hyd", "ecam:HYD")
+	_bind_a320neo_button(m, "ecam_apu", "ecam:APU")
+	_bind_a320neo_button(m, "ecam_cond", "ecam:COND")
+	_bind_a320neo_button(m, "ecam_door", "ecam:DOOR")
 	_bind_node(m, "vs-sel", "knob", "", ["vs-", "vs+"])
 	# QNH selectors are shared with the standby altimeter setting in this simplified sim.
 	_bind_node(m, "qnh_cpt_knb", "knob", "", ["qnh-", "qnh+"])
@@ -775,6 +795,8 @@ func _build_a320neo() -> void:
 	_bind_node(m, "brightness_nd_1_fo", "knob", "", ["bright:nd:down", "bright:nd:up"])
 	_bind_node(m, "brightness_nd_2_cpt", "knob", "", ["bright:nd:down", "bright:nd:up"])
 	_bind_node(m, "brightness_nd_2_fo", "knob", "", ["bright:nd:down", "bright:nd:up"])
+	_bind_node(m, "ecam_brt_upper", "knob", "", ["bright:eng:down", "bright:eng:up"])
+	_bind_node(m, "ecam_brt_lower", "knob", "", ["bright:ecam:down", "bright:ecam:up"])
 	# Flight deck external-light switches use the lights already simulated by world.gd.
 	_bind_a320neo_button(m, "BeaconLtSwtch", "light:beacon")
 	_bind_a320neo_button(m, "StrobeLtSwtch", "light:strobe")
@@ -825,7 +847,7 @@ func _build_a320neo() -> void:
 	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(312, 256), false, false, true, true)
 	_bind_model_display(m, "ND.screen", "nd", Vector2i(312, 256), false, false, true, true)
 	_bind_model_display(m, "uecam.screen", "eng", Vector2i(330, 256), false, false, true, true)
-	_bind_model_display(m, "lecam.screen", "sys", Vector2i(330, 256), false, false, true, true)
+	_bind_model_display(m, "lecam.screen", "ecam", Vector2i(330, 256), false, false, true, true)
 	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(312, 256), false, false, true, true)
 	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(312, 256), false, false, true, true)
 	_bind_model_display(m, "iesi_screen", "stby", Vector2i(192, 192), false, false, true, true)
@@ -926,6 +948,7 @@ func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport
 		ins.set_script(load("res://instr.gd"))
 		ins.set("kind", kind)
 		ins.set("airbus", is_airbus)
+		ins.set("ecam_page", ecam_page)
 		ins.modulate = Color(float(display_brightness.get(kind, 1.0)), float(display_brightness.get(kind, 1.0)), float(display_brightness.get(kind, 1.0)), 1.0)
 		sv.add_child(ins)
 		scr[kind] = {"vp": sv, "ins": ins}
@@ -1674,6 +1697,14 @@ func _mcp(s: Dictionary, c: Dictionary) -> void:
 	var tm := Time.get_ticks_msec() / 1000
 	(mcp["clk"] as Label3D).text = "%02d:%02d:%02d" % [(tm / 3600) % 24, (tm / 60) % 60, tm % 60]
 
+func _select_ecam_page(page: String) -> void:
+	ecam_page = page
+	if scr.has("ecam"):
+		var lower := scr["ecam"].ins as Control
+		if is_instance_valid(lower):
+			lower.set("ecam_page", page)
+			lower.queue_redraw()
+
 func _set_display_brightness(kind: String, delta: int) -> void:
 	if not display_brightness.has(kind): return
 	var level := clampf(float(display_brightness[kind]) + 0.08 * float(delta), 0.25, 1.0)
@@ -1710,6 +1741,7 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 		match act:
 			"gear": it["on"] = bool(c.gear)
 			"ap": it["on"] = bool(c.apOn)
+			"fd": it["on"] = bool(c.get("fdOn", false))
 			"at": it["on"] = bool(c.atOn)
 			"appr": it["on"] = bool(c.appr)
 			"nav": it["on"] = bool(c.get("nav", true))
@@ -1887,6 +1919,8 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 				pass
 			elif act.begins_with("bright:"):
 				_brightness_action(act)
+			elif act.begins_with("ecam:"):
+				_select_ecam_page(act.substr(5))
 			elif act.begins_with("light:"):
 				if act == "light:navlogo":
 					world.call("set_light", "nav", bool(it["on"]))
