@@ -860,6 +860,10 @@ func _build_a320neo() -> void:
 	_bind_model_display(m, "iesi_screen", "stby", Vector2i(192, 192), false, false, true, true)
 	_bind_model_display(m, "mcdu1.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
 	_bind_model_display(m, "mcdu2.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
+	# Initialize real EFIS filter annunciators from their default filter state.
+	for item in items:
+		var action := str(item.get("act", ""))
+		if action.begins_with("ndfilter:"): item["on"] = bool(nd_filter_state.get(action.substr(9), false))
 	_select_ecam_page(ecam_page)
 	_lights_in()
 	_hud_root_hint = true
