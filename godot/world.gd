@@ -1535,14 +1535,43 @@ func svc_tick(dt: float) -> void:
 	_drive_ground_vehicle(tug, Vector3(-16.0, 0.0, -L * 0.5 - 16.0), Vector3(0.0, 0.0, -L * 0.5 - 5.2), minf(k * 1.3, 1.0), Vector3(5.0, 0.0, 7.0))
 	(bd.beacon as MeshInstance3D).visible = float(svc.tug) > 0.5 and fmod(Time.get_ticks_msec() / 333.0, 1.0) < 0.5
 
+# Полный цикл обслуживания: плавный подъезд, короткая остановка у борта и выезд.
+func _service_vehicle_trip(vehicle: Node3D, elapsed: float, arrive_at: float, arrive_duration: float, dwell_until: float, depart_duration: float, start: Vector3, finish: Vector3, bend: Vector3) -> void:
+	var arrive_end := arrive_at + maxf(arrive_duration, 0.1)
+	var depart_end := dwell_until + maxf(depart_duration, 0.1)
+	if elapsed < arrive_at:
+		vehicle.visible = false
+	elif elapsed < arrive_end:
+		vehicle.visible = true
+		_drive_ground_vehicle(vehicle, start, finish, (elapsed - arrive_at) / maxf(arrive_duration, 0.1), bend)
+	elif elapsed < dwell_until:
+		vehicle.visible = true
+		_drive_ground_vehicle(vehicle, start, finish, 1.0, bend)
+	elif elapsed < depart_end:
+		vehicle.visible = true
+		_drive_ground_vehicle(vehicle, finish, start, (elapsed - dwell_until) / maxf(depart_duration, 0.1), bend)
+	else:
+		vehicle.visible = false
+
 func board_tick(on: bool, bt: float):
 	if board == null: return
 	boarding_on = on
 	board.visible = on
 	if not on:
-		if bd.has("gpu"): (bd["gpu"] as Node3D).visible = false
+		for key in ["gpu", "fuel", "cat", "stairs"]:
+			if bd.has(key): (bd[key] as Node3D).visible = false
 		return
 	var t := bt
+	# Заправщик, кейтеринг и автотрап приезжают по очереди, чтобы не пересекаться.
+	var fuel_vehicle: Node3D = bd.fuel
+	_service_vehicle_trip(fuel_vehicle, t, 0.4, 2.8, 8.6, 2.8,
+		Vector3(34.0, 0.0, -board_L * 0.03), Vector3(0.0, 0.0, -board_L * 0.03), Vector3(-3.0, 0.0, -12.0))
+	var catering_vehicle: Node3D = bd.cat
+	_service_vehicle_trip(catering_vehicle, t, 2.1, 2.6, 8.8, 2.8,
+		Vector3(-20.0, 0.0, board_L * 0.30), Vector3(0.0, 0.0, board_L * 0.30), Vector3(5.0, 0.0, -8.0))
+	var stairs_vehicle: Node3D = bd.stairs
+	_service_vehicle_trip(stairs_vehicle, t, 0.8, 2.2, 8.9, 2.6,
+		Vector3(-20.0, 0.0, -board_L * 0.30 - 8.0), Vector3(-8.5, 0.0, -board_L * 0.30), Vector3(3.0, 0.0, 4.0))
 	var gpu: Node3D = bd.gpu
 	var gpu_progress := clampf((t - 1.0) / 2.5, 0.0, 1.0)
 	var gpu_departure := 1.0 - clampf((t - 7.0) / 2.5, 0.0, 1.0)
