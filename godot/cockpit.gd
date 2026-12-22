@@ -43,6 +43,7 @@ var _mats := {}
 var scr := {}
 var display_brightness := {"pfd": 1.0, "nd": 1.0, "eng": 1.0, "ecam": 1.0, "sys": 1.0, "stby": 1.0, "mcdu": 1.0}
 var ecam_page := "STS"
+var nd_filter_state := {"cstr": true, "wpt": true, "ils": false, "vor": false}
 # Поверхности экранов исходной GLB-кабины: не используем один и тот же полигон повторно.
 var thr_lev: Array = []
 var yokes: Array = []
@@ -764,6 +765,14 @@ func _build_a320neo() -> void:
 	_bind_a320neo_button(m, "nd_range", "ndrange")
 	_bind_a320neo_button(m, "nd_mode_fo", "ndmode")
 	_bind_a320neo_button(m, "nd_range_fo", "ndrange")
+	_bind_a320neo_button(m, "cstr", "ndfilter:cstr", "cstr_led")
+	_bind_a320neo_button(m, "cstr.001", "ndfilter:cstr", "cstr_led.001")
+	_bind_a320neo_button(m, "wpt", "ndfilter:wpt", "wpt_led")
+	_bind_a320neo_button(m, "wpt.001", "ndfilter:wpt", "wpt_led.001")
+	_bind_a320neo_button(m, "ils", "ndfilter:ils", "ils_led")
+	_bind_a320neo_button(m, "ils2", "ndfilter:ils", "ils2_led")
+	_bind_a320neo_button(m, "vord", "ndfilter:vor", "vord_led")
+	_bind_a320neo_button(m, "vord.001", "ndfilter:vor", "vord_led.001")
 	# ECAM lower-display page buttons select data pages supported by this sim.
 	_bind_a320neo_button(m, "ecam_eng", "ecam:ENG", "ecam_eng_led")
 	_bind_a320neo_button(m, "ecam_fuel", "ecam:FUEL", "ecam_fuel_led")
@@ -948,6 +957,7 @@ func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport
 		ins.set("kind", kind)
 		ins.set("airbus", is_airbus)
 		ins.set("ecam_page", ecam_page)
+		ins.set("nd_filters", nd_filter_state.duplicate(true))
 		ins.modulate = Color(float(display_brightness.get(kind, 1.0)), float(display_brightness.get(kind, 1.0)), float(display_brightness.get(kind, 1.0)), 1.0)
 		sv.add_child(ins)
 		scr[kind] = {"vp": sv, "ins": ins}
@@ -1696,6 +1706,18 @@ func _mcp(s: Dictionary, c: Dictionary) -> void:
 	var tm := Time.get_ticks_msec() / 1000
 	(mcp["clk"] as Label3D).text = "%02d:%02d:%02d" % [(tm / 3600) % 24, (tm / 60) % 60, tm % 60]
 
+func _toggle_nd_filter(filter_name: String) -> void:
+	if not nd_filter_state.has(filter_name): return
+	nd_filter_state[filter_name] = not bool(nd_filter_state[filter_name])
+	for item in items:
+		if str(item.get("act", "")) == "ndfilter:" + filter_name:
+			item["on"] = bool(nd_filter_state[filter_name])
+	if scr.has("nd"):
+		var nd_instrument := scr["nd"].ins as Control
+		if is_instance_valid(nd_instrument):
+			nd_instrument.set("nd_filters", nd_filter_state.duplicate(true))
+			nd_instrument.queue_redraw()
+
 func _select_ecam_page(page: String) -> void:
 	ecam_page = page
 	for item in items:
@@ -1922,6 +1944,8 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 				pass
 			elif act.begins_with("bright:"):
 				_brightness_action(act)
+			elif act.begins_with("ndfilter:"):
+				_toggle_nd_filter(act.substr(9))
 			elif act.begins_with("ecam:"):
 				_select_ecam_page(act.substr(5))
 			elif act.begins_with("light:"):

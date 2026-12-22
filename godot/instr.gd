@@ -5,6 +5,7 @@ var mode := 0
 var cockpit := false
 var kind := ""      # экран кабины: pfd / nd / eng / sys / stby / mcdu
 var nd_mode := 0
+var nd_filters := {"cstr": true, "wpt": true, "ils": false, "vor": false}
 var ecam_page := "STS"
 var airbus := false  # Airbus использует отдельную компоновку PFD/ECAM
 var panel := false   # отрисовка приборной панели в текстуру 3D-кабины
@@ -437,20 +438,26 @@ func _radar(c: Vector2, R: float):
 			var rr := (4500.0 + float((q * 53) % 7) * 900.0) * k
 			var ec := Color(0.2, 0.85, 0.3, 0.45) if q % 3 != 0 else (Color(1.0, 0.85, 0.2, 0.5) if float(wp[1]) < 0.7 else Color(1.0, 0.25, 0.2, 0.55))
 			draw_circle(cp, rr, ec); draw_circle(cp, rr * 0.5, Color(ec.r, ec.g, ec.b, ec.a * 0.9))
-	# маршрут пунктиром, точки IAF (25 км) и FAF (12 км) до ВПП назначения
+	# ND filters: WPT hides the route/airports, CSTR hides IAF/FAF constraints.
+	var show_wpts := kind != "nd" or bool(nd_filters.get("wpt", true))
+	var show_cstr := kind != "nd" or bool(nd_filters.get("cstr", true))
 	var dd := b - a
 	if dd.length() > 1.0:
-		var u := dd.normalized(); var n := int(minf(dd.length(), 3000.0) / 14.0)
-		for i in range(n):
-			var p0 := a + u * (i * 14.0); var p1 := p0 + u * 8.0
-			if p0.distance_to(c) < R - 3.0 and p1.distance_to(c) < R - 3.0: draw_line(p0, p1, Color(0.55, 0.9, 1, 0.95), 2.5)
-		for fx in [[25000.0, "IAF", Color(0.75, 0.5, 1)], [12000.0, "FAF", Color(0.45, 1, 0.9)]]:
-			var fp := b - u * (float(fx[0]) * k)
-			if fp.distance_to(c) < R - 12.0:
-				draw_rect(Rect2(fp - Vector2(7, 7), Vector2(14, 14)), Color(0.4, 1, 0.5, 0.35)); draw_rect(Rect2(fp - Vector2(7, 7), Vector2(14, 14)), Color(0.4, 1, 0.5), false, 2.0)
-				_t(fp + Vector2(10, 2), str(fx[1]), 14, fx[2])
-	if b.distance_to(c) < R: _t(b + Vector2(8, -8), str(s.rw1.id), 17, Color.WHITE)
-	if a.distance_to(c) < R: draw_circle(a, 4, Color(0.5, 1, 0.6)); _t(a + Vector2(6, -6), str(s.rw0.id), 13, Color(0.5, 1, 0.6))
+		var u := dd.normalized()
+		if show_wpts:
+			var n := int(minf(dd.length(), 3000.0) / 14.0)
+			for i in range(n):
+				var p0 := a + u * (i * 14.0); var p1 := p0 + u * 8.0
+				if p0.distance_to(c) < R - 3.0 and p1.distance_to(c) < R - 3.0: draw_line(p0, p1, Color(0.55, 0.9, 1, 0.95), 2.5)
+		if show_cstr:
+			for fx in [[25000.0, "IAF", Color(0.75, 0.5, 1)], [12000.0, "FAF", Color(0.45, 1, 0.9)]]:
+				var fp := b - u * (float(fx[0]) * k)
+				if fp.distance_to(c) < R - 12.0:
+					draw_rect(Rect2(fp - Vector2(7, 7), Vector2(14, 14)), Color(0.4, 1, 0.5, 0.35)); draw_rect(Rect2(fp - Vector2(7, 7), Vector2(14, 14)), Color(0.4, 1, 0.5), false, 2.0)
+					_t(fp + Vector2(10, 2), str(fx[1]), 14, fx[2])
+	if show_wpts:
+		if b.distance_to(c) < R: _t(b + Vector2(8, -8), str(s.rw1.id), 17, Color.WHITE)
+		if a.distance_to(c) < R: draw_circle(a, 4, Color(0.5, 1, 0.6)); _t(a + Vector2(6, -6), str(s.rw0.id), 13, Color(0.5, 1, 0.6))
 	var tc: Variant = s.get("tcas", null)
 	if tc != null:
 		var tp := c + Vector2(0, -float((tc as Dictionary).d) * k)
@@ -471,19 +478,22 @@ func _radar(c: Vector2, R: float):
 		draw_dashed_line(c, vend, Color(1, 0.4, 1), 2.5, 8.0)
 		draw_rect(Rect2(vend - Vector2(6, 6), Vector2(12, 12)), Color(1, 0.4, 1), false, 2.5)
 	# запасные аэродромы: значок, код и расстояние (серые — недоступны)
-	for al in s.get("alts", []):
-		var ap_ := _rp(c, k, float(al[0]), float(al[1]), px, pz, cs, sn)
-		var oc := Color(0.4, 0.9, 1) if int(al[3]) == 1 else Color(0.55, 0.6, 0.65)
-		var cl := ap_
-		var inside := (ap_ - c).length() < R - 10.0
-		if not inside: cl = c + (ap_ - c).normalized() * (R - 10.0)
-		draw_arc(cl, 6, 0, TAU, 14, oc, 2.0); draw_line(cl - Vector2(4, 0), cl + Vector2(4, 0), oc, 1.5); draw_line(cl - Vector2(0, 4), cl + Vector2(0, 4), oc, 1.5)
-		_t(cl + Vector2(9, 4), str(al[2]) + ("" if inside else " ▸"), 12, oc)
-	# север: метка «С» на кольце
+	if show_wpts:
+		for al in s.get("alts", []):
+			var ap_ := _rp(c, k, float(al[0]), float(al[1]), px, pz, cs, sn)
+			var oc := Color(0.4, 0.9, 1) if int(al[3]) == 1 else Color(0.55, 0.6, 0.65)
+			var cl := ap_
+			var inside := (ap_ - c).length() < R - 10.0
+			if not inside: cl = c + (ap_ - c).normalized() * (R - 10.0)
+			draw_arc(cl, 6, 0, TAU, 14, oc, 2.0); draw_line(cl - Vector2(4, 0), cl + Vector2(4, 0), oc, 1.5); draw_line(cl - Vector2(0, 4), cl + Vector2(0, 4), oc, 1.5)
+			_t(cl + Vector2(9, 4), str(al[2]) + ("" if inside else " ▸"), 12, oc)
+		# север: метка «С» на кольце
 	var na := -deg_to_rad(float(s.hdg))
 	_t(c + Vector2(0, -(R - 14)).rotated(na) + Vector2(-5, 5), "С", 15, Color(1, 0.5, 0.3))
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -17), c + Vector2(11, 14), c + Vector2(0, 8), c + Vector2(-11, 14)]), Color.WHITE)
 	_t(c + Vector2(-R * 0.12, R * 0.8), "%d км" % (rng / 1000.0), 14 if R > 80 else 11, Color(0.7, 1, 0.8))
+	if kind == "nd" and bool(nd_filters.get("ils", false)): _t(Vector2(8, 34), "ILS DATA NOT AVAILABLE", 9, Color(1.0, 0.72, 0.25))
+	if kind == "nd" and bool(nd_filters.get("vor", false)): _t(Vector2(8, 46), "VOR DATA NOT AVAILABLE", 9, Color(1.0, 0.72, 0.25))
 	var tb := _rp(c, 1.0, float(s.D), 0.0, px, pz, cs, sn)
 	var ang := rad_to_deg(atan2(tb.x - c.x, -(tb.y - c.y)))
 	if absf(ang) > 2.0: _t(r.position + Vector2(R * 0.5, 26), "%s %d°" % ["ВПРАВО" if ang > 0 else "ВЛЕВО", int(absf(ang))], 20 if R > 80 else 11, Color(1, 0.75, 0.3))
