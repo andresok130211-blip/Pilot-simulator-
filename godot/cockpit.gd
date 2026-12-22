@@ -774,6 +774,11 @@ func _build_a320neo() -> void:
 	_bind_a320neo_button(m, "LeftWiperKnb", "lamp:!wipers")
 	_bind_a320neo_button(m, "RightWiperKnb", "lamp:!wipers")
 	_bind_a320neo_button(m, "gravity_gear", "altgear")
+	# Engine fire-agent pushbuttons call the simulator fire-extinguish action.
+	_bind_a320neo_button(m, "Eng1FireAgt1Btn", "ext")
+	_bind_a320neo_button(m, "Eng1FireAgt2Btn", "ext")
+	_bind_a320neo_button(m, "Eng2FireAgt1Btn", "ext")
+	_bind_a320neo_button(m, "Eng2FireAgt2Btn", "ext")
 	# Real thrust levers and both sidesticks retain their imported geometry.
 	for pattern in ["thr_l_body", "thr_r_body"]:
 		var throttle_pivot := _pivot_model_node(m, pattern)
