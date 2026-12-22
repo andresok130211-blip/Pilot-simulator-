@@ -73,6 +73,8 @@ func start(pl: Node3D, ground_y: float, air: bool, speed: float, big: float) -> 
 		var vel: Vector3 = dir * randf_range(8.0, 26.0) + fwd * speed * 0.35
 		if in_air: vel.y -= 6.0
 		deb.append({"n": n, "v": vel, "w": Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6)), "h": maxf(b.size.y * 0.5, 0.1), "rest": false})
+	# Дополняем эффект обломками из реальной модели самолёта, а не только примитивами.
+	_airframe_debris(speed, big)
 	# --- вспышка на экран
 	var cl := CanvasLayer.new(); cl.layer = 9; add_child(cl)
 	flash = ColorRect.new(); flash.color = Color(1, 0.95, 0.8, 1.0); flash.set_anchors_preset(Control.PRESET_FULL_RECT); flash.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(flash)
@@ -82,6 +84,44 @@ func _soot(n: Node, ov: Material) -> void:
 	for ch in n.get_children():
 		if ch is MeshInstance3D and (ch as MeshInstance3D).visible: (ch as MeshInstance3D).material_overlay = ov
 		_soot(ch, ov)
+
+func _collect_airframe_meshes(node: Node, out: Array, max_size: float) -> void:
+	for child in node.get_children():
+		if child is MeshInstance3D:
+			var mi := child as MeshInstance3D
+			if mi.mesh != null:
+				var sz: Vector3 = mi.get_aabb().size * mi.global_transform.basis.get_scale()
+				var largest := maxf(sz.x, maxf(sz.y, sz.z))
+				if largest > 0.45 and largest < max_size * 0.28:
+					out.append(mi)
+		_collect_airframe_meshes(child, out, max_size)
+
+func _airframe_debris(speed: float, aircraft_length: float) -> void:
+	if plane == null or plane.get_child_count() == 0:
+		return
+	var candidates: Array = []
+	_collect_airframe_meshes(plane.get_child(0), candidates, maxf(aircraft_length, 12.0))
+	candidates.shuffle()
+	var fwd := -plane.global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() > 0.001:
+		fwd = fwd.normalized()
+	for i in range(mini(8, candidates.size())):
+		var src := candidates[i] as MeshInstance3D
+		if not is_instance_valid(src) or not src.visible:
+			continue
+		var sz: Vector3 = src.get_aabb().size * src.global_transform.basis.get_scale()
+		var source_transform := src.global_transform
+		var shard := src.duplicate() as MeshInstance3D
+		if shard == null:
+			continue
+		src.visible = false
+		add_child(shard)
+		shard.global_transform = source_transform
+		shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var dir := Vector3(randf_range(-1.0, 1.0), randf_range(0.35, 1.25), randf_range(-1.0, 1.0)).normalized()
+		var vel: Vector3 = dir * randf_range(5.0, 15.0) + fwd * speed * 0.2
+		deb.append({"n": shard, "v": vel, "w": Vector3(randf_range(-5, 5), randf_range(-5, 5), randf_range(-5, 5)), "h": maxf(sz.y * 0.5, 0.15), "rest": false})
 
 func _process(d: float) -> void:
 	t += d
