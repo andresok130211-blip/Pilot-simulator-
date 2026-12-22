@@ -1,4 +1,5 @@
 name: Build Godot APK
+# Triggered explicitly for approved APK releases; keep both Android architectures enabled.
 
 on:
   push:
