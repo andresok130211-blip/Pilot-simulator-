@@ -151,3 +151,5 @@ func _process(delta: float) -> void:
 		smoke.emitting = false
 	if elapsed >= 14.0:
 		queue_free()
+
+# [build] Ручной запрос пользователя на проверочную Android-сборку.
