@@ -208,6 +208,7 @@ func _start(to := "", drill := ""):
 	var r := Sim.begin(to, drill)
 	if r.is_empty(): return
 	menu.close()
+	hud.reset_checklist()
 	world.visible = true
 	var pid: String = Sim.g("game_hub").plane
 	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--plane="): pid = ua.substr(8)
