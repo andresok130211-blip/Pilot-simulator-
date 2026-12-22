@@ -578,8 +578,8 @@ func _standby(sz: Vector2i) -> void:
 # Live route/FCU summary. This is intentionally a read-only page, not an editable FMGS.
 func _clock(sz: Vector2i) -> void:
 	var seconds_total := maxi(0, int(float(s.get("t", 0.0))))
-	var hours := (seconds_total / 3600) % 100
-	var minutes := (seconds_total / 60) % 60
+	var hours := int(seconds_total / 3600) % 100
+	var minutes := int(seconds_total / 60) % 60
 	var seconds := seconds_total % 60
 	var w := float(sz.x)
 	var h := float(sz.y)
