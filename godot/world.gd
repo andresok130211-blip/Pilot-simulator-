@@ -212,6 +212,24 @@ func _airport_ops_tick(t: float) -> void:
 		elif phase >= 175.0 and phase < 180.0:
 			var k := clampf((phase - 175.0) / 5.0, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k)
 			p = Vector3(lerpf(cx, home.x, k), 3.0, lerpf(taxi_z, gate_z, k)); yaw = 0.0
+		# Простое визуальное предотвращение столкновений: не допускаем сближения с самолётом игрока на земле.
+		var airport_node := n.get_parent() as Node3D
+		if is_instance_valid(plane) and is_instance_valid(airport_node):
+			var player_local := airport_node.to_local(plane.global_position)
+			var sep := Vector2(p.x - player_local.x, p.z - player_local.z)
+			if absf(p.y - player_local.y) < 18.0 and sep.length() < 58.0:
+				var away := sep.normalized() if sep.length() > 0.1 else Vector2(0.0, 1.0)
+				p.x += away.x * (58.0 - sep.length() + 8.0)
+				p.z += away.y * (58.0 - sep.length() + 8.0)
+		# Разводим одновременно движущиеся борта одного аэродрома, чтобы модели не проходили друг сквозь друга.
+		for other_op in airport_ops:
+			var other_n: Node3D = other_op.get("n")
+			if other_n == n or not is_instance_valid(other_n) or other_n.get_parent() != airport_node: continue
+			var other_pos: Vector3 = other_n.position
+			var gap := Vector2(p.x - other_pos.x, p.z - other_pos.z)
+			if absf(p.y - other_pos.y) < 16.0 and gap.length() < 62.0:
+				var side := 1.0 if float(op.get("offset", 0.0)) < float(other_op.get("offset", 0.0)) else -1.0
+				p.z += side * (62.0 - gap.length() + 10.0)
 		n.position = p
 		n.rotation.y = lerp_angle(n.rotation.y, yaw, 0.18)
 		if is_instance_valid(service): service.visible = parked
