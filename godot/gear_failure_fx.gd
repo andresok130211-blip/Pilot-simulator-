@@ -140,7 +140,7 @@ func _process(delta: float) -> void:
 	if blast != null and blast.visible:
 		var blast_t := clampf((elapsed - 1.0) / 0.9, 0.0, 1.0)
 		blast.scale = Vector3.ONE * (0.25 + 5.0 * blast_t)
-		blast_mat.albedo_color.a = 0.75 * (1.0 - blast_t)
+		blast_mat.albedo_color = Color(1.0, 0.48, 0.12, 0.75 * (1.0 - blast_t))
 		if blast_t >= 1.0:
 			blast.visible = false
 	if elapsed >= 1.7:
