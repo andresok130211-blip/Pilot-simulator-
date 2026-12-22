@@ -261,7 +261,7 @@ func _ecam_wheel(sz: Vector2i) -> void:
 	var gear_pos := float(s.get("gear", 0.0))
 	_t(Vector2(12, 61), "LANDING GEAR", 12, Color(0.75, 0.85, 0.9))
 	_t(Vector2(12, 92), "DOWN" if gear_pos > 0.98 else ("MOVING" if gear_pos > 0.02 else "UP"), 22, Color(0.45, 1.0, 0.62) if gear_pos > 0.98 else Color(1.0, 0.72, 0.25))
-	_t(Vector2(12, 131), "GROUND SPEED  %d KM/H" % int(round(float(s.get("v", 0.0)) * 3.6)), 13, Color(0.8, 0.9, 1.0))
+	_t(Vector2(12, 131), "SPEED  %d KM/H" % int(round(float(s.get("v", 0.0)) * 3.6)), 13, Color(0.8, 0.9, 1.0))
 	_t(Vector2(12, 161), "BRAKE  " + ("SET" if bool(c.get("brake", false)) else "RELEASED"), 13, Color(1.0, 0.78, 0.25) if bool(c.get("brake", false)) else Color(0.45, 1.0, 0.62))
 	_t(Vector2(12, 190), "SPEEDBRAKE  %s" % ("EXTENDED" if float(c.get("spoiler", 0.0)) > 0.5 else "RETRACTED"), 12, Color(0.8, 0.9, 1.0))
 
@@ -280,33 +280,30 @@ func _ecam_engine(sz: Vector2i) -> void:
 	var w := float(sz.x)
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
 	_t(Vector2(10, 18), "ENG", 14, Color(0.5, 1.0, 0.65))
-	var thr := float(s.get("thr", 0.0))
+	var throttle := clampf(float(s.get("thr", 0.0)), 0.0, 1.0)
 	for i in range(2):
 		var x := 14.0 + float(i) * (w * 0.5)
-		var running := int(s.eng[i]) == 1
-		var n1 := (22.0 + 78.0 * thr) if running else 0.0
-		var n2 := (55.0 + 45.0 * thr) if running else 0.0
-		var egt := (350.0 + 480.0 * thr) if running else 30.0
+		var running := float(s.eng[i]) > 0.5
 		var bar := Rect2(x + 5, 38, 18, 112)
 		draw_rect(bar, Color(0.12, 0.16, 0.16))
-		draw_rect(Rect2(bar.position, Vector2(bar.size.x, bar.size.y * n1 / 100.0)), Color(0.24, 0.85, 0.48) if running else Color(0.55, 0.18, 0.16))
-		_t(Vector2(x + 30, 50), "ENG %d" % (i + 1), 11, Color(0.72, 0.86, 0.9))
-		_t(Vector2(x + 30, 72), "N1 %d%%" % int(n1), 12, Color(0.45, 1.0, 0.6) if running else Color(1, 0.35, 0.28))
-		_t(Vector2(x + 30, 92), "N2 %d%%" % int(n2), 11, Color(0.88, 0.92, 0.94))
-		_t(Vector2(x + 30, 112), "EGT %d°" % int(egt), 11, Color(0.88, 0.92, 0.94))
-		_t(Vector2(x + 30, 133), "RUN" if running else "OFF", 10, Color(0.45, 1, 0.6) if running else Color(1, 0.35, 0.28))
+		if running:
+			draw_rect(Rect2(bar.position, Vector2(bar.size.x, bar.size.y * throttle)), Color(0.24, 0.85, 0.48))
+		_t(Vector2(x + 30, 50), "ENGINE %d" % (i + 1), 11, Color(0.72, 0.86, 0.9))
+		_t(Vector2(x + 30, 76), "THR %d%%" % int(round(throttle * 100.0)), 14, Color(0.45, 1.0, 0.6) if running else Color(0.8, 0.8, 0.8))
+		_t(Vector2(x + 30, 105), "RUN" if running else "OFF", 12, Color(0.45, 1.0, 0.6) if running else Color(1.0, 0.35, 0.28))
+		draw_rect(Rect2(x + 30, 125, 64, 5), Color(0.1, 0.14, 0.14))
+		if running: draw_rect(Rect2(x + 30, 125, 64.0 * throttle, 5), Color(0.24, 0.85, 0.48))
 	draw_line(Vector2(w * 0.5, 34), Vector2(w * 0.5, 158), Color(0.25, 0.32, 0.34), 1.0)
 	draw_line(Vector2(8, 166), Vector2(w - 8, 166), Color(0.28, 0.36, 0.36), 1.0)
 	_t(Vector2(10, 185), "FUEL %d KG" % int(float(s.get("fuel", 0.0))), 12, Color(0.45, 1, 0.6))
 	_t(Vector2(10, 205), "FLAPS %s" % str(s.get("flapName", "0")), 11, Color(0.8, 0.9, 0.95))
-	_t(Vector2(10, 224), "GEAR %s" % ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else "UP"), 11, Color(0.8, 0.9, 0.95))
+	_t(Vector2(10, 224), "GEAR %s" % ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else "UP / MOVING"), 11, Color(0.8, 0.9, 0.95))
 	var alerts: Array = s.get("alerts", [])
 	var warnings: Array = s.get("warnings", [])
 	if not alerts.is_empty():
 		_t(Vector2(w * 0.52, 185), str(alerts[0]).substr(0, 22), 10, Color(1.0, 0.28, 0.18))
 	elif not warnings.is_empty():
-		_t(Vector2(w * 0.52, 185), str(warnings[0]).substr(0, 22), 10, Color(1.0, 0.78, 0.25))
-
+		_t(Vector2(w * 0.52, 185), str(warnings[0]).substr(0, 22), 10, Color(1.0, 0.72, 0.25))
 func _systems(sz: Vector2i, heading := "AIRCRAFT SYSTEMS") -> void:
 	var c: Dictionary = s.get("c", {})
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.015, 0.025, 0.035))
