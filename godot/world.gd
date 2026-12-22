@@ -2609,7 +2609,7 @@ func _dmg_tick(s: Dictionary) -> void:
 var crashfx: Node3D = null
 var crash_shake := 0.0
 var crash_boom := false
-var gear_failure_fx: Node3D = null
+var gear_failure_fx: Node = null
 var gear_failure_started := false
 
 func _gear_failure_check(s: Dictionary) -> void:
@@ -2619,7 +2619,7 @@ func _gear_failure_check(s: Dictionary) -> void:
 	var speed := float(s.get("v", 0.0))
 	if gear_failure_started:
 		if gear_failure_fx != null and is_instance_valid(gear_failure_fx):
-			crash_shake = maxf(crash_shake, float(gear_failure_fx.shake))
+			crash_shake = maxf(crash_shake, float(gear_failure_fx.get("shake")))
 		return
 	if slide < 0.5 or not on_ground or speed < 8.0:
 		return
@@ -2633,7 +2633,7 @@ func _gear_failure_check(s: Dictionary) -> void:
 	gear_failure_fx = (load("res://gear_failure_fx.gd") as GDScript).new()
 	plane.add_child(gear_failure_fx)
 	var side := float(fxd.get("g1", 1.0))
-	gear_failure_fx.start(side, speed, board_L)
+	gear_failure_fx.call("start", side, speed, board_L)
 	crash_shake = 0.45
 	crash_boom = true
 
