@@ -183,6 +183,7 @@ var paused := false
 var pause_ui: Control
 func set_pause(on: bool) -> void:
 	paused = on; pause_ui.visible = on; fingers.clear()
+	if on and checklist_panel != null and is_instance_valid(checklist_panel): checklist_panel.visible = false
 
 func _build_pause() -> void:
 	pause_ui = Control.new(); pause_ui.set_anchors_preset(Control.PRESET_FULL_RECT); pause_ui.visible = false; pause_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(pause_ui)
