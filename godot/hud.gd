@@ -454,7 +454,7 @@ func _input(e: InputEvent):
 		elif f == "stick":
 			look_mv[e.index] = float(look_mv.get(e.index, 0.0)) + e.relative.length()
 			if float(look_mv[e.index]) >= 14.0: get_parent().world.ckp.stick_drag(knob_it[e.index], e.relative)
-		elif f == "yoke": _set_yoke(e.position - y_org
+		elif f == "yoke": _set_yoke(e.position - y_org)
 		elif f == "rud": _set_rud(e.position)
 		elif f.begins_with("t"): _set_thr(int(f.substr(1)), e.position)
 
