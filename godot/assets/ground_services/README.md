@@ -1,6 +1,6 @@
 # Airport ground-service GLB assets
 
-This folder contains selected low-poly GLB models from the Polyfork Airport kit. The models are referenced by `godot/world.gd` and are used for airport apron scenery and aircraft ground-service scenes.
+This folder contains 12 low-poly GLB models from the Polyfork Airport kit. All 12 model IDs are referenced by `godot/world.gd`: they appear in airport apron scenery or in the aircraft ground-service scene. The manual aircraft inspection menu also lets the player connect or disconnect the ground-power unit.
 
 ## Models used
 
@@ -11,7 +11,7 @@ This folder contains selected low-poly GLB models from the Polyfork Airport kit.
 - Catering Truck — aircraft catering.
 - Pushback Tug — aircraft pushback.
 - Towbarless Pushback Tug — available airport apron variant.
-- Airport Crash Tender — airport fire station.
+- Airport Crash Tender — parked at a dedicated fire-response position beside the service lane.
 - Ground Power Unit — aircraft ground power.
 - Apron Passenger Bus — passenger transport.
 - De-Icing Truck — airport service vehicle.
@@ -19,7 +19,7 @@ This folder contains selected low-poly GLB models from the Polyfork Airport kit.
 
 ## Download / restore
 
-The GLB files are committed in this folder. If a checkout is missing them, run from the repository root:
+The 12 GLB files are committed in this folder. If a checkout is missing any of them, run from the repository root:
 
     bash godot/tools/download_airport_models.sh
 

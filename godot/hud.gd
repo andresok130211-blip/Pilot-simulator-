@@ -142,7 +142,7 @@ func set_viewer(on: bool) -> void:
 		add_child(t)
 		svcbar = VBoxContainer.new(); svcbar.add_theme_constant_override("separation", 4); svcbar.position = Vector2(14, 64); add_child(svcbar)
 		var ht := _lbl(16); ht.text = "НАЗЕМНЫЕ СЛУЖБЫ"; svcbar.add_child(ht)
-		for it in [["jet", "Телетрап"], ["stairs", "Лестничный трап"], ["fuel", "Топливозаправщик"], ["cat", "Кейтеринг"], ["tug", "Буксировщик / пушбэк"], ["walk", "Обход самолёта"]]:
+		for it in [["jet", "Телетрап"], ["stairs", "Лестничный трап"], ["fuel", "Топливозаправщик"], ["cat", "Кейтеринг"], ["gpu", "Наземное питание"], ["tug", "Буксировщик / пушбэк"], ["walk", "Обход самолёта"]]:
 			var sb := _button(str(it[1]), "svc:" + str(it[0]), 210); sb.custom_minimum_size = Vector2(210, 40); sb.add_theme_font_size_override("font_size", 16); sb.name = "svc_" + str(it[0]); svcbar.add_child(sb)
 	else:
 		if get_node_or_null("view_t"): get_node("view_t").queue_free()
@@ -218,7 +218,7 @@ func _svc(k: String) -> void:
 	w.svc_toggle(k)
 	if svcbar == null: return
 	# При переключении телетрапа/автотрапа обновляем оба состояния кнопок.
-	for key in ["jet", "stairs", "fuel", "cat", "tug", "walk"]:
+	for key in ["jet", "stairs", "fuel", "cat", "gpu", "tug", "walk"]:
 		var b := svcbar.get_node_or_null("svc_" + key) as Button
 		if b == null: continue
 		var on: bool = w.walk_on if key == "walk" else float(w.svc_goal[key]) > 0.5

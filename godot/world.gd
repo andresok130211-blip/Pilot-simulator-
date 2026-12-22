@@ -1253,7 +1253,11 @@ func _build_boarding(L: float):
 	var cat := Node3D.new(); board.add_child(cat); bd["cat"] = cat
 	if _ground_model(cat, "catering-truck-496150", Vector3(-9.5, 0, L * 0.30), PI * 0.5, 6.0) == null:
 		_veh_catering(cat, Vector3(-9.5, 0, L * 0.30), gs).rotation.y = PI * 0.5
-	_ground_model(board, "ground-power-unit-326361", Vector3(-12.0, 0.0, -L * 0.18), PI * 0.5, 2.5)
+	var gpu := Node3D.new(); gpu.name = "GroundPowerUnit"; board.add_child(gpu); bd["gpu"] = gpu
+	if _ground_model(gpu, "ground-power-unit-326361", Vector3.ZERO, PI * 0.5, 2.5) == null:
+		_box(gpu, Vector3(1.7, 1.1, 2.5), Color(0.24, 0.27, 0.3), Vector3(0, 0.95, 0))
+		_wheels(gpu, [-0.72, 0.72], [-0.72, 0.72], 0.24, 0.0)
+	gpu.visible = false
 	var plat := _box(cat, Vector3(2.4, 0.2, 2.2), Color(0.7, 0.72, 0.78), Vector3(-5.0, gs + 1.4, L * 0.30)); bd["plat"] = plat
 	# Автотрап подъезжает к передней двери с борта; поворот разворачивает лестницу к фюзеляжу.
 	var stairs: Node3D = _ground_model(board, "airstairs-truck-de0f4b", Vector3(-20.0, 0.0, zd), PI * 0.5, 5.2)
@@ -1382,8 +1386,8 @@ func board_phase(t: float) -> String:
 # ---------- ручное меню наземных служб (режим осмотра самолёта) ----------
 var svc_manual := false
 var push_tug: Node3D
-var svc := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0}
-var svc_goal := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0}
+var svc := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0, "gpu": 0.0}
+var svc_goal := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0, "gpu": 0.0}
 var walk_on := false
 func svc_reset() -> void:
 	for k in svc: svc[k] = 0.0; svc_goal[k] = 0.0
@@ -1413,6 +1417,9 @@ func svc_tick(dt: float) -> void:
 		if ch is MeshInstance3D and ch.mesh is BoxMesh: (ch.mesh as BoxMesh).size.x = ex - base_x
 	(bd.fuel as Node3D).position.x = lerpf(34.0, 0.0, ease(float(svc.fuel), 0.7)); (bd.fuel as Node3D).visible = float(svc.fuel) > 0.01
 	(bd.cat as Node3D).position.x = lerpf(-20.0, 0.0, ease(float(svc.cat), 0.7)); (bd.cat as Node3D).visible = float(svc.cat) > 0.01
+	var gpu: Node3D = bd.gpu; var ge := ease(float(svc.gpu), 0.7)
+	gpu.visible = float(svc.gpu) > 0.01
+	gpu.position = Vector3(lerpf(-28.0, -12.0, ge), 0.0, -L * 0.18)
 	(bd.plat as MeshInstance3D).position.y = gs + lerpf(1.4, 3.1, clampf((float(svc.cat) - 0.6) / 0.4, 0.0, 1.0))
 	var stair: Node3D = bd.stairs; var sk := ease(float(svc.stairs), 0.7)
 	stair.visible = float(svc.stairs) > 0.01
@@ -1426,8 +1433,14 @@ func board_tick(on: bool, bt: float):
 	if board == null: return
 	boarding_on = on
 	board.visible = on
-	if not on: return
+	if not on:
+		if bd.has("gpu"): (bd["gpu"] as Node3D).visible = false
+		return
 	var t := bt
+	var gpu: Node3D = bd.gpu
+	var gpu_progress := clampf((t - 1.0) / 2.5, 0.0, 1.0)
+	gpu.visible = t < 9.0
+	gpu.position = Vector3(lerpf(-28.0, -12.0, gpu_progress), 0.0, -board_L * 0.18)
 	var L := board_L; var gs := gnd; var zd := -L * 0.30; var fl := -0.05
 	var door_x := -2.55; var base_x := -8.5
 	# телетрап: тоннель между терминалом и дверью, отъезжает после посадки
@@ -1934,6 +1947,9 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		movers.append({"n": baggage, "x0": lane_x0, "x1": lane_x1, "z": lane_z + 8.0, "v": 4.0, "ph": 19.0 + float(n.get_instance_id() % 23), "wait": 3.0})
 		_ground_model(n, "follow-me-car-b3c6a5", Vector3(lane_x0 - 8.0, 0.0, lane_z + 16.0), 0.0, 4.4)
 		_ground_model(n, "de-icing-truck-36f09e", Vector3(lane_x1 + 8.0, 0.0, lane_z + 16.0), 0.0, 8.0)
+		# Пожарная машина дежурит на отдельной площадке за служебной полосой.
+		var fire_x := (lane_x0 + lane_x1) * 0.5
+		_ground_model(n, "airport-crash-tender-2422ba", Vector3(fire_x, 0.0, lane_z + 29.0), PI * 0.5, 8.5)
 	var c1 := n.get_child_count()
 	_tower(n, str(pr.get("tw", "std")), Vector3(tx0 + tlen + 60.0, 0.0, 320 + dz))
 	_concretize(n, c1)

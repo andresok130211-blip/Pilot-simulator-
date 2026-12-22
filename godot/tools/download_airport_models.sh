@@ -68,4 +68,4 @@ for entry do
 done
 
 printf '\nAirport GLB files are in: %s\n' "$DEST"
-printf 'The game has not been changed to use these files yet; that integration is a separate step.\n'
+printf 'The airport and aircraft-service scenes reference selected models in godot/world.gd.\n'
