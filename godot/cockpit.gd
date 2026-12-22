@@ -762,10 +762,14 @@ func _build_a320neo() -> void:
 	_bind_a320neo_button(m, "BeaconLtSwtch", "light:beacon")
 	_bind_a320neo_button(m, "StrobeLtSwtch", "light:strobe")
 	_bind_a320neo_button(m, "LandingLtSwtch", "light:land")
+	_bind_a320neo_button(m, "LandingLtRSwtch", "light:land")
 	_bind_a320neo_button(m, "NoseLtSwtch", "light:taxi")
 	_bind_a320neo_button(m, "TurnoffLtSwtch", "light:taxi")
 	_bind_a320neo_button(m, "NavLogoLtSwtch", "light:navlogo")
 	_bind_a320neo_button(m, "DomeLtSwtch", "dome")
+	_bind_a320neo_button(m, "Eng1AntiIceBtn", "anti")
+	_bind_a320neo_button(m, "Eng2AntiIceBtn", "anti")
+	_bind_a320neo_button(m, "WingAntiIceBtn", "anti")
 	_bind_a320neo_button(m, "SeatBeltSwtch", "seatbelt")
 	_bind_a320neo_button(m, "LeftWiperKnb", "lamp:!wipers")
 	_bind_a320neo_button(m, "RightWiperKnb", "lamp:!wipers")
@@ -1660,6 +1664,7 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			"spoiler": it["on"] = float(c.get("spoiler", 0.0)) > 0.5
 			"rev": it["on"] = bool(c.rev)
 			"dome": it["on"] = dome
+			"anti": it["on"] = bool(s.get("fx", {}).get("anti", false))
 			"hdgm": it["on"] = bool(c.get("hdgM", false))
 			"spda": it["on"] = c.get("spdSel") != null
 			"start": it["on"] = float(s.eng[0]) > 0.5 and float(s.eng[1]) > 0.5
