@@ -859,6 +859,7 @@ func _build_a320neo() -> void:
 	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(312, 256), false, false, true, true)
 	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(312, 256), false, false, true, true)
 	_bind_model_display(m, "iesi_screen", "stby", Vector2i(192, 192), false, false, true, true)
+	_bind_model_display(m, "clock_display", "clock", Vector2i(192, 128), false, false, true, true)
 	_bind_model_display(m, "mcdu1.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
 	_bind_model_display(m, "mcdu2.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
 	# Initialize real EFIS filter annunciators from their default filter state.

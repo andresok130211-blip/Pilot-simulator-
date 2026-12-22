@@ -128,6 +128,7 @@ func _screen():
 			_t(Vector2(sz.x - 90, 18), "HDG %03d" % float(s.hdg), 14, Color(1, 1, 1))
 			_t(Vector2(8, sz.y - 8), "%s  %d км" % [str(s.rw1.id), int(float(s.get("dist", 0.0)) / 1000.0)], 13, Color(0.7, 0.9, 1))
 		"stby": _standby(sz)
+		"clock": _clock(sz)
 		"mcdu": _mcdu(sz)
 		"eng":
 			if airbus:
@@ -575,6 +576,18 @@ func _standby(sz: Vector2i) -> void:
 	_t(Vector2(8, h - 8), "В/С %+d М/МИН" % int(round(float(s.get("vs", 0.0)) * 60.0)), 10, Color(0.7, 0.85, 1.0))
 
 # Live route/FCU summary. This is intentionally a read-only page, not an editable FMGS.
+func _clock(sz: Vector2i) -> void:
+	var seconds_total := maxi(0, int(float(s.get("t", 0.0))))
+	var hours := (seconds_total / 3600) % 100
+	var minutes := (seconds_total / 60) % 60
+	var seconds := seconds_total % 60
+	var w := float(sz.x)
+	var h := float(sz.y)
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.008, 0.015, 0.025))
+	draw_rect(Rect2(3, 3, w - 6, h - 6), Color(0.12, 0.16, 0.2), false, 1.0)
+	_t(Vector2(8, 18), "FLIGHT TIME", 12, Color(0.65, 0.78, 0.9))
+	_t(Vector2(18, h * 0.62), "%02d:%02d:%02d" % [hours, minutes, seconds], 22, Color(0.5, 1.0, 0.72))
+	_t(Vector2(8, h - 8), "ELAPSED SIM TIME", 9, Color(0.65, 0.75, 0.82))
 func _mcdu(sz: Vector2i) -> void:
 	var w := float(sz.x)
 	var h := float(sz.y)
