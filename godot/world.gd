@@ -159,6 +159,24 @@ func _traffic_tick(t: float) -> void:
 		var u: float = float(tr.ph) + t * float(tr.v) / float(tr.r) * float(tr.dir)
 		n.position = Vector3(float(tr.cx) + cos(u) * float(tr.r), n.position.y, float(tr.cz) + sin(u) * float(tr.r))
 		n.rotation.y = -u - (PI * 0.5 if float(tr.dir) > 0.0 else -PI * 0.5)
+		# Разводим высотный трафик с самолётом игрока, если они оказываются на одной высоте.
+		var airport_node := n.get_parent() as Node3D
+		if is_instance_valid(plane) and is_instance_valid(airport_node):
+			var player_local := airport_node.to_local(plane.global_position)
+			var player_gap := Vector2(n.position.x - player_local.x, n.position.z - player_local.z)
+			if absf(n.position.y - player_local.y) < 80.0 and player_gap.length() < 110.0:
+				var player_away := player_gap.normalized() if player_gap.length() > 0.1 else Vector2(0.0, 1.0)
+				n.position.x += player_away.x * (110.0 - player_gap.length() + 12.0)
+				n.position.z += player_away.y * (110.0 - player_gap.length() + 12.0)
+		# Проверяем также другие высотные борта этого же аэродрома.
+		for other_tr in traffic:
+			var other_n: Node3D = other_tr.get("n")
+			if other_n == n or not is_instance_valid(other_n) or other_n.get_parent() != airport_node: continue
+			var traffic_gap := Vector2(n.position.x - other_n.position.x, n.position.z - other_n.position.z)
+			if absf(n.position.y - other_n.position.y) < 80.0 and traffic_gap.length() < 100.0:
+				var traffic_away := traffic_gap.normalized() if traffic_gap.length() > 0.1 else Vector2(0.0, 1.0)
+				n.position.x += traffic_away.x * (100.0 - traffic_gap.length() + 10.0)
+				n.position.z += traffic_away.y * (100.0 - traffic_gap.length() + 10.0)
 
 # Цикл рейсового борта: обслуживание, руление, вылет, заход, посадка и возврат на стоянку.
 func _airport_ops_tick(t: float) -> void:
