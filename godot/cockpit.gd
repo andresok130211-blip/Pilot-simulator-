@@ -41,6 +41,7 @@ const RADIO_CHANNELS := ["118.100", "121.500", "123.450", "121.700", "122.800", 
 var _st := {}
 var _mats := {}
 var scr := {}
+var display_brightness := {"pfd": 1.0, "nd": 1.0, "eng": 1.0, "sys": 1.0, "stby": 1.0, "mcdu": 1.0}
 # Поверхности экранов исходной GLB-кабины: не используем один и тот же полигон повторно.
 var thr_lev: Array = []
 var yokes: Array = []
@@ -758,6 +759,22 @@ func _build_a320neo() -> void:
 	# EFIS buttons control the live navigation display.
 	_bind_a320neo_button(m, "nd_mode", "ndmode")
 	_bind_a320neo_button(m, "nd_range", "ndrange")
+	_bind_a320neo_button(m, "nd_mode_fo", "ndmode")
+	_bind_a320neo_button(m, "nd_range_fo", "ndrange")
+	_bind_node(m, "vs-sel", "knob", "", ["vs-", "vs+"])
+	# QNH selectors are shared with the standby altimeter setting in this simplified sim.
+	_bind_node(m, "qnh_cpt_knb", "knob", "", ["qnh-", "qnh+"])
+	_bind_node(m, "qnh_fo_knb", "knob", "", ["qnh-", "qnh+"])
+	_bind_node(m, "iesi_baro_knb", "knob", "", ["qnh-", "qnh+"])
+	_bind_a320neo_button(m, "qnh_cpt_sw", "qnhstd")
+	_bind_a320neo_button(m, "qnh_fo_sw", "qnhstd")
+	# Real brightness knobs dim the corresponding live displays.
+	_bind_node(m, "pfd_brt_cpt", "knob", "", ["bright:pfd:down", "bright:pfd:up"])
+	_bind_node(m, "pfd_brt_fo", "knob", "", ["bright:pfd:down", "bright:pfd:up"])
+	_bind_node(m, "brightness_nd_1_cpt", "knob", "", ["bright:nd:down", "bright:nd:up"])
+	_bind_node(m, "brightness_nd_1_fo", "knob", "", ["bright:nd:down", "bright:nd:up"])
+	_bind_node(m, "brightness_nd_2_cpt", "knob", "", ["bright:nd:down", "bright:nd:up"])
+	_bind_node(m, "brightness_nd_2_fo", "knob", "", ["bright:nd:down", "bright:nd:up"])
 	# Flight deck external-light switches use the lights already simulated by world.gd.
 	_bind_a320neo_button(m, "BeaconLtSwtch", "light:beacon")
 	_bind_a320neo_button(m, "StrobeLtSwtch", "light:strobe")
@@ -909,6 +926,7 @@ func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport
 		ins.set_script(load("res://instr.gd"))
 		ins.set("kind", kind)
 		ins.set("airbus", is_airbus)
+		ins.modulate = Color.ONE * float(display_brightness.get(kind, 1.0))
 		sv.add_child(ins)
 		scr[kind] = {"vp": sv, "ins": ins}
 	else:
@@ -1656,6 +1674,18 @@ func _mcp(s: Dictionary, c: Dictionary) -> void:
 	var tm := Time.get_ticks_msec() / 1000
 	(mcp["clk"] as Label3D).text = "%02d:%02d:%02d" % [(tm / 3600) % 24, (tm / 60) % 60, tm % 60]
 
+func _set_display_brightness(kind: String, delta: int) -> void:
+	if not display_brightness.has(kind): return
+	var level := clampf(float(display_brightness[kind]) + 0.08 * float(delta), 0.25, 1.0)
+	display_brightness[kind] = level
+	if scr.has(kind):
+		var instrument := scr[kind].ins as Control
+		if is_instance_valid(instrument): instrument.modulate = Color.ONE * level
+
+func _brightness_action(act: String) -> void:
+	var args := act.split(":")
+	if args.size() != 3: return
+	_set_display_brightness(args[1], 1 if args[2] == "up" else -1)
 func _world_light_state(kind: String) -> bool:
 	var state_value: Variant = world.get("lg")
 	if not (state_value is Dictionary): return false
@@ -1772,7 +1802,9 @@ func knob_step(it: Dictionary, dir: int) -> void:
 	it["tgt"] = float(it.tgt) + 0.3 * float(dir)
 	it["t"] = 1.0
 	if snd: snd.call("click", 900.0)
-	hud.call("_on_act", str((it.acts as Array)[1 if dir > 0 else 0]))
+	var command := str((it.acts as Array)[1 if dir > 0 else 0])
+	if command.begins_with("bright:"): _brightness_action(command)
+	else: hud.call("_on_act", command)
 
 func stick_drag(it: Dictionary, delta: Vector2) -> void:
 	hud.call("_nudge_yoke", delta)
@@ -1853,6 +1885,8 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 		_:
 			if act.begins_with("radioch:"):
 				pass
+			elif act.begins_with("bright:"):
+				_brightness_action(act)
 			elif act.begins_with("light:"):
 				if act == "light:navlogo":
 					world.call("set_light", "nav", bool(it["on"]))

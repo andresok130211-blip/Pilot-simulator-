@@ -150,6 +150,10 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	_t(Vector2(w * 0.25 + 3, 21), mode_nav, 11, fg)
 	_t(Vector2(w * 0.50 + 3, 21), "ALT" if not bool(c.get("vsHold", false)) else "V/S", 11, fg)
 	_t(Vector2(w * 0.75 + 3, 21), "AP1" if bool(c.get("apOn", false)) else "FD", 11, fg)
+	var weather: Dictionary = s.get("wx", {})
+	var actual_qnh := float(weather.get("qnh", 1013.25))
+	var selected_qnh := actual_qnh if c.get("qnh", null) == null else float(c.qnh)
+	_t(Vector2(w * 0.77, h - 5), "STD" if absf(selected_qnh - 1013.25) < 0.1 else "QNH %d" % int(round(selected_qnh)), 9, Color(0.7, 0.85, 1.0))
 
 	var frame := Rect2(54, 38, w - 108, h - 83)
 	draw_rect(frame, Color(0.03, 0.04, 0.06))
@@ -185,7 +189,10 @@ func _pfd_airbus(sz: Vector2i) -> void:
 
 	# Airbus PFD: скорость в км/ч, высота в метрах.
 	var speed := float(s.get("ias", 0.0)) * 3.6
-	var altitude := float(s.get("alt", 0.0))
+	var wx: Dictionary = s.get("wx", {})
+	var actual_qnh := float(wx.get("qnh", 1013.25))
+	var selected_qnh := actual_qnh if c.get("qnh", null) == null else float(c.qnh)
+	var altitude := float(s.get("alt", 0.0)) + (selected_qnh - actual_qnh) * 8.3
 	var tape_y := frame.position.y
 	var tape_h := frame.size.y
 	draw_rect(Rect2(5, tape_y, 43, tape_h), Color(0.01, 0.02, 0.03))
@@ -456,6 +463,11 @@ func _standby(sz: Vector2i) -> void:
 	var cy := h * 0.48
 	var radius := minf(w, h) * 0.235
 	var pitch_px := clampf(rad_to_deg(float(s.get("theta", 0.0))), -25.0, 25.0) * radius / 45.0
+	var c: Dictionary = s.get("c", {})
+	var wx: Dictionary = s.get("wx", {})
+	var actual_qnh := float(wx.get("qnh", 1013.25))
+	var selected_qnh := actual_qnh if c.get("qnh", null) == null else float(c.qnh)
+	var indicated_altitude := float(s.get("alt", 0.0)) + (selected_qnh - actual_qnh) * 8.3
 	var roll := float(s.get("phi", 0.0))
 	draw_circle(Vector2(cx, cy), radius, Color(0.08, 0.12, 0.16))
 	draw_arc(Vector2(cx, cy), radius, 0.0, TAU, 48, Color(0.82, 0.9, 0.95), 2.0)
@@ -469,7 +481,8 @@ func _standby(sz: Vector2i) -> void:
 	draw_circle(Vector2(cx, cy), 2.5, Color(1.0, 0.82, 0.2))
 	_t(Vector2(8, 42), "СК %d" % int(round(float(s.get("ias", 0.0)) * 3.6)), 13, Color(0.45, 1.0, 0.65))
 	_t(Vector2(w - 76, 42), "ВЫС", 11, Color(0.75, 0.85, 0.95))
-	_t(Vector2(w - 78, 57), "%d" % int(round(float(s.get("alt", 0.0)))), 13, Color(0.45, 1.0, 0.65))
+	_t(Vector2(w - 78, 57), "%d" % int(round(indicated_altitude)), 13, Color(0.45, 1.0, 0.65))
+	_t(Vector2(w - 78, 73), "STD" if absf(selected_qnh - 1013.25) < 0.1 else "QNH %d" % int(round(selected_qnh)), 9, Color(0.7, 0.85, 1.0))
 	_t(Vector2(8, h - 24), "КУРС %03d" % int(round(float(s.get("hdg", 0.0)))), 12, Color(0.8, 0.9, 1.0))
 	_t(Vector2(8, h - 8), "В/С %+d М/МИН" % int(round(float(s.get("vs", 0.0)) * 60.0)), 10, Color(0.7, 0.85, 1.0))
 
@@ -480,6 +493,9 @@ func _mcdu(sz: Vector2i) -> void:
 	var from_ap: Dictionary = s.get("rw0", {})
 	var to_ap: Dictionary = s.get("rw1", {})
 	var c: Dictionary = s.get("c", {})
+	var wx: Dictionary = s.get("wx", {})
+	var actual_qnh := float(wx.get("qnh", 1013.25))
+	var selected_qnh := actual_qnh if c.get("qnh", null) == null else float(c.qnh)
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.025, 0.018))
 	draw_rect(Rect2(3, 3, w - 6, h - 6), Color(0.08, 0.16, 0.12), false, 1.0)
 	_t(Vector2(10, 17), "MCDU     F-PLN", 13, Color(0.55, 1.0, 0.65))
@@ -494,7 +510,8 @@ func _mcdu(sz: Vector2i) -> void:
 		"V/S      %+d M/MIN" % int(round(float(c.get("vsSel", 0.0)) * 0.3048 if bool(c.get("vsHold", false)) else float(s.get("vs", 0.0)) * 60.0)),
 		"FLAPS    " + str(s.get("flapName", "0")),
 		"GEAR     " + ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else "UP"),
-		"FUEL     %d KG" % int(float(s.get("fuel", 0.0)))
+		"FUEL     %d KG" % int(float(s.get("fuel", 0.0))),
+		"QNH      " + ("STD" if absf(selected_qnh - 1013.25) < 0.1 else str(int(round(selected_qnh))))
 	]
 	for i in range(rows.size()):
 		_t(Vector2(10, 42 + float(i) * 19.0), str(rows[i]), 11, Color(0.55, 1.0, 0.68))
