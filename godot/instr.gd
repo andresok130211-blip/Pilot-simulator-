@@ -601,8 +601,10 @@ func _mcdu(sz: Vector2i) -> void:
 	var engines: Array = s.get("eng", [0.0, 0.0])
 	var tanks: Array = s.get("fuelTanks", [0, 0])
 	var warnings: Array = s.get("warnings", [])
-	var qnh := float(wx.get("qnh", 1013.25))
+	var metar_qnh := float(wx.get("qnh", 1013.25))
+	var qnh := float(c.get("qnh", metar_qnh))
 	var wind_dir := int(round(float(wx.get("dir", 0.0))) % 360)
+	var visibility_km := maxf(0.0, float(wx.get("vis", 0.0)) / 1000.0)
 	var wind_speed := int(round(float(wx.get("spd", 0.0))))
 	var distance_m := maxf(0.0, float(s.get("dist", 0.0)))
 	var ground_speed := maxf(0.0, float(s.get("v", 0.0)))
@@ -641,6 +643,9 @@ func _mcdu(sz: Vector2i) -> void:
 				"MACH     %.2f" % float(s.get("mach", 0.0)),
 				"ALT      %d M" % int(round(float(s.get("alt", 0.0)))),
 				"V/S      %+d M/MIN" % int(round(float(s.get("vs", 0.0)) * 60.0)),
+				"V1       %d KM/H" % int(round(float(s.get("v1", 0.0)) * 3.6)),
+				"VR       %d KM/H" % int(round(float(s.get("vr", 0.0)) * 3.6)),
+				"V2       %d KM/H" % int(round(float(s.get("v2", 0.0)) * 3.6)),
 				"FLAPS    " + str(s.get("flapName", "0")),
 				"GEAR     " + ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else ("TRANSIT" if float(s.get("gear", 0.0)) > 0.02 else "UP")),
 				"AP       " + ("ON" if bool(c.get("apOn", false)) else "OFF")
@@ -658,10 +663,11 @@ func _mcdu(sz: Vector2i) -> void:
 			]
 		"DATA":
 			rows = [
-				"QNH      %.0f HPA" % qnh,
+				"BARO QNH %.0f HPA" % qnh,
+				"METAR QNH %.0f HPA" % metar_qnh,
 				"WIND     %03d DEG" % wind_dir,
 				"WIND SPD %d" % wind_speed,
-				"WX       CURRENT SIM DATA",
+				"VIS      %.1f KM" % visibility_km,
 				"ORIGIN   " + str(from_ap.get("id", "----")),
 				"DEST     " + str(to_ap.get("id", "----")),
 				"SIM TIME %02d:%02d" % [int(float(s.get("t", 0.0)) / 3600.0), int(fposmod(float(s.get("t", 0.0)), 3600.0) / 60.0)]
