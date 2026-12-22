@@ -600,6 +600,7 @@ func _mcdu(sz: Vector2i) -> void:
 	var c: Dictionary = s.get("c", {})
 	var wx: Dictionary = s.get("wx", {})
 	var engines: Array = s.get("eng", [0.0, 0.0])
+	var tanks: Array = s.get("fuelTanks", [0, 0])
 	var warnings: Array = s.get("warnings", [])
 	var qnh := float(wx.get("qnh", 1013.25))
 	var wind_dir := int(round(float(wx.get("dir", 0.0))) % 360)
@@ -647,12 +648,14 @@ func _mcdu(sz: Vector2i) -> void:
 			]
 		"FUEL":
 			rows = [
-				"FUEL     %d KG" % int(maxf(0.0, float(s.get("fuel", 0.0)))),
+				"TOTAL    %d KG" % int(maxf(0.0, float(s.get("fuel", 0.0)))),
+				"LEFT     %d KG" % int(tanks[0]) if tanks.size() > 0 else "LEFT     N/A",
+				"RIGHT    %d KG" % int(tanks[1]) if tanks.size() > 1 else "RIGHT    N/A",
+				"X-FEED   " + ("ON" if bool(s.get("xfeed", false)) else "OFF"),
 				"ENG 1    " + ("RUN" if engines.size() > 0 and float(engines[0]) > 0.5 else "OFF"),
 				"ENG 2    " + ("RUN" if engines.size() > 1 and float(engines[1]) > 0.5 else "OFF"),
 				"LOW FUEL " + ("CHECK" if warnings.has("lowfuel") or warnings.has("fuel0") else "NO FLAG"),
-				"FLOW     DATA NOT AVAILABLE",
-				"TOTAL    DATA NOT AVAILABLE"
+				"FLOW     NOT PROVIDED BY SIM"
 			]
 		"DATA":
 			rows = [
