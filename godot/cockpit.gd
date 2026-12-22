@@ -1837,6 +1837,7 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			"spoiler": it["on"] = float(c.get("spoiler", 0.0)) > 0.5
 			"rev": it["on"] = bool(c.rev)
 			"dome": it["on"] = dome
+			"chrono": it["on"] = chrono_running
 			"anti": it["on"] = bool(s.get("fx", {}).get("anti", false))
 			"xfeed": it["on"] = bool(s.get("xfeed", false))
 			"hdgm": it["on"] = bool(c.get("hdgM", false))
@@ -1980,7 +1981,7 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 	it["t"] = 1.0
 	if snd: snd.call("click", 1500.0 if kind == "push" else (2400.0 if kind == "tog" else 900.0))
 	if kind == "tog": it["on"] = not bool(it["on"])
-	elif kind == "mpush" and (act.begins_with("light:") or act in ["dome", "seatbelt", "ndmode"]): it["on"] = not bool(it["on"])
+	elif kind == "mpush" and (act.begins_with("light:") or act in ["dome", "seatbelt", "ndmode", "chrono"]): it["on"] = not bool(it["on"])
 	elif kind == "knob":
 		it["step"] = (int(it["step"]) + 1) % maxi(int(it["steps"]), 2)
 	elif kind == "push" and not act in ["gear", "ap", "at", "appr", "nav", "brake", "rev"]:
