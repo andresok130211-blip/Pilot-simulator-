@@ -189,9 +189,6 @@ func _pfd_airbus(sz: Vector2i) -> void:
 
 	# Airbus PFD: скорость в км/ч, высота в метрах.
 	var speed := float(s.get("ias", 0.0)) * 3.6
-	var wx: Dictionary = s.get("wx", {})
-	var actual_qnh := float(wx.get("qnh", 1013.25))
-	var selected_qnh := actual_qnh if c.get("qnh", null) == null else float(c.qnh)
 	var altitude := float(s.get("alt", 0.0)) + (selected_qnh - actual_qnh) * 8.3
 	var tape_y := frame.position.y
 	var tape_h := frame.size.y

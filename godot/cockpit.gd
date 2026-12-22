@@ -926,7 +926,7 @@ func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport
 		ins.set_script(load("res://instr.gd"))
 		ins.set("kind", kind)
 		ins.set("airbus", is_airbus)
-		ins.modulate = Color.ONE * float(display_brightness.get(kind, 1.0))
+		ins.modulate = Color(float(display_brightness.get(kind, 1.0)), float(display_brightness.get(kind, 1.0)), float(display_brightness.get(kind, 1.0)), 1.0)
 		sv.add_child(ins)
 		scr[kind] = {"vp": sv, "ins": ins}
 	else:
@@ -1680,7 +1680,7 @@ func _set_display_brightness(kind: String, delta: int) -> void:
 	display_brightness[kind] = level
 	if scr.has(kind):
 		var instrument := scr[kind].ins as Control
-		if is_instance_valid(instrument): instrument.modulate = Color.ONE * level
+		if is_instance_valid(instrument): instrument.modulate = Color(level, level, level, 1.0)
 
 func _brightness_action(act: String) -> void:
 	var args := act.split(":")
