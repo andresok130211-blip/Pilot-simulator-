@@ -14,6 +14,7 @@ var evbox: Label
 var radio_caption: Label
 var radio_caption_bg: Panel
 var checklist_panel: PanelContainer
+var checklist_progress_label: Label
 var checklist_state := {}
 var checklist_buttons := {}
 var dmgbox: Label
@@ -262,6 +263,9 @@ func toggle_checklist() -> void:
 	head.add_child(title)
 	var close := _button("ЗАКРЫТЬ", "checklist", 105)
 	head.add_child(close)
+	checklist_progress_label = _lbl(15)
+	checklist_progress_label.add_theme_color_override("font_color", Color(0.55, 1.0, 0.68))
+	outer.add_child(checklist_progress_label)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(scroll)
@@ -321,6 +325,22 @@ func toggle_checklist() -> void:
 	foot.text = "Отмечайте пункты после личной проверки. Карта не управляет системами самолёта."
 	foot.add_theme_color_override("font_color", Color(0.72, 0.79, 0.88))
 	outer.add_child(foot)
+	_refresh_checklist_progress()
+
+func _refresh_checklist_progress() -> void:
+	if checklist_progress_label == null or not is_instance_valid(checklist_progress_label): return
+	var completed := 0
+	for value in checklist_state.values():
+		if bool(value): completed += 1
+	checklist_progress_label.text = "Выполнено: %d из %d" % [completed, checklist_buttons.size()]
+
+func reset_checklist() -> void:
+	checklist_state.clear()
+	for key in checklist_buttons:
+		var button := checklist_buttons[key] as Button
+		if is_instance_valid(button):
+			button.text = "□  " + str(button.get_meta("check_label", key))
+	_refresh_checklist_progress()
 
 func _toast(t: String) -> void:
 	toast.text = t; toast_t = 3.5
@@ -332,6 +352,7 @@ func _on_act(a: String):
 		checklist_state[key] = checked
 		if checklist_buttons.has(key) and is_instance_valid(checklist_buttons[key]):
 			(checklist_buttons[key] as Button).text = ("✓  " if checked else "□  ") + str(checklist_buttons[key].get_meta("check_label", key))
+		_refresh_checklist_progress()
 		return
 	if a.begins_with("ev:"):
 		var tx := {"avoid": "Обходим грозу — отклонение ≈ 25 км", "belts": "Пассажиры пристёгнуты"}
