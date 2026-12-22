@@ -11,6 +11,7 @@ var ap_lbl := {}
 var hint: Label
 var log_l: Label
 var evbox: Label
+var radio_caption: Label
 var dmgbox: Label
 var alert: Label
 var knob_it := {}
@@ -267,6 +268,7 @@ func _ready():
 	log_l = _lbl(18); log_l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); log_l.position = Vector2(230, -330); add_child(log_l)
 	dmgbox = _lbl(18); dmgbox.position = Vector2(10, 250); dmgbox.add_theme_color_override("font_color", Color(1, 0.35, 0.3)); add_child(dmgbox)
 	evbox = _lbl(20); evbox.set_anchors_preset(Control.PRESET_TOP_RIGHT); evbox.position = Vector2(-740, 74); evbox.size = Vector2(540, 200); evbox.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; add_child(evbox)
+	radio_caption = _lbl(14); radio_caption.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT); radio_caption.position = Vector2(-440, -74); radio_caption.size = Vector2(420, 58); radio_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; radio_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; add_child(radio_caption)
 	# рычаги газа и штурвал рисуются одним слоем, касания обрабатываются в _input (мультитач)
 	pads = Control.new(); pads.set_anchors_preset(Control.PRESET_FULL_RECT); pads.mouse_filter = Control.MOUSE_FILTER_IGNORE; pads.draw.connect(_draw_pads); add_child(pads)
 	var lk := _button("СВЯЗАНЫ", "link", 118); lk.position = Vector2(33, 536); lk.add_theme_font_size_override("font_size", 14); lk.name = "link"; add_child(lk); _link_look()
@@ -508,7 +510,7 @@ func update_state(s: Dictionary):
 	topbar.visible = false
 	if lightp: lightp.visible = cockpit and not paused and not viewer and get_parent().world.ckp.pitch > 0.42
 	if viewer:
-		for n in [hint, alert, log_l, evbox]: n.visible = false
+		for n in [hint, alert, log_l, evbox, radio_caption]: n.visible = false
 	log_l.position = Vector2(130, -540) if cockpit else Vector2(300, -300)
 	evbox.position.y = 70.0 if cockpit else 10.0
 	info.text = "В/С %+d м/с   М %.2f   топливо %d кг" % [float(s.vs), float(s.mach), float(s.fuel)]
@@ -518,6 +520,14 @@ func update_state(s: Dictionary):
 		if s.warnings.has(k) and not (k == "flaps" and s.warnings.has("gear")) and not (k == "lowfuel" and s.warnings.has("fuel0")): wt.append(WARN[k])
 	alert.text = "  ".join(s.alerts) if s.alerts.size() > 0 else "  ".join(wt.slice(0, 2))
 	log_l.text = "\n".join(s.msgs)
+	var captions: Array = []
+	for raw in s.get("msgs", []):
+		var line := str(raw)
+		if line.begins_with("📻"): captions.append("ДИСПЕТЧЕР: " + line.substr(2).strip_edges())
+		elif line.begins_with("🎧"): captions.append("ВТОРОЙ ПИЛОТ: " + line.substr(2).strip_edges())
+		elif line.begins_with("🧑‍✈️"): captions.append("ПИЛОТ: " + line.substr(2).strip_edges())
+	radio_caption.text = "\n".join(captions.slice(maxi(0, captions.size() - 2)))
+	radio_caption.visible = not viewer and not paused and not captions.is_empty()
 	var dl: Array = s.get("dmg", [])
 	dmgbox.visible = dl.size() > 0 and not cockpit
 	dmgbox.text = "ПОВРЕЖДЕНИЯ:\n• " + "\n• ".join(dl) if dl.size() > 0 else ""

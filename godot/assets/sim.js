@@ -1680,6 +1680,9 @@ function touchdownDamage(f, i) {
     const k = i.phi > 0 ? 1 : 0;
     if (hit(f, k ? 'podR' : 'podL', Math.min(1.5, Math.abs(i.phi) / (9 * DEG)), 'крен при касании — задета гондола двигателя №' + (k + 1), 6)) { f.eng[k] = Math.min(f.eng[k], 0.55); f.fx.smoke = Math.max(f.fx.smoke, 0.15); }
   }
+  if (Math.abs(i.phi) > 12 * DEG) {
+    hit(f, 'wing', Math.min(1.4, Math.abs(i.phi) / (18 * DEG)), 'касание крылом при посадке — повреждены законцовка и механизация', 8);
+  }
   if (i.theta < 0.3 * DEG && i.sink > 1.6) hit(f, 'nose', Math.min(1.5, i.sink / 3), 'жёсткое касание носовой стойкой — шимми, увод на пробеге', 4);
   if (i.sink > 3.0) {
     const sev = (i.sink - 3.0) / 2.4;
@@ -2111,6 +2114,19 @@ class Flight {
     const w = R[this.ri], dist = Math.hypot(w.x - this.x, w.z - this.yPos);
     const kp = this.routePoly[w.key];
     this.guide = { x: kp.x, z: kp.z, label: kp.label || '', dist: Math.hypot(kp.x - this.x, kp.z - this.yPos) };
+    // Диспетчер удерживает борт, если впереди на пути находится другой самолёт.
+    const trafficAhead = this.trf.find(t => {
+      if (t.gone || !(t.ground || t.onRwy)) return false;
+      const dx = t.x - this.x, dz = t.y - this.yPos;
+      const forward = dx * Math.cos(this.psi) + dz * Math.sin(this.psi);
+      const lateral = Math.abs(-dx * Math.sin(this.psi) + dz * Math.cos(this.psi));
+      return forward > 0 && forward < 115 && lateral < 22;
+    });
+    if (trafficAhead && this.onGround && this.taxiOps) {
+      this.autoV = 0; c.thr = c.t1 = c.t2 = 0; c.split = false; c.brake = true;
+      this.atc('taxiTrafficHold' + Math.floor(this.time / 30), this.cs + ', остановитесь. Впереди другой самолёт. Ожидайте дальнейших указаний.');
+      return;
+    }
     if (!c.taxiAuto || (this.td && !this.td.onDest)) return;
     const e = wrapPi(Math.atan2(w.z - this.yPos, w.x - this.x) - this.psi);
     this.autoSteer = clamp(e * 2.2, -1, 1);
@@ -2280,7 +2296,12 @@ class Flight {
     if (this.airborneOnce && dist < 120000 && dist > 60000 && !this.diverted && !this.hold && !clsd) this.atc('desc', cs + ', ' + this.toAp.id + ' подход, снижайтесь, ожидайте заход.');
     if (this.airborneOnce && dist < 45000 && dist > 5000 && !this.diverted && !clsd) this.atc('app', cs + ', выход на посадочную прямую, ветер ' + wind + ', видимость ' + Math.round(((this.wx && this.wx.visD) || 10000) / 100) / 10 + ' км.');
     if (this.airborneOnce && dist < 9000 && dist > 0 && this.h < 900 && !this.onGround && !this.diverted && !this.rwyBlocked && !clsd) this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
-    if (this.copilot) { if (this.onGround && !this.airborneOnce && this.ias >= this.vr - 1 && this.ias > 40) this.atc('co1', 'Второй пилот: Ротейт.'); if (this.airborneOnce && !this.onGround && this.h > 5 && this.vs > 2 && this.h < 80) this.atc('co2', 'Второй пилот: Положительный набор.'); if (this.airborneOnce && !this.onGround && this.dist < 8000 && this.h < 130 && this.h > 40 && this.vs < 0) this.atc('co3', 'Второй пилот: Сто футов.'); }
+    if (this.copilot) {
+      const crewCall = (key, phrase) => { if (this.atcDone[key]) return; this.atcDone[key] = 1; this.msg('🎧 ' + phrase); };
+      if (this.onGround && !this.airborneOnce && this.ias >= this.vr - 1 && this.ias > 40) crewCall('co1', 'Ротейт.');
+      if (this.airborneOnce && !this.onGround && this.h > 5 && this.vs > 2 && this.h < 80) crewCall('co2', 'Положительный набор.');
+      if (this.airborneOnce && !this.onGround && this.dist < 8000 && this.h < 130 && this.h > 40 && this.vs < 0) crewCall('co3', 'Сто футов.');
+    }
     if (this.td && this.v < 60) this.atc('vac', cs + ', освободите полосу, на стоянку следуйте за машиной.');
     if (this.diverted) this.atc('div', cs + ', следуйте на запасной, заход разрешён.');
   }
@@ -2835,15 +2856,15 @@ class Flight {
     const onOrig = tdx >= this.rwy0.s && tdx <= this.rwy0.e && lat <= 55;
     const ias = this.ias;
     const belly = this.gearPos < 0.85;
-    if (belly && (sink > 5.5 || this.v > 120 || Math.abs(this.phi) > 6 * DEG)) { this.finish('crash', 'Посадка с невыпущенным шасси.'); return; }
+    if (belly && (sink > 10.5 || this.v > 145 || Math.abs(this.phi) > 14 * DEG)) { this.finish('crash', 'Посадка с невыпущенным шасси на предельной скорости или с разрушительной перегрузкой.'); return; }
     if (this.rwyBlocked && onDest) { this.finish('crash', 'Столкновение с техникой на полосе при посадке.'); return; }
     if (!onDest && !onOrig && this.v > 35) {
       this.finish('crash', lat > 55 ? 'Приземление рядом с полосой: слишком большое боковое отклонение.' : tdx < this.rwy1.s ? 'Недолёт: самолёт приземлился до полосы.' : 'Приземление за пределами полосы.');
       return;
     }
-    if (Math.abs(this.phi) > 12 * DEG) { this.finish('crash', 'Касание крылом: слишком большой крен при посадке.'); return; }
-    if (Math.abs(this.psi) > 15 * DEG) { this.finish('crash', 'Боковой снос: самолёт приземлился не вдоль полосы.'); return; }
-    if (sink > 8.5) { this.finish('crash', 'Слишком жёсткое приземление (' + sink.toFixed(1) + ' м/с): конструкция разрушена.'); return; }
+    if (Math.abs(this.phi) > 22 * DEG) { this.finish('crash', 'Критический крен при касании: самолёт потерял устойчивость.'); return; }
+    if (Math.abs(this.psi) > 25 * DEG) { this.finish('crash', 'Критический боковой снос при посадке.'); return; }
+    if (sink > 12.5) { this.finish('crash', 'Разрушительная вертикальная скорость при приземлении (' + sink.toFixed(1) + ' м/с).'); return; }
     if (ias * 3.6 > 400) { this.finish('crash', 'Слишком высокая скорость при посадке.'); return; }
     const phi0 = this.phi, th0 = this.theta, psi0 = this.psi;
     this.onGround = true; this.gamma = 0;

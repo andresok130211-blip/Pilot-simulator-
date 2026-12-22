@@ -138,6 +138,7 @@ func _build_terrain():
 # ---------- облака ----------
 var quality := 1
 var traffic: Array = []   # {n: Node3D, r, v, ph, cx, cz}
+var airport_ops: Array = []
 func _traffic_build() -> void:
 	if not traffic.is_empty() or airports.is_empty(): return
 	var mods := ["A320", "B737", "B787", "A350"]
@@ -158,6 +159,61 @@ func _traffic_tick(t: float) -> void:
 		var u: float = float(tr.ph) + t * float(tr.v) / float(tr.r) * float(tr.dir)
 		n.position = Vector3(float(tr.cx) + cos(u) * float(tr.r), n.position.y, float(tr.cz) + sin(u) * float(tr.r))
 		n.rotation.y = -u - (PI * 0.5 if float(tr.dir) > 0.0 else -PI * 0.5)
+
+# Цикл рейсового борта: обслуживание, руление, вылет, заход, посадка и возврат на стоянку.
+func _airport_ops_tick(t: float) -> void:
+	if quality < 1: return
+	for op in airport_ops:
+		var n: Node3D = op.get("n")
+		var service: Node3D = op.get("service")
+		if not is_instance_valid(n) or not is_instance_valid(service): continue
+		var home: Vector3 = op.get("home")
+		var len: float = float(op.get("len", 2800.0))
+		var taxi_z: float = float(op.get("taxi_z", 106.0))
+		var gate_z: float = float(op.get("gate_z", 205.0))
+		var cx: float = len * 0.45
+		var phase := fposmod(t + float(op.get("offset", 0.0)), 240.0)
+		var p := home
+		var yaw := -PI * 0.5
+		var parked := phase < 35.0 or phase >= 180.0
+		if phase >= 35.0 and phase < 45.0:
+			var k := clampf((phase - 35.0) / 10.0, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k)
+			p = home.lerp(Vector3(home.x, 3.0, taxi_z + 18.0), k); yaw = 0.0
+		elif phase >= 45.0 and phase < 60.0:
+			var k := clampf((phase - 45.0) / 15.0, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k)
+			p = Vector3(lerpf(home.x, cx, k), 3.0, taxi_z + 18.0 * (1.0 - k))
+			yaw = -PI * 0.5 if cx >= home.x else PI * 0.5
+		elif phase >= 60.0 and phase < 68.0:
+			var k := clampf((phase - 60.0) / 8.0, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k)
+			p = Vector3(cx, 3.0, lerpf(taxi_z, 0.0, k)); yaw = 0.0
+		elif phase >= 68.0 and phase < 86.0:
+			var k := clampf((phase - 68.0) / 18.0, 0.0, 1.0)
+			p = Vector3(lerpf(cx, len + 140.0, k), 3.0 + 90.0 * k, 0.0); yaw = -PI * 0.5
+		elif phase >= 86.0 and phase < 135.0:
+			var u := (phase - 86.0) / 49.0 * TAU
+			var rx := len * 0.55 + 600.0
+			var rz := maxf(taxi_z * 5.0, 520.0)
+			p = Vector3(len * 0.5 + cos(u) * rx, 650.0 + sin(u * 2.0) * 55.0, sin(u) * rz)
+			var tangent := Vector3(-sin(u) * rx, 0.0, cos(u) * rz)
+			yaw = atan2(-tangent.x, -tangent.z)
+		elif phase >= 135.0 and phase < 150.0:
+			var k := clampf((phase - 135.0) / 15.0, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k)
+			p = Vector3(lerpf(-800.0, 0.0, k), lerpf(650.0, 3.0, k), 0.0); yaw = -PI * 0.5
+		elif phase >= 150.0 and phase < 164.0:
+			var k := clampf((phase - 150.0) / 14.0, 0.0, 1.0)
+			p = Vector3(lerpf(0.0, 600.0, k), 3.0, 0.0); yaw = -PI * 0.5
+		elif phase >= 164.0 and phase < 170.0:
+			var k := clampf((phase - 164.0) / 6.0, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k)
+			p = Vector3(lerpf(600.0, cx, k), 3.0, 0.0); yaw = PI * 0.5
+		elif phase >= 170.0 and phase < 175.0:
+			var k := clampf((phase - 170.0) / 5.0, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k)
+			p = Vector3(cx, 3.0, lerpf(0.0, taxi_z, k)); yaw = PI
+		elif phase >= 175.0 and phase < 180.0:
+			var k := clampf((phase - 175.0) / 5.0, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k)
+			p = Vector3(lerpf(cx, home.x, k), 3.0, lerpf(taxi_z, gate_z, k)); yaw = 0.0
+		n.position = p
+		n.rotation.y = lerp_angle(n.rotation.y, yaw, 0.18)
+		service.visible = parked
 func set_quality(q: int) -> void:
 	quality = q
 	for n in get_tree().get_nodes_in_group("traffic"): (n as Node3D).visible = q >= 2
@@ -1623,6 +1679,28 @@ func _quad(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y: float
 	for p in [Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1)]:
 		st.add_vertex(p)
 
+func _bezier_points(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, steps := 10) -> Array:
+	var pts: Array = []
+	for i in range(steps + 1):
+		var t := float(i) / float(steps)
+		var u := 1.0 - t
+		pts.append(p0 * (u * u * u) + p1 * (3.0 * u * u * t) + p2 * (3.0 * u * t * t) + p3 * (t * t * t))
+	return pts
+
+func _line_strip(st: SurfaceTool, pts: Array, width: float, y: float, col: Color) -> void:
+	for i in range(pts.size() - 1):
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var d := (b - a).normalized()
+		var side := Vector2(-d.y, d.x) * width * 0.5
+		var al := a + side
+		var ar := a - side
+		var bl := b + side
+		var br := b - side
+		st.set_color(col)
+		for p in [al, ar, br, al, br, bl]:
+			st.add_vertex(Vector3(p.x, y, p.y))
+
 # перрон: светлый бетон, швы плит, красные линии безопасности по краю
 func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, stand_start := -1.0) -> void:
 	var conc := Color(0.30, 0.31, 0.32); var joint := Color(0.20, 0.21, 0.22)
@@ -1657,7 +1735,13 @@ func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, 
 func _taxiway_connector(st: SurfaceTool, x: float, z0: float, z1: float, width: float) -> void:
 	var yellow := Color(0.96, 0.76, 0.12)
 	var y := 0.365
-	_quad(st, x - 0.22, x + 0.22, z0, z1, y, yellow)
+	# Плавный поворот с ВПП на соединитель и с соединителя на параллельную рулёжку.
+	var pts: Array = _bezier_points(Vector2(x - 25.0, 0.0), Vector2(x - 10.0, 0.0), Vector2(x - 2.0, z0 - 10.0), Vector2(x, z0), 12)
+	for p in _bezier_points(Vector2(x, z0), Vector2(x, z0 + 18.0), Vector2(x, z1 - 18.0), Vector2(x, z1 - 18.0), 8).slice(1):
+		pts.append(p)
+	for p in _bezier_points(Vector2(x, z1 - 18.0), Vector2(x, z1 - 7.0), Vector2(x + 7.0, z1), Vector2(x + 18.0, z1), 12).slice(1):
+		pts.append(p)
+	_line_strip(st, pts, 0.44, y, yellow)
 	# Линия ожидания расположена перед кромкой ВПП, поперёк рулёжной дорожки.
 	var hx := x - width * 0.5
 	_quad(st, hx, hx + 0.18, z0 + 7.5, z0 + 8.0, y + 0.01, yellow)
@@ -1889,7 +1973,7 @@ func _houses(n: Node3D, len: float, avoid := []) -> void:
 func set_airports(aps: Array, route_brg: float):
 	for a in airports: a.node.queue_free()
 	light_mats.clear(); pools.clear()
-	airports.clear(); brg = route_brg
+	airports.clear(); airport_ops.clear(); brg = route_brg
 	var seen_airport_ids: Dictionary = {}
 	for a in aps:
 		var airport_id := str(a.get("id", ""))
@@ -2092,6 +2176,8 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 				_ground_model(service, "belt-loader-3d84fd", Vector3(10.0, 0.0, 25.0), 0.0, 6.0)
 				_ground_model(service, "ground-power-unit-326361", Vector3(-10.0, 0.0, 26.0), 0.0, 2.5)
 				_ground_model(service, "pushback-tug-8eab46", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
+				if airport_ops.size() < 3:
+					airport_ops.append({"n": ac, "service": service, "home": Vector3(gx, 3.0, 232.0 + dz), "len": len, "taxi_z": 196.0 if big else 106.0, "gate_z": 232.0 + dz, "offset": float(airport_ops.size()) * 67.0})
 			elif i == 2:
 				_ground_model(service, "towbarless-pushback-tug-989602", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
 	# Движение транспорта по отдельной служебной полосе позади стоянок.
@@ -2638,6 +2724,8 @@ func _dmg_tick(s: Dictionary) -> void:
 var crashfx: Node3D = null
 var crash_shake := 0.0
 var crash_boom := false
+var landing_bump := 0.0
+var last_td_time := -1.0
 var gear_failure_fx: Node = null
 var gear_failure_started := false
 
@@ -2700,6 +2788,11 @@ func update_state(s: Dictionary, delta: float):
 	_weather_fx(s)
 	_movers_tick(Time.get_ticks_msec() / 1000.0)
 	_traffic_tick(Time.get_ticks_msec() / 1000.0)
+	_airport_ops_tick(Time.get_ticks_msec() / 1000.0)
+	var td_state = s.get("td", null)
+	if td_state is Dictionary and float(td_state.get("t", -1.0)) != last_td_time:
+		last_td_time = float(td_state.get("t", -1.0))
+		landing_bump = clampf(0.10 + float(td_state.get("sink", 0.0)) * 0.025, 0.12, 0.32)
 	var lat: float = s.lat; var lon: float = s.lon
 	cur_ll = Vector2(lon, lat)
 	mat.set_shader_parameter("center_ll", cur_ll)
@@ -2795,6 +2888,9 @@ func update_state(s: Dictionary, delta: float):
 	_uc_update(gx, gz)
 	_camera(s, hdg, alt)
 	if crash_shake > 0.0: cam.position += Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * crash_shake * 2.2
+	if landing_bump > 0.0:
+		cam.position += Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * landing_bump
+		landing_bump = maxf(0.0, landing_bump - delta * 2.8)
 
 func _bo() -> float:
 	return 40.0 + sin(Time.get_ticks_msec() * 0.0004) * 22.0

@@ -54,6 +54,7 @@ func _ready():
 	hud.exit_pressed.connect(_to_menu)
 	hud.cabin_pressed.connect(_cabin)
 	snd = load("res://sound.gd").new(); add_child(snd)
+	speko_voice = AudioStreamPlayer.new(); speko_voice.name = "SpekoRadioVoice"; add_child(speko_voice)
 	world.ckp.setup(world, hud, snd)
 	var rep := Node.new(); rep.set_script(load("res://report.gd")); rep.name = "Report"; add_child(rep)
 	ll.text = "Почти готово…"; pb.value = 0.92
@@ -335,19 +336,36 @@ var atc_voice_id := ""
 func _atc_voice(s: Dictionary) -> void:
 	var ms: Array = s.get("msgs", [])
 	var cur := ""
+	var copilot_line := false
 	for m in ms:
-		if str(m).begins_with("📻"): cur = str(m)
+		var line := str(m)
+		if line.begins_with("📻"): cur = line.substr(2).strip_edges(); copilot_line = false
+		elif line.begins_with("🎧"): cur = line.substr(2).strip_edges(); copilot_line = true
 	if cur == "" or cur == last_atc: return
 	last_atc = cur
 	if not bool(Sim.g("game_hub").opts.get("atcVoice", true)) or "--auto" in OS.get_cmdline_user_args(): return
+	var clip := ""
+	if copilot_line:
+		if cur.begins_with("Ротейт"): clip = "res://assets/audio/copilot_rotate.wav"
+		elif cur.begins_with("Положительный набор"): clip = "res://assets/audio/copilot_positive_climb.wav"
+		elif cur.begins_with("Сто футов"): clip = "res://assets/audio/copilot_one_hundred.wav"
+	elif cur.to_lower().contains("остановитесь. впереди другой самолёт"):
+		clip = "res://assets/audio/atc_stop.wav"
+	if clip != "":
+		if speko_voice:
+			speko_voice.stop(); speko_voice.stream = load(clip)
+			speko_voice.volume_db = linear_to_db(clampf(float(Sim.g("game_hub").opts.get("atcVol", 0.8)), 0.0, 1.0))
+			speko_voice.play()
+		return
 	if atc_voice_id == "":
 		var vs := DisplayServer.tts_get_voices_for_language("ru")
 		atc_voice_id = str(vs[0]) if vs.size() > 0 else "-"
 	if atc_voice_id != "-":
 		DisplayServer.tts_stop()
-		DisplayServer.tts_speak(cur.substr(2).strip_edges(), atc_voice_id, int(clampf(float(Sim.g("game_hub").opts.get("atcVol", 0.8)), 0.0, 1.0) * 100.0), 1.0, 1.0)
+		DisplayServer.tts_speak(cur, atc_voice_id, int(clampf(float(Sim.g("game_hub").opts.get("atcVol", 0.8)), 0.0, 1.0) * 100.0), 1.0, 1.0)
 var board_left := 0.0
 var snd
+var speko_voice: AudioStreamPlayer
 var endat := 2.0
 var rec: Array = []        # кадры для повтора
 var prof: Array = []       # высота по времени для графика
