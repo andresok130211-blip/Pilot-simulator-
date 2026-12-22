@@ -1251,7 +1251,9 @@ func _build_boarding(L: float):
 	bd["bags"] = bags
 	# кейтеринг на задней левой двери
 	var cat := Node3D.new(); board.add_child(cat); bd["cat"] = cat
-	_veh_catering(cat, Vector3(-9.5, 0, L * 0.30), gs).rotation.y = PI * 0.5
+	if _ground_model(cat, "catering-truck-496150", Vector3(-9.5, 0, L * 0.30), PI * 0.5, 6.0) == null:
+		_veh_catering(cat, Vector3(-9.5, 0, L * 0.30), gs).rotation.y = PI * 0.5
+	_ground_model(board, "ground-power-unit-326361", Vector3(-12.0, 0.0, -L * 0.18), PI * 0.5, 2.5)
 	var plat := _box(cat, Vector3(2.4, 0.2, 2.2), Color(0.7, 0.72, 0.78), Vector3(-5.0, gs + 1.4, L * 0.30)); bd["plat"] = plat
 	# Автотрап подъезжает к передней двери с борта; поворот разворачивает лестницу к фюзеляжу.
 	var stairs: Node3D = _ground_model(board, "airstairs-truck-de0f4b", Vector3(-20.0, 0.0, zd), PI * 0.5, 5.2)

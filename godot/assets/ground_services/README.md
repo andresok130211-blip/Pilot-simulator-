@@ -1,20 +1,33 @@
 # Airport ground-service GLB assets
 
-This folder is the target for selected free low-poly GLB models from the Polyfork Airport kit.
+This folder contains selected low-poly GLB models from the Polyfork Airport kit. The models are referenced by `godot/world.gd` and are used for airport apron scenery and aircraft ground-service scenes.
 
-## Download
+## Models used
 
-From the repository root in GitHub Codespaces, run:
+- Airstairs Truck — passenger stairs vehicle.
+- Aviation Fuel Tanker Truck — aircraft refuelling.
+- Baggage Tug — baggage towing vehicle.
+- Belt Loader — baggage loading.
+- Catering Truck — aircraft catering.
+- Pushback Tug — aircraft pushback.
+- Towbarless Pushback Tug — available airport apron variant.
+- Airport Crash Tender — airport fire station.
+- Ground Power Unit — aircraft ground power.
+- Apron Passenger Bus — passenger transport.
+- De-Icing Truck — airport service vehicle.
+- Follow-Me Car — airfield guidance vehicle.
+
+## Download / restore
+
+The GLB files are committed in this folder. If a checkout is missing them, run from the repository root:
 
     bash godot/tools/download_airport_models.sh
 
-The script downloads only GLB mesh files into this folder. It does not download the JavaScript .mjs modules or HD editions. It validates each GLB header before keeping a download and leaves already-valid files untouched.
-
-The downloaded models are **not wired into the live airport scenes by this script**. Their pivots, orientation, dimensions, and materials must be checked in Godot before replacing the current fallback vehicles.
+The downloader fetches only GLB mesh files, validates the GLB header and minimum file size, and keeps already-valid files untouched. It does not download JavaScript modules or HD editions.
 
 ## Licence and credits
 
-The free GLB mesh files are available under CC BY 4.0 or Polyfork's own licence. Because this repository stores and redistributes the GLB files, this collection uses **CC BY 4.0** and keeps the model credits below. CC BY 4.0 allows the files to be modified and shared, including commercially, with credit and an indication of changes.
+The free GLB mesh files are used and redistributed under **CC BY 4.0**. Credit is given to Polyfork. Changes include import into Godot, scene placement, scaling and use as game scenery/ground-service models.
 
 - [Airstairs Truck](https://polyfork.dev/asset/airstairs-truck-de0f4b) by Polyfork, CC BY 4.0.
 - [Aviation Fuel Tanker Truck](https://polyfork.dev/asset/aviation-fuel-tanker-truck-37ed29) by Polyfork, CC BY 4.0.
