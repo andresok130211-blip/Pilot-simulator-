@@ -204,7 +204,7 @@ func _airport_ops_tick(t: float) -> void:
 			p = Vector3(lerpf(0.0, 600.0, k), 3.0, 0.0); yaw = -PI * 0.5
 		elif phase >= 164.0 and phase < 170.0:
 			var k := clampf((phase - 164.0) / 6.0, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k)
-			p = Vector3(lerpf(600.0, cx, k), 3.0, 0.0); yaw = PI * 0.5
+			p = Vector3(lerpf(600.0, cx, k), 3.0, 0.0); yaw = -PI * 0.5
 		elif phase >= 170.0 and phase < 175.0:
 			var k := clampf((phase - 170.0) / 5.0, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k)
 			p = Vector3(cx, 3.0, lerpf(0.0, taxi_z, k)); yaw = PI
@@ -1741,6 +1741,8 @@ func _taxiway_connector(st: SurfaceTool, x: float, z0: float, z1: float, width: 
 		pts.append(p)
 	for p in _bezier_points(Vector2(x, z1 - 18.0), Vector2(x, z1 - 7.0), Vector2(x + 7.0, z1), Vector2(x + 18.0, z1), 12).slice(1):
 		pts.append(p)
+	# Асфальтовая полоса повторяет ту же дугу, чтобы у соединений не оставались квадратные углы.
+	_line_strip(st, pts, width, 0.30, Color(0.19, 0.20, 0.22))
 	_line_strip(st, pts, 0.44, y, yellow)
 	# Линия ожидания расположена перед кромкой ВПП, поперёк рулёжной дорожки.
 	var hx := x - width * 0.5
