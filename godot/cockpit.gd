@@ -10,6 +10,8 @@ var is787 := false
 var is_a320neo := false
 var dome := false
 var thr787: Array = []
+var a320_throttles: Array = []
+var a320_sidesticks: Array = []
 const T787 := {"Interior_White": Color(0.58, 0.54, 0.46), "Console_Glay": Color(0.2, 0.21, 0.24), "Pedestal_White": Color(0.34, 0.35, 0.38), "Overhed_Panel": Color(0.13, 0.14, 0.17),
 	"pedestal_lightglay": Color(0.3, 0.31, 0.34), "Cockpit_Alminium": Color(0.5, 0.5, 0.52), "Display_Flame": Color(0.07, 0.08, 0.1), "pedestal_main": Color(0.2, 0.21, 0.24),
 	"pedestal_01": Color(0.22, 0.23, 0.26), "ModeControl_Panel1": Color(0.15, 0.16, 0.18), "SidePanel": Color(0.24, 0.25, 0.28), "Interior_Black": Color(0.1, 0.09, 0.09),
@@ -88,7 +90,7 @@ func configure(pid: String) -> void:
 	tint = TINT.get(pid, Color(1, 1, 1)); adash = ADASH.get(pid, Color(0.13, 0.19, 0.31))
 	style = st
 	glb = true
-	thr787.clear(); mcpd.clear()
+	thr787.clear(); a320_throttles.clear(); a320_sidesticks.clear(); mcpd.clear()
 	# После смены самолёта старые процедурные рычаги уже не принадлежат новой кабине.
 	# Сбрасываем ссылки, чтобы _sync не обращался к узлам предыдущей модели.
 	gear_lever = null
@@ -595,6 +597,46 @@ func _bind_lever_node(m: Node3D, pat: String, act: String, label: String, axis: 
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.shaded = false; l.position = b.get_center() + Vector3(0, 0.03, 0); l.render_priority = 5
 	m.add_child(l)
 
+# Make a named original GLB button tappable; never replace it with a procedural button.
+func _bind_a320neo_button(m: Node3D, pattern: String, act: String, led_pattern := "") -> void:
+	var mi := m.find_child(pattern, true, false) as MeshInstance3D
+	if mi == null or mi.mesh == null or mi.has_meta("bound"):
+		push_warning("A320neo cockpit button not found: " + pattern)
+		return
+	var bounds := mi.get_aabb()
+	var half := bounds.size * 0.5 + Vector3.ONE * 0.002
+	var hit := Vector3(maxf(half.x, 0.008), maxf(half.y, 0.008), maxf(half.z, 0.008))
+	mi.set_meta("bound", true)
+	var item := _item(mi, "mpush", act, hit, bounds.get_center())
+	item["trv"] = clampf(minf(bounds.size.x, minf(bounds.size.y, bounds.size.z)) * 0.18, 0.0006, 0.0025)
+	item["fm"] = null
+	item["fcol"] = Color.BLACK
+	if led_pattern != "":
+		var led := m.find_child(led_pattern, true, false) as MeshInstance3D
+		if led != null and led.mesh != null:
+			for si in range(led.mesh.get_surface_count()):
+				var source := led.get_active_material(si)
+				if source is StandardMaterial3D:
+					var led_material := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
+					led.set_surface_override_material(si, led_material)
+					item["fm"] = led_material
+					item["fcol"] = led_material.albedo_color
+					break
+
+# Wrap a real control mesh in its own local pivot so its imported geometry stays intact.
+func _pivot_model_node(m: Node3D, pattern: String) -> Node3D:
+	var mi := m.find_child(pattern, true, false) as MeshInstance3D
+	if mi == null or mi.get_parent() == null:
+		push_warning("A320neo moving control not found: " + pattern)
+		return null
+	var parent := mi.get_parent() as Node3D
+	if parent == null: return null
+	var pivot := Node3D.new()
+	pivot.name = pattern + "_motion_pivot"
+	parent.add_child(pivot)
+	pivot.transform = mi.transform
+	mi.reparent(pivot, true)
+	return pivot
 # Group original mesh parts of one physical lever under a shared pivot.
 func _bind_lever_group(m: Node3D, patterns: Array, act: String, label: String, axis: Vector3) -> void:
 	var selected: Array[MeshInstance3D] = []
@@ -696,21 +738,55 @@ func _build_a320neo() -> void:
 	# Source cockpit faces -X; rotate it so the captain's seat is on the left in the game view.
 	var orient := Basis.from_euler(Vector3(0.0, deg_to_rad(-90.0), 0.0))
 	m.transform = Transform3D(orient, Vector3(-SEAT_X, EYE_Y, 0.0) - orient * geye)
-	# Bind the original GLB landing gear, flap and parking brake controls.
-	# FlapsLever and FlapsLever_low are two mesh parts of the same physical lever.
+	# Actual original-model levers: gear, flaps, parking brake, speedbrake and reverser.
 	_bind_lever_group(m, ["gear_lever"], "gear", "ШАССИ", Vector3(0, 0, 1))
 	_bind_lever_group(m, ["FlapsLever", "FlapsLever_low"], "fl", "ЗАКРЫЛКИ", Vector3(0, 0, 1))
 	_bind_lever_group(m, ["ParkBrk"], "brake", "СТОЯНОЧНЫЙ ТОРМОЗ", Vector3(0, 0, 1))
-	# Six original Airbus displays are driven by the simulator's existing live instruments.
-	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(312, 256), false, false, true)
-	_bind_model_display(m, "ND.screen", "nd", Vector2i(312, 256), false, false, true)
-	_bind_model_display(m, "uecam.screen", "eng", Vector2i(330, 256), false, false, true)
-	_bind_model_display(m, "lecam.screen", "sys", Vector2i(330, 256), false, false, true)
-	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(312, 256), false, false, true)
-	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(312, 256), false, false, true)
+	_bind_lever_group(m, ["SpdBrk"], "spoiler", "ВОЗДУШНЫЙ ТОРМОЗ", Vector3(0, 0, 1))
+	_bind_lever_group(m, ["rev_l"], "rev", "РЕВЕРС", Vector3(0, 0, 1))
+	_bind_lever_group(m, ["rev_r"], "rev", "РЕВЕРС", Vector3(0, 0, 1))
+	# FCU: AP1/AP2, auto-thrust, approach and physical speed/heading/altitude selectors.
+	_bind_a320neo_button(m, "ap1", "ap", "ap1_led")
+	_bind_a320neo_button(m, "ap2", "ap", "ap2_led")
+	_bind_a320neo_button(m, "a-thr", "at", "a-thr_led")
+	_bind_a320neo_button(m, "appr", "appr", "appr_led")
+	var speed_knob := _bind_node(m, "spd-sel", "knob", "spd", ["spd-", "spd+"])
+	if not speed_knob.is_empty(): speed_knob["center_act"] = "spda"
+	_bind_node(m, "alt-sel", "knob", "alt", ["altd", "altu"])
+	var heading_knob := _bind_node(m, "hdg-vs", "knob", "hdg", ["hdg-", "hdg+"])
+	if not heading_knob.is_empty(): heading_knob["center_act"] = "hdgm"
+	# EFIS buttons control the live navigation display.
+	_bind_a320neo_button(m, "nd_mode", "ndmode")
+	_bind_a320neo_button(m, "nd_range", "ndrange")
+	# Flight deck external-light switches use the lights already simulated by world.gd.
+	_bind_a320neo_button(m, "BeaconLtSwtch", "light:beacon")
+	_bind_a320neo_button(m, "StrobeLtSwtch", "light:strobe")
+	_bind_a320neo_button(m, "LandingLtSwtch", "light:land")
+	_bind_a320neo_button(m, "NoseLtSwtch", "light:taxi")
+	_bind_a320neo_button(m, "TurnoffLtSwtch", "light:taxi")
+	_bind_a320neo_button(m, "NavLogoLtSwtch", "light:navlogo")
+	_bind_a320neo_button(m, "DomeLtSwtch", "dome")
+	_bind_a320neo_button(m, "SeatBeltSwtch", "seatbelt")
+	_bind_a320neo_button(m, "gravity_gear", "altgear")
+	# Real thrust levers and both sidesticks retain their imported geometry.
+	for pattern in ["thr_l_body", "thr_r_body"]:
+		var throttle_pivot := _pivot_model_node(m, pattern)
+		if throttle_pivot != null: a320_throttles.append(throttle_pivot)
+	for pattern in ["sidestick_1", "sidestick_2"]:
+		var stick_pivot := _pivot_model_node(m, pattern)
+		if stick_pivot != null: a320_sidesticks.append(stick_pivot)
+	# Two PFDs, two navigation displays, ECAM engine/system pages, standby and dual MCDU.
+	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(312, 256), false, false, true, true)
+	_bind_model_display(m, "ND.screen", "nd", Vector2i(312, 256), false, false, true, true)
+	_bind_model_display(m, "uecam.screen", "eng", Vector2i(330, 256), false, false, true, true)
+	_bind_model_display(m, "lecam.screen", "sys", Vector2i(330, 256), false, false, true, true)
+	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(312, 256), false, false, true, true)
+	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(312, 256), false, false, true, true)
+	_bind_model_display(m, "iesi_screen", "stby", Vector2i(192, 192), false, false, true, true)
+	_bind_model_display(m, "mcdu1.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
+	_bind_model_display(m, "mcdu2.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
 	_lights_in()
 	_hud_root_hint = true
-
 
 var _hud_root_hint := false
 func _glb_trim(m: Node3D, top: Node3D) -> void:
@@ -815,7 +891,7 @@ func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport
 
 # Привязывает показания к конкретной физической поверхности LCD внутри исходной GLB.
 # UV-остров экрана нормализуется до 0..1, чтобы viewport занимал всю матрицу дисплея.
-func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false, allow_main_panel := false, allow_first_surface := false) -> bool:
+func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false, allow_main_panel := false, allow_first_surface := false, is_airbus_screen := false) -> bool:
 	var mi := m.find_child(node_name, true, false) as MeshInstance3D
 	if mi == null or mi.mesh == null:
 		push_warning("Cockpit display node not found: " + node_name)
@@ -850,7 +926,7 @@ func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2
 	if uv_size.x < 0.0001 or uv_size.y < 0.0001:
 		push_warning("Cockpit display UV range invalid: " + node_name)
 		return false
-	var screen := _screen_view(kind, px, allow_main_panel)
+	var screen := _screen_view(kind, px, allow_main_panel or is_airbus_screen)
 	var source := mi.get_active_material(surface_index)
 	var mat := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
 	mat.uv1_scale = Vector3(1.0 / uv_size.x, 1.0 / uv_size.y, 1.0)
@@ -1509,6 +1585,13 @@ func tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> vo
 	if glb:
 		for i in range(mini(thr787.size(), 2)):
 			if is_instance_valid(thr787[i]): (thr787[i] as Node3D).rotation.x = -float(thr[i]) * 0.5
+		for i in range(mini(a320_throttles.size(), 2)):
+			var throttle_pivot := a320_throttles[i] as Node3D
+			throttle_pivot.rotation.z = lerpf(throttle_pivot.rotation.z, -float(thr[i]) * 0.58, minf(1.0, dt * 10.0))
+		for stick_pivot in a320_sidesticks:
+			var stick_node := stick_pivot as Node3D
+			stick_node.rotation.z = lerpf(stick_node.rotation.z, -roll * 0.45, minf(1.0, dt * 12.0))
+			stick_node.rotation.x = lerpf(stick_node.rotation.x, -stick * 0.45, minf(1.0, dt * 12.0))
 		_sync(s, c, dt); return
 	_mcp(s, c)
 	for i in range(2): (thr_lev[i] as Node3D).rotation.x = (float(thr[i]) * 0.9) - 0.0
@@ -1565,7 +1648,9 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			"appr": it["on"] = bool(c.appr)
 			"nav": it["on"] = bool(c.get("nav", true))
 			"brake": it["on"] = bool(c.brake)
+			"spoiler": it["on"] = float(c.get("spoiler", 0.0)) > 0.5
 			"rev": it["on"] = bool(c.rev)
+			"dome": it["on"] = dome
 			"hdgm": it["on"] = bool(c.get("hdgM", false))
 			"spda": it["on"] = c.get("spdSel") != null
 			"start": it["on"] = float(s.eng[0]) > 0.5 and float(s.eng[1]) > 0.5
@@ -1575,6 +1660,12 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 					if str(al).begins_with("ПОЖАР"):
 						fire_alert = true
 				it["on"] = fire_alert and fmod(tt, 0.6) < 0.3
+		if act.begins_with("light:"):
+			var light_name := act.substr(6)
+			if light_name == "navlogo":
+				it["on"] = bool(world.get("lg", {}).get("nav", false)) and bool(world.get("lg", {}).get("logo", false))
+			else:
+				it["on"] = bool(world.get("lg", {}).get(light_name, false))
 		if it.has("hot") and not act in ["appr", "nav"]: pass
 		if it.has("flash"): it["on"] = warn and fmod(tt, 0.8) < 0.4
 		if kind == "push":
@@ -1602,6 +1693,8 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			match act:
 				"gear": tg = 0.0 if c.gear else 0.7
 				"brake": tg = -0.6 if c.brake else 0.0
+				"spoiler": tg = -0.65 * float(c.get("spoiler", 0.0))
+				"rev": tg = -0.45 if c.rev else 0.0
 				"fl": tg = float(c.flaps) * -0.12
 			it["ang"] = lerpf(float(it.ang), tg, minf(1.0, dt * 8.0))
 			n.transform.basis = (it.b0 as Basis) * Basis(it.get("axis", Vector3.RIGHT) as Vector3, float(it.ang))
@@ -1683,12 +1776,16 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 		act = "fl-" if ly > 0.0 else "fl+"
 	if kind == "mknob":
 		var lx := ((it.n as Node3D).global_transform.affine_inverse() * _ray_pt(pos, it)).x
-		var dir := 1 if lx > 0.0 else -1
-		it["tgt"] = float(it.tgt) + 0.55 * float(dir)
-		act = str((it.acts as Array)[1 if dir > 0 else 0])
+		if it.has("center_act") and absf(lx) < 0.003:
+			act = str(it["center_act"])
+		else:
+			var dir := 1 if lx > 0.0 else -1
+			it["tgt"] = float(it.tgt) + 0.55 * float(dir)
+			act = str((it.acts as Array)[1 if dir > 0 else 0])
 	it["t"] = 1.0
 	if snd: snd.call("click", 1500.0 if kind == "push" else (2400.0 if kind == "tog" else 900.0))
 	if kind == "tog": it["on"] = not bool(it["on"])
+	elif kind == "mpush" and (act.begins_with("light:") or act in ["dome", "seatbelt", "ndmode"]): it["on"] = not bool(it["on"])
 	elif kind == "knob":
 		it["step"] = (int(it["step"]) + 1) % maxi(int(it["steps"]), 2)
 	elif kind == "push" and not act in ["gear", "ap", "at", "appr", "nav", "brake", "rev"]:
@@ -1702,8 +1799,10 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 				rit["on"] = int(str(rit.act).get_slice(":", 1)) == radio_channel
 	match act:
 		"": pass
-		"ndrange": (scr["nd"].ins as Control).call("cycle_range")
-		"seatbelt": world.get_parent().call("_seatbelt_sign", int(it["step"]) != 0) if world.get_parent().has_method("_seatbelt_sign") else null
+		"ndrange": (scr["nd"].ins as Control).call("cycle_range") if scr.has("nd") else null
+		"ndmode": (scr["nd"].ins as Control).call("cycle_mode") if scr.has("nd") else null
+		"dome": dome = bool(it["on"])
+		"seatbelt": world.get_parent().call("_seatbelt_sign", bool(it["on"])) if world.get_parent().has_method("_seatbelt_sign") else null
 		"fl":
 			var up: bool = true
 			var inv := (it.n as Node3D).global_transform.affine_inverse()
@@ -1713,7 +1812,11 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 			if act.begins_with("radioch:"):
 				pass
 			elif act.begins_with("light:"):
-				world.call("set_light", act.substr(6), bool(it["on"]))
+				if act == "light:navlogo":
+					world.call("set_light", "nav", bool(it["on"]))
+					world.call("set_light", "logo", bool(it["on"]))
+				else:
+					world.call("set_light", act.substr(6), bool(it["on"]))
 			else: hud.call("_on_act", act)
 	if it.has("lkind") and str(it.lkind) != "" and not act.begins_with("light:"): pass
 

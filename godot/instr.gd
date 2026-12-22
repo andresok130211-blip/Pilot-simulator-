@@ -3,7 +3,8 @@ extends Control
 var s := {}
 var mode := 0
 var cockpit := false
-var kind := ""      # экран кабины: pfd / nd / eng / sys
+var kind := ""      # экран кабины: pfd / nd / eng / sys / stby / mcdu
+var nd_mode := 0
 var airbus := false  # Airbus использует отдельную компоновку PFD/ECAM
 var panel := false   # отрисовка приборной панели в текстуру 3D-кабины
 var font: Font
@@ -120,9 +121,12 @@ func _screen():
 				_t(Vector2(196, 239), "M %.2f" % float(s.mach), 12, Color(0.7, 0.9, 1))
 		"nd":
 			_radar(Vector2(sz.x * 0.5, sz.y * 0.5), minf(sz.x, sz.y) * 0.39)
-			_t(Vector2(8, 18), "ARC NAV" if airbus else "GS %d" % (float(s.v) * 3.6), 14, Color(0.4, 1, 0.5))
+			var nd_modes := ["ARC", "ROSE", "PLAN"]
+			_t(Vector2(8, 18), nd_modes[nd_mode], 14, Color(0.4, 1, 0.5))
 			_t(Vector2(sz.x - 90, 18), "HDG %03d" % float(s.hdg), 14, Color(1, 1, 1))
 			_t(Vector2(8, sz.y - 8), "%s  %d км" % [str(s.rw1.id), int(float(s.get("dist", 0.0)) / 1000.0)], 13, Color(0.7, 0.9, 1))
+		"stby": _standby(sz)
+		"mcdu": _mcdu(sz)
 		"eng":
 			if airbus:
 				_ecam_engine(sz)
@@ -436,3 +440,66 @@ func _rp(c: Vector2, k: float, tx: float, tz: float, px: float, pz: float, cs: f
 func cycle_range():
 	var rs := [10000.0, 20000.0, 40000.0, 80000.0, 160000.0]
 	rng = rs[(rs.find(rng) + 1) % 5]
+
+func cycle_mode() -> void:
+	nd_mode = (nd_mode + 1) % 3
+	queue_redraw()
+
+# Compact integrated standby instrument. Units match the cockpit: km/h, metres and m/min.
+func _standby(sz: Vector2i) -> void:
+	var w := float(sz.x)
+	var h := float(sz.y)
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.015, 0.025, 0.035))
+	_t(Vector2(8, 16), "STANDBY", 12, Color(0.55, 0.9, 1.0))
+	var cx := w * 0.5
+	var cy := h * 0.48
+	var radius := minf(w, h) * 0.235
+	var pitch_px := clampf(rad_to_deg(float(s.get("theta", 0.0))), -25.0, 25.0) * radius / 45.0
+	var roll := float(s.get("phi", 0.0))
+	draw_circle(Vector2(cx, cy), radius, Color(0.08, 0.12, 0.16))
+	draw_arc(Vector2(cx, cy), radius, 0.0, TAU, 48, Color(0.82, 0.9, 0.95), 2.0)
+	var horizon_a := Vector2(cx - radius, cy + pitch_px).rotated(-roll)
+	var horizon_b := Vector2(cx + radius, cy + pitch_px).rotated(-roll)
+	horizon_a += Vector2(cx, cy)
+	horizon_b += Vector2(cx, cy)
+	draw_line(horizon_a, horizon_b, Color(0.95, 0.86, 0.55), 2.0)
+	draw_line(Vector2(cx - 16, cy), Vector2(cx - 5, cy), Color(1.0, 0.82, 0.2), 3.0)
+	draw_line(Vector2(cx + 5, cy), Vector2(cx + 16, cy), Color(1.0, 0.82, 0.2), 3.0)
+	draw_circle(Vector2(cx, cy), 2.5, Color(1.0, 0.82, 0.2))
+	_t(Vector2(8, 42), "СК %d" % int(round(float(s.get("ias", 0.0)) * 3.6)), 13, Color(0.45, 1.0, 0.65))
+	_t(Vector2(w - 76, 42), "ВЫС", 11, Color(0.75, 0.85, 0.95))
+	_t(Vector2(w - 78, 57), "%d" % int(round(float(s.get("alt", 0.0)))), 13, Color(0.45, 1.0, 0.65))
+	_t(Vector2(8, h - 24), "КУРС %03d" % int(round(float(s.get("hdg", 0.0)))), 12, Color(0.8, 0.9, 1.0))
+	_t(Vector2(8, h - 8), "В/С %+d М/МИН" % int(round(float(s.get("vs", 0.0)) * 60.0)), 10, Color(0.7, 0.85, 1.0))
+
+# Live route/FCU summary. This is intentionally a read-only page, not an editable FMGS.
+func _mcdu(sz: Vector2i) -> void:
+	var w := float(sz.x)
+	var h := float(sz.y)
+	var from_ap: Dictionary = s.get("rw0", {})
+	var to_ap: Dictionary = s.get("rw1", {})
+	var c: Dictionary = s.get("c", {})
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.025, 0.018))
+	draw_rect(Rect2(3, 3, w - 6, h - 6), Color(0.08, 0.16, 0.12), false, 1.0)
+	_t(Vector2(10, 17), "MCDU     F-PLN", 13, Color(0.55, 1.0, 0.65))
+	draw_line(Vector2(8, 23), Vector2(w - 8, 23), Color(0.25, 0.5, 0.35), 1.0)
+	var rows := [
+		"FROM     " + str(from_ap.get("id", "----")),
+		"TO       " + str(to_ap.get("id", "----")),
+		"DIST     %d KM" % int(maxf(0.0, float(s.get("dist", 0.0))) / 1000.0),
+		"HDG      %03d" % int(round(float(c.get("hdgSel", s.get("hdg", 0.0))) if c.get("hdgSel") != null else float(s.get("hdg", 0.0)))),
+		"SPD      %s KM/H" % (str(int(round(float(c.get("spdSel", 0.0)) * 3.6))) if c.get("spdSel") != null else "MAN"),
+		"ALT      %d M" % int(round(float(c.get("apAlt", 0.0)))),
+		"V/S      %+d M/MIN" % int(round(float(c.get("vsSel", 0.0)) * 0.3048 if bool(c.get("vsHold", false)) else float(s.get("vs", 0.0)) * 60.0)),
+		"FLAPS    " + str(s.get("flapName", "0")),
+		"GEAR     " + ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else "UP"),
+		"FUEL     %d KG" % int(float(s.get("fuel", 0.0)))
+	]
+	for i in range(rows.size()):
+		_t(Vector2(10, 42 + float(i) * 19.0), str(rows[i]), 11, Color(0.55, 1.0, 0.68))
+	var alerts: Array = s.get("alerts", [])
+	var warnings: Array = s.get("warnings", [])
+	if not alerts.is_empty():
+		_t(Vector2(10, h - 10), "ALERT " + str(alerts[0]).substr(0, 22), 10, Color(1.0, 0.3, 0.2))
+	elif not warnings.is_empty():
+		_t(Vector2(10, h - 10), "WARN  " + str(warnings[0]).substr(0, 22), 10, Color(1.0, 0.75, 0.25))
