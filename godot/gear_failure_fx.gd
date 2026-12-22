@@ -6,6 +6,8 @@ var sparks: CPUParticles3D
 var smoke: CPUParticles3D
 var fire: CPUParticles3D
 var glow: OmniLight3D
+var blast: MeshInstance3D
+var blast_mat: StandardMaterial3D
 var shake := 0.0
 var fire_started := false
 
@@ -106,6 +108,21 @@ func start(side_sign: float, speed: float, aircraft_length: float) -> void:
 	fire.color_ramp = fire_grad
 	add_child(fire)
 
+	# Короткая световая вспышка подчёркивает момент возгорания.
+	blast = MeshInstance3D.new()
+	var blast_mesh := SphereMesh.new()
+	blast_mesh.radius = 1.0
+	blast_mesh.height = 2.0
+	blast.mesh = blast_mesh
+	blast_mat = StandardMaterial3D.new()
+	blast_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	blast_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	blast_mat.albedo_color = Color(1.0, 0.48, 0.12, 0.0)
+	blast.material_override = blast_mat
+	blast.visible = false
+	blast.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(blast)
+
 	glow = OmniLight3D.new()
 	glow.light_color = Color(1.0, 0.42, 0.12)
 	glow.omni_range = 18.0
@@ -119,6 +136,13 @@ func _process(delta: float) -> void:
 	if not fire_started and elapsed >= 1.0:
 		fire_started = true
 		fire.emitting = true
+		blast.visible = true
+	if blast != null and blast.visible:
+		var blast_t := clampf((elapsed - 1.0) / 0.9, 0.0, 1.0)
+		blast.scale = Vector3.ONE * (0.25 + 5.0 * blast_t)
+		blast_mat.albedo_color.a = 0.75 * (1.0 - blast_t)
+		if blast_t >= 1.0:
+			blast.visible = false
 	if elapsed >= 1.7:
 		sparks.emitting = false
 	if elapsed >= 4.0:
