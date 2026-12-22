@@ -609,7 +609,7 @@ func _bind_lever_group(m: Node3D, patterns: Array, act: String, label: String, a
 		first = false
 		selected.append(mi)
 	if selected.is_empty():
-		push_warning("A320neo cockpit control not found: " + ", ".join(patterns))
+		push_warning("A320neo cockpit control not found: " + str(patterns))
 		return
 	var pivot := Node3D.new()
 	m.add_child(pivot)
