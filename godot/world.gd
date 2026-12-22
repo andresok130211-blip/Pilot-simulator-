@@ -1768,6 +1768,61 @@ func _xia_airport(n: Node3D, a: Dictionary, route_brg: float) -> void:
 	airports.append({"node": n, "lat": a.lat, "lon": a.lon, "elev": a.elev, "len": a.len, "id": a.id, "hd": hd})
 	n.rotation.y = deg_to_rad(90.0 - hd)
 
+# ---------- реальные низкополигональные модели наземной техники ----------
+
+func _ground_bounds(node: Node, parent_xform: Transform3D, result: Dictionary) -> void:
+	if node is MeshInstance3D:
+		var mesh_bounds: AABB = parent_xform * (node as MeshInstance3D).get_aabb()
+		if result.has("bounds"):
+			var previous: AABB = result["bounds"]
+			result["bounds"] = previous.merge(mesh_bounds)
+		else:
+			result["bounds"] = mesh_bounds
+	for child in node.get_children():
+		if child is Node3D:
+			var child_xform: Transform3D = parent_xform * (child as Node3D).transform
+			_ground_bounds(child, child_xform, result)
+
+func _ground_model(parent: Node3D, model_id: String, pos: Vector3, yaw: float, target_length: float) -> Node3D:
+	var path := "res://assets/ground_services/%s.glb" % model_id
+	if not ResourceLoader.exists(path):
+		return null
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return null
+	var model := packed.instantiate() as Node3D
+	if model == null:
+		return null
+	var data: Dictionary = {}
+	_ground_bounds(model, Transform3D.IDENTITY, data)
+	if not data.has("bounds"):
+		model.free()
+		return null
+	var bounds: AABB = data["bounds"]
+	if bounds.size.z < 0.1:
+		model.free()
+		return null
+	var scale_factor: float = target_length / bounds.size.z
+	var center := bounds.position + bounds.size * 0.5
+	var offset := Vector3(center.x * scale_factor, bounds.position.y * scale_factor, center.z * scale_factor)
+	offset = offset.rotated(Vector3.UP, yaw)
+	model.scale = Vector3.ONE * scale_factor
+	model.rotation.y = yaw
+	model.position = pos - offset
+	model.add_to_group("airport_ground_models")
+	model.set_meta("ground_model_id", model_id)
+	parent.add_child(model)
+	return model
+
+func _ground_baggage_carts(parent: Node3D, count := 2) -> void:
+	for i in range(count):
+		var cart := Node3D.new()
+		cart.position = Vector3(0, 0, -2.0 - float(i) * 2.7)
+		parent.add_child(cart)
+		_box(cart, Vector3(1.7, 0.18, 2.4), Color(0.45, 0.47, 0.5), Vector3(0, 0.62, 0))
+		_box(cart, Vector3(1.7, 0.7, 0.08), Color(0.55, 0.57, 0.6), Vector3(0, 0.95, -1.16))
+		_wheels(cart, [-0.75, 0.75], [-0.7, 0.7], 0.22, 0.0)
+
 func _airport_details(par: Node3D, len: float, id := "") -> void:
 	var n := Node3D.new(); n.add_to_group("det"); par.add_child(n)
 	var pr: Dictionary = AP.P.get(id, {})
@@ -1826,12 +1881,30 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		# Наземное обслуживание у гейта: машины стоят сбоку от самолёта и не перекрывают телетрап.
 		var service_z := 232.0 + dz + 23.0
 		var service := Node3D.new(); service.position = Vector3(gx, 0.0, service_z); n.add_child(service)
-		_veh_fuel(service, Vector3(22.0, 0.0, 0.0), 0.0).rotation.y = PI
-		_veh_catering(service, Vector3(-22.0, 0.0, 3.0), 0.0).rotation.y = PI
-		_veh_tractor(service, Vector3(25.0, 0.0, 13.0), 0.0, 3)
+		var fuel_model := _ground_model(service, "aviation-fuel-tanker-truck-37ed29", Vector3(22.0, 0.0, 0.0), 0.0, 8.0)
+		if fuel_model == null:
+			_veh_fuel(service, Vector3(22.0, 0.0, 0.0), 0.0).rotation.y = PI
+		var catering_model := _ground_model(service, "catering-truck-496150", Vector3(-22.0, 0.0, 3.0), 0.0, 6.0)
+		if catering_model == null:
+			_veh_catering(service, Vector3(-22.0, 0.0, 3.0), 0.0).rotation.y = PI
+		var baggage_model := _ground_model(service, "baggage-tug-fb69f7", Vector3(25.0, 0.0, 13.0), 0.0, 3.2)
+		if baggage_model == null:
+			_veh_tractor(service, Vector3(25.0, 0.0, 13.0), 0.0, 3)
+		else:
+			_ground_baggage_carts(baggage_model, 2)
 		if i % 2 == 0:
-			_veh_bus(service, Vector3(-27.0, 0.0, 18.0), 0.0)
-			_veh_stairs(service, Vector3(17.0, 0.0, -15.0), 0.0)
+			var bus_model := _ground_model(service, "apron-passenger-bus-c46aef", Vector3(-27.0, 0.0, 18.0), 0.0, 11.0)
+			if bus_model == null:
+				_veh_bus(service, Vector3(-27.0, 0.0, 18.0), 0.0)
+			var stairs_model := _ground_model(service, "airstairs-truck-de0f4b", Vector3(17.0, 0.0, -15.0), 0.0, 5.2)
+			if stairs_model == null:
+				_veh_stairs(service, Vector3(17.0, 0.0, -15.0), 0.0)
+			if i == 0:
+				_ground_model(service, "belt-loader-3d84fd", Vector3(10.0, 0.0, 25.0), 0.0, 6.0)
+				_ground_model(service, "ground-power-unit-326361", Vector3(-10.0, 0.0, 26.0), 0.0, 2.5)
+				_ground_model(service, "pushback-tug-8eab46", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
+			elif i == 2:
+				_ground_model(service, "towbarless-pushback-tug-989602", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
 	# Движение транспорта по отдельной служебной полосе позади стоянок.
 	# Маршруты ограничены перроном и не пересекают ВПП или места стоянки самолётов.
 	if tlen > 75.0:
@@ -1842,6 +1915,8 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		movers.append({"n": shuttle, "x0": lane_x0, "x1": lane_x1, "z": lane_z, "v": 5.5, "ph": float(n.get_instance_id() % 37), "wait": 5.0})
 		var baggage := _veh_tractor(n, Vector3(lane_x1, 0.0, lane_z + 8.0), 0.0, 3)
 		movers.append({"n": baggage, "x0": lane_x0, "x1": lane_x1, "z": lane_z + 8.0, "v": 4.0, "ph": 19.0 + float(n.get_instance_id() % 23), "wait": 3.0})
+		_ground_model(n, "follow-me-car-b3c6a5", Vector3(lane_x0 - 8.0, 0.0, lane_z + 16.0), 0.0, 4.4)
+		_ground_model(n, "de-icing-truck-36f09e", Vector3(lane_x1 + 8.0, 0.0, lane_z + 16.0), 0.0, 8.0)
 	var c1 := n.get_child_count()
 	_tower(n, str(pr.get("tw", "std")), Vector3(tx0 + tlen + 60.0, 0.0, 320 + dz))
 	_concretize(n, c1)
@@ -1998,6 +2073,7 @@ func _airport_surround(n: Node3D, len: float, tx0: float, tlen: float, dz: float
 	if not _kit_part(n, "fire_station", fpos, 0.55):
 		_box(n, Vector3(30, 6, 14), Color(0.8, 0.82, 0.85), fpos + Vector3(0, 3, 0))
 		_box(n, Vector3(30, 0.8, 15), Color(0.7, 0.15, 0.12), fpos + Vector3(0, 6.4, 0))
+	_ground_model(n, "airport-crash-tender-2422ba", fpos + Vector3(22.0, 0.0, 12.0), 0.0, 8.0)
 	if not _kit_part(n, "catering", Vector3(len * 0.8, 0.0, zc + 10.0), 1.3):
 		_box(n, Vector3(90, 9, 40), Color(0.7, 0.72, 0.76), Vector3(len * 0.8, 4.5, zc + 10.0))
 		_box(n, Vector3(92, 0.8, 42), Color(0.4, 0.42, 0.46), Vector3(len * 0.8, 9.4, zc + 10.0))
