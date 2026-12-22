@@ -789,6 +789,10 @@ func _build_a320neo() -> void:
 	# Native annunciators: master warning/caution and the three gear indicators.
 	_bind_a320neo_lamp(m, "master_caution_on", "caution")
 	_bind_a320neo_lamp(m, "master_warning_on", "warning")
+	_bind_a320neo_lamp(m, "engine_fire_1", "engine_fire_1")
+	_bind_a320neo_lamp(m, "engine_fire_2", "engine_fire_2")
+	_bind_a320neo_lamp(m, "engine_fault_1", "engine_fault_1")
+	_bind_a320neo_lamp(m, "engine_fault_2", "engine_fault_2")
 	for pattern in ["lgear_down", "ngear_down", "rgear_down"]:
 		_bind_a320neo_lamp(m, pattern, "gear_down")
 	for pattern in ["lgear_unlk", "ngear_unlk", "rgear_unlk"]:
@@ -842,6 +846,8 @@ func _build_a320neo() -> void:
 	_bind_a320neo_button(m, "Eng1FireAgt2Btn", "ext")
 	_bind_a320neo_button(m, "Eng2FireAgt1Btn", "ext")
 	_bind_a320neo_button(m, "Eng2FireAgt2Btn", "ext")
+	_bind_a320neo_button(m, "PedestalFireBtn.cpt", "ext")
+	_bind_a320neo_button(m, "PedestalFireBtn.fo", "ext")
 	# Real thrust levers and both sidesticks retain their imported geometry.
 	for i in range(2):
 		var throttle_pattern := "thr_l_body" if i == 0 else "thr_r_body"
@@ -1783,6 +1789,18 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			"warning": lamp_node.visible = s.alerts.size() > 0
 			"gear_down": lamp_node.visible = gear_position > 0.98
 			"gear_unlk": lamp_node.visible = gear_position > 0.02 and gear_position < 0.98
+			"engine_fire_1", "engine_fire_2":
+				var fire_state: Variant = s.get("fire")
+				var engine_index := 0 if str(lamp_data.kind).ends_with("_1") else 1
+				lamp_node.visible = fire_state is Dictionary and int(fire_state.get("side", -1)) == engine_index and not bool(fire_state.get("ext", false))
+			"engine_fault_1", "engine_fault_2":
+				var engine_index := 0 if str(lamp_data.kind).ends_with("_1") else 1
+				var engine_fault := false
+				for message in s.get("alerts", []):
+					var alert_text := str(message)
+					if alert_text.contains("ДВИГАТЕЛЬ " + str(engine_index + 1)) or alert_text.contains("ОБА ДВИГАТЕЛЯ"):
+						engine_fault = true
+				lamp_node.visible = engine_fault
 	if not fcu_lbl.is_empty():
 		# На Airbus FCU скорость выводится в км/ч, высота — в метрах.
 		(fcu_lbl["spd"] as Label3D).text = str(int(round(float(c.spdSel) * 3.6))) if c.get("spdSel") != null else "АВТО"
