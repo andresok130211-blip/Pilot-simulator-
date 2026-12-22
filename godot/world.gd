@@ -1459,8 +1459,10 @@ func board_tick(on: bool, bt: float):
 	var t := bt
 	var gpu: Node3D = bd.gpu
 	var gpu_progress := clampf((t - 1.0) / 2.5, 0.0, 1.0)
-	gpu.visible = t < 9.0
-	_drive_ground_vehicle(gpu, Vector3(-28.0, 0.0, -board_L * 0.18), Vector3(-12.0, 0.0, -board_L * 0.18), gpu_progress, Vector3(4.0, 0.0, -7.0))
+	var gpu_departure := 1.0 - clampf((t - 7.0) / 2.5, 0.0, 1.0)
+	gpu.visible = t < 9.5
+	var gpu_route_progress := minf(gpu_progress, gpu_departure)
+	_drive_ground_vehicle(gpu, Vector3(-28.0, 0.0, -board_L * 0.18), Vector3(-12.0, 0.0, -board_L * 0.18), gpu_route_progress, Vector3(4.0, 0.0, -7.0))
 	var L := board_L; var gs := gnd; var zd := -L * 0.30; var fl := -0.05
 	var door_x := -2.55; var base_x := -8.5
 	# телетрап: тоннель между терминалом и дверью, отъезжает после посадки
