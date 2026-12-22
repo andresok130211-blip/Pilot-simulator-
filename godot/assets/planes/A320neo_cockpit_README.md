@@ -37,3 +37,6 @@ This cockpit integration does not add a full Airbus systems simulation. APU cont
 
 ## Validation status
 The model-node references were checked against the source cockpit manifest. A full Godot import/script-parse validation and an in-game visual/performance test on Android are still required. The source model is high-poly; Android GPU and memory performance must not be assumed.
+
+## Release candidate checklist (2026-12-22)
+The current cockpit integration snapshot is being sent to the Android APK build workflow. This is a build request only: it does not mean the cockpit has been visually or interactively tested on a device. Remaining full-system work and device validation are tracked separately.
