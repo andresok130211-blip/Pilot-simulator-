@@ -232,8 +232,34 @@ func _ecam_selected(sz: Vector2i) -> void:
 		"FUEL": _ecam_fuel(sz)
 		"WHEEL": _ecam_wheel(sz)
 		"F/CTL": _ecam_fctl(sz)
+		"HYD": _ecam_hyd(sz)
+		"ELEC": _ecam_elec(sz)
+		"APU": _ecam_apu(sz)
 		_: _ecam_unavailable(sz, ecam_page)
 
+func _ecam_hyd(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	_t(Vector2(10, 20), "HYD", 15, Color(0.55, 1.0, 0.65))
+	var failed := bool(s.get("hyd", false))
+	_t(Vector2(12, 72), "HYDRAULIC FAILURE" if failed else "NO HYDRAULIC FAILURE FLAG", 14, Color(1.0, 0.35, 0.25) if failed else Color(0.45, 1.0, 0.62))
+	_t(Vector2(12, 109), "Flaps and gear commands are limited" if failed else "Hydraulic fault flag is clear", 11, Color(0.82, 0.86, 0.9))
+	_t(Vector2(12, 143), "Pump pressures / reservoir quantity are not modelled", 10, Color(1.0, 0.72, 0.25))
+
+func _ecam_elec(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	_t(Vector2(10, 20), "ELEC", 15, Color(0.55, 1.0, 0.65))
+	var failed := bool(s.get("fx", {}).get("elec", false))
+	_t(Vector2(12, 72), "ELECTRICAL FAILURE" if failed else "NO ELECTRICAL FAILURE FLAG", 14, Color(1.0, 0.35, 0.25) if failed else Color(0.45, 1.0, 0.62))
+	_t(Vector2(12, 109), "Autopilot lock: " + ("ACTIVE" if bool(s.get("c", {}).get("apOn", false)) == false and failed else "CLEAR"), 11, Color(0.82, 0.86, 0.9))
+	_t(Vector2(12, 143), "Generator loads / bus voltage are not modelled", 10, Color(1.0, 0.72, 0.25))
+
+func _ecam_apu(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	_t(Vector2(10, 20), "APU", 15, Color(0.55, 1.0, 0.65))
+	var running := bool(s.get("apu", false))
+	_t(Vector2(12, 72), "APU RUNNING" if running else "APU OFF", 18, Color(0.45, 1.0, 0.62) if running else Color(0.8, 0.85, 0.9))
+	_t(Vector2(12, 109), "State follows the simplified engine-start sequence", 10, Color(0.82, 0.86, 0.9))
+	_t(Vector2(12, 143), "APU controls / bleed / generator load are not modelled", 10, Color(1.0, 0.72, 0.25))
 func _ecam_unavailable(sz: Vector2i, page: String) -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
 	_t(Vector2(10, 20), "ECAM " + page, 15, Color(0.7, 0.85, 1.0))
