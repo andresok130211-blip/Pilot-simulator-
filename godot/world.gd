@@ -1406,11 +1406,15 @@ func _build_boarding(L: float):
 	gpu.visible = false
 	var plat := _box(cat, Vector3(2.4, 0.2, 2.2), Color(0.7, 0.72, 0.78), Vector3(-5.0, 1.4, L * 0.30)); bd["plat"] = plat
 	# Автотрап подъезжает к передней двери с борта; поворот разворачивает лестницу к фюзеляжу.
-	var stairs: Node3D = _ground_model(board, "airstairs-truck-de0f4b", Vector3(-20.0, 0.0, zd), PI * 0.5, 5.2)
-	if stairs == null:
-		stairs = _veh_stairs(board, Vector3(-20.0, gs, zd), 0.0)
-		stairs.rotation.y = PI * 0.5
+	var stairs := Node3D.new()
 	stairs.name = "PassengerStairs"
+	stairs.position = Vector3(-20.0, gs, zd)
+	board.add_child(stairs)
+	var stairs_model := _ground_model(stairs, "airstairs-truck-de0f4b", Vector3.ZERO, PI * 0.5, 5.2)
+	if stairs_model == null:
+		var stairs_fallback := _veh_stairs(stairs, Vector3.ZERO, 0.0)
+		stairs_fallback.rotation.y = PI * 0.5
+		stairs_fallback.set_meta("ground_yaw_offset", PI * 0.5)
 	stairs.visible = false
 	bd["stairs"] = stairs
 	# буксировщик заходит к носу
@@ -1628,11 +1632,11 @@ func svc_tick(dt: float) -> void:
 	var fuel_vehicle: Node3D = bd.fuel
 	var fuel_p := ease(float(svc.fuel), 0.7)
 	fuel_vehicle.visible = float(svc.fuel) > 0.01
-	_drive_ground_vehicle(fuel_vehicle, Vector3(150.0, gs, 42.0), Vector3(0.0, gs, -L * 0.03), fuel_p, Vector3(-45.0, 0.0, -8.0))
+	_drive_ground_vehicle(fuel_vehicle, Vector3(133.0, gs, 42.0), Vector3(0.0, gs, -L * 0.03), fuel_p, Vector3(-45.0, 0.0, -8.0))
 	var catering_vehicle: Node3D = bd.cat
 	var cat_p := ease(float(svc.cat), 0.7)
 	catering_vehicle.visible = float(svc.cat) > 0.01
-	_drive_ground_vehicle(catering_vehicle, Vector3(150.0, gs, 27.0), Vector3(0.0, gs, L * 0.30), cat_p, Vector3(-45.0, 0.0, -6.0))
+	_drive_ground_vehicle(catering_vehicle, Vector3(159.5, gs, 27.0), Vector3(0.0, gs, L * 0.30), cat_p, Vector3(-45.0, 0.0, -6.0))
 	var gpu: Node3D = bd.gpu; var ge := ease(float(svc.gpu), 0.7)
 	gpu.visible = float(svc.gpu) > 0.01
 	_drive_ground_vehicle(gpu, Vector3(150.0, gs, 12.0), Vector3(-12.0, gs, -L * 0.18), ge, Vector3(-45.0, 0.0, -4.0))
@@ -1659,7 +1663,7 @@ func _service_vehicle_trip(vehicle: Node3D, elapsed: float, arrive_at: float, ar
 		_drive_ground_vehicle(vehicle, start, finish, 1.0, bend)
 	elif elapsed < depart_end:
 		vehicle.visible = true
-		_drive_ground_vehicle(vehicle, finish, start, (elapsed - dwell_until) / maxf(depart_duration, 0.1), bend)
+		_drive_ground_vehicle(vehicle, finish, start, (elapsed - dwell_until) / maxf(depart_duration, 0.1), -bend)
 	else:
 		vehicle.visible = false
 
@@ -1676,10 +1680,10 @@ func board_tick(on: bool, bt: float):
 	# Все машины въезжают с обозначенной служебной полосы.
 	var fuel_vehicle: Node3D = bd.fuel
 	_service_vehicle_trip(fuel_vehicle, t, 0.4, 2.8, 8.6, 2.8,
-		Vector3(150.0, gs, 42.0), Vector3(0.0, gs, -board_L * 0.03), Vector3(-45.0, 0.0, -8.0))
+		Vector3(133.0, gs, 42.0), Vector3(0.0, gs, -board_L * 0.03), Vector3(-45.0, 0.0, -8.0))
 	var catering_vehicle: Node3D = bd.cat
 	_service_vehicle_trip(catering_vehicle, t, 2.1, 2.6, 8.8, 2.8,
-		Vector3(150.0, gs, 27.0), Vector3(0.0, gs, board_L * 0.30), Vector3(-45.0, 0.0, -6.0))
+		Vector3(159.5, gs, 27.0), Vector3(0.0, gs, board_L * 0.30), Vector3(-45.0, 0.0, -6.0))
 	var stairs_vehicle: Node3D = bd.stairs
 	_service_vehicle_trip(stairs_vehicle, t, 0.8, 2.2, 8.9, 2.6,
 		Vector3(150.0, gs, -3.0), Vector3(-8.5, gs, -board_L * 0.30), Vector3(4.0, 0.0, -7.0))
