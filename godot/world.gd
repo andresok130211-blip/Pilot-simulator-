@@ -2630,6 +2630,20 @@ func _gear_failure_check(s: Dictionary) -> void:
 	cam_mode = 0
 	orbit_d = 2.2
 	orbit_up = 0.7
+	# Отделяем одну основную стойку как самостоятельную деталь модели.
+	var legs: Array = gear.get_meta("legs", []) if gear != null else []
+	if legs.size() >= 3:
+		var leg_index := 1 if float(fxd.get("g1", 1.0)) < 0.0 else 2
+		var broken_leg := legs[leg_index] as Node3D
+		if is_instance_valid(broken_leg) and broken_leg.get_parent() != null:
+			var saved_transform := broken_leg.global_transform
+			broken_leg.get_parent().remove_child(broken_leg)
+			plane.add_child(broken_leg)
+			broken_leg.global_transform = saved_transform
+			var leg_tween := create_tween()
+			leg_tween.set_parallel(true)
+			leg_tween.tween_property(broken_leg, "position", broken_leg.position + Vector3(0.0, -0.9, -1.2), 0.55)
+			leg_tween.tween_property(broken_leg, "rotation", broken_leg.rotation + Vector3(deg_to_rad(18.0), 0.0, deg_to_rad(42.0)), 0.55)
 	gear_failure_fx = (load("res://gear_failure_fx.gd") as GDScript).new()
 	plane.add_child(gear_failure_fx)
 	var side := float(fxd.get("g1", 1.0))
