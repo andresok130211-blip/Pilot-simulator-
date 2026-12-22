@@ -46,6 +46,8 @@ var _mats := {}
 var scr := {}
 var display_brightness := {"pfd": 1.0, "nd": 1.0, "eng": 1.0, "ecam": 1.0, "sys": 1.0, "stby": 1.0, "mcdu": 1.0}
 var ecam_page := "STS"
+var mcdu_page := "F-PLN"
+const MCDU_PAGES := ["F-PLN", "PROG", "PERF", "FUEL", "DATA"]
 var nd_filter_state := {"cstr": true, "wpt": true, "ils": false, "vor": false}
 # Поверхности экранов исходной GLB-кабины: не используем один и тот же полигон повторно.
 var thr_lev: Array = []
@@ -1753,6 +1755,16 @@ func _toggle_nd_filter(filter_name: String) -> void:
 		if is_instance_valid(nd_instrument):
 			nd_instrument.set("nd_filters", nd_filter_state.duplicate(true))
 			nd_instrument.queue_redraw()
+
+func cycle_mcdu() -> void:
+	var current := MCDU_PAGES.find(mcdu_page)
+	mcdu_page = MCDU_PAGES[(current + 1) % MCDU_PAGES.size()]
+	if scr.has("mcdu"):
+		var display := scr["mcdu"].ins as Control
+		if is_instance_valid(display):
+			display.set("mcdu_page", mcdu_page)
+			display.queue_redraw()
+	if snd: snd.call("click", 900.0)
 
 func _select_ecam_page(page: String) -> void:
 	ecam_page = page
