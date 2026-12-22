@@ -1242,6 +1242,12 @@ func _build_boarding(L: float):
 	var cat := Node3D.new(); board.add_child(cat); bd["cat"] = cat
 	_veh_catering(cat, Vector3(-9.5, 0, L * 0.30), gs).rotation.y = PI * 0.5
 	var plat := _box(cat, Vector3(2.4, 0.2, 2.2), Color(0.7, 0.72, 0.78), Vector3(-5.0, gs + 1.4, L * 0.30)); bd["plat"] = plat
+	# Автотрап подъезжает к передней двери с борта; поворот разворачивает лестницу к фюзеляжу.
+	var stairs := _veh_stairs(board, Vector3(-20.0, 0.0, zd), gs)
+	stairs.name = "PassengerStairs"
+	stairs.rotation.y = PI * 0.5
+	stairs.visible = false
+	bd["stairs"] = stairs
 	# буксировщик заходит к носу
 	var tug := Node3D.new(); board.add_child(tug); bd["tug"] = tug
 	_veh_tug(tug, Vector3.ZERO, gs)
@@ -1359,15 +1365,21 @@ func board_phase(t: float) -> String:
 # ---------- ручное меню наземных служб (режим осмотра самолёта) ----------
 var svc_manual := false
 var push_tug: Node3D
-var svc := {"jet": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0}
-var svc_goal := {"jet": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0}
+var svc := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0}
+var svc_goal := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0}
 var walk_on := false
 func svc_reset() -> void:
 	for k in svc: svc[k] = 0.0; svc_goal[k] = 0.0
 	walk_on = false
 func svc_toggle(k: String) -> void:
 	if k == "walk": walk_on = not walk_on; return
-	svc_goal[k] = 1.0 - float(svc_goal[k])
+	if not svc_goal.has(k): return
+	var target := 1.0 - float(svc_goal[k])
+	# Телетрап и автотрап занимают одну зону у двери: одновременно не ставим их.
+	if target > 0.5:
+		if k == "jet": svc_goal["stairs"] = 0.0
+		elif k == "stairs": svc_goal["jet"] = 0.0
+	svc_goal[k] = target
 func svc_tick(dt: float) -> void:
 	if board == null or not svc_manual: return
 	board.visible = cam_mode != 1
@@ -1385,6 +1397,9 @@ func svc_tick(dt: float) -> void:
 	(bd.fuel as Node3D).position.x = lerpf(34.0, 0.0, ease(float(svc.fuel), 0.7)); (bd.fuel as Node3D).visible = float(svc.fuel) > 0.01
 	(bd.cat as Node3D).position.x = lerpf(-20.0, 0.0, ease(float(svc.cat), 0.7)); (bd.cat as Node3D).visible = float(svc.cat) > 0.01
 	(bd.plat as MeshInstance3D).position.y = gs + lerpf(1.4, 3.1, clampf((float(svc.cat) - 0.6) / 0.4, 0.0, 1.0))
+	var stair: Node3D = bd.stairs; var sk := ease(float(svc.stairs), 0.7)
+	stair.visible = float(svc.stairs) > 0.01
+	stair.position = Vector3(lerpf(-20.0, -8.5, sk), 0.0, zd)
 	var tug: Node3D = bd.tug; var k := ease(float(svc.tug), 0.7)
 	tug.visible = float(svc.tug) > 0.01
 	tug.position = Vector3(lerpf(-16.0, 0.0, minf(k * 1.3, 1.0)), 0, -L * 0.5 - lerpf(16.0, 5.2, k)); tug.rotation.y = lerpf(0.5, 0.0, minf(k * 1.3, 1.0))

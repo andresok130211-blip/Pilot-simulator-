@@ -142,7 +142,7 @@ func set_viewer(on: bool) -> void:
 		add_child(t)
 		svcbar = VBoxContainer.new(); svcbar.add_theme_constant_override("separation", 4); svcbar.position = Vector2(14, 64); add_child(svcbar)
 		var ht := _lbl(16); ht.text = "НАЗЕМНЫЕ СЛУЖБЫ"; svcbar.add_child(ht)
-		for it in [["jet", "Телетрап"], ["fuel", "Топливозаправщик"], ["cat", "Кейтеринг"], ["tug", "Буксировщик / пушбэк"], ["walk", "Обход самолёта"]]:
+		for it in [["jet", "Телетрап"], ["stairs", "Лестничный трап"], ["fuel", "Топливозаправщик"], ["cat", "Кейтеринг"], ["tug", "Буксировщик / пушбэк"], ["walk", "Обход самолёта"]]:
 			var sb := _button(str(it[1]), "svc:" + str(it[0]), 210); sb.custom_minimum_size = Vector2(210, 40); sb.add_theme_font_size_override("font_size", 16); sb.name = "svc_" + str(it[0]); svcbar.add_child(sb)
 	else:
 		if get_node_or_null("view_t"): get_node("view_t").queue_free()
@@ -216,11 +216,15 @@ func _ap_update(s: Dictionary, c: Dictionary) -> void:
 func _svc(k: String) -> void:
 	var w = get_parent().world
 	w.svc_toggle(k)
-	var on: bool = w.walk_on if k == "walk" else float(w.svc_goal[k]) > 0.5
-	var b := svcbar.get_node("svc_" + k) as Button
-	var sb := b.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
-	sb.bg_color = Color(0.1, 0.45, 0.25, 0.92) if on else Color(0.09, 0.11, 0.2, 0.88)
-	for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sb)
+	if svcbar == null: return
+	# При переключении телетрапа/автотрапа обновляем оба состояния кнопок.
+	for key in ["jet", "stairs", "fuel", "cat", "tug", "walk"]:
+		var b := svcbar.get_node_or_null("svc_" + key) as Button
+		if b == null: continue
+		var on: bool = w.walk_on if key == "walk" else float(w.svc_goal[key]) > 0.5
+		var sb := b.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+		sb.bg_color = Color(0.1, 0.45, 0.25, 0.92) if on else Color(0.09, 0.11, 0.2, 0.88)
+		for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sb)
 
 func _toast(t: String) -> void:
 	toast.text = t; toast_t = 3.5
@@ -235,7 +239,7 @@ func _on_act(a: String):
 			else: get_parent().world.cycle_cam()
 		"ck:fwd", "ck:left", "ck:right", "ck:up", "ck:down", "ck:other": get_parent().world.ckp.look_to(a.substr(3))
 		"ck:zoom": get_parent().world.ckp.toggle_zoom()
-		"svc:jet", "svc:fuel", "svc:cat", "svc:tug", "svc:walk": _svc(a.substr(4))
+		"svc:jet", "svc:stairs", "svc:fuel", "svc:cat", "svc:tug", "svc:walk": _svc(a.substr(4))
 		"ck:seat": get_parent().world.ckp.swap_seat()
 		"pause":
 			if viewer: exit_pressed.emit()
