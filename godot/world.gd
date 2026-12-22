@@ -944,7 +944,8 @@ func _movers_tick(t: float) -> void:
 		var target_yaw := atan2(tangent.x, tangent.z)
 		var steer_angle := clampf(wrapf(target_yaw - n.rotation.y, -PI, PI), -0.48, 0.48)
 		n.position = pos
-		n.rotation.y = lerp_angle(n.rotation.y, target_yaw, 0.22)
+		var turn_response := 1.0 - exp(-8.0 * frame_dt)
+		n.rotation.y = lerp_angle(n.rotation.y, target_yaw, turn_response)
 		_animate_ground_vehicle(n, speed * frame_dt, steer_angle)
 
 func build_stands(parent: Node3D, x0: float, zs: float) -> void:
@@ -1470,6 +1471,11 @@ func _animate_ground_vehicle(vehicle: Node3D, travelled: float, steering_angle: 
 			if is_instance_valid(pivot) and pivot is Node3D:
 				var base_yaw := float((pivot as Node3D).get_meta("ground_base_yaw", 0.0))
 				(pivot as Node3D).rotation.y = base_yaw + steering_angle
+	var trailers: Array = vehicle.get_meta("ground_trailers", [])
+	for trailer in trailers:
+		if is_instance_valid(trailer) and trailer is Node3D:
+			var target_articulation := clampf(steering_angle * 0.62, -0.32, 0.32)
+			(trailer as Node3D).rotation.y = lerp_angle((trailer as Node3D).rotation.y, target_articulation, 0.18)
 
 # Движение служебной машины по плавному маршруту с поворотом по касательной.
 # Координаты маршрута заданы в локальном пространстве стоянки самолёта.
@@ -1963,13 +1969,17 @@ func _ground_model(parent: Node3D, model_id: String, pos: Vector3, yaw: float, t
 	return model
 
 func _ground_baggage_carts(parent: Node3D, count := 2) -> void:
+	var trailers: Array = parent.get_meta("ground_trailers", [])
 	for i in range(count):
 		var cart := Node3D.new()
+		cart.name = "BaggageCart_%d" % i
 		cart.position = Vector3(0, 0, -2.0 - float(i) * 2.7)
 		parent.add_child(cart)
 		_box(cart, Vector3(1.7, 0.18, 2.4), Color(0.45, 0.47, 0.5), Vector3(0, 0.62, 0))
 		_box(cart, Vector3(1.7, 0.7, 0.08), Color(0.55, 0.57, 0.6), Vector3(0, 0.95, -1.16))
 		_wheels(cart, [-0.75, 0.75], [-0.7, 0.7], 0.22, 0.0)
+		trailers.append(cart)
+	parent.set_meta("ground_trailers", trailers)
 
 func _airport_details(par: Node3D, len: float, id := "") -> void:
 	var n := Node3D.new(); n.add_to_group("det"); par.add_child(n)
