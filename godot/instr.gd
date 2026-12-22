@@ -249,6 +249,11 @@ func _ecam_fuel(sz: Vector2i) -> void:
 	var w := float(sz.x)
 	_t(Vector2(12, 57), "TOTAL FUEL", 12, Color(0.75, 0.85, 0.9))
 	_t(Vector2(12, 91), "%d KG" % int(round(total)), 25, Color(0.45, 1.0, 0.62))
+	var tanks: Array = s.get("fuelTanks", [total * 0.5, total * 0.5])
+	if tanks.size() >= 2:
+		_t(Vector2(12, 119), "LEFT  %d KG" % int(tanks[0]), 12, Color(0.8, 0.9, 0.95))
+		_t(Vector2(w * 0.55, 119), "RIGHT  %d KG" % int(tanks[1]), 12, Color(0.8, 0.9, 0.95))
+	_t(Vector2(12, 147), "CROSSFEED  " + ("ON" if bool(s.get("xfeed", false)) else "OFF"), 12, Color(0.45, 1.0, 0.62) if bool(s.get("xfeed", false)) else Color(0.8, 0.85, 0.9))
 	_t(Vector2(12, 132), "ENGINE 1", 11, Color(0.75, 0.85, 0.9))
 	_t(Vector2(w * 0.55, 132), "ENGINE 2", 11, Color(0.75, 0.85, 0.9))
 	_t(Vector2(12, 158), "RUN" if int(s.eng[0]) == 1 else "OFF", 14, Color(0.45, 1.0, 0.62) if int(s.eng[0]) == 1 else Color(1.0, 0.45, 0.3))

@@ -776,6 +776,7 @@ func _build_a320neo() -> void:
 	# ECAM lower-display page buttons select data pages supported by this sim.
 	_bind_a320neo_button(m, "ecam_eng", "ecam:ENG", "ecam_eng_led")
 	_bind_a320neo_button(m, "ecam_fuel", "ecam:FUEL", "ecam_fuel_led")
+	_bind_a320neo_button(m, "FuelXFeedBtn", "xfeed")
 	_bind_a320neo_button(m, "ecam_wheel", "ecam:WHEEL", "ecam_wheel_led")
 	_bind_a320neo_button(m, "ecam_fctl", "ecam:F/CTL", "ecam_fctl_led")
 	_bind_a320neo_button(m, "ecam_sts", "ecam:STS", "ecam_sts_led")
@@ -1779,6 +1780,7 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			"rev": it["on"] = bool(c.rev)
 			"dome": it["on"] = dome
 			"anti": it["on"] = bool(s.get("fx", {}).get("anti", false))
+			"xfeed": it["on"] = bool(s.get("xfeed", false))
 			"hdgm": it["on"] = bool(c.get("hdgM", false))
 			"spda": it["on"] = c.get("spdSel") != null
 			"start": it["on"] = float(s.eng[0]) > 0.5 and float(s.eng[1]) > 0.5
