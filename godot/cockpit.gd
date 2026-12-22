@@ -12,6 +12,7 @@ var dome := false
 var thr787: Array = []
 var a320_throttles: Array = []
 var a320_sidesticks: Array = []
+var cockpit_lamps: Array = []
 const T787 := {"Interior_White": Color(0.58, 0.54, 0.46), "Console_Glay": Color(0.2, 0.21, 0.24), "Pedestal_White": Color(0.34, 0.35, 0.38), "Overhed_Panel": Color(0.13, 0.14, 0.17),
 	"pedestal_lightglay": Color(0.3, 0.31, 0.34), "Cockpit_Alminium": Color(0.5, 0.5, 0.52), "Display_Flame": Color(0.07, 0.08, 0.1), "pedestal_main": Color(0.2, 0.21, 0.24),
 	"pedestal_01": Color(0.22, 0.23, 0.26), "ModeControl_Panel1": Color(0.15, 0.16, 0.18), "SidePanel": Color(0.24, 0.25, 0.28), "Interior_Black": Color(0.1, 0.09, 0.09),
@@ -93,7 +94,7 @@ func configure(pid: String) -> void:
 	tint = TINT.get(pid, Color(1, 1, 1)); adash = ADASH.get(pid, Color(0.13, 0.19, 0.31))
 	style = st
 	glb = true
-	thr787.clear(); a320_throttles.clear(); a320_sidesticks.clear(); mcpd.clear()
+	thr787.clear(); a320_throttles.clear(); a320_sidesticks.clear(); cockpit_lamps.clear(); mcpd.clear()
 	# После смены самолёта старые процедурные рычаги уже не принадлежат новой кабине.
 	# Сбрасываем ссылки, чтобы _sync не обращался к узлам предыдущей модели.
 	gear_lever = null
@@ -600,6 +601,14 @@ func _bind_lever_node(m: Node3D, pat: String, act: String, label: String, axis: 
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.shaded = false; l.position = b.get_center() + Vector3(0, 0.03, 0); l.render_priority = 5
 	m.add_child(l)
 
+# Bind a separate illuminated mesh from the source GLB to a simulator state.
+func _bind_a320neo_lamp(m: Node3D, pattern: String, kind: String) -> void:
+	var lamp := m.find_child(pattern, true, false) as MeshInstance3D
+	if lamp == null:
+		push_warning("A320neo cockpit indicator not found: " + pattern)
+		return
+	lamp.visible = false
+	cockpit_lamps.append({"node": lamp, "kind": kind})
 # Make a named original GLB button tappable; never replace it with a procedural button.
 func _bind_a320neo_button(m: Node3D, pattern: String, act: String, led_pattern := "") -> void:
 	var mi := m.find_child(pattern, true, false) as MeshInstance3D
@@ -777,6 +786,13 @@ func _build_a320neo() -> void:
 	_bind_a320neo_button(m, "ecam_eng", "ecam:ENG", "ecam_eng_led")
 	_bind_a320neo_button(m, "ecam_fuel", "ecam:FUEL", "ecam_fuel_led")
 	_bind_a320neo_button(m, "FuelXFeedBtn", "xfeed")
+	# Native annunciators: master warning/caution and the three gear indicators.
+	_bind_a320neo_lamp(m, "master_caution_on", "caution")
+	_bind_a320neo_lamp(m, "master_warning_on", "warning")
+	for pattern in ["lgear_down", "ngear_down", "rgear_down"]:
+		_bind_a320neo_lamp(m, pattern, "gear_down")
+	for pattern in ["lgear_unlk", "ngear_unlk", "rgear_unlk"]:
+		_bind_a320neo_lamp(m, pattern, "gear_unlk")
 	_bind_a320neo_button(m, "ecam_wheel", "ecam:WHEEL", "ecam_wheel_led")
 	_bind_a320neo_button(m, "ecam_fctl", "ecam:F/CTL", "ecam_fctl_led")
 	_bind_a320neo_button(m, "ecam_sts", "ecam:STS", "ecam_sts_led")
@@ -1758,6 +1774,15 @@ func _world_light_state(kind: String) -> bool:
 func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 	var tt := Time.get_ticks_msec() * 0.001
 	var warn: bool = s.alerts.size() > 0 or s.warnings.size() > 0
+	var gear_position := float(s.get("gear", 0.0))
+	for lamp_data in cockpit_lamps:
+		var lamp_node := lamp_data.node as MeshInstance3D
+		if not is_instance_valid(lamp_node): continue
+		match str(lamp_data.kind):
+			"caution": lamp_node.visible = s.warnings.size() > 0
+			"warning": lamp_node.visible = s.alerts.size() > 0
+			"gear_down": lamp_node.visible = gear_position > 0.98
+			"gear_unlk": lamp_node.visible = gear_position > 0.02 and gear_position < 0.98
 	if not fcu_lbl.is_empty():
 		# На Airbus FCU скорость выводится в км/ч, высота — в метрах.
 		(fcu_lbl["spd"] as Label3D).text = str(int(round(float(c.spdSel) * 3.6))) if c.get("spdSel") != null else "АВТО"
