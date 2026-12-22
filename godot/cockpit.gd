@@ -851,6 +851,7 @@ func _build_a320neo() -> void:
 	_bind_model_display(m, "iesi_screen", "stby", Vector2i(192, 192), false, false, true, true)
 	_bind_model_display(m, "mcdu1.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
 	_bind_model_display(m, "mcdu2.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
+	_select_ecam_page(ecam_page)
 	_lights_in()
 	_hud_root_hint = true
 
