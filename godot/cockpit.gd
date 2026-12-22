@@ -596,6 +596,12 @@ func _bind_lever_node(m: Node3D, pat: String, act: String, label: String, axis: 
 	m.add_child(l)
 
 func _build_glb() -> void:
+	# A321: временно полностью убираем незавершённую 3D-кабину.
+	# Полёт, внешняя модель, приборный HUD и управление остаются доступны.
+	if cur_pid == "a321":
+		_lights_in()
+		_hud_root_hint = true
+		return
 	if is_a320neo:
 		_build_a320neo()
 		return
