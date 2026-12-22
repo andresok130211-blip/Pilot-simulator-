@@ -149,11 +149,11 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	_t(Vector2(10, 21), "THR CLB" if bool(c.get("atOn", false)) else "MAN THR", 11, fg)
 	_t(Vector2(w * 0.25 + 3, 21), mode_nav, 11, fg)
 	_t(Vector2(w * 0.50 + 3, 21), "ALT" if not bool(c.get("vsHold", false)) else "V/S", 11, fg)
-	_t(Vector2(w * 0.75 + 3, 21), "AP1" if bool(c.get("apOn", false)) else "FD", 11, fg)
 	var weather: Dictionary = s.get("wx", {})
 	var actual_qnh := float(weather.get("qnh", 1013.25))
 	var selected_qnh := actual_qnh if c.get("qnh", null) == null else float(c.qnh)
-	_t(Vector2(w * 0.77, h - 5), "STD" if absf(selected_qnh - 1013.25) < 0.1 else "QNH %d" % int(round(selected_qnh)), 9, Color(0.7, 0.85, 1.0))
+	var qnh_text := "STD" if absf(selected_qnh - 1013.25) < 0.1 else "QNH %d" % int(round(selected_qnh))
+	_t(Vector2(w * 0.75 + 3, 21), ("AP1" if bool(c.get("apOn", false)) else "FD") + " " + qnh_text, 9, fg)
 
 	var frame := Rect2(54, 38, w - 108, h - 83)
 	draw_rect(frame, Color(0.03, 0.04, 0.06))
