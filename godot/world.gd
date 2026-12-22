@@ -151,7 +151,7 @@ func _traffic_build() -> void:
 			traffic.append({"n": n, "r": 5500.0 + j * 1500.0, "v": 85.0 + j * 15.0, "ph": float(k * 2 + j) * 1.7, "cx": float(a.len) * 0.5, "cz": 0.0, "dir": 1.0 if j == 0 else -1.0})
 		k += 1
 func _traffic_tick(t: float) -> void:
-	if quality < 3: return
+	if quality < 2: return
 	_traffic_build()
 	for tr in traffic:
 		var n: Node3D = tr.n
