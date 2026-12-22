@@ -1,0 +1,63 @@
+name: Validate Godot project (no APK)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "godot/**"
+      - "tools/build_ext.sh"
+      - "tools/buildsim.mjs"
+      - ".github/workflows/validate-godot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build embedded JavaScript
+        run: node tools/buildsim.mjs
+
+      - name: Install native build tools
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build git unzip
+
+      - name: Build Linux JSVM extension for editor validation
+        run: bash tools/build_ext.sh linux
+
+      - name: Install Godot 4.3
+        run: |
+          V=4.3-stable
+          curl --fail --silent --show-error --location -o godot.zip "https://github.com/godotengine/godot/releases/download/$V/Godot_v${V}_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${V}_linux.x86_64" godot-bin
+          chmod +x godot-bin
+
+      - name: Import project and parse scripts
+        run: |
+          set -o pipefail
+          ./godot-bin --headless --path godot --import 2>&1 | tee godot-import.log
+          ./godot-bin --headless --editor --path godot --quit 2>&1 | tee godot-parse.log
+          if grep -E "SCRIPT ERROR:|ERROR: Failed to load script|ERROR: Failed to create an autoload|GDExtension dynamic library not found" godot-import.log godot-parse.log; then
+            echo "Godot import or script validation failed."
+            exit 1
+          fi
+          echo "Godot project import and script parse checks passed."
+
+      - name: Upload validation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-validation-logs
+          path: |
+            godot-import.log
+            godot-parse.log
+          if-no-files-found: ignore

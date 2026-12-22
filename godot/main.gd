@@ -1,0 +1,428 @@
+extends Node
+# Точка входа: меню рейса -> полёт.
+var world: Node3D
+var hud: CanvasLayer
+var menu: CanvasLayer
+var ultra: CanvasLayer
+var _uh := 0.0
+var playing := false
+var acc := 0.0
+var shot := ""
+var shot_t := 3.0
+var dbg := ""
+var t_all := 0.0
+var tod := -1
+var sel := {"plane": "a320", "from": "SVO", "to": "LED"}
+
+var ready_ok := false
+func _ready():
+	# сначала рисуем экран загрузки и отдаём системе кадры между тяжёлыми шагами (слабые телефоны: иначе «приложение не отвечает»)
+	var UI = load("res://ui.gd")
+	var ld := CanvasLayer.new(); ld.layer = 100; add_child(ld)
+	var bg := ColorRect.new(); bg.color = Color(0.03, 0.05, 0.1); bg.set_anchors_preset(Control.PRESET_FULL_RECT); ld.add_child(bg)
+	var vs := get_viewport().get_visible_rect().size
+	var vp := VideoStreamPlayer.new(); vp.stream = load("res://assets/ui/loading.ogv"); vp.loop = true; vp.expand = true; vp.volume_db = -80.0
+	vp.mouse_filter = Control.MOUSE_FILTER_IGNORE; ld.add_child(vp); UI.cover(vp, vs, Vector2(960, 480)); vp.play()
+	ld.add_child(UI.shade(vs.y, 0.35, 0.8))
+	var t1 := Label.new(); t1.text = "PILOT"; t1.add_theme_font_override("font", UI.logo_font()); t1.add_theme_font_size_override("font_size", 92)
+	var t2 := Label.new(); t2.text = "SIMULATOR"; t2.add_theme_font_override("font", UI.logo_font()); t2.add_theme_font_size_override("font_size", 92)
+	for t in [t1, t2]:
+		t.add_theme_color_override("font_outline_color", Color(0.1, 0.25, 0.6)); t.add_theme_constant_override("outline_size", 8); ld.add_child(t)
+	t1.position = Vector2(60, 28); t2.position = Vector2(60, 118)
+	var tg := Label.new(); tg.text = "FLY  •  EXPLORE  •  ENJOY"; tg.add_theme_font_size_override("font_size", 24); tg.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0, 0.9)); tg.position = Vector2(66, 226); ld.add_child(tg)
+	var ll := Label.new(); ll.text = "Загрузка…"; ll.add_theme_font_size_override("font_size", 26)
+	ll.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8)); ll.add_theme_constant_override("outline_size", 5)
+	ll.position = Vector2(60, vs.y - 118); ld.add_child(ll)
+	var pb := ProgressBar.new(); pb.min_value = 0.0; pb.max_value = 1.0; pb.value = 0.03; pb.show_percentage = false
+	pb.position = Vector2(60, vs.y - 64); pb.size = Vector2(vs.x - 120, 16)
+	var pbg := StyleBoxFlat.new(); pbg.bg_color = Color(1, 1, 1, 0.18); pbg.set_corner_radius_all(8); pb.add_theme_stylebox_override("background", pbg)
+	var pfl := StyleBoxFlat.new(); pfl.bg_color = Color(1.0, 0.76, 0.15); pfl.set_corner_radius_all(8); pb.add_theme_stylebox_override("fill", pfl)
+	ld.add_child(pb)
+	var hint := Label.new(); hint.text = "Первый запуск на слабом телефоне может занять до минуты"; hint.add_theme_font_size_override("font_size", 18)
+	hint.add_theme_color_override("font_color", Color(0.8, 0.88, 1.0, 0.75)); hint.position = Vector2(60, vs.y - 40); ld.add_child(hint)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not Sim.boot():
+		ll.text = "Ошибка запуска движка JS"; return
+	ll.text = "Загрузка мира…"; pb.value = 0.25
+	await get_tree().process_frame
+	world = load("res://world.gd").new(); world.name = "World"; add_child(world)
+	ultra = load("res://ultra.gd").new(); ultra.name = "Ultra"; add_child(ultra); ultra.visible = false
+	ll.text = "Готовим кабину и приборы…"; pb.value = 0.7
+	await get_tree().process_frame
+	hud = load("res://hud.gd").new(); hud.name = "HUD"; add_child(hud); hud.visible = false
+	hud.exit_pressed.connect(_to_menu)
+	hud.cabin_pressed.connect(_cabin)
+	snd = load("res://sound.gd").new(); add_child(snd)
+	world.ckp.setup(world, hud, snd)
+	var rep := Node.new(); rep.set_script(load("res://report.gd")); rep.name = "Report"; add_child(rep)
+	ll.text = "Почти готово…"; pb.value = 0.92
+	await get_tree().process_frame
+	menu = load("res://menu.gd").new(); menu.name = "Menu"; add_child(menu)
+	menu.start_flight.connect(func(to, drill): _start(to, drill))
+	menu.world_ref = world
+	menu.walk_request.connect(_walk)
+	menu.tutorial_request.connect(_tutorial)
+	menu.view_plane.connect(_view)
+	menu.replay_request.connect(_replay)
+	_check_update()
+	menu.upd_cb = _download_update
+	menu.pf_status = func(): return world.tiles.pf_text()
+	menu.prefetch_request.connect(func():
+		var pts := []
+		for a in Sim.data.airports: pts.append([float(a.lon), float(a.lat)])
+		world.tiles.start_prefetch(pts)
+		var h = Sim.g("game_hub")
+		for a in Sim.data.airports:
+			if a.id == h.loc: world.bld.prefetch(float(a.lon), float(a.lat)); world.geo.prefetch(float(a.lon), float(a.lat))
+	)
+	menu.poi_request.connect(func(): _apply_poi(true))
+	ld.queue_free(); ready_ok = true
+	if not _args(): _show_menu()
+	if screen_arg == "walk":
+		menu.sel_to = "LED"; menu.pre = Sim.g("game_preflight", "\"LED\""); menu.pf_i = {"f": 1, "c": 1, "flex": false, "ck": [false, false, false, false, false]}; _walk(); return
+	if screen_arg == "pre":
+		menu.sel_to = "LED"; menu.pre = Sim.g("game_preflight", "\"LED\""); menu.pf_i = {"f": 1, "c": 1, "flex": false, "ck": [true, true, false, false, false]}
+	if screen_arg != "": menu.open(screen_arg)
+
+func _args() -> bool:
+	var a := OS.get_cmdline_user_args()
+	for s in a:
+		if s.begins_with("--plane="): sel.plane = s.substr(8)
+		elif s.begins_with("--from="): sel.from = s.substr(7)
+		elif s.begins_with("--to="): sel.to = s.substr(5)
+		elif s.begins_with("--shot="): shot = s.substr(7)
+		elif s.begins_with("--wait="): shot_t = float(s.substr(7))
+		elif s.begins_with("--debug="): dbg = s.substr(8)
+		elif s.begins_with("--cam="): world.cam_mode = int(s.substr(6))
+		elif s.begins_with("--look="):
+			var lq := s.substr(7).split(","); world.ckp.tyaw = deg_to_rad(float(lq[0])); world.ckp.tpitch = deg_to_rad(float(lq[1])); world.ckp.yaw = world.ckp.tyaw; world.ckp.pitch = world.ckp.tpitch; world.ckp.look_set = true
+		elif s.begins_with("--seat="): world.ckp.seat = int(s.substr(7))
+		elif s.begins_with("--zoom="): world.ckp.zoom = true
+		elif s.begins_with("--orbit="):
+			var q := s.substr(8).split(","); world.orbit = float(q[0]); world.orbit_up = float(q[1]); world.orbit_d = float(q[2])
+		elif s.begins_with("--mode="): Sim.g("game_opt", "\"mode\",%s" % s.substr(7))
+		elif s.begins_with("--loc="): Sim.g("game_opt", "\"loc\",%s" % JSON.stringify(s.substr(6)))
+		elif s.begins_with("--poi="): Sim.g("game_opt", "\"poi\",%s" % JSON.stringify(s.substr(6)))
+		elif s.begins_with("--tap="): taps.append(s.substr(6).split(","))
+		elif s.begins_with("--tod="): tod = int(s.substr(6))
+		elif s.begins_with("--endat="): endat = float(s.substr(8))
+		elif s.begins_with("--screen="): screen_arg = s.substr(9)
+	for s in a:
+		if s.begins_with("--storydone="):
+			var dn := {}
+			for k in range(1, int(s.substr(12)) + 1): dn[str(k)] = {"ok": true, "got": []}
+			Sim.g("game_opt", "\"story\",%s" % JSON.stringify({"done": dn, "final": null}))
+	for s in a:
+		if s.begins_with("--story="): _start("", "S:" + s.substr(8)); return true
+		if s.begins_with("--lesson="): _start("", "L:" + s.substr(9)); return true
+		if s == "--daily": _start("", "D:"); return true
+		if s == "--tutorial": _tutorial_flight(); return true
+		if s == "--tutwalk": _tutorial.call_deferred(); return true
+	for s in a:
+		if s.begins_with("--view="): _view.call_deferred(s.substr(7)); return true
+	if "--auto" in a:
+		var cs = Sim.g("game_contracts")
+		var to: String = sel.to
+		var ok := false
+		for it in cs.list: if it.to == sel.to: ok = true
+		if not ok and not cs.list.is_empty(): to = cs.list[0].to
+		_start(to, "")
+		return true
+	return false
+
+func _walk():
+	menu.close()
+	world.visible = true
+	var pid: String = Sim.g("game_hub").plane
+	var rp = get_node_or_null("Report"); if rp: rp.plane = pid; rp.where = "полёт"; rp.note("старт полёта " + pid)
+	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--plane="): pid = ua.substr(8)
+	var col := Color.WHITE
+	for p in Sim.data.planes: if p.id == pid: col = Color(str(p.color))
+	world.build_plane(pid, col)
+	world.ckp.configure(pid)
+	world.set_tod(0 if tod < 0 else tod)
+	var wk = load("res://walk.gd").new(); add_child(wk)
+	wk.finished.connect(func(found: Array):
+		world.visible = false; menu.walk_found = found; menu.open("pre"))
+	wk.start(world, menu.pre.defects, false)
+
+var coach: Node
+func _tutorial() -> void:
+	# обучающий полёт: осмотр самолёта по шагам, затем полёт с подсказчиком от гейта
+	menu.close()
+	world.visible = true
+	var pid: String = Sim.g("game_hub").plane
+	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--plane="): pid = ua.substr(8)
+	var col := Color.WHITE
+	for p in Sim.data.planes: if p.id == pid: col = Color(str(p.color))
+	world.build_plane(pid, col)
+	world.ckp.configure(pid)
+	world.set_tod(1 if tod < 0 else tod)
+	var wk = load("res://walk.gd").new(); add_child(wk)
+	wk.finished.connect(func(_found: Array): world.visible = false; _tutorial_flight())
+	wk.start(world, [], false, true)
+
+func _tutorial_flight() -> void:
+	_start("", "T:")
+	if not playing: return
+	if is_instance_valid(coach): coach.queue_free()
+	coach = load("res://coach.gd").new(); add_child(coach); coach.setup(self, hud)
+
+func _replay() -> void:
+	menu.close(); world.visible = true; hud.visible = false; replaying = true; rp_i = 0.0; rp_speed = 1.0; world.cam_mode = 0; world.orbit = 30.0
+	if rp_lb == null:
+		var cl := CanvasLayer.new(); cl.layer = 7; add_child(cl)
+		rp_lb = Label.new(); rp_lb.position = Vector2(30, 20); rp_lb.add_theme_font_size_override("font_size", 24); rp_lb.add_theme_color_override("font_outline_color", Color.BLACK); rp_lb.add_theme_constant_override("outline_size", 7); cl.add_child(rp_lb)
+	rp_lb.visible = true
+
+func _replay_stop() -> void:
+	replaying = false; rp_lb.visible = false; world.visible = false; menu.show_result(last_r)
+
+func _replay_tick(delta: float) -> void:
+	rp_i += delta * 5.0 * rp_speed
+	if rp_i >= rec.size() - 1: _replay_stop(); return
+	var i := int(rp_i)
+	var a: Dictionary = rec[i]; var b: Dictionary = rec[i + 1]; var f := rp_i - float(i)
+	var s := {}
+	for k in a.keys(): s[k] = lerpf(float(a[k]), float(b[k]), f)
+	s["hdg"] = rad_to_deg(lerp_angle(deg_to_rad(float(a.hdg)), deg_to_rad(float(b.hdg)), f))
+	world.orbit += delta * 8.0
+	world.update_state(s, delta)
+	rp_lb.text = "ПОВТОР  ×%d   (коснитесь: быстрее; два касания подряд — выход)   %d%%" % [int(rp_speed), int(100.0 * rp_i / float(rec.size()))]
+
+var _rp_tap := -10.0
+func _input(e: InputEvent) -> void:
+	if replaying and e is InputEventScreenTouch and e.pressed:
+		if t_all - _rp_tap < 0.6: _replay_stop()
+		else: rp_speed = 1.0 if rp_speed >= 8.0 else rp_speed * 2.0
+		_rp_tap = t_all
+
+func _show_menu():
+	if is_instance_valid(coach): coach.queue_free(); coach = null
+	playing = false; hud.visible = false; world.visible = false
+	menu.open("hub")
+
+func _start(to := "", drill := ""):
+	var r := Sim.begin(to, drill)
+	if r.is_empty(): return
+	menu.close()
+	world.visible = true
+	var pid: String = Sim.g("game_hub").plane
+	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--plane="): pid = ua.substr(8)
+	var col := Color.WHITE
+	for p in Sim.data.planes: if p.id == pid: col = Color(str(p.color))
+	world.build_plane(pid, col)
+	world.ckp.configure(pid)
+	world.set_airports(r.aps, float(r.brg))
+	world.set_tod(int(r.tod) if tod < 0 else tod)
+	snd_opt = bool(Sim.g("game_hub").opts.get("sound", true)); snd.on = snd_opt; snd.eng_vol = float(Sim.g("game_hub").opts.get("engVol", 0.8)) / 0.8; snd.emg_vol = float(Sim.g("game_hub").opts.get("emgVol", 0.8)) / 0.8; hud.set_pause(false); hud.set_lefty(bool(Sim.g("game_hub").opts.get("lefty", false)))
+	hud.mode = int(Sim.g("game_hub").opts.get("mode", 0))
+	var qual: int = int(Sim.g("game_hub").opts.get("quality", 1)) if not "--low" in OS.get_cmdline_user_args() else 0
+	if "--high" in OS.get_cmdline_user_args(): qual = 2
+	if "--ultra" in OS.get_cmdline_user_args(): qual = 3
+	if OS.has_feature("arm32"): qual = 0; world.set_shadows(false)
+	world.set_quality(qual)
+	world.geo.trees_on = qual >= 1
+	world.bld.procedural_on = bool(Sim.g("game_hub").opts.get("fakebld", true))
+	if not "--noboot" in OS.get_cmdline_user_args(): world.bld.fast_load(7.0)
+	_apply_poi(false)
+	world.tiles.set_enabled(bool(Sim.g("game_hub").opts.get("sat", true)) and qual >= 1)
+	var lo0 := 999.0; var lo1 := -999.0; var la0 := 999.0; var la1 := -999.0
+	for a in r.aps:
+		lo0 = minf(lo0, float(a.lon)); lo1 = maxf(lo1, float(a.lon)); la0 = minf(la0, float(a.lat)); la1 = maxf(la1, float(a.lat))
+	world.set_cities(Sim.g("sim_cities", JSON.stringify({"lo0": lo0 - 4.0, "lo1": lo1 + 4.0, "la0": la0 - 3.0, "la1": la1 + 3.0})))
+	var air_start: bool = bool(r.get("air", false))
+	board_left = 0.0 if (dbg != "" or air_start) else world.BOARD_T
+	rec.clear(); prof.clear(); rec_t = 0.0; prof_t = 0.0; replaying = false
+	hud.visible = true; playing = true; acc = 0.0; end_t = 0.0
+	if not air_start: Sim.ctl({"thr": 0.0, "brake": true})
+	if dbg != "": Sim.vm.eval("sim_debug(%s)" % dbg, "dbg")
+	var thr0: float = float(r.get("thr", 0.0)) if air_start else 0.0
+	hud.thr = [thr0, thr0]; hud.pads.queue_redraw()
+	if "--cabin" in OS.get_cmdline_user_args(): _cabin.call_deferred()
+
+var cabin: Node
+func _cabin() -> void:
+	if cabin != null or not playing or hud.paused: return
+	cabin = load("res://cabin.gd").new(); add_child(cabin); hud.visible = false
+	cabin.closed.connect(func(): cabin = null; hud.visible = playing)
+	cabin.start(world, hud)
+
+var viewer := false
+var belt_ov := -1
+func _seatbelt_sign(on: bool) -> void:
+	belt_ov = 1 if on else 0
+func _view(id: String) -> void:
+	Sim.g("game_view_plane", JSON.stringify(id))
+	viewer = true
+	_start("", "none")
+	if not playing: viewer = false; Sim.g("game_view_end"); menu.open("hub"); return
+	board_left = 0.0; world.cam_mode = 0; hud.viewer = true; hud.set_viewer(true); world.orbit = 35.0
+	world.svc_reset(); world.svc_manual = true; world.board_tick(true, 0.0)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--oview="):
+			var q := a.substr(8).split(","); world.orbit = float(q[0]); world.orbit_up = float(q[1]); world.orbit_d = float(q[2])
+		if a.begins_with("--lamps="):
+			for k in a.substr(8).split(","): hud._lamp(k)
+		if a.begins_with("--svc="): for k in a.substr(6).split(","): hud._svc(k); if k != "walk": world.svc[k] = 1.0
+
+func _viewer_exit() -> void:
+	if is_instance_valid(coach): coach.queue_free(); coach = null
+	viewer = false; world.svc_manual = false; playing = false; hud.set_viewer(false); hud.visible = false; world.visible = false; world.cam_mode = 1
+	Sim.g("game_view_end"); menu.open("hub")
+
+func _to_menu():
+	if viewer: _viewer_exit(); return
+	if playing:
+		_end_flight()
+	else:
+		_show_menu()
+
+func _end_flight():
+	if is_instance_valid(coach): coach.queue_free(); coach = null
+	if cabin != null: cabin._close()
+	playing = false; hud.visible = false
+	var rp = get_node_or_null("Report"); if rp: rp.where = "меню"; rp.note("конец полёта")
+	var r := Sim.finish()
+	last_r = r; menu.profile = prof.duplicate(); menu.has_replay = rec.size() > 20
+	world.visible = false
+	menu.show_result(r)
+
+var end_t := 0.0
+var screen_arg := ""
+var last_atc := ""
+func _download_update() -> String:
+	var tag: String = menu.upd_url.get_file()
+	var bc := ConfigFile.new(); bc.load("res://build.cfg")
+	var url := "https://github.com/andresok130211-blip/Pilot-simulator-/releases/download/%s/%s" % [tag, str(bc.get_value("b", "apk", "pilot-sim-3d.apk"))]
+	if OS.get_name() == "Android" and Engine.has_singleton("AndroidRuntime"):
+		var act = Engine.get_singleton("AndroidRuntime").getActivity()
+		var uri_c = JavaClassWrapper.wrap("android.net.Uri")
+		var req_c = JavaClassWrapper.wrap("android.app.DownloadManager$Request")
+		if act != null and uri_c != null and req_c != null:
+			var req = req_c.Request(uri_c.parse(url))
+			req.setTitle("Pilot Sim 3D — обновление")
+			req.setNotificationVisibility(1)
+			req.setMimeType("application/vnd.android.package-archive")
+			req.setDestinationInExternalPublicDir("Download", "PilotSim.apk")
+			var dm = act.getSystemService("download")
+			if dm != null:
+				dm.enqueue(req)
+				return "Скачивание началось. Когда загрузится — нажмите на уведомление «Pilot Sim 3D — обновление» и выберите «Установить»"
+	OS.shell_open(url)
+	return "Открыл загрузку в браузере. После скачивания откройте файл и установите"
+func _check_update() -> void:
+	var bc := ConfigFile.new()
+	if bc.load("res://build.cfg") != OK: return
+	if int(bc.get_value("b", "store", 0)) == 1: return   # сборка для магазина обновляется через магазин
+	var mine := int(bc.get_value("b", "num", 0)); var tag := str(bc.get_value("b", "tag", "godot-preview"))
+	var hr := HTTPRequest.new(); add_child(hr)
+	hr.request_completed.connect(func(_r, code, _h, rb):
+		hr.queue_free()
+		if code != 200: return
+		var j = JSON.parse_string(rb.get_string_from_utf8())
+		if typeof(j) != TYPE_DICTIONARY: return
+		var m := RegEx.create_from_string("build (\\d+)").search(str(j.get("body", "")))
+		if m == null: return
+		var n := int(m.get_string(1))
+		if n > mine:
+			menu.upd_num = n; menu.upd_url = "https://github.com/andresok130211-blip/Pilot-simulator-/releases/tag/" + tag
+			if menu.scr == "hub" and menu.root != null: menu._render()
+	)
+	hr.request("https://api.github.com/repos/andresok130211-blip/Pilot-simulator-/releases/tags/" + tag, ["User-Agent: PilotSim"])
+var atc_voice_id := ""
+func _atc_voice(s: Dictionary) -> void:
+	var ms: Array = s.get("msgs", [])
+	var cur := ""
+	for m in ms:
+		if str(m).begins_with("📻"): cur = str(m)
+	if cur == "" or cur == last_atc: return
+	last_atc = cur
+	if not bool(Sim.g("game_hub").opts.get("atcVoice", true)) or "--auto" in OS.get_cmdline_user_args(): return
+	if atc_voice_id == "":
+		var vs := DisplayServer.tts_get_voices_for_language("ru")
+		atc_voice_id = str(vs[0]) if vs.size() > 0 else "-"
+	if atc_voice_id != "-":
+		DisplayServer.tts_stop()
+		DisplayServer.tts_speak(cur.substr(2).strip_edges(), atc_voice_id, int(clampf(float(Sim.g("game_hub").opts.get("atcVol", 0.8)), 0.0, 1.0) * 100.0), 1.0, 1.0)
+var board_left := 0.0
+var snd
+var endat := 2.0
+var rec: Array = []        # кадры для повтора
+var prof: Array = []       # высота по времени для графика
+var rec_t := 0.0
+var prof_t := 0.0
+var last_r := {}
+var replaying := false
+var rp_i := 0.0
+var rp_lb: Label
+var rp_speed := 1.0
+var snd_opt := true
+var taps := []   # отладка: --tap=x,y,t (касание), --drag=x,y,x2,y2,t
+
+func _process(delta: float):
+	if not ready_ok: return
+	t_all += delta
+	if t_all > 6.0 and "--report" in OS.get_cmdline_user_args():
+		print(get_node("Report").copy()); get_tree().quit()
+	if shot != "" and t_all > shot_t and (playing or screen_arg != ""):
+		get_viewport().get_texture().get_image().save_png(shot)
+		get_tree().quit()
+	if "--endtest" in OS.get_cmdline_user_args() and playing and t_all > endat: _end_flight(); screen_arg = "x"
+	for tp in taps:
+		if t_all > float(tp[2]) and tp.size() == 3:
+			tp.append("x")
+			for pr in [true, false]:
+				var ev := InputEventScreenTouch.new(); ev.index = 0; ev.pressed = pr; ev.position = Vector2(float(tp[0]), float(tp[1])); Input.parse_input_event(ev)
+	if replaying: _replay_tick(delta)
+	if not playing:
+		snd.eng = 0.0; snd.warn = false; return
+	var dt := minf(delta, 0.1)
+	var w: float = 0.0
+	if hud.paused: pass
+	elif viewer: pass
+	elif board_left > 0.0: board_left -= delta
+	else: w = Sim.step(dt)
+	var s := Sim.state()
+	_atc_voice(s)
+	if is_instance_valid(world.push_tug): world.push_tug.visible = int(s.get("push", 0)) == 1
+	if s.is_empty(): return
+	if is_instance_valid(coach): coach.tick(s, board_left)
+	world.update_state(s, dt)
+	if is_instance_valid(ultra):
+		ultra.visible = bool(Sim.g("game_hub").opts.get("ultra", true)) and hud.visible
+		var hh := float(s.get("hdg", 0.0)); var dh := wrapf(hh - _uh, -180.0, 180.0); _uh = hh
+		ultra.tick(world.cam_mode, dh / maxf(dt, 0.001), dt)
+	hud.cockpit = world.cam_mode == 1
+	snd.on = snd_opt and not hud.paused
+	if world.crash_boom: world.crash_boom = false; snd.boom_now()
+	snd.put(s)
+	hud.update_state(s)
+	world.cockpit_tick(s, hud.thr, hud.roll, hud.stick, dt)
+	if board_left <= 0.0 and not hud.paused:
+		rec_t += delta; prof_t += delta
+		if rec_t >= 0.2:
+			rec_t = 0.0
+			var keep := {}
+			for k in ["lat", "lon", "alt", "hdg", "theta", "phi", "gear", "v", "ref"]: keep[k] = s.get(k, 0.0)
+			rec.append(keep)
+			if rec.size() > 6000: rec = rec.slice(1000)
+		if prof_t >= 5.0: prof_t = 0.0; prof.append(float(s.get("alt", 0.0)))
+	if s.get("done", false) and world.cam_mode == 0: world.orbit += delta * 16.0
+	if world.svc_manual: world.svc_tick(delta)
+	else: world.board_tick(board_left > 0.0 and world.cam_mode != 1, world.BOARD_T - board_left)
+	hud.boarding(board_left)
+	if s.get("done", false):
+		end_t += delta
+		var cr: bool = s.get("res", null) is Dictionary and str((s.res as Dictionary).get("kind", "")) == "crash"
+		if end_t > (7.0 if cr else 3.0): _end_flight()
+
+func _apply_poi(fetch: bool) -> void:
+	var t := str(Sim.g("game_hub").opts.get("poi", "")).replace(";", ",")
+	var p := t.split(",")
+	if p.size() != 2 or not p[0].strip_edges().is_valid_float() or not p[1].strip_edges().is_valid_float():
+		world.bld.set_poi(999.0, 0.0); return
+	var la := p[0].strip_edges().to_float(); var lo := p[1].strip_edges().to_float()
+	world.bld.set_poi(lo, la)
+	if fetch: world.bld.prefetch(lo, la)

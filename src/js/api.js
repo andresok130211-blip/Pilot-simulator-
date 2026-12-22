@@ -1,0 +1,399 @@
+import { damageList } from './damage.js';
+// Программный интерфейс для Godot: вся логика (sim.js, events.js, data.js) остаётся прежней,
+// Godot вызывает эти функции через встроенный JS-движок и рисует результат.
+import { AIRPORTS, AP_BY, PLANES, PL_BY, bearing, distKm, contractsFor, makeContract, makeWeather, metarText, windComp, tripFuel, maxRangeKm, recommendedCruise, fmtRub } from './data.js';
+import { Flight, DEG, FLAP_NAMES, settle, loadInfo } from './sim.js';
+import { EVENT_DEFS, EVENT_IDS } from './events.js';
+import { toWorld } from './terrain.js';
+import { geoCities } from './geo.js';
+import { ICAO } from './icao.js';
+import { realFlight } from './rwy.js';
+import { STORY, STORY_BY, CHAPTERS, SCAM, FINAL_ID, goalOk, payFor, hardOf } from './story.js';
+
+let F = null;
+const _w = { x: 0, z: 0 }, _ll = { lat: 0, lon: 0 };
+const r1 = v => Math.round(v * 10) / 10;
+
+export function sim_data() {
+  return {
+    airports: AIRPORTS.map(a => ({ id: a.id, city: a.city, name: a.name, lat: a.lat, lon: a.lon, rwy: a.rwy, elev: a.elev })),
+    planes: PLANES.map(p => ({ id: p.id, name: p.name, short: p.short, seats: p.seats, color: p.color, minRwy: p.minRwy, range: Math.round(maxRangeKm(p)) })),
+    events: EVENT_IDS.map(id => ({ id, title: EVENT_DEFS[id].title, short: EVENT_DEFS[id].short, desc: EVENT_DEFS[id].desc })),
+  };
+}
+export function sim_routes(planeId, fromId, seed) {
+  return contractsFor(PL_BY[planeId], fromId, seed || 1);
+}
+// o: { plane, from, to, tod (0..2), wx (0..2 уровень погоды), emerg (0..3), taxi, force: [id], seed }
+export function sim_start(o) {
+  const p = PL_BY[o.plane], from = AP_BY[o.from], to = AP_BY[o.to];
+  let s = (o.seed || 12345) >>> 0;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const c = makeContract(p, from, to, rnd);
+  const brg = bearing(from, to);
+  const wx = makeWeather(rnd, o.wx == null ? 1 : o.wx, brg, o.season || 0);
+  F = new Flight({ rudUse: true,
+    rnd, wx, plane: p, from, to, bearing: brg, distM: c.km * 1000, pax: c.pax, fuelKg: Math.min(p.fuelCap, c.fuel + p.burnHr * 0.25),
+    tod: o.tod || 0, taxi: o.taxi !== false, emerg: o.emerg || 0, force: o.force && o.force.length ? o.force : undefined, drill: !!(o.force && o.force.length),
+    assist: { auto: o.auto !== false, config: o.config !== false, hints: true, taxi: !!o.autotaxi }, km: c.km, cg: 0.25,
+  });
+  F.c.flaps = 2; F.flapAct = 2; F.c.brake = true; F.c.thr = 0;
+  const g = F.world.geo, q = { lat: 0, lon: 0 };
+  const aps = F.world.map((w, i) => {
+    g.ll(w.wx, w.wz, q);
+    return { id: w.id, lat: q.lat, lon: q.lon, len: w.len, hd: w.hd, elev: i < 2 || !w.gen ? w.ap.elev : Math.round(F.world.ref(w.wx)), gen: !!w.gen, name: w.ap.name || w.ap.city };
+  });
+  return { km: c.km, pax: c.pax, fuel: Math.round(F.fuel), brg, from: from.id, to: to.id, aps };
+}
+export function sim_step(dt) {
+  if (!F || F.done) return 1;
+  return F.update(dt);
+}
+// ввод: { stick, roll, thr, t1, t2, split, brake, rev, ... } — прямая запись в органы управления
+export function sim_ctl(o) {
+  if (!F) return;
+  const c = F.c;
+  for (const k in o) c[k] = o[k];
+  if (o.thr != null && !o.split) { c.t1 = c.t2 = o.thr; c.split = false; }
+}
+export function sim_act(a) {
+  if (!F || F.done) return;
+  const f = F, c = f.c;
+  switch (a) {
+    case 'gear': f.setGear(!c.gear); break;
+    case 'fl-': f.setFlaps(c.flaps - 1); break;
+    case 'fl+': f.setFlaps(c.flaps + 1); break;
+    case 'brake': c.brake = !c.brake; break;
+    case 'ap': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } c.apOn = !c.apOn; if (c.apOn) { c.apAlt = Math.max(300, Math.round(f.h / 100) * 100); } else { c.appr = false; c.hdgM = false; } break;
+    case 'at': if (f.atLock > 0) { f.msg('Автомат тяги неисправен'); break; } c.atOn = !c.atOn; break;
+    case 'appr': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } if (!c.apOn && !f.onGround) { c.apOn = true; c.atOn = true; } c.appr = !c.appr; if (c.appr) { c.nav = true; c.hdgM = false; c.spdSel = null; } else f.apprCap = false; break;
+    case 'altu': c.apAlt = Math.min(f.p.ceiling - 600, c.apAlt + (c.apAlt >= 3000 ? 600 : 300)); break;
+    case 'altd': c.apAlt = Math.max(300, c.apAlt - (c.apAlt > 3000 ? 600 : 300)); break;
+    case 'rev': if (f.onGround && f.v > 15) { c.rev = !c.rev; if (!c.rev) { c.thr = c.t1 = c.t2 = 0; c.split = false; } } else f.msg('Реверс — только на пробеге'); break;
+    case 'abrk': c.abrk = ((c.abrk || 0) + 1) % 4; f.msg('Автоторможение: ' + (c.abrk ? 'режим ' + c.abrk : 'выкл')); break;
+    case 'nav': c.nav = !c.nav; if (c.nav) c.hdgM = false; break;
+    case 'hdgm': if (!c.apOn) { f.msg('Включите автопилот'); break; } if (c.hdgM) { c.hdgM = false; c.nav = true; } else { c.hdgM = true; c.nav = false; if (c.hdgSel == null) c.hdgSel = Math.round(f.heading / 5) * 5 % 360; } break;
+    case 'hdg+': case 'hdg-': if (!c.apOn) { f.msg('Включите автопилот'); break; } if (c.hdgSel == null) c.hdgSel = Math.round(f.heading / 5) * 5 % 360; c.hdgSel = (c.hdgSel + (a === 'hdg+' ? 5 : -5) + 360) % 360; c.hdgM = true; c.nav = false; break;
+    case 'spd+': case 'spd-': if (c.spdSel == null) c.spdSel = Math.round(f.ias / 5) * 5; c.spdSel = Math.max(60, Math.min(300, c.spdSel + (a === 'spd+' ? 5 : -5))); c.atOn = f.atLock > 0 ? c.atOn : true; break;
+    case 'spda': c.spdSel = c.spdSel == null ? Math.round(f.ias / 5) * 5 : null; break;
+    case 'taxi': if (f.onGround && f.taxiOps) c.taxiAuto = !c.taxiAuto; break;
+    case 'start':
+      if (f.cold) { if (f.startReq) break; if (f.gate.done) f.startReq = true; else f.msg('Дождитесь окончания обслуживания'); }
+      else if (f.onGround && f.v < 2.5 && c.thr < 0.02) { f.eng = [0, 0]; f.cold = true; f.startReq = false; f.startT = 0; f.apu = false; f.c.apOn = false; f.c.atOn = false; f.msg('Двигатели выключены'); }
+      else f.msg('Выключить двигатели можно только на стоянке при остановленном самолёте и малом газе');
+      break;
+    case 'warp': { const w = [1, 2, 4, 8, 16, 32, 60, 120]; const i = w.indexOf(c.warp); c.warp = w[(i + 1) % w.length]; if (c.warp > f.allowedWarp()) c.warp = 1; break; }
+    case 'ga': f.goAround(); break;
+    case 'ext': f.extinguish(); break;
+    case 'altgear': f.altGearExt(); break;
+    case 'emdesc': f.emergDescent(); break;
+    default: if (a.indexOf('radio:') === 0) f.radioReq(a.slice(6)); else if (a.indexOf('ev:') === 0) f.evAction(a.slice(3));
+  }
+}
+export function sim_alts() { return F ? F.altList().slice(0, 5).map((o, i) => ({ i, label: o.label, d: Math.round(o.d), ok: !!o.ok, rel: o.rel })) : []; }
+export function sim_divert(i) { if (!F) return false; const o = F.altList().slice(0, 5)[i]; return !!(o && F.divertTo(o.w)); }
+
+function llOf(f, x, z) {
+  toWorld(f.tf, x, z, _w); f.world.geo.ll(_w.x, _w.z, _ll); return [_ll.lat, _ll.lon];
+}
+export function sim_state() {
+  const f = F; if (!f) return null;
+  const c = f.c, g = f.world.geo, p = llOf(f, f.x, f.yPos);
+  toWorld(f.tf, f.x, f.yPos, _w); const ref = f.world.ref(_w.x);
+  const rw0 = llOf(f, 0, 0), rw1 = llOf(f, f.D, 0);
+  const ev = f.evView();
+  return {
+    dmg: damageList(f), t: f.time, done: f.done, res: f.result, td: f.td ? { sink: f.td.sink, onDest: !!f.td.onDest } : null,
+    lat: p[0], lon: p[1], hdg: f.heading, alt: f.h + ref, ref: ref, h: f.h, x: f.x, y: f.yPos, D: f.D, dist: f.dist, brg: f.brg,
+    psi: f.psi, phi: f.phi, theta: f.theta, gamma: f.gamma, v: f.v, ias: f.ias, vs: f.vs, mach: f.mach,
+    push: f.push && !f.push.done ? 1 : 0, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
+    onGround: f.onGround, air: f.airborneOnce, fuel: f.fuel, mass: f.mass, vr: f.vr, v1: f.v1, v2: f.v2,
+    c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, atOn: c.atOn, apAlt: c.apAlt, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
+    warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text), hint: f.assist.hints && !f.done ? f.hint() : '',
+    tut: { cold: !!f.cold, clr: !!f.clrTo, lined: !!f.lined, gate: !!(f.gate && f.gate.done), td: !!f.td, tx: !!f.taxiOps, hold: !!f.hold, vec: !!f.vecLeg, tod: Math.round(f.todDist ? f.todDist() : 0) },
+    fx: { turb: f.fx.turb || 0, flash: f.fx.flash || 0, g1: f.fx.gearOne || 0, tire: f.fx.tire || 0, slide: f.fx.slide || 0, icp: f.fx.icp ? { a: f.fx.icp.a, lv: f.fx.icp.lv, hj: f.fx.icp.hj || 0 } : null },
+    ev: ev ? { title: ev.title, steps: ev.steps.map(s => ({ t: s.t, done: !!s.done })) } : null, evBtns: f.evBtns().map(b => ({ k: b.k, t: b.t })),
+    wx: { dir: f.wx.dir, spd: f.wx.spd, vis: f.wx.vis, rain: f.wx.rain, temp: f.wx.temp, qnh: f.wx.qnh },
+    rw0: { lat: rw0[0], lon: rw0[1], len: f.fromAp.rwy, id: f.fromAp.id }, rw1: { lat: rw1[0], lon: rw1[1], len: f.toAp.rwy, id: f.toAp.id },
+    tod: f.tod, cs: f.cs, plane: f.p.id, fade: f.fade, fadeText: f.fadeText,
+    ground: { gx: f.fr0.gx, taxiZ: f.fr0.tz }, // схема аэродрома для отрисовки
+    alts: f.onGround ? [] : f.altList().slice(0, 6).map(o => [Math.round(o.lx), Math.round(o.lz), o.w.gen ? 'ЗАП' : o.w.id, o.ok ? 1 : 0]),
+    vec: f.vecLeg ? [Math.round(f.vecT().x), Math.round(f.vecT().y)] : null,
+    tcas: f.fx.traffic ? { d: Math.round(Math.max(0, f.fx.traffic.d)), dh: Math.round(f.fx.traffic.dh) } : null,
+    hold: !!f.hold, ga: f.ga, trf: f.trf.filter(t => !t.gone).map(t => [Math.round(t.x), Math.round(t.y), Math.round(t.h)]),
+  };
+}
+// положение точки локальной системы (x вдоль оси, z вправо) в широте/долготе — для отрисовки аэродромов
+// города (lon,lat,pop) в прямоугольнике вокруг маршрута — для рендера застройки
+export function sim_cities(o) { const out = []; for (const c of geoCities()) if (c.lon >= o.lo0 && c.lon <= o.lo1 && c.lat >= o.la0 && c.lat <= o.la1 && c.pop >= 40000) out.push([c.lon, c.lat, c.pop]); return out; }
+// рельеф и здания под самолётом (считает Godot): t — высота земли над уровнем моря под самолётом и впереди (1200/2600/4500 м), b — высота крыши здания (0 — нет)
+export function sim_terrain(o) { if (F) F.ext = o; }
+export function sim_ll(x, z) { return F ? llOf(F, x, z) : null; }
+// отладка: поставить самолёт в воздух (для скриншотов и тестов)
+export function sim_debug(o) {
+  const f = F; if (!f) return;
+  f.onGround = false; f.airborneOnce = true; f.cold = false; f.eng = [1, 1];
+  f.h = o.h; f.v = o.v || 150; f.x = o.xd != null ? f.D + o.xd : o.x != null ? o.x : f.x; f.gearPos = o.gear ? 1 : 0; f.c.gear = !!o.gear; f.theta = o.theta || 0.03; f.c.brake = false;
+  f.c.thr = 0.7; f.c.t1 = f.c.t2 = 0.7;
+  for (let i = 0; i < 5; i++) f.step(1 / 30);
+  if (o.ev && f.startEvent) f.startEvent(o.ev);
+  if (o.warp) f.c.warp = o.warp;
+  if (o.appr) { f.c.apOn = true; f.c.appr = true; f.c.atOn = true; f.c.nav = true; f.c.flaps = 3; f.c.apAlt = 600; }
+  if (o.fx) Object.assign(f.fx, o.fx);
+  if (o.y != null) f.yPos = o.y;
+  if (o.psi != null) f.psi = o.psi;
+  if (o.follow) f.psi = Math.atan2(-f.yPos, Math.max(5000, f.D - f.x));
+  if (o.crash) f.finish('crash', 'Тестовая катастрофа.');
+  if (o.ok) { f.td = { sink: o.sink == null ? 1.2 : o.sink }; f.comfort = o.comfort == null ? 90 : o.comfort; f.simTime = Math.max(f.simTime, o.t || 900); if (o.declare) f.declared = true; f.finish('ok', ''); }
+  if (o.div) { const l = f.altList(), a = l.find(z => z.ok) || l[0]; if (a) f.divertTo(a.w); }
+}
+
+// ======================= карьера (то же, что в main.js, без DOM) =======================
+const RANKS = [['Курсант', 0], ['Второй пилот', 500], ['Пилот', 1500], ['Командир', 3500], ['Капитан-инструктор', 7000], ['Легенда авиации', 15000]];
+function rankOf(xp) { let i = 0; for (let k = 0; k < RANKS.length; k++) if (xp >= RANKS[k][1]) i = k; const nx = RANKS[i + 1]; return { name: RANKS[i][0], i, next: nx ? nx[0] : null, from: RANKS[i][1], to: nx ? nx[1] : RANKS[i][1], pct: nx ? (xp - RANKS[i][1]) / (nx[1] - RANKS[i][1]) : 1 }; }
+const save = { money: 0, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
+let contractCur = null, lastResult = null, applied = false;
+const wearOf = id => Math.round(save.wear[id] || 0);
+const fleetIds = () => [...save.owned, ...Object.keys(save.lease).filter(k => save.lease[k] > 0 && !save.owned.includes(k))];
+const etaMin = km => Math.round(km / 760 * 60 + 22);
+export function game_load(json) {
+  try { Object.assign(save, JSON.parse(json || '{}')); } catch (e) { }
+  save.stat = Object.assign({ maxKm: 0, streak: 0, best: 0, min: 0 }, save.stat || {});
+  save.story = Object.assign({ done: {}, final: null }, save.story || {}); if (!save.story.done) save.story.done = {};
+  if (!AP_BY[save.loc]) save.loc = 'SVO';
+  if (!PL_BY[save.plane] || !fleetIds().includes(save.plane)) save.plane = save.owned[0] || 'ssj';
+  return true;
+}
+export function game_dump() { return save; }
+export function game_hub() {
+  const ap = AP_BY[save.loc], p = PL_BY[save.plane];
+  return { money: save.money, moneyText: fmtRub(save.money), loc: ap.id, city: ap.city, locName: ap.name, plane: p.id, planeName: p.name, short: p.short, flights: save.flights, landings: save.landings, pax: save.pax,
+    bestSink: save.bestSink, rank: rankOf(save.xp), xp: save.xp, fatigue: Math.round(save.fatigue || 0), rep: Math.round(save.rep), crews: save.crews || 0, copilot: !!save.copilot, fuelMul: save.fuelMul || 1,
+    opts: { assistAuto: save.assistAuto, assistCfg: save.assistCfg, taxiOps: save.taxiOps, hints: save.hints, sat: save.sat !== false, sound: save.sound !== false, mode: save.mode || 0, quality: save.quality == null ? 1 : save.quality, driftIdx: save.driftIdx == null ? 1 : save.driftIdx, trackHold: save.trackHold !== false, lefty: !!save.lefty, fakebld: save.fakebld !== false, poi: save.poi || "", emerg: save.emerg, wxLvl: save.wxLvl, tod: save.tod, season: save.season, engVol: save.engVol == null ? 0.8 : save.engVol, atcVol: save.atcVol == null ? 0.8 : save.atcVol, emgVol: save.emgVol == null ? 0.8 : save.emgVol, routePlan: save.routePlan || [], assistTaxi: save.assistTaxi !== false },
+    stat: save.stat, journal: (save.journal || []).slice(0, 40), top: (save.top || []).slice(0, 10), fleet: fleetIds().map(id => ({ id, short: PL_BY[id].short, name: PL_BY[id].name })) };
+}
+export function game_leg_ok(a, b) { const p = PL_BY[save.plane], A = AP_BY[a], B = AP_BY[b]; if (!A || !B || a === b) return false; const km = distKm(A, B); return km >= 250 && km <= maxRangeKm(p) && A.rwy >= p.minRwy && B.rwy >= p.minRwy; }
+export function game_opt(k, v) { save[k] = v; return true; }
+// осмотр любого самолёта без покупки: временно подставляем модель, game_view_end возвращает прежний
+let viewSaved = null;
+export function game_view_plane(id) { if (!PL_BY[id]) return null; if (viewSaved == null) viewSaved = save.plane; save.plane = id; return id; }
+export function game_view_end() { if (viewSaved != null) { save.plane = viewSaved; viewSaved = null; } return save.plane; }
+export function game_set_plane(id) { if (fleetIds().includes(id)) save.plane = id; return save.plane; }
+export function game_rest() { if (save.money >= 40000) { save.money -= 40000; save.fatigue = 0; return true; } return false; }
+export function game_contracts() {
+  const ap = AP_BY[save.loc], p = PL_BY[save.plane];
+  const list = contractsFor(p, ap.id, save.flights * 7919 + ap.id.charCodeAt(0) * 131 + ap.id.charCodeAt(2));
+  list.forEach(c => { let h = save.flights * 31; for (const ch of c.to) h = (h * 33 + ch.charCodeAt(0)) % 997; c.dem = 0.8 + (h % 48) / 100; c.revenue = Math.round(c.revenue * c.dem); });
+  return { from: ap.id, plane: p.short, range: Math.round(maxRangeKm(p) / 100) * 100, minRwy: p.minRwy, seats: p.seats,
+    list: list.map(c => ({ to: c.to, city: AP_BY[c.to].city, name: AP_BY[c.to].name, km: Math.round(c.km), eta: etaMin(c.km), pax: c.pax, revenue: c.revenue, revenueText: fmtRub(c.revenue), fuel: Math.round(c.fuel) })) };
+}
+export function game_hangar() {
+  const cur = save.plane;
+  return { money: save.money, rep: Math.round(save.rep), crews: save.crews || 0, crewCost: 400000 + 250000 * (save.crews || 0), copilot: !!save.copilot,
+    planes: PLANES.map(p => { const own = save.owned.includes(p.id), lz = (save.lease[p.id] || 0) > 0, w = wearOf(p.id);
+      return { id: p.id, name: p.name, short: p.short, seats: p.seats, range: Math.round(maxRangeKm(p) / 100) * 100, minRwy: p.minRwy, desc: p.desc, price: p.price, lease: Math.round(p.price * 0.12), own, leased: lz, leaseLeft: save.lease[p.id] || 0, wear: w, maint: Math.round(p.value * 0.0003 * w), cur: p.id === cur }; }) };
+}
+export function game_buy(id) { const p = PL_BY[id]; if (p && !save.owned.includes(id) && save.money >= p.price) { save.money -= p.price; save.owned.push(id); save.plane = id; return true; } return false; }
+export function game_lease(id) { const p = PL_BY[id], c = p ? Math.round(p.price * 0.12) : 0; if (p && save.money >= c) { save.money -= c; save.lease[id] = 5; save.plane = id; return true; } return false; }
+export function game_maint(id) { const p = PL_BY[id], c = p ? Math.round(p.value * 0.0003 * wearOf(id)) : 0; if (p && save.money >= c) { save.money -= c; save.wear[id] = 0; return true; } return false; }
+export function game_crew() { const c = 400000 + 250000 * (save.crews || 0); if ((save.crews || 0) < 5 && save.money >= c) { save.money -= c; save.crews = (save.crews || 0) + 1; return true; } return false; }
+export function game_copilot() { save.copilot = !save.copilot; return save.copilot; }
+// запуск рейса по контракту (drill — id аварии для тренажёра)
+const LESSONS = [
+  { id: 'l1', title: '1. Первый рейс с автопилотом', desc: 'Взлёт, набор, автозаход и посадка с помощником. Цель — просто долететь и сесть.', wx: 0, auto: true, config: true, pass: r => r.kind === 'ok' },
+  { id: 'l2', title: '2. Ручная посадка', desc: 'Автопилот выключен. Держите глиссаду и выровняйте у земли: касание не жёстче 1,6 м/с.', wx: 0, auto: false, config: true, pass: r => r.kind === 'ok' && r.sink <= 1.6 },
+  { id: 'l3', title: '3. Боковой ветер', desc: 'Сложная погода, ручное пилотирование. Сядьте, не жёстче 2,4 м/с.', wx: 2, auto: false, config: true, pass: r => r.kind === 'ok' && r.sink <= 2.4 },
+  { id: 'l4', title: '4. Отказ двигателя', desc: 'Откажет двигатель. Выполните действия по чек-листу и сядьте.', wx: 0, auto: true, config: true, force: 'engFail', pass: r => r.kind === 'ok' && r.evOk >= 1 },
+  { id: 'l5', title: '5. Заход в тумане', desc: 'Низкая видимость: заход строго по глиссаде и курсу (кнопка ПОСАДКА).', wx: 0, auto: true, config: true, force: 'fog', pass: r => r.kind === 'ok' },
+  { id: 'l6', title: '6. Экзамен', desc: 'Сложная погода, без автоматики механизации и без автопилота. Нужны 4★ и выше.', wx: 2, auto: false, config: false, pass: r => r.kind === 'ok' && r.stars >= 4 },
+];
+let lessonCur = null, dailyKey = null, pend = null, tut = false, storyCur = null, storyPrev = null;
+const DEFECTS = [{ t: 'нестабильна работа автопилота', ev: 'apFail' }, { t: 'замечание по генератору №2', ev: 'gen' }, { t: 'след утечки гидравлики', ev: 'hyd' }, { t: 'сомнительные датчики воздушных данных', ev: 'adc' }, { t: 'сбои индикации', ev: 'indic' }];
+// предполётная подготовка: опции топлива/центровки/FLEX, V-скорости, замечания по технике
+export function game_preflight(to) {
+  const from = AP_BY[save.loc], p = PL_BY[save.plane], c = game_contracts_raw().find(x => x.to === to); if (!c) return null;
+  const brg = bearing(from, AP_BY[to]), wx = makeWeather(Math.random, save.wxLvl, brg, save.season);
+  const w = wearOf(p.id), n = w >= 85 ? 2 : (w >= 60 && Math.random() < 0.6) || (w >= 40 && Math.random() < 0.25) ? 1 : 0, defects = [];
+  while (defects.length < n) { const d = DEFECTS[Math.floor(Math.random() * DEFECTS.length)]; if (!defects.includes(d)) defects.push(d); }
+  pend = { to, wx, defects, c };
+  const base = Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230)), fuels = [base, base + p.burnHr * 0.5, base + p.burnHr].map(v => Math.min(p.fuelCap, Math.round(v)));
+  const cgAuto = 0.22 + ((c.km * 7) % 7) / 100, wc = windComp(wx, brg);
+  return { metarDep: wx.level ? metarText(from, wx, 'dep') : '', metarDst: wx.level ? metarText(AP_BY[to], wx, 'dst') : '', head: Math.round(wc.head), cross: Math.round(Math.abs(wc.cross)), vis: Math.min(wx.vis, wx.visD || wx.vis),
+    icao: [ICAO[from.id] || '', ICAO[to] || ''],
+    fuels, cgs: [0.19, cgAuto, 0.31], flexOk: from.rwy >= p.minRwy * 1.6 && from.elev < 1200, wear: Math.round(w), mtow: p.mtow, defects: defects.map(d => d.t), mtCost: Math.round(p.value * 0.00012 * w),
+    loads: fuels.map(f => [0.19, cgAuto, 0.31].map(g => { const li = loadInfo(p, c, f, g); return { mass: li.mass, over: li.over, v1: Math.round(li.v1), vr: Math.round(li.vr), v2: Math.round(li.v2) }; })) };
+}
+export function game_maint() { const p = PL_BY[save.plane], cst = Math.round(p.value * 0.00012 * wearOf(p.id)); if (save.money < cst) return false; save.money -= cst; save.wear[p.id] = Math.max(0, (save.wear[p.id] || 0) - 30); if (pend) pend.defects = []; return true; }
+export function game_tut() { return { done: !!save.school.t1 }; }
+export function game_lessons() { return LESSONS.map(l => ({ id: l.id, title: l.title, desc: l.desc, done: !!save.school[l.id] })); }
+export function game_daily_info() { const k = dailyInfo(); return { key: k.key, best: save.daily[k.key] == null ? null : save.daily[k.key], days: Object.keys(save.daily).sort().reverse().slice(0, 7).map(d => [d, save.daily[d]]) }; }
+function dailyInfo() {
+  const d = new Date(), key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  let h = 2166136261; for (const ch of key + save.plane) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return { key, h };
+}
+function mkRnd(h) { let a = h; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export function game_begin(to, drill, kind, id, pf) {
+  if (storyPrev != null) { save.plane = storyPrev; storyPrev = null; }
+  storyCur = null;
+  let from = AP_BY[save.loc], p = PL_BY[save.plane];
+  let c, wx, o = {}; lessonCur = null; dailyKey = null; tut = kind === 'tutorial';
+  const brgTo = c2 => bearing(from, AP_BY[c2.to]);
+  if (kind === 'lesson') {
+    lessonCur = LESSONS.find(l => l.id === id); drill = lessonCur.force || 'none';
+    const list = contractsFor(p, from.id, 777 + from.id.charCodeAt(0)); c = list.find(x => x.km >= 300) || list[list.length - 1]; if (!c) return null;
+    wx = makeWeather(Math.random, lessonCur.wx, brgTo(c), 1);
+  } else if (kind === 'story') {
+    const m = STORY_BY[+id]; if (!m || !storyOpen(m.id)) return null;
+    if (m.id === FINAL_ID && save.story.final && save.story.final !== 'safe') return null;
+    storyCur = m; storyPrev = save.plane; save.plane = m.pl; p = PL_BY[m.pl]; from = AP_BY[m.a];
+    const dst = AP_BY[m.b]; c = makeContract(p, from, dst, () => 1);
+    c.pax = Math.max(10, Math.min(c.pax, Math.round(p.seats * (m.o.load || 0.8))));
+    wx = makeWeather(Math.random, m.o.wx, bearing(from, dst), m.o.season || 1);
+    o = { tod: m.o.tod || 0, fuel: m.o.air ? Math.min(p.fuelCap, Math.round(p.burnHr * (m.o.air.d / 700 + 0.7))) : Math.min(p.fuelCap, Math.round(c.fuel + p.burnHr * 0.25)), extraEv: [], air: m.o.air || null };
+  } else if (kind === 'tutorial') {
+    const list = contractsFor(p, from.id, 777 + from.id.charCodeAt(0)); c = list.find(x => x.km >= 300) || list[list.length - 1]; if (!c) return null;
+    wx = makeWeather(Math.random, 0, brgTo(c), 1); o = { tod: 1 };
+  } else if (kind === 'daily') {
+    const di = dailyInfo(), rnd = mkRnd(di.h), list = contractsFor(p, from.id, di.h % 100000); if (!list.length) return null;
+    c = list[di.h % list.length]; wx = makeWeather(rnd, 2, brgTo(c), 1 + (di.h % 2));
+    dailyKey = di.key; o = { tod: di.h % 3, rnd, fuel: Math.min(p.fuelCap, Math.round(c.fuel + p.burnHr * 0.5)) };
+  } else if (drill) {
+    const list = contractsFor(p, from.id, 777 + from.id.charCodeAt(0)); c = list.find(x => x.km >= 500) || list[list.length - 1]; if (!c) return null;
+    wx = makeWeather(Math.random, 0, brgTo(c), save.season);
+  } else {
+    c = game_contracts_raw().find(x => x.to === to); if (!c) return null;
+    wx = pend && pend.to === to ? pend.wx : makeWeather(Math.random, save.wxLvl, brgTo(c), save.season);
+    if (pf) o = { fuel: pf.fuel, cg: pf.cg, flex: !!pf.flex, extraEv: (pend ? pend.defects : []).map(d => d.ev) };
+    pend = null;
+  }
+  const to2o = AP_BY[c.to], rf = (!drill && kind !== 'lesson' && kind !== 'daily') ? realFlight(from, to2o, wx.dir) : null;
+  const to2 = rf ? rf.to : to2o, from2 = rf ? rf.from : from, brg = rf ? rf.bearing : bearing(from, to2o);
+  const tod = o.tod != null ? o.tod : save.tod === 'rnd' ? [0, 0, 0, 1, 2][Math.floor(Math.random() * 5)] : +save.tod;
+  const emerg = (drill || tut || storyCur) ? 0 : (save.emerg && (wearOf(p.id) >= 60 || (save.fatigue || 0) >= 60) ? Math.min(3, save.emerg + 1) : save.emerg);
+  contractCur = c; lastResult = null; applied = false;
+  F = new Flight({ rudUse: true, rnd: o.rnd || Math.random, wx, plane: p, from: from2, to: to2, bearing: brg, distM: rf ? rf.distM : c.km * 1000, hd0: rf ? rf.hd0 : null, hd1: rf ? rf.hd1 : null, pax: c.pax, fuelKg: o.fuel != null ? o.fuel : Math.min(p.fuelCap, c.fuel + ((save.emerg || drill) ? p.burnHr * 0.25 : 0)),
+    driftK: [1, 0.5, 0.15, 0][save.driftIdx == null ? 1 : save.driftIdx], trackHold: save.trackHold !== false, cold: !drill && !lessonCur && !o.air, flex: !!o.flex, cg: o.cg || 0.25, extraEv: o.extraEv, emerg, taxi: drill ? false : true, drill: !!drill, force: drill ? [drill] : undefined,
+    copilot: save.copilot, fatigue: storyCur ? 0 : (save.fatigue || 0), assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tod, recAlt: recommendedCruise(c.km) });
+  if (F.cold) { F.gate.done = true; F.gate.board = F.gate.fuel = F.gate.bags = 1; }
+  if (lessonCur) { F.assist.auto = lessonCur.auto; F.assist.config = lessonCur.config; }
+  if (storyCur && storyCur.id === FINAL_ID && !save.story.final) F.scamOn = true;
+  if (storyCur) { if (storyCur.o.manual) F.assist.auto = false; if (storyCur.o.noCfg) F.assist.config = false; }
+  F.daily = dailyKey;
+  F.flaps0 = 2; F.c.flaps = 2; F.flapAct = 2; F.c.brake = true; F.c.thr = 0;
+  if (storyCur && storyCur.o.air) {   // миссия стартует в воздухе; при любом отказе автопилот и автомат тяги заблокированы
+    const a = storyCur.o.air, evs = storyCur.o.ev || [];
+    F.startAir({ dist: a.d * 1000, h: a.h, v: a.v, flaps: a.fl, gear: !!a.g, thr: a.thr, schedule: evs.map(q => ({ id: q[0], t: q[1] })) });
+    if (storyCur.o.manual || evs.length) { F.apLock = 1e9; F.atLock = 1e9; F.c.apOn = false; F.c.atOn = false; }
+  }
+  const g = F.world.geo, q = { lat: 0, lon: 0 };
+  const aps = F.world.map((w, i) => { g.ll(w.wx, w.wz, q);
+    return { id: w.id, lat: q.lat, lon: q.lon, len: w.len, hd: w.hd, elev: i < 2 || !w.gen ? w.ap.elev : Math.round(F.world.ref(w.wx)), gen: !!w.gen, name: w.ap.name || w.ap.city }; });
+  return { km: c.km, pax: c.pax, fuel: Math.round(F.fuel), brg, from: from.id, to: to2.id, aps, tod, air: !!(storyCur && storyCur.o.air), thr: storyCur && storyCur.o.air ? storyCur.o.air.thr : 0 };
+}
+function game_contracts_raw() {
+  const ap = AP_BY[save.loc], p = PL_BY[save.plane];
+  const list = contractsFor(p, ap.id, save.flights * 7919 + ap.id.charCodeAt(0) * 131 + ap.id.charCodeAt(2));
+  list.forEach(c => { let h = save.flights * 31; for (const ch of c.to) h = (h * 33 + ch.charCodeAt(0)) % 997; c.dem = 0.8 + (h % 48) / 100; c.revenue = Math.round(c.revenue * c.dem); });
+  return list;
+}
+// подведение итогов рейса: применяет деньги, опыт, износ; возвращает отчёт (повторный вызов вернёт тот же)
+export function game_finish() {
+  const f = F; if (!f) return null;
+  if (applied && lastResult) return lastResult;
+  const r = settle(f, contractCur, { rep: save.rep, copilot: save.copilot, fuelMul: save.fuelMul || 1, crews: save.crews || 0 });
+  const story = storyCur, drill = !!f.drill || tut, rkBefore = rankOf(save.xp).i;
+  let storyOut = null;
+  if (story) storyOut = storyResult(story, r, f);
+  if (!drill && !story) {
+    save.money = Math.max(0, save.money + r.net);
+    if (r.kind !== 'abort') save.flights++;
+    if (r.kind === 'ok' || r.kind === 'overrun') save.loc = f.locAfter;
+    { const st = save.stat; st.maxKm = Math.max(st.maxKm, r.km); st.min += f.simTime / 60; if (r.kind === 'ok' && r.stars >= 4) { st.streak++; st.best = Math.max(st.best, st.streak); } else if (r.kind !== 'abort') st.streak = 0;
+      if (r.kind === 'ok') { save.top.push({ sink: r.sink, ap: f.toAp.id, pl: f.p.short }); save.top.sort((a, b) => a.sink - b.sink); save.top = save.top.slice(0, 10); } }
+    if (r.kind === 'ok') { save.landings++; save.pax += r.pax; if (save.bestSink == null || r.sink < save.bestSink) save.bestSink = r.sink; }
+    if (r.kind !== 'abort') {
+      const id = f.p.id;
+      save.wear[id] = Math.min(100, (save.wear[id] || 0) + (r.km / 60) * (f.flex ? 0.75 : 1) + (r.sink > 2.4 ? 8 : 0) + r.evFail * 5 + (r.kind === 'crash' ? 30 : 0));
+      const dr = r.kind === 'ok' ? (r.stars - 3) * 2 + (r.sched > 0 ? 1 : r.sched < 0 ? -2 : 0) : r.kind === 'crash' ? -15 : r.kind === 'overrun' ? -6 : -4;
+      save.fatigue = Math.min(100, (save.fatigue || 0) + 3 + (f.simTime / 60) * 0.3 * (save.copilot ? 0.6 : 1)); save.fuelMul = Math.max(0.8, Math.min(1.5, (save.fuelMul || 1) + (Math.random() - 0.5) * 0.25));
+      r.repD = dr; save.rep = Math.max(0, Math.min(100, save.rep + dr));
+      if (save.lease[id] > 0 && !save.owned.includes(id)) { save.lease[id]--; if (!save.lease[id]) { delete save.lease[id]; if (save.plane === id) save.plane = save.owned[0]; } }
+    }
+    if (r.kind !== 'abort') { save.journal = (save.journal || []); save.journal.unshift({ a: f.fromAp.id, b: f.toAp.id, pl: f.p.short, t: r.kind === 'ok' ? r.quality : r.kind, st: r.stars || 0, sink: r.sink == null ? null : r.sink, km: Math.round(r.km), net: r.net, min: Math.round(f.simTime / 60) }); save.journal = save.journal.slice(0, 40); }
+    save.xp += r.xp; save.evOk += r.evOk; save.evLate += r.evLate; save.evFail += r.evFail;
+  }
+  let extra = '';
+  if (lessonCur) { const ok = lessonCur.pass(r), first = ok && !save.school[lessonCur.id]; if (first) { save.school[lessonCur.id] = true; save.xp += 60; } extra = ok ? 'Урок пройден' + (first ? ' (+60 XP)' : '') : 'Урок не пройден — попробуйте ещё раз'; }
+  if (tut) { const ok = r.kind === 'ok', first = ok && !save.school.t1; if (first) { save.school.t1 = true; save.xp += 100; } extra = ok ? 'Обучающий полёт пройден' + (first ? ' (+100 XP)' : '') : 'Обучающий полёт не завершён — попробуйте ещё раз'; }
+  if (f.daily && r.kind === 'ok') { if (save.daily[f.daily] == null || r.sink < save.daily[f.daily]) save.daily[f.daily] = r.sink; extra = 'Испытание дня: лучшая посадка ' + save.daily[f.daily].toFixed(2) + ' м/с'; }
+  if (storyOut) extra = storyOut.ok ? 'Награда: ' + fmtRub(storyOut.pay) + (storyOut.xp ? ' · +' + storyOut.xp + ' XP' : '') : 'Условия миссии не выполнены';
+  const rk = rankOf(save.xp);
+  const title = story ? (storyOut.ok ? 'Миссия выполнена' : 'Миссия не выполнена') : drill ? 'Тренировка окончена' : { ok: r.quality, crash: 'Катастрофа', overrun: 'Выкатились за полосу', forced: 'Рейс сорван', missed: 'Аэропорт пролетели', abort: 'Взлёт прерван' }[r.kind] || r.kind;
+  lastResult = { title, drill, kind: r.kind, reason: r.reason, stars: r.stars || 0, sink: r.sink == null ? null : r.sink, revenue: r.revenue, fuelCost: r.fuelCost, ops: r.ops, fee: r.fee, repair: r.repair, net: r.net, netText: fmtRub(r.net),
+    xp: r.xp, km: Math.round(r.km), pax: r.pax, fuelUsed: Math.round(r.fuelUsed), paxStars: r.paxStars || 0, evLog: (r.evLog || []).map(e => ({ title: e.title, outcome: e.outcome })), crewInc: r.crewInc || 0, bonus: r.bonus || 0, pen: r.pen || 0,
+    rankUp: rk.i > rkBefore ? rk.name : '', extra, money: save.money, moneyText: fmtRub(save.money), story: storyOut };
+  if (story && storyPrev != null) { save.plane = storyPrev; storyPrev = null; }
+  applied = true;
+  return lastResult;
+}
+export function game_drills() { return EVENT_IDS.map(id => ({ id, short: EVENT_DEFS[id].short, desc: EVENT_DEFS[id].desc })); }
+export function game_dump_json() { return JSON.stringify(save); }
+
+// ======================= сюжет =======================
+const storyDone = id => save.story.done[id];
+function storyOpen(id) { return id === 1 || !!(storyDone(id - 1) && storyDone(id - 1).ok); }
+const WX_LBL = ['штиль', 'обычная', 'сложная'], TOD_LBL = ['день', 'закат', 'ночь'];
+// итог миссии: проверка условий, награда, опыт, запись прогресса; подменяет финансы рейса (расходы платит компания)
+function storyResult(m, r, f) {
+  // финал: угон по предложению мошенников
+  if (m.id === FINAL_ID && f.scam === 'yes') {
+    const prev = storyDone(m.id);
+    if (f.hijackWin || f.shot) {
+      const win = !!f.hijackWin, pay = win ? SCAM.pay : 0, xp = win ? 200 : 0;
+      save.story.final = win ? 'win' : 'lose'; save.story.done[m.id] = { ok: true, got: [], scam: true, n: 1 };
+      save.money += pay; save.xp += xp;
+      r.revenue = pay; r.fuelCost = 0; r.ops = 0; r.fee = 0; r.repair = 0; r.net = pay; r.xp = xp; r.bonus = 0;
+      return { id: m.id, title: m.t, ok: win, first: true, pay, xp, goals: [{ t: 'Согласиться на угон самолёта', ok: true }, { t: 'Уцелеть при перехвате истребителями (шанс 35%)', ok: win }], text: win ? SCAM.win : SCAM.lose, next: 0, last: true, finalEnd: true };
+    }
+    r.revenue = 0; r.fuelCost = 0; r.ops = 0; r.fee = 0; r.repair = 0; r.net = 0; r.xp = 0; r.bonus = 0;
+    return { id: m.id, title: m.t, ok: false, first: !(prev && prev.ok), pay: 0, xp: 0, goals: [{ t: 'Выполнить уговор: уйти с маршрута и уцелеть', ok: false }], text: r.kind === 'ok' ? SCAM.noShow : m.lose, next: 0, last: false };
+  }
+  const must = (m.must || []).map(g => ({ t: g.t, ok: goalOk(g, r, f) }));
+  const ok = r.kind === 'ok' && must.every(g => g.ok);
+  const bon = (m.bonus || []).map(g => ({ t: g.t, ok: ok && goalOk(g, r, f), bonus: true }));
+  const hit = bon.map((g, i) => g.ok ? i : -1).filter(i => i >= 0);
+  const prev = storyDone(m.id), first = !(prev && prev.ok);
+  let pay = 0, xp = 0;
+  if (ok) {
+    pay = payFor(m, prev, hit);
+    if (first) xp = 40 + 12 * hardOf(m) * 2;
+    const got = [...new Set([...(prev && prev.got ? prev.got : []), ...hit])];
+    save.story.done[m.id] = { ok: true, got, best: Math.min(r.sink == null ? 99 : r.sink, prev && prev.best != null ? prev.best : 99), n: ((prev && prev.n) || 0) + 1 };
+    if (m.id === FINAL_ID && !save.story.final) save.story.final = 'safe';
+    save.money += pay; save.xp += xp;
+  } else { save.story.fails = (save.story.fails || 0) + 1; }
+  r.revenue = pay; r.fuelCost = 0; r.ops = 0; r.fee = 0; r.repair = 0; r.net = pay; r.xp = xp; r.bonus = 0;
+  return { id: m.id, title: m.t, ok, first, pay, xp, goals: [...(r.kind === 'ok' ? [{ t: 'Посадка на аэродроме назначения', ok: r.kind === 'ok' }] : [{ t: 'Посадка на аэродроме назначения', ok: false }]), ...must, ...bon], text: ok ? m.win : m.lose, next: ok && m.id < STORY.length ? m.id + 1 : 0, last: m.id === STORY.length };
+}
+export function story_list() {
+  const dn = Object.keys(save.story.done).filter(k => save.story.done[k].ok).length;
+  let total = 0, earned = 0;
+  const chapters = CHAPTERS.map(ch => ({ n: ch.n, t: ch.t, d: ch.d, missions: STORY.filter(m => m.ch === ch.n).map(m => {
+    const d = storyDone(m.id), pl = PL_BY[m.pl]; total += m.pay;
+    return { id: m.id, t: m.t, pl: m.pl, plName: pl.short, a: m.a, b: m.b, km: Math.round(distKm(AP_BY[m.a], AP_BY[m.b])), pay: m.pay, open: storyOpen(m.id), done: !!(d && d.ok), bonus: d && d.got ? d.got.length : 0, bonusMax: m.bonus.length };
+  }) }));
+  return { chapters, done: dn, count: STORY.length, total, final: save.story.final, money: save.money, moneyText: fmtRub(save.money) };
+}
+export function story_info(id) {
+  const m = STORY_BY[+id]; if (!m) return null;
+  const p = PL_BY[m.pl], A = AP_BY[m.a], B = AP_BY[m.b], d = storyDone(m.id), km = distKm(A, B);
+  const evs = (m.o.ev || []).map(e => EVENT_DEFS[e[0]] ? EVENT_DEFS[e[0]].short : e[0]);
+  const done = !!(d && d.ok), got = d && d.got ? d.got : [];
+  return { id: m.id, ch: m.ch, chName: CHAPTERS[m.ch - 1].t, t: m.t, story: m.story, hint: m.hint, plane: p.id, planeName: p.name, planeShort: p.short, seats: p.seats,
+    from: A.id, fromName: A.city + ' (' + A.name + ')', to: B.id, toName: B.city + ' (' + B.name + ')', km: m.o.air ? m.o.air.d : Math.round(km), eta: m.o.air ? Math.round(m.o.air.d * 1000 / (m.o.air.v * 0.75) / 60 + 2) : etaMin(km), air: !!m.o.air, startH: m.o.air ? m.o.air.h : 0, ap: !!(m.o.manual || (m.o.ev || []).length) && !!m.o.air,
+    wx: WX_LBL[m.o.wx || 0], tod: TOD_LBL[m.o.tod || 0], winter: m.o.season === 2, load: Math.round((m.o.load || 0.8) * 100), events: evs, manual: !!m.o.manual, noCfg: !!m.o.noCfg,
+    must: (m.must || []).map(g => g.t), bonus: m.bonus.map((g, i) => ({ t: g.t, got: got.includes(i) })), pay: m.pay, payText: fmtRub(m.pay), replay: Math.round(m.pay * 0.25), replayText: fmtRub(Math.round(m.pay * 0.25)),
+    bonusPay: Math.round(m.pay * 0.15), open: storyOpen(m.id), done, win: m.win, final: m.id === FINAL_ID, finalState: m.id === FINAL_ID ? save.story.final : null };
+}
+export function sim_dbg_info() { const f = F; return f ? { plane: f.p.id, pax: f.pax, ev: f.evq.map(e => e.id), from: f.fromAp.id, to: f.toAp.id, roll: f.c.roll, rud: f.c.rud, rudUse: f.c.rudUse, taxiOps: f.taxiOps, asym: f.asym, eng: f.eng, t1: f.c.t1, t2: f.c.t2, thrA: f.thrA, manual: !f.assist.auto, cfg: f.assist.config, tod: f.tod } : null; }
