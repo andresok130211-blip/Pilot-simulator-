@@ -895,8 +895,8 @@ export class Flight {
   }
 
   onRunway(x, y = this.yPos) {
-    if (Math.abs(y) > 24) return false; // ширина ВПП около 45–48 м; рулёжки не считаются полосой
-    return (x >= this.rwy0.s - 5 && x <= this.rwy0.e) || (x >= this.rwy1.s - 5 && x <= this.rwy1.e);
+    if (Math.abs(y) > 30) return false; // ВПП 45 м + обочины ±30 м; рулёжки не считаются полосой
+    return (x >= this.rwy0.s - 45 && x <= this.rwy0.e + 40) || (x >= this.rwy1.s - 45 && x <= this.rwy1.e + 40);
   }
 
   stepAir(dt, T) {
@@ -939,8 +939,9 @@ export class Flight {
     const tdx = this.x; this.marks.push({ i: this.track.length, text: 'Касание' });
     this.h = 0;
     const lat = Math.abs(this.yPos);
-    const onDest = tdx >= this.rwy1.s && tdx <= this.rwy1.e && lat <= 24;
-    const onOrig = tdx >= this.rwy0.s && tdx <= this.rwy0.e && lat <= 24;
+    // допуск = нарисованное покрытие: обочины ±30 м, 60 м до/после полосы (раньше ±24 и строго от порога → взрывы при любой посадке)
+    const onDest = tdx >= this.rwy1.s - 40 && tdx <= this.rwy1.e + 40 && lat <= 30;
+    const onOrig = tdx >= this.rwy0.s - 40 && tdx <= this.rwy0.e + 40 && lat <= 30;
     const ias = this.ias;
     const belly = this.gearPos < 0.85;
     if (belly && (sink > 5.5 || this.v > 120 || Math.abs(this.phi) > 6 * DEG)) { this.finish('crash', 'Посадка с невыпущенным шасси.'); return; }
