@@ -902,17 +902,50 @@ func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> No
 	return root
 
 var movers: Array = []
+var _movers_last_time := -1.0
 func _movers_tick(t: float) -> void:
+	var frame_dt := 0.0
+	if _movers_last_time >= 0.0:
+		frame_dt = clampf(t - _movers_last_time, 0.0, 0.25)
+	_movers_last_time = t
 	for m in movers:
 		var n: Node3D = m.n
 		if not is_instance_valid(n): continue
-		var len_: float = float(m.x1) - float(m.x0); var run := len_ / float(m.v); var cyc := 2.0 * (run + float(m.wait))
-		var u := fposmod(t + float(m.ph), cyc)
-		var fwd := u < run + float(m.wait)
-		var q := u if fwd else u - (run + float(m.wait))
-		var f := clampf(q / run, 0.0, 1.0)
-		var x := lerpf(float(m.x0), float(m.x1), f if fwd else 1.0 - f)
-		n.position = Vector3(x, n.position.y, float(m.z)); n.rotation.y = PI * 0.5 if fwd else -PI * 0.5
+		var x0 := float(m.x0)
+		var x1 := float(m.x1)
+		var lane_z := float(m.z)
+		var route_len := maxf(x1 - x0, 1.0)
+		var radius := maxf(float(m.get("r", 3.5)), 1.0)
+		var side := -1.0 if float(m.get("side", -1.0)) < 0.0 else 1.0
+		var speed := maxf(float(m.v), 0.1)
+		var arc_len := PI * radius
+		var loop_len := route_len * 2.0 + arc_len * 2.0
+		var d := fposmod((t + float(m.ph)) * speed, loop_len)
+		var pos := Vector3(x0, n.position.y, lane_z)
+		var tangent := Vector3(1.0, 0.0, 0.0)
+		if d < route_len:
+			pos.x = x0 + d
+		else:
+			d -= route_len
+			if d < arc_len:
+				var angle := -side * PI * 0.5 + side * d / radius
+				pos = Vector3(x1 + radius * cos(angle), n.position.y, lane_z + side * radius + radius * sin(angle))
+				tangent = Vector3(-side * sin(angle), 0.0, side * cos(angle))
+			else:
+				d -= arc_len
+				if d < route_len:
+					pos = Vector3(x1 - d, n.position.y, lane_z + side * radius * 2.0)
+					tangent = Vector3(-1.0, 0.0, 0.0)
+				else:
+					d -= route_len
+					var angle := side * PI * 0.5 + side * d / radius
+					pos = Vector3(x0 + radius * cos(angle), n.position.y, lane_z + side * radius + radius * sin(angle))
+					tangent = Vector3(-side * sin(angle), 0.0, side * cos(angle))
+		var target_yaw := atan2(tangent.x, tangent.z)
+		var steer_angle := clampf(wrapf(target_yaw - n.rotation.y, -PI, PI), -0.48, 0.48)
+		n.position = pos
+		n.rotation.y = lerp_angle(n.rotation.y, target_yaw, 0.22)
+		_animate_ground_vehicle(n, speed * frame_dt, steer_angle)
 
 func build_stands(parent: Node3D, x0: float, zs: float) -> void:
 	var gs := gnd
@@ -933,13 +966,22 @@ func build_stands(parent: Node3D, x0: float, zs: float) -> void:
 		else: _veh_stairs(parent, Vector3(bx - 9.0, gs, bz - 6.0), 0.0).rotation.y = PI * 0.5
 	_veh_bus(parent, Vector3(x0 + 20.0, gs, zs + 40.0), 0.0)
 	_veh_catering(parent, Vector3(x0 + 96.0, gs, zs + 34.0), 0.0)
-	# ездящие по служебной полосе: автобус и багажные поезда
+	# Автобус и багажные тягачи идут по отдельным овальным маршрутам с широкими разворотами.
 	movers.clear()
-	var bus := _veh_bus(parent, Vector3(x0 + 10.0, gs, zs + 52.0), 0.0)
-	movers.append({"n": bus, "x0": x0 + 10.0, "x1": x0 + 180.0, "z": zs + 52.0, "v": 6.0, "ph": 0.0, "wait": 4.0})
+	var bus_pos := Vector3(x0 + 10.0, 0.0, zs + 52.0)
+	var bus: Node3D = _ground_model(parent, "apron-passenger-bus-c46aef", bus_pos, 0.0, 11.0)
+	if bus == null:
+		bus = _veh_bus(parent, Vector3(bus_pos.x, gs, bus_pos.z), 0.0)
+	movers.append({"n": bus, "x0": x0 + 10.0, "x1": x0 + 180.0, "z": zs + 52.0, "v": 5.5, "ph": 0.0, "r": 7.0, "side": -1.0})
 	for k in range(2):
-		var tr := _veh_tractor(parent, Vector3(x0 + 20.0, gs, zs + 60.0), 0.0, 3)
-		movers.append({"n": tr, "x0": x0 + 15.0, "x1": x0 + 175.0, "z": zs + 60.0 + k * 4.0, "v": 4.0 + k * 1.5, "ph": 50.0 * k, "wait": 2.0})
+		var lane := zs + 68.0 + k * 10.0
+		var tug_pos := Vector3(x0 + 20.0, 0.0, lane)
+		var tr: Node3D = _ground_model(parent, "baggage-tug-fb69f7", tug_pos, 0.0, 3.2)
+		if tr == null:
+			tr = _veh_tractor(parent, Vector3(tug_pos.x, gs, tug_pos.z), 0.0, 3)
+		else:
+			_ground_baggage_carts(tr, 2)
+		movers.append({"n": tr, "x0": x0 + 15.0, "x1": x0 + 175.0, "z": lane, "v": 4.0 + k * 1.5, "ph": 50.0 * k, "r": 3.5, "side": (-1.0 if k == 0 else 1.0)})
 
 func _blink_light(pos: Vector3, col: Color, sz: float, strobe: bool, kind := "nav") -> void:
 	var sm := SphereMesh.new(); sm.radius = sz; sm.height = sz * 2.0
@@ -1305,8 +1347,15 @@ func _jetway(par: Node3D, o: Vector3, z_end: float) -> void:
 func _wheels(par: Node3D, xs: Array, zs: Array, r: float, gs: float) -> void:
 	for x in xs:
 		for z in zs:
-			_cyl(par, r, 0.32, Color(0.06, 0.06, 0.07), Vector3(x, gs + r, z), Vector3(0, 0, 90))
-			_cyl(par, r * 0.5, 0.34, Color(0.6, 0.62, 0.66), Vector3(x, gs + r, z), Vector3(0, 0, 90))
+			var pivot := Node3D.new()
+			pivot.name = "GroundWheel"
+			pivot.position = Vector3(x, gs + r, z)
+			par.add_child(pivot)
+			var wheel_nodes: Array = par.get_meta("ground_wheels", [])
+			wheel_nodes.append(pivot)
+			par.set_meta("ground_wheels", wheel_nodes)
+			_cyl(pivot, r, 0.32, Color(0.06, 0.06, 0.07), Vector3.ZERO, Vector3(0, 0, 90))
+			_cyl(pivot, r * 0.5, 0.34, Color(0.6, 0.62, 0.66), Vector3.ZERO, Vector3(0, 0, 90))
 
 func _veh_fuel(par: Node3D, o: Vector3, gs: float) -> Node3D:
 	var v := Node3D.new(); v.position = o; par.add_child(v)
@@ -1401,6 +1450,27 @@ func svc_toggle(k: String) -> void:
 		if k == "jet": svc_goal["stairs"] = 0.0
 		elif k == "stairs": svc_goal["jet"] = 0.0
 	svc_goal[k] = target
+# Вращение колёс и поворот передней оси. Ссылки на узлы собираются один раз при загрузке модели.
+func _animate_ground_vehicle(vehicle: Node3D, travelled: float, steering_angle: float) -> void:
+	var rigs: Array[Node3D] = []
+	if vehicle.has_meta("ground_wheels"):
+		rigs.append(vehicle)
+	for child in vehicle.get_children():
+		if child is Node3D and (child as Node3D).has_meta("ground_wheels"):
+			rigs.append(child as Node3D)
+	for rig in rigs:
+		var radius := maxf(float(rig.get_meta("ground_wheel_radius", 0.35)), 0.12)
+		var spin := -travelled / radius
+		var wheel_nodes: Array = rig.get_meta("ground_wheels", [])
+		for wheel in wheel_nodes:
+			if is_instance_valid(wheel) and wheel is Node3D:
+				(wheel as Node3D).rotate_x(spin)
+		var steering_nodes: Array = rig.get_meta("ground_steering", [])
+		for pivot in steering_nodes:
+			if is_instance_valid(pivot) and pivot is Node3D:
+				var base_yaw := float((pivot as Node3D).get_meta("ground_base_yaw", 0.0))
+				(pivot as Node3D).rotation.y = base_yaw + steering_angle
+
 # Движение служебной машины по плавному маршруту с поворотом по касательной.
 # Координаты маршрута заданы в локальном пространстве стоянки самолёта.
 func _drive_ground_vehicle(vehicle: Node3D, start: Vector3, finish: Vector3, progress: float, bend: Vector3) -> void:
@@ -1410,10 +1480,18 @@ func _drive_ground_vehicle(vehicle: Node3D, start: Vector3, finish: Vector3, pro
 	var c2 := finish + bend
 	var pos := start * (u * u * u) + c1 * (3.0 * u * u * t) + c2 * (3.0 * u * t * t) + finish * (t * t * t)
 	var tangent := (c1 - start) * (3.0 * u * u) + (c2 - c1) * (6.0 * u * t) + (finish - c2) * (3.0 * t * t)
-	vehicle.position = pos
+	var previous_pos: Vector3 = vehicle.get_meta("ground_last_position", pos)
+	var travelled := 0.0
+	var steering_angle := 0.0
 	if tangent.length_squared() > 0.0025:
+		var tangent_dir := tangent.normalized()
+		travelled = (pos - previous_pos).dot(tangent_dir)
 		var wanted_yaw := atan2(tangent.x, tangent.z)
+		steering_angle = clampf(wrapf(wanted_yaw - vehicle.rotation.y, -PI, PI), -0.48, 0.48)
 		vehicle.rotation.y = lerp_angle(vehicle.rotation.y, wanted_yaw, 0.18)
+	vehicle.position = pos
+	vehicle.set_meta("ground_last_position", pos)
+	_animate_ground_vehicle(vehicle, travelled, steering_angle)
 
 func svc_tick(dt: float) -> void:
 	if board == null or not svc_manual: return
@@ -1860,6 +1938,25 @@ func _ground_model(parent: Node3D, model_id: String, pos: Vector3, yaw: float, t
 	model.scale = Vector3.ONE * scale_factor
 	model.rotation.y = yaw
 	model.position = pos - offset
+	var wheel_nodes: Array[Node3D] = []
+	var steering_nodes: Array[Node3D] = []
+	var stack: Array[Node] = [model]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if node is Node3D:
+			var node_name := str(node.name).to_lower()
+			if node_name.begins_with("wheel-"):
+				wheel_nodes.append(node as Node3D)
+			elif node_name.begins_with("steer-"):
+				steering_nodes.append(node as Node3D)
+	if not wheel_nodes.is_empty():
+		model.set_meta("ground_wheels", wheel_nodes)
+		model.set_meta("ground_steering", steering_nodes)
+		model.set_meta("ground_wheel_radius", clampf(target_length * 0.055, 0.16, 0.65))
+		for pivot in steering_nodes:
+			pivot.set_meta("ground_base_yaw", pivot.rotation.y)
 	model.add_to_group("airport_ground_models")
 	model.set_meta("ground_model_id", model_id)
 	parent.add_child(model)
@@ -1962,10 +2059,17 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		var lane_x0 := tx0 + 18.0
 		var lane_x1 := tx0 + tlen - 18.0
 		var lane_z := 232.0 + dz + 48.0
-		var shuttle := _veh_bus(n, Vector3(lane_x0, 0.0, lane_z), 0.0)
-		movers.append({"n": shuttle, "x0": lane_x0, "x1": lane_x1, "z": lane_z, "v": 5.5, "ph": float(n.get_instance_id() % 37), "wait": 5.0})
-		var baggage := _veh_tractor(n, Vector3(lane_x1, 0.0, lane_z + 8.0), 0.0, 3)
-		movers.append({"n": baggage, "x0": lane_x0, "x1": lane_x1, "z": lane_z + 8.0, "v": 4.0, "ph": 19.0 + float(n.get_instance_id() % 23), "wait": 3.0})
+		var shuttle_pos := Vector3(lane_x0, 0.0, lane_z)
+		var shuttle: Node3D = _ground_model(n, "apron-passenger-bus-c46aef", shuttle_pos, 0.0, 11.0)
+		if shuttle == null: shuttle = _veh_bus(n, shuttle_pos, 0.0)
+		movers.append({"n": shuttle, "x0": lane_x0, "x1": lane_x1, "z": lane_z, "v": 5.5, "ph": float(n.get_instance_id() % 37), "r": 7.0, "side": -1.0})
+		var baggage_pos := Vector3(lane_x1, 0.0, lane_z + 10.0)
+		var baggage: Node3D = _ground_model(n, "baggage-tug-fb69f7", baggage_pos, 0.0, 3.2)
+		if baggage == null:
+			baggage = _veh_tractor(n, baggage_pos, 0.0, 3)
+		else:
+			_ground_baggage_carts(baggage, 3)
+		movers.append({"n": baggage, "x0": lane_x0, "x1": lane_x1, "z": lane_z + 10.0, "v": 4.0, "ph": 19.0 + float(n.get_instance_id() % 23), "r": 3.5, "side": 1.0})
 		_ground_model(n, "follow-me-car-b3c6a5", Vector3(lane_x0 - 8.0, 0.0, lane_z + 16.0), 0.0, 4.4)
 		_ground_model(n, "de-icing-truck-36f09e", Vector3(lane_x1 + 8.0, 0.0, lane_z + 16.0), 0.0, 8.0)
 		# Пожарная машина дежурит на отдельной площадке за служебной полосой.
