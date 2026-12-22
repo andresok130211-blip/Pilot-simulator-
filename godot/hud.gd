@@ -445,7 +445,7 @@ func _input(e: InputEvent):
 		elif f == "knob":
 			look_mv[e.index] = float(look_mv.get(e.index, 0.0)) + e.relative.length()
 			if float(look_mv[e.index]) >= 14.0:
-				var knob_axis := -e.relative.y if str(knob_it[e.index].get("kind", "")) == "mthrottle" else e.relative.x
+				var knob_axis: float = -e.relative.y if str(knob_it[e.index].get("kind", "")) == "mthrottle" else e.relative.x
 				knob_acc[e.index] = float(knob_acc.get(e.index, 0.0)) + knob_axis
 				while absf(float(knob_acc[e.index])) >= 16.0:
 					var dr := 1 if float(knob_acc[e.index]) > 0.0 else -1
