@@ -8,6 +8,7 @@ var nd_mode := 0
 var nd_filters := {"cstr": true, "wpt": true, "ils": false, "vor": false}
 var ecam_page := "STS"
 var airbus := false  # Airbus использует отдельную компоновку PFD/ECAM
+var chrono_seconds := 0.0
 var panel := false   # отрисовка приборной панели в текстуру 3D-кабины
 var font: Font
 
@@ -587,7 +588,9 @@ func _clock(sz: Vector2i) -> void:
 	draw_rect(Rect2(3, 3, w - 6, h - 6), Color(0.12, 0.16, 0.2), false, 1.0)
 	_t(Vector2(8, 18), "FLIGHT TIME", 12, Color(0.65, 0.78, 0.9))
 	_t(Vector2(18, h * 0.62), "%02d:%02d:%02d" % [hours, minutes, seconds], 22, Color(0.5, 1.0, 0.72))
-	_t(Vector2(8, h - 8), "ELAPSED SIM TIME", 9, Color(0.65, 0.75, 0.82))
+	var chrono_total := maxi(0, int(chrono_seconds))
+	_t(Vector2(8, h * 0.82), "CHRONO  %02d:%02d" % [int(chrono_total / 60) % 100, chrono_total % 60], 13, Color(1.0, 0.82, 0.42))
+	_t(Vector2(8, h - 8), "ELAPSED SIM TIME  |  TAP CHRONO TO START/STOP", 8, Color(0.65, 0.75, 0.82))
 func _mcdu(sz: Vector2i) -> void:
 	var w := float(sz.x)
 	var h := float(sz.y)

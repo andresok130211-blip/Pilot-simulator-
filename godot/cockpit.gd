@@ -9,6 +9,8 @@ var geye := Vector3(1.05, 0.115, -0.075)   # глаза капитана в ко
 var is787 := false
 var is_a320neo := false
 var dome := false
+var chrono_running := false
+var chrono_elapsed := 0.0
 var thr787: Array = []
 var a320_throttles: Array = []
 var a320_sidesticks: Array = []
@@ -816,6 +818,12 @@ func _build_a320neo() -> void:
 	_bind_node(m, "iesi_baro_knb", "knob", "", ["qnh-", "qnh+"])
 	_bind_a320neo_button(m, "qnh_cpt_sw", "qnhstd")
 	_bind_a320neo_button(m, "qnh_fo_sw", "qnhstd")
+	# Standby instrument pushbuttons adjust/reset the same barometric reference.
+	_bind_a320neo_button(m, "iesi_btn_plus", "qnh+")
+	_bind_a320neo_button(m, "iesi_btn_minus", "qnh-")
+	_bind_a320neo_button(m, "iesi_btn_rst", "qnhstd")
+	# The original chronograph pushbutton starts/stops the elapsed-time counter.
+	_bind_a320neo_button(m, "chrono_btn", "chrono")
 	# Real brightness knobs dim the corresponding live displays.
 	_bind_node(m, "pfd_brt_cpt", "knob", "", ["bright:pfd:down", "bright:pfd:up"])
 	_bind_node(m, "pfd_brt_fo", "knob", "", ["bright:pfd:down", "bright:pfd:up"])
@@ -1780,6 +1788,12 @@ func _world_light_state(kind: String) -> bool:
 func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 	var tt := Time.get_ticks_msec() * 0.001
 	var warn: bool = s.alerts.size() > 0 or s.warnings.size() > 0
+	if chrono_running: chrono_elapsed += maxf(0.0, dt)
+	if scr.has("clock"):
+		var clock_instrument := scr["clock"].ins as Control
+		if is_instance_valid(clock_instrument):
+			clock_instrument.set("chrono_seconds", chrono_elapsed)
+			clock_instrument.queue_redraw()
 	var gear_position := float(s.get("gear", 0.0))
 	for lamp_data in cockpit_lamps:
 		var lamp_node := lamp_data.node as MeshInstance3D
@@ -1983,6 +1997,7 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 		"ndrange": (scr["nd"].ins as Control).call("cycle_range") if scr.has("nd") else null
 		"ndmode": (scr["nd"].ins as Control).call("cycle_mode") if scr.has("nd") else null
 		"dome": dome = bool(it["on"])
+		"chrono": chrono_running = not chrono_running
 		"seatbelt": world.get_parent().call("_seatbelt_sign", bool(it["on"])) if world.get_parent().has_method("_seatbelt_sign") else null
 		"fl":
 			var up: bool = true
