@@ -1230,10 +1230,21 @@ func _build_boarding(L: float):
 	var mar := _person(Color(1.0, 0.5, 0.1), false); board.add_child(mar.root); mar.root.position = Vector3(-3.5, gs, -L * 0.5 - 7); mar.root.rotation.y = PI; bd["mar"] = mar
 	var rmp := _person(Color(1.0, 0.5, 0.1), false); board.add_child(rmp.root); rmp.root.position = Vector3(9.5, gs, -L * 0.06); rmp.root.rotation.y = PI * 0.5; bd["rmp"] = rmp
 	var fuel := Node3D.new(); board.add_child(fuel); bd["fuel"] = fuel
-	_veh_fuel(fuel, Vector3(17, 0, -L * 0.03), gs).rotation.y = PI * 0.5 * 0.0
+	var fuel_model := _ground_model(fuel, "aviation-fuel-tanker-truck-37ed29", Vector3(17, 0, -L * 0.03), PI, 8.0)
+	if fuel_model == null:
+		_veh_fuel(fuel, Vector3(17, 0, -L * 0.03), gs).rotation.y = 0.0
 	# багажный погрузчик: наклонная лента и чемоданы
-	var belt := _box(board, Vector3(6.4, 0.16, 0.9), Color(0.2, 0.2, 0.22), Vector3(5.2, gs + 1.35, L * 0.12)); belt.rotation_degrees = Vector3(0, 0, 24)
-	_veh_tractor(board, Vector3(10.5, 0, L * 0.12), gs, 2).rotation.y = PI * 0.5
+	var belt_model := _ground_model(board, "belt-loader-3d84fd", Vector3(5.2, 0.0, L * 0.12), 0.0, 6.0)
+	if belt_model == null:
+		var belt := _box(board, Vector3(6.4, 0.16, 0.9), Color(0.2, 0.2, 0.22), Vector3(5.2, gs + 1.35, L * 0.12))
+		belt.rotation_degrees = Vector3(0, 0, 24)
+		_veh_tractor(board, Vector3(10.5, 0, L * 0.12), gs, 2).rotation.y = PI * 0.5
+	else:
+		var baggage_tug := _ground_model(board, "baggage-tug-fb69f7", Vector3(10.5, 0, L * 0.12), PI * 0.5, 3.2)
+		if baggage_tug != null:
+			_ground_baggage_carts(baggage_tug, 2)
+		else:
+			_veh_tractor(board, Vector3(10.5, 0, L * 0.12), gs, 2).rotation.y = PI * 0.5
 	var bags := []
 	for i in range(6):
 		var bg := _box(board, Vector3(0.7, 0.4, 0.5), Color.from_hsv(randf(), 0.5, 0.6), Vector3(0, 0, 0)); bags.append(bg)
@@ -1243,16 +1254,20 @@ func _build_boarding(L: float):
 	_veh_catering(cat, Vector3(-9.5, 0, L * 0.30), gs).rotation.y = PI * 0.5
 	var plat := _box(cat, Vector3(2.4, 0.2, 2.2), Color(0.7, 0.72, 0.78), Vector3(-5.0, gs + 1.4, L * 0.30)); bd["plat"] = plat
 	# Автотрап подъезжает к передней двери с борта; поворот разворачивает лестницу к фюзеляжу.
-	var stairs := _veh_stairs(board, Vector3(-20.0, 0.0, zd), gs)
+	var stairs: Node3D = _ground_model(board, "airstairs-truck-de0f4b", Vector3(-20.0, 0.0, zd), PI * 0.5, 5.2)
+	if stairs == null:
+		stairs = _veh_stairs(board, Vector3(-20.0, 0.0, zd), gs)
+		stairs.rotation.y = PI * 0.5
 	stairs.name = "PassengerStairs"
-	stairs.rotation.y = PI * 0.5
 	stairs.visible = false
 	bd["stairs"] = stairs
 	# буксировщик заходит к носу
 	var tug := Node3D.new(); board.add_child(tug); bd["tug"] = tug
-	_veh_tug(tug, Vector3.ZERO, gs)
+	if _ground_model(tug, "pushback-tug-8eab46", Vector3.ZERO, 0.0, 4.0) == null:
+		_veh_tug(tug, Vector3.ZERO, gs)
 	push_tug = Node3D.new(); plane.add_child(push_tug); push_tug.visible = false
-	_veh_tug(push_tug, Vector3(0, 0, -L * 0.5 - 5.2), gs)
+	if _ground_model(push_tug, "pushback-tug-8eab46", Vector3(0, 0, -L * 0.5 - 5.2), 0.0, 4.0) == null:
+		_veh_tug(push_tug, Vector3(0, 0, -L * 0.5 - 5.2), gs)
 	# конусы
 	var cn := CylinderMesh.new(); cn.top_radius = 0.02; cn.bottom_radius = 0.22; cn.height = 0.6
 	for q in [[-5.5, -L * 0.5 - 3.0], [5.5, -L * 0.5 - 3.0], [-14.0, -L * 0.1], [14.0, L * 0.35], [-14.0, L * 0.4], [11.0, -L * 0.3]]:
