@@ -7,6 +7,7 @@ var glb := false
 var gscale := 7.5
 var geye := Vector3(1.05, 0.115, -0.075)   # глаза капитана в координатах модели
 var is787 := false
+var is_a320neo := false
 var dome := false
 var thr787: Array = []
 const T787 := {"Interior_White": Color(0.58, 0.54, 0.46), "Console_Glay": Color(0.2, 0.21, 0.24), "Pedestal_White": Color(0.34, 0.35, 0.38), "Overhed_Panel": Color(0.13, 0.14, 0.17),
@@ -95,10 +96,11 @@ func configure(pid: String) -> void:
 	park_lever = null
 	spd_lever = null
 	is787 = st != "airbus"
-	SEAT_X = 0.55 if is787 else 0.5625
+	is_a320neo = pid == "a320"
+	SEAT_X = 0.55 if is787 or is_a320neo else 0.5625
 	def_pitch = -0.4 if is787 else -0.42
-	gscale = 1.0 if is787 else 7.5
-	geye = Vector3(-0.55, 1.18, -1.05) if is787 else Vector3(1.05, 0.115, -0.075)
+	gscale = 1.0 if is787 or is_a320neo else 7.5
+	geye = Vector3(-0.55, 1.18, -1.05) if is787 else (Vector3(0.45, 0.95, 0.50) if is_a320neo else Vector3(1.05, 0.115, -0.075))
 	if not look_set: tpitch = def_pitch; pitch = def_pitch
 	for c in root.get_children(): c.queue_free()
 	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear()
@@ -594,6 +596,9 @@ func _bind_lever_node(m: Node3D, pat: String, act: String, label: String, axis: 
 	m.add_child(l)
 
 func _build_glb() -> void:
+	if is_a320neo:
+		_build_a320neo()
+		return
 	if is787:
 		_build_787(); return
 	var m: Node3D = (load("res://assets/planes/A320_cockpit.glb") as PackedScene).instantiate()
@@ -635,6 +640,29 @@ func _build_glb() -> void:
 	_pilots_glb()
 	_rear(1.9, 1.3, -1.0, 0.95, 0.4)
 	_hud_root_hint = true
+
+func _build_a320neo() -> void:
+	var packed := load("res://assets/planes/A320neo_cockpit.glb") as PackedScene
+	if packed == null:
+		push_warning("A320neo cockpit model unavailable; using the existing Airbus cockpit.")
+		is_a320neo = false
+		_build_glb()
+		return
+	var m := packed.instantiate() as Node3D
+	root.add_child(m)
+	# Source cockpit faces -X; rotate it so the captain's seat is on the left in the game view.
+	var orient := Basis.from_euler(Vector3(0.0, deg_to_rad(-90.0), 0.0))
+	m.transform = Transform3D(orient, Vector3(-SEAT_X, EYE_Y, 0.0) - orient * geye)
+	# Six original Airbus displays are driven by the simulator's existing live instruments.
+	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(312, 256), false, false, true)
+	_bind_model_display(m, "ND.screen", "nd", Vector2i(312, 256), false, false, true)
+	_bind_model_display(m, "uecam.screen", "eng", Vector2i(330, 256), false, false, true)
+	_bind_model_display(m, "lecam.screen", "sys", Vector2i(330, 256), false, false, true)
+	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(312, 256), false, false, true)
+	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(312, 256), false, false, true)
+	_lights_in()
+	_hud_root_hint = true
+
 
 var _hud_root_hint := false
 func _glb_trim(m: Node3D, top: Node3D) -> void:
@@ -739,7 +767,7 @@ func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport
 
 # Привязывает показания к конкретной физической поверхности LCD внутри исходной GLB.
 # UV-остров экрана нормализуется до 0..1, чтобы viewport занимал всю матрицу дисплея.
-func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false, allow_main_panel := false) -> bool:
+func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false, allow_main_panel := false, allow_first_surface := false) -> bool:
 	var mi := m.find_child(node_name, true, false) as MeshInstance3D
 	if mi == null or mi.mesh == null:
 		push_warning("Cockpit display node not found: " + node_name)
@@ -754,6 +782,9 @@ func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2
 		if material_name.contains("main_display") or material_name.contains("side_display") or (allow_main_panel and material_name == "main_panel"):
 			surface_index = si
 			break
+	if surface_index < 0 and allow_first_surface and mi.mesh.get_surface_count() > 0:
+		# В A320neo каждый экран — отдельный GLB-узел; его первая поверхность является экранной.
+		surface_index = 0
 	if surface_index < 0:
 		push_warning("Cockpit display material not found: " + node_name)
 		return false
