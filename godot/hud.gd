@@ -252,6 +252,7 @@ func _on_act(a: String):
 		"altp": toggle_alts()
 		"link": linked = not linked; _link_look()
 		"radio": toggle_radio()
+		"mcdu": get_parent().world.ckp.cycle_mcdu()
 		_:
 			if a.begins_with("lamp:"): _lamp(a.substr(5))
 			else: Sim.act(a)
@@ -278,7 +279,7 @@ func _ready():
 	# кнопки у краёв: слева блок 3×3 (правее рычагов газа), справа блок у штурвала, центр свободен
 	var blocks := [
 		[Vector2(272, 452), [[["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"]], [["ТОРМОЗ", "brake"], ["РЕВЕРС", "rev"], ["АВТОТОРМ", "abrk"]], [["ПОСАДКА", "appr"], ["АВТО\nРУЛ", "taxi"], ["×1", "warp"]]]],
-		[Vector2(745, 452), [[["ВИД", "view"], ["РАДИО", "radio"], ["ЗАПАСН.", "altp"]], [["ПАУЗА", "pause"]]]]]
+		[Vector2(745, 452), [[["ВИД", "view"], ["РАДИО", "radio"], ["MCDU", "mcdu"], ["ЗАПАСН.", "altp"]], [["ПАУЗА", "pause"]]]]]
 	for bl in blocks:
 		var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 5); vb.position = bl[0]; rows.add_child(vb)
 		for rw in bl[1]:
@@ -581,6 +582,7 @@ func _labels(s: Dictionary, c: Dictionary):
 	btn["fl-"].text = "ЗАКР −\n(%s)" % str(s.flapName)
 	btn["k_gear"].text = "ШАССИ\n" + ("▼" if gr > 0.98 else ("▲" if gr < 0.02 else "…")); btn["k_fl-"].text = "ЗАКР −\n(%s)" % str(s.flapName)
 	btn["warp"].text = "×%d" % int(c.warp); btn["c_warp"].text = "×%d" % int(c.warp)
+	if btn.has("mcdu"): btn["mcdu"].text = "MCDU\n" + str(get_parent().world.ckp.mcdu_page)
 	btn["abrk"].text = "АВТОТОРМ\n" + ["—", "1", "2", "MAX"][clampi(int(c.get("abrk", 0)), 0, 3)]
 	btn["view"].text = "ВИД:\n" + ["СНАРУЖИ", "КАБИНА", "БАШНЯ", "КРЫЛО", "ХВОСТ", "ШАССИ", "СЗАДИ", "СПЕРЕДИ"][get_parent().world.cam_mode]
 	_mark("nav", c.get("nav", true)); _mark("taxi", c.get("taxiAuto", false)); _ap_update(s, c)
