@@ -28,7 +28,7 @@ Original model display surfaces are bound to live simulator views:
 - Captain and first-officer PFDs.
 - Captain and first-officer navigation displays.
 - Upper and lower ECAM displays.
-- Standby instrument, elapsed flight-time clock and captain/FO MCDUs.
+- Standby instrument with physical barometric increase/decrease/reset buttons, elapsed flight-time clock with a physical start/stop chronograph button, and captain/FO MCDUs.
 
 The lower ECAM includes ENG, FUEL, WHEEL and F/CTL pages, plus status pages for the simplified HYD/ELEC/APU state. Fuel shows total and left/right tank quantities and crossfeed state. The MCDUs show a read-only route/FCU summary; they are not a full editable FMGS.
 
