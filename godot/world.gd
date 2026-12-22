@@ -1401,6 +1401,20 @@ func svc_toggle(k: String) -> void:
 		if k == "jet": svc_goal["stairs"] = 0.0
 		elif k == "stairs": svc_goal["jet"] = 0.0
 	svc_goal[k] = target
+# Движение служебной машины по плавному маршруту с поворотом по касательной.
+# Координаты маршрута заданы в локальном пространстве стоянки самолёта.
+func _drive_ground_vehicle(vehicle: Node3D, start: Vector3, finish: Vector3, progress: float, bend: Vector3) -> void:
+	var t := clampf(progress, 0.0, 1.0)
+	var u := 1.0 - t
+	var c1 := start + bend
+	var c2 := finish + bend
+	var pos := start * (u * u * u) + c1 * (3.0 * u * u * t) + c2 * (3.0 * u * t * t) + finish * (t * t * t)
+	var tangent := (c1 - start) * (3.0 * u * u) + (c2 - c1) * (6.0 * u * t) + (finish - c2) * (3.0 * t * t)
+	vehicle.position = pos
+	if tangent.length_squared() > 0.0025:
+		var wanted_yaw := atan2(tangent.x, tangent.z)
+		vehicle.rotation.y = lerp_angle(vehicle.rotation.y, wanted_yaw, 0.18)
+
 func svc_tick(dt: float) -> void:
 	if board == null or not svc_manual: return
 	board.visible = cam_mode != 1
@@ -1415,18 +1429,24 @@ func svc_tick(dt: float) -> void:
 	var br: Node3D = bd.bridge; br.position = Vector3((base_x + ex) * 0.5, 0, zd)
 	for ch in br.get_children():
 		if ch is MeshInstance3D and ch.mesh is BoxMesh: (ch.mesh as BoxMesh).size.x = ex - base_x
-	(bd.fuel as Node3D).position.x = lerpf(34.0, 0.0, ease(float(svc.fuel), 0.7)); (bd.fuel as Node3D).visible = float(svc.fuel) > 0.01
-	(bd.cat as Node3D).position.x = lerpf(-20.0, 0.0, ease(float(svc.cat), 0.7)); (bd.cat as Node3D).visible = float(svc.cat) > 0.01
+	var fuel_vehicle: Node3D = bd.fuel
+	var fuel_p := ease(float(svc.fuel), 0.7)
+	fuel_vehicle.visible = float(svc.fuel) > 0.01
+	_drive_ground_vehicle(fuel_vehicle, Vector3(34.0, 0.0, -L * 0.03), Vector3(0.0, 0.0, -L * 0.03), fuel_p, Vector3(-3.0, 0.0, -12.0))
+	var catering_vehicle: Node3D = bd.cat
+	var cat_p := ease(float(svc.cat), 0.7)
+	catering_vehicle.visible = float(svc.cat) > 0.01
+	_drive_ground_vehicle(catering_vehicle, Vector3(-20.0, 0.0, L * 0.30), Vector3(0.0, 0.0, L * 0.30), cat_p, Vector3(5.0, 0.0, -8.0))
 	var gpu: Node3D = bd.gpu; var ge := ease(float(svc.gpu), 0.7)
 	gpu.visible = float(svc.gpu) > 0.01
-	gpu.position = Vector3(lerpf(-28.0, -12.0, ge), 0.0, -L * 0.18)
+	_drive_ground_vehicle(gpu, Vector3(-28.0, 0.0, -L * 0.18), Vector3(-12.0, 0.0, -L * 0.18), ge, Vector3(4.0, 0.0, -7.0))
 	(bd.plat as MeshInstance3D).position.y = gs + lerpf(1.4, 3.1, clampf((float(svc.cat) - 0.6) / 0.4, 0.0, 1.0))
 	var stair: Node3D = bd.stairs; var sk := ease(float(svc.stairs), 0.7)
 	stair.visible = float(svc.stairs) > 0.01
-	stair.position = Vector3(lerpf(-20.0, -8.5, sk), 0.0, zd)
+	_drive_ground_vehicle(stair, Vector3(-20.0, 0.0, zd - 8.0), Vector3(-8.5, 0.0, zd), sk, Vector3(3.0, 0.0, 4.0))
 	var tug: Node3D = bd.tug; var k := ease(float(svc.tug), 0.7)
 	tug.visible = float(svc.tug) > 0.01
-	tug.position = Vector3(lerpf(-16.0, 0.0, minf(k * 1.3, 1.0)), 0, -L * 0.5 - lerpf(16.0, 5.2, k)); tug.rotation.y = lerpf(0.5, 0.0, minf(k * 1.3, 1.0))
+	_drive_ground_vehicle(tug, Vector3(-16.0, 0.0, -L * 0.5 - 16.0), Vector3(0.0, 0.0, -L * 0.5 - 5.2), minf(k * 1.3, 1.0), Vector3(5.0, 0.0, 7.0))
 	(bd.beacon as MeshInstance3D).visible = float(svc.tug) > 0.5 and fmod(Time.get_ticks_msec() / 333.0, 1.0) < 0.5
 
 func board_tick(on: bool, bt: float):
@@ -1440,7 +1460,7 @@ func board_tick(on: bool, bt: float):
 	var gpu: Node3D = bd.gpu
 	var gpu_progress := clampf((t - 1.0) / 2.5, 0.0, 1.0)
 	gpu.visible = t < 9.0
-	gpu.position = Vector3(lerpf(-28.0, -12.0, gpu_progress), 0.0, -board_L * 0.18)
+	_drive_ground_vehicle(gpu, Vector3(-28.0, 0.0, -board_L * 0.18), Vector3(-12.0, 0.0, -board_L * 0.18), gpu_progress, Vector3(4.0, 0.0, -7.0))
 	var L := board_L; var gs := gnd; var zd := -L * 0.30; var fl := -0.05
 	var door_x := -2.55; var base_x := -8.5
 	# телетрап: тоннель между терминалом и дверью, отъезжает после посадки
@@ -1476,8 +1496,7 @@ func board_tick(on: bool, bt: float):
 	# буксировщик подъезжает к носу
 	var tug: Node3D = bd.tug
 	var k := clampf((t - 10.4) / 2.6, 0.0, 1.0)
-	tug.position = Vector3(lerpf(-16.0, 0.0, minf(k * 1.3, 1.0)), 0, -L * 0.5 - lerpf(16.0, 5.2, k))
-	tug.rotation.y = lerpf(0.5, 0.0, minf(k * 1.3, 1.0))
+	_drive_ground_vehicle(tug, Vector3(-16.0, 0.0, -L * 0.5 - 16.0), Vector3(0.0, 0.0, -L * 0.5 - 5.2), minf(k * 1.3, 1.0), Vector3(5.0, 0.0, 7.0))
 	# маяк мигает после закрытия дверей
 	(bd.beacon as MeshInstance3D).visible = t > 9.5 and fmod(t * 3.0, 1.0) < 0.5
 
