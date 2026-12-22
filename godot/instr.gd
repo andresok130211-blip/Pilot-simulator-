@@ -665,7 +665,7 @@ func _mcdu(sz: Vector2i) -> void:
 		"DATA":
 			rows = [
 				"BARO QNH %.0f HPA" % qnh,
-				"DEP METAR QNH %.0f HPA" % metar_qnh,
+				"DEP WX QNH %.0f HPA" % metar_qnh,
 				"DEP WIND %03d DEG" % wind_dir,
 				"WIND SPD %d" % wind_speed,
 				"DEP VIS  %.1f KM" % visibility_km,
