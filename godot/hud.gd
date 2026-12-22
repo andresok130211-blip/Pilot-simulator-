@@ -432,6 +432,17 @@ func _ready():
 		if d[1] in ["warp", "altp", "mcdu", "checklist"]: btn["c_" + d[1]] = kb
 		if d[1] in ["ck:other", "ck:seat", "ck:zoom", "altp", "ck:fwd"]: kb.visible = false
 		ckbar.add_child(kb)
+	# Быстрая панель кабины прижимается к правому краю с учётом только видимых кнопок.
+	var quickbar_width := 0.0
+	var quickbar_visible_count := 0
+	for child in ckbar.get_children():
+		var quick_button := child as Control
+		if quick_button.visible:
+			quickbar_width += quick_button.custom_minimum_size.x
+			quickbar_visible_count += 1
+	if quickbar_visible_count > 1:
+		quickbar_width += float(quickbar_visible_count - 1) * 4.0
+	ckbar.position = Vector2(maxf(8.0, get_viewport().get_visible_rect().size.x - quickbar_width - 8.0), 4.0)
 	_build_lightp()
 	ctlbar = HBoxContainer.new(); ctlbar.add_theme_constant_override("separation", 4); ctlbar.position = Vector2(274, 584); ctlbar.visible = false; add_child(ctlbar)
 	for d in [["АВТО-\nПИЛОТ", "ap"], ["АВТО-\nТЯГА", "at"], ["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"], ["СТОЯН.\nТОРМОЗ", "brake"], ["ВЫС ▲", "altu"], ["ВЫС ▼", "altd"], ["ПОСАДКА", "appr"], ["НАВ", "nav"]]:
