@@ -428,7 +428,7 @@ func _ready():
 	ckbar = HBoxContainer.new(); ckbar.add_theme_constant_override("separation", 4); ckbar.position = Vector2(1000, 4); ckbar.visible = false; add_child(ckbar)
 	for d in [["СБРОС\nГОЛОВЫ", "ck:fwd"], ["ДРУГОЙ\nПИЛОТ", "ck:other"], ["МЕСТО\nКАП/2П", "ck:seat"], ["ЗУМ", "ck:zoom"], ["MCDU", "mcdu"], ["ЧЕК", "checklist"], ["×1", "warp"], ["ЗАПАСН.", "altp"], ["ВИД", "view"], ["ПАУЗА", "pause"]]:
 		var kb := _button(d[0], d[1], 86); kb.add_theme_font_size_override("font_size", 13)
-		if d[1] == "warp" or d[1] == "altp": btn["c_" + d[1]] = kb
+		if d[1] in ["warp", "altp", "mcdu", "checklist"]: btn["c_" + d[1]] = kb
 		if d[1] in ["ck:other", "ck:seat", "ck:zoom", "altp", "ck:fwd"]: kb.visible = false
 		ckbar.add_child(kb)
 	_build_lightp()
@@ -724,6 +724,12 @@ func _labels(s: Dictionary, c: Dictionary):
 	btn["k_gear"].text = "ШАССИ\n" + ("▼" if gr > 0.98 else ("▲" if gr < 0.02 else "…")); btn["k_fl-"].text = "ЗАКР −\n(%s)" % str(s.flapName)
 	btn["warp"].text = "×%d" % int(c.warp); btn["c_warp"].text = "×%d" % int(c.warp)
 	if btn.has("mcdu"): btn["mcdu"].text = "MCDU\n" + str(get_parent().world.ckp.mcdu_page)
+	if btn.has("c_mcdu"): btn["c_mcdu"].text = "MCDU\n" + str(get_parent().world.ckp.mcdu_page)
+	var checklist_done := 0
+	for state in checklist_state.values():
+		if bool(state): checklist_done += 1
+	if btn.has("checklist"): btn["checklist"].text = "ЧЕК %d/20" % checklist_done
+	if btn.has("c_checklist"): btn["c_checklist"].text = "ЧЕК\n%d/20" % checklist_done
 	btn["abrk"].text = "АВТОТОРМ\n" + ["—", "1", "2", "MAX"][clampi(int(c.get("abrk", 0)), 0, 3)]
 	btn["view"].text = "ВИД:\n" + ["СНАРУЖИ", "КАБИНА", "БАШНЯ", "КРЫЛО", "ХВОСТ", "ШАССИ", "СЗАДИ", "СПЕРЕДИ"][get_parent().world.cam_mode]
 	_mark("nav", c.get("nav", true)); _mark("taxi", c.get("taxiAuto", false)); _ap_update(s, c)
