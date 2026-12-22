@@ -1725,7 +1725,9 @@ func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, 
 	var stand_x := stand_start if stand_start >= x0 else x0 + 40.0
 	while stand_x < x1 - 25.0:
 		# Осевая линия въезда, стоп-линия и контур безопасной зоны стоянки.
-		_quad(st, stand_x - 0.18, stand_x + 0.18, z0 + 16.0, z0 + 92.0, 0.36, yellow)
+		# Въезд на стоянку плавно отходит от параллельной рулёжной линии.
+		var stand_path := _bezier_points(Vector2(stand_x - 18.0, z1 - 0.82), Vector2(stand_x - 5.0, z1 - 0.82), Vector2(stand_x, z0 + 48.0), Vector2(stand_x, z0 + 16.0), 16)
+		_line_strip(st, stand_path, 0.36, 0.36, yellow)
 		_quad(st, stand_x - 10.0, stand_x + 10.0, z0 + 80.0, z0 + 80.35, 0.37, white)
 		_quad(st, stand_x - 22.0, stand_x - 21.7, z0 + 38.0, z0 + 80.0, 0.35, white)
 		_quad(st, stand_x + 21.7, stand_x + 22.0, z0 + 38.0, z0 + 80.0, 0.35, white)
