@@ -166,7 +166,8 @@ func _airport_ops_tick(t: float) -> void:
 	for op in airport_ops:
 		var n: Node3D = op.get("n")
 		var service: Node3D = op.get("service")
-		if not is_instance_valid(n) or not is_instance_valid(service): continue
+		# Самолёт продолжает цикл даже если модель обслуживания не создалась.
+		if not is_instance_valid(n): continue
 		var home: Vector3 = op.get("home")
 		var len: float = float(op.get("len", 2800.0))
 		var taxi_z: float = float(op.get("taxi_z", 106.0))
@@ -213,7 +214,7 @@ func _airport_ops_tick(t: float) -> void:
 			p = Vector3(lerpf(cx, home.x, k), 3.0, lerpf(taxi_z, gate_z, k)); yaw = 0.0
 		n.position = p
 		n.rotation.y = lerp_angle(n.rotation.y, yaw, 0.18)
-		service.visible = parked
+		if is_instance_valid(service): service.visible = parked
 func set_quality(q: int) -> void:
 	quality = q
 	for n in get_tree().get_nodes_in_group("traffic"): (n as Node3D).visible = q >= 2
