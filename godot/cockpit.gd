@@ -595,6 +595,48 @@ func _bind_lever_node(m: Node3D, pat: String, act: String, label: String, axis: 
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.shaded = false; l.position = b.get_center() + Vector3(0, 0.03, 0); l.render_priority = 5
 	m.add_child(l)
 
+# Group original mesh parts of one physical lever under a shared pivot.
+func _bind_lever_group(m: Node3D, patterns: Array, act: String, label: String, axis: Vector3) -> void:
+	var selected: Array[MeshInstance3D] = []
+	var bounds := AABB()
+	var first := true
+	for pattern in patterns:
+		var mi := m.find_child(str(pattern), true, false) as MeshInstance3D
+		if mi == null or mi.is_queued_for_deletion() or mi.has_meta("bound"):
+			continue
+		var part_bounds: AABB = _lt(mi, m) * mi.get_aabb()
+		bounds = part_bounds if first else bounds.merge(part_bounds)
+		first = false
+		selected.append(mi)
+	if selected.is_empty():
+		push_warning("A320neo cockpit control not found: " + ", ".join(patterns))
+		return
+	var pivot := Node3D.new()
+	m.add_child(pivot)
+	pivot.position = bounds.get_center()
+	for mi in selected:
+		mi.set_meta("bound", true)
+		mi.reparent(pivot, true)
+	var half := bounds.size * 0.5 + Vector3.ONE * 0.008
+	var hit := Vector3(maxf(half.x, 0.018), maxf(half.y, 0.018), maxf(half.z, 0.018))
+	var item := _item(pivot, "mlever", act, hit, Vector3.ZERO)
+	item["b0"] = pivot.transform.basis
+	item["ang"] = 0.0
+	item["axis"] = axis.normalized()
+	var caption := Label3D.new()
+	caption.text = label
+	caption.font_size = 34
+	caption.pixel_size = 0.000065
+	caption.modulate = Color(1.0, 0.95, 0.6)
+	caption.outline_size = 9
+	caption.outline_modulate = Color(0, 0, 0, 0.95)
+	caption.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	caption.no_depth_test = true
+	caption.shaded = false
+	caption.position = Vector3(0, half.y + 0.012, 0)
+	caption.render_priority = 5
+	m.add_child(caption)
+
 func _build_glb() -> void:
 	# A320neo cockpit is shared by A320 and A321 variants.
 	if is_a320neo:
@@ -654,6 +696,11 @@ func _build_a320neo() -> void:
 	# Source cockpit faces -X; rotate it so the captain's seat is on the left in the game view.
 	var orient := Basis.from_euler(Vector3(0.0, deg_to_rad(-90.0), 0.0))
 	m.transform = Transform3D(orient, Vector3(-SEAT_X, EYE_Y, 0.0) - orient * geye)
+	# Bind the original GLB landing gear, flap and parking brake controls.
+	# FlapsLever and FlapsLever_low are two mesh parts of the same physical lever.
+	_bind_lever_group(m, ["gear_lever"], "gear", "ШАССИ", Vector3(0, 0, 1))
+	_bind_lever_group(m, ["FlapsLever", "FlapsLever_low"], "fl", "ЗАКРЫЛКИ", Vector3(0, 0, 1))
+	_bind_lever_group(m, ["ParkBrk"], "brake", "СТОЯНОЧНЫЙ ТОРМОЗ", Vector3(0, 0, 1))
 	# Six original Airbus displays are driven by the simulator's existing live instruments.
 	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(312, 256), false, false, true)
 	_bind_model_display(m, "ND.screen", "nd", Vector2i(312, 256), false, false, true)
