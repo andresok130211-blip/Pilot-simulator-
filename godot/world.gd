@@ -2176,14 +2176,15 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 			var stairs_model := _ground_model(service, "airstairs-truck-de0f4b", Vector3(17.0, 0.0, -15.0), 0.0, 5.2)
 			if stairs_model == null:
 				_veh_stairs(service, Vector3(17.0, 0.0, -15.0), 0.0)
-			if i == 0:
-				_ground_model(service, "belt-loader-3d84fd", Vector3(10.0, 0.0, 25.0), 0.0, 6.0)
-				_ground_model(service, "ground-power-unit-326361", Vector3(-10.0, 0.0, 26.0), 0.0, 2.5)
-				_ground_model(service, "pushback-tug-8eab46", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
-				if airport_ops.size() < 3:
-					airport_ops.append({"n": ac, "service": service, "home": Vector3(gx, 3.0, 232.0 + dz), "len": len, "taxi_z": 196.0 if big else 106.0, "gate_z": 232.0 + dz, "offset": float(airport_ops.size()) * 67.0})
-			elif i == 2:
-				_ground_model(service, "towbarless-pushback-tug-989602", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
+		if i == 0:
+			_ground_model(service, "belt-loader-3d84fd", Vector3(10.0, 0.0, 25.0), 0.0, 6.0)
+			_ground_model(service, "ground-power-unit-326361", Vector3(-10.0, 0.0, 26.0), 0.0, 2.5)
+			_ground_model(service, "pushback-tug-8eab46", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
+		if i == 2:
+			_ground_model(service, "towbarless-pushback-tug-989602", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
+		if i == 0 or i == 2:
+			if airport_ops.size() < 6:
+				airport_ops.append({"n": ac, "service": service, "home": Vector3(gx, 3.0, 232.0 + dz), "len": len, "taxi_z": 196.0 if big else 106.0, "gate_z": 232.0 + dz, "offset": float(airport_ops.size()) * 120.0})
 	# Движение транспорта по отдельной служебной полосе позади стоянок.
 	# Маршруты ограничены перроном и не пересекают ВПП или места стоянки самолётов.
 	if tlen > 75.0:
