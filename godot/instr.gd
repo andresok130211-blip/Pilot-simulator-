@@ -676,8 +676,10 @@ func _mcdu(sz: Vector2i) -> void:
 		_:
 			mcdu_page = "F-PLN"
 			rows = ["FROM     " + str(from_ap.get("id", "----")), "TO       " + str(to_ap.get("id", "----"))]
+	var row_gap := minf(22.0, (h - 82.0) / float(maxi(rows.size() - 1, 1)))
+	var row_font := 11 if rows.size() <= 8 else 10
 	for row_index in range(rows.size()):
-		_t(Vector2(10, 42 + float(row_index) * 22.0), rows[row_index], 11, Color(0.55, 1.0, 0.68))
+		_t(Vector2(10, 39 + float(row_index) * row_gap), rows[row_index], row_font, Color(0.55, 1.0, 0.68))
 	var alerts: Array = s.get("alerts", [])
 	if not alerts.is_empty():
 		_t(Vector2(10, h - 10), "ALERT " + str(alerts[0]).substr(0, 22), 10, Color(1.0, 0.3, 0.2))
