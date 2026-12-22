@@ -369,7 +369,8 @@ func _radar(c: Vector2, R: float):
 		var gx := g * R / 3.2; var hl := sqrt(maxf(R * R - gx * gx, 0.0)) - 1.0
 		draw_line(c + Vector2(gx, -hl), c + Vector2(gx, hl), gcol, 1.0); draw_line(c + Vector2(-hl, gx), c + Vector2(hl, gx), gcol, 1.0)
 	draw_line(c, c + Vector2(0, -R).rotated(sweep), Color(0.5, 1, 0.6, 0.5), 2.0)
-	var k := R / rng; var psi := float(s.psi); var cs := cos(psi); var sn := sin(psi)
+	var k := R / rng; var psi := float(s.psi) if not (kind == "nd" and nd_mode == 2) else 0.0
+	var cs := cos(psi); var sn := sin(psi)
 	var px := float(s.x); var pz := float(s.y)
 	var a := _rp(c, k, 0.0, 0.0, px, pz, cs, sn); var b := _rp(c, k, float(s.D), 0.0, px, pz, cs, sn)
 	# осадки: эхо у аэропортов вылета и назначения (по метео рейса)
@@ -458,10 +459,10 @@ func _standby(sz: Vector2i) -> void:
 	var roll := float(s.get("phi", 0.0))
 	draw_circle(Vector2(cx, cy), radius, Color(0.08, 0.12, 0.16))
 	draw_arc(Vector2(cx, cy), radius, 0.0, TAU, 48, Color(0.82, 0.9, 0.95), 2.0)
-	var horizon_a := Vector2(cx - radius, cy + pitch_px).rotated(-roll)
-	var horizon_b := Vector2(cx + radius, cy + pitch_px).rotated(-roll)
-	horizon_a += Vector2(cx, cy)
-	horizon_b += Vector2(cx, cy)
+	var horizon_center := Vector2(cx, cy + pitch_px)
+	var horizon_span := Vector2(radius, 0).rotated(-roll)
+	var horizon_a := horizon_center - horizon_span
+	var horizon_b := horizon_center + horizon_span
 	draw_line(horizon_a, horizon_b, Color(0.95, 0.86, 0.55), 2.0)
 	draw_line(Vector2(cx - 16, cy), Vector2(cx - 5, cy), Color(1.0, 0.82, 0.2), 3.0)
 	draw_line(Vector2(cx + 5, cy), Vector2(cx + 16, cy), Color(1.0, 0.82, 0.2), 3.0)
