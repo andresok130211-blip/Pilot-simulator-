@@ -2201,8 +2201,16 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		else:
 			_ground_baggage_carts(baggage, 3)
 		movers.append({"n": baggage, "x0": lane_x0, "x1": lane_x1, "z": lane_z + 10.0, "v": 4.0, "ph": 19.0 + float(n.get_instance_id() % 23), "r": 3.5, "side": 1.0})
-		_ground_model(n, "follow-me-car-b3c6a5", Vector3(lane_x0 - 8.0, 0.0, lane_z + 16.0), 0.0, 4.4)
-		_ground_model(n, "de-icing-truck-36f09e", Vector3(lane_x1 + 8.0, 0.0, lane_z + 16.0), 0.0, 8.0)
+		# Follow-me и противообледенительная машины тоже работают по служебным полосам,
+		# а не остаются неподвижными декорациями.
+		var follow_pos := Vector3(lane_x0, 0.0, lane_z + 22.0)
+		var follow_car: Node3D = _ground_model(n, "follow-me-car-b3c6a5", follow_pos, 0.0, 4.4)
+		if follow_car != null:
+			movers.append({"n": follow_car, "x0": lane_x0, "x1": lane_x1, "z": lane_z + 22.0, "v": 6.2, "ph": 11.0 + float(n.get_instance_id() % 17), "r": 3.0, "side": -1.0})
+		var deice_pos := Vector3(lane_x1, 0.0, lane_z + 32.0)
+		var deice_truck: Node3D = _ground_model(n, "de-icing-truck-36f09e", deice_pos, 0.0, 8.0)
+		if deice_truck != null:
+			movers.append({"n": deice_truck, "x0": lane_x0, "x1": lane_x1, "z": lane_z + 32.0, "v": 4.6, "ph": 29.0 + float(n.get_instance_id() % 13), "r": 5.0, "side": 1.0})
 		# Пожарная машина дежурит на отдельной площадке за служебной полосой.
 		var fire_x := (lane_x0 + lane_x1) * 0.5
 		_ground_model(n, "airport-crash-tender-2422ba", Vector3(fire_x, 0.0, lane_z + 29.0), PI * 0.5, 8.5)
