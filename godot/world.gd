@@ -1801,7 +1801,7 @@ func _airport_mesh(len: float) -> ArrayMesh:
 		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
 			var cx_big: float = len * f + 15.0
-			_quad(st, cx_big - 15.0, cx_big + 15.0, 22.5, tz, 0.30, tw)
+			# Покрытие и осевая линия съезда строятся кривой в _taxiway_connector().
 			_taxiway_connector(st, cx_big, 22.5, tz, 30.0)
 		_quad(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 15, tz2 + 15, 0.30, tw)
 		for f in [0.2, 0.45, 0.7]:
@@ -1819,7 +1819,7 @@ func _airport_mesh(len: float) -> ArrayMesh:
 		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.06, 0.5, 0.93]:
 			var cx_small: float = len * f + 9.0
-			_quad(st, cx_small - 12.0, cx_small + 12.0, 22.5, tz, 0.30, tw)
+			# Не перекрываем скруглённый съезд прямоугольной плитой.
 			_taxiway_connector(st, cx_small, 22.5, tz, 24.0)
 		_apron_detail(st, len * 0.28, len * 0.62, tz + 12, 235, len * 0.30 + 40.0)
 		_quad(st, len * 0.45 - 12, len * 0.45 + 12, tz + 12, gz, 0.33, tw)
