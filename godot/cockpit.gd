@@ -747,8 +747,8 @@ func _build_a320neo() -> void:
 	_bind_lever_group(m, ["SpdBrk"], "spoiler", "ВОЗДУШНЫЙ ТОРМОЗ", Vector3(0, 0, 1))
 	_bind_lever_group(m, ["rev_l"], "rev", "РЕВЕРС", Vector3(0, 0, 1))
 	_bind_lever_group(m, ["rev_r"], "rev", "РЕВЕРС", Vector3(0, 0, 1))
-	_bind_a320neo_button(m, "fd1", "fd")
-	_bind_a320neo_button(m, "fd2", "fd")
+	_bind_a320neo_button(m, "fd1", "fd", "fd1_led")
+	_bind_a320neo_button(m, "fd2", "fd", "fd2_led")
 	# FCU: AP1/AP2, auto-thrust, approach and physical speed/heading/altitude selectors.
 	_bind_a320neo_button(m, "ap1", "ap", "ap1_led")
 	_bind_a320neo_button(m, "ap2", "ap", "ap2_led")
@@ -765,22 +765,20 @@ func _build_a320neo() -> void:
 	_bind_a320neo_button(m, "nd_mode_fo", "ndmode")
 	_bind_a320neo_button(m, "nd_range_fo", "ndrange")
 	# ECAM lower-display page buttons select data pages supported by this sim.
-	_bind_a320neo_button(m, "ecam_eng", "ecam:ENG")
-	_bind_a320neo_button(m, "ecam_fuel", "ecam:FUEL")
-	_bind_a320neo_button(m, "ecam_wheel", "ecam:WHEEL")
-	_bind_a320neo_button(m, "ecam_fctl", "ecam:F/CTL")
-	_bind_a320neo_button(m, "ecam_sts", "ecam:STS")
+	_bind_a320neo_button(m, "ecam_eng", "ecam:ENG", "ecam_eng_led")
+	_bind_a320neo_button(m, "ecam_fuel", "ecam:FUEL", "ecam_fuel_led")
+	_bind_a320neo_button(m, "ecam_wheel", "ecam:WHEEL", "ecam_wheel_led")
+	_bind_a320neo_button(m, "ecam_fctl", "ecam:F/CTL", "ecam_fctl_led")
+	_bind_a320neo_button(m, "ecam_sts", "ecam:STS", "ecam_sts_led")
 	_bind_a320neo_button(m, "ecam_all", "ecam:ALL")
-	_bind_a320neo_button(m, "ecam_clr_l", "ecam:STS")
-	_bind_a320neo_button(m, "ecam_clr_r", "ecam:STS")
 	# Unsupported subsystem pages explicitly display that their systems are not modelled.
-	_bind_a320neo_button(m, "ecam_bleed", "ecam:BLEED")
-	_bind_a320neo_button(m, "ecam_press", "ecam:PRESS")
-	_bind_a320neo_button(m, "ecam_elec", "ecam:ELEC")
-	_bind_a320neo_button(m, "ecam_hyd", "ecam:HYD")
-	_bind_a320neo_button(m, "ecam_apu", "ecam:APU")
-	_bind_a320neo_button(m, "ecam_cond", "ecam:COND")
-	_bind_a320neo_button(m, "ecam_door", "ecam:DOOR")
+	_bind_a320neo_button(m, "ecam_bleed", "ecam:BLEED", "ecam_bleed_led")
+	_bind_a320neo_button(m, "ecam_press", "ecam:PRESS", "ecam_press_led")
+	_bind_a320neo_button(m, "ecam_elec", "ecam:ELEC", "ecam_elec_led")
+	_bind_a320neo_button(m, "ecam_hyd", "ecam:HYD", "ecam_hyd_led")
+	_bind_a320neo_button(m, "ecam_apu", "ecam:APU", "ecam_apu_led")
+	_bind_a320neo_button(m, "ecam_cond", "ecam:COND", "ecam_cond_led")
+	_bind_a320neo_button(m, "ecam_door", "ecam:DOOR", "ecam_door_led")
 	_bind_node(m, "vs-sel", "knob", "", ["vs-", "vs+"])
 	# QNH selectors are shared with the standby altimeter setting in this simplified sim.
 	_bind_node(m, "qnh_cpt_knb", "knob", "", ["qnh-", "qnh+"])
@@ -1699,6 +1697,10 @@ func _mcp(s: Dictionary, c: Dictionary) -> void:
 
 func _select_ecam_page(page: String) -> void:
 	ecam_page = page
+	for item in items:
+		var action := str(item.get("act", ""))
+		if action.begins_with("ecam:"):
+			item["on"] = action == "ecam:" + page
 	if scr.has("ecam"):
 		var lower := scr["ecam"].ins as Control
 		if is_instance_valid(lower):
