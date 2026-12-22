@@ -928,9 +928,9 @@ func _movers_tick(t: float) -> void:
 		else:
 			d -= route_len
 			if d < arc_len:
-				var angle := -side * PI * 0.5 + side * d / radius
-				pos = Vector3(x1 + radius * cos(angle), n.position.y, lane_z + side * radius + radius * sin(angle))
-				tangent = Vector3(-side * sin(angle), 0.0, side * cos(angle))
+				var right_turn_angle := -side * PI * 0.5 + side * d / radius
+				pos = Vector3(x1 + radius * cos(right_turn_angle), n.position.y, lane_z + side * radius + radius * sin(right_turn_angle))
+				tangent = Vector3(-side * sin(right_turn_angle), 0.0, side * cos(right_turn_angle))
 			else:
 				d -= arc_len
 				if d < route_len:
@@ -938,9 +938,9 @@ func _movers_tick(t: float) -> void:
 					tangent = Vector3(-1.0, 0.0, 0.0)
 				else:
 					d -= route_len
-					var angle := side * PI * 0.5 + side * d / radius
-					pos = Vector3(x0 + radius * cos(angle), n.position.y, lane_z + side * radius + radius * sin(angle))
-					tangent = Vector3(-side * sin(angle), 0.0, side * cos(angle))
+					var left_turn_angle := side * PI * 0.5 + side * d / radius
+					pos = Vector3(x0 + radius * cos(left_turn_angle), n.position.y, lane_z + side * radius + radius * sin(left_turn_angle))
+					tangent = Vector3(-side * sin(left_turn_angle), 0.0, side * cos(left_turn_angle))
 		var target_yaw := atan2(tangent.x, tangent.z)
 		var steer_angle := clampf(wrapf(target_yaw - n.rotation.y, -PI, PI), -0.48, 0.48)
 		n.position = pos
