@@ -7,6 +7,7 @@ var kind := ""      # экран кабины: pfd / nd / eng / sys / stby / mcd
 var nd_mode := 0
 var nd_filters := {"cstr": true, "wpt": true, "ils": false, "vor": false}
 var ecam_page := "STS"
+var mcdu_page := "F-PLN"
 var airbus := false  # Airbus использует отдельную компоновку PFD/ECAM
 var chrono_seconds := 0.0
 var panel := false   # отрисовка приборной панели в текстуру 3D-кабины
@@ -598,29 +599,77 @@ func _mcdu(sz: Vector2i) -> void:
 	var to_ap: Dictionary = s.get("rw1", {})
 	var c: Dictionary = s.get("c", {})
 	var wx: Dictionary = s.get("wx", {})
-	var actual_qnh := float(wx.get("qnh", 1013.25))
-	var selected_qnh := actual_qnh if c.get("qnh", null) == null else float(c.qnh)
+	var engines: Array = s.get("eng", [0.0, 0.0])
+	var warnings: Array = s.get("warnings", [])
+	var qnh := float(wx.get("qnh", 1013.25))
+	var wind_dir := int(round(float(wx.get("dir", 0.0))) % 360)
+	var wind_speed := int(round(float(wx.get("spd", 0.0))))
+	var distance_m := maxf(0.0, float(s.get("dist", 0.0)))
+	var ground_speed := maxf(0.0, float(s.get("v", 0.0)))
+	var ete_seconds := distance_m / ground_speed if ground_speed > 1.0 else -1.0
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.025, 0.018))
 	draw_rect(Rect2(3, 3, w - 6, h - 6), Color(0.08, 0.16, 0.12), false, 1.0)
-	_t(Vector2(10, 17), "MCDU     F-PLN", 13, Color(0.55, 1.0, 0.65))
+	_t(Vector2(10, 17), "MCDU     " + mcdu_page, 13, Color(0.55, 1.0, 0.65))
 	draw_line(Vector2(8, 23), Vector2(w - 8, 23), Color(0.25, 0.5, 0.35), 1.0)
-	var rows := [
-		"FROM     " + str(from_ap.get("id", "----")),
-		"TO       " + str(to_ap.get("id", "----")),
-		"DIST     %d KM" % int(maxf(0.0, float(s.get("dist", 0.0))) / 1000.0),
-		"HDG      %03d" % int(round(float(c.get("hdgSel", s.get("hdg", 0.0))) if c.get("hdgSel") != null else float(s.get("hdg", 0.0)))),
-		"SPD      %s KM/H" % (str(int(round(float(c.get("spdSel", 0.0)) * 3.6))) if c.get("spdSel") != null else "MAN"),
-		"ALT      %d M" % int(round(float(c.get("apAlt", 0.0)))),
-		"V/S      %+d M/MIN" % int(round(float(c.get("vsSel", 0.0)) * 0.3048 if bool(c.get("vsHold", false)) else float(s.get("vs", 0.0)) * 60.0)),
-		"FLAPS    " + str(s.get("flapName", "0")),
-		"GEAR     " + ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else "UP"),
-		"FUEL     %d KG" % int(float(s.get("fuel", 0.0))),
-		"QNH      " + ("STD" if absf(selected_qnh - 1013.25) < 0.1 else str(int(round(selected_qnh))))
-	]
-	for i in range(rows.size()):
-		_t(Vector2(10, 42 + float(i) * 19.0), str(rows[i]), 11, Color(0.55, 1.0, 0.68))
+	var rows: Array[String] = []
+	match mcdu_page:
+		"F-PLN":
+			rows = [
+				"FROM     " + str(from_ap.get("id", "----")),
+				"TO       " + str(to_ap.get("id", "----")),
+				"DIST     %d KM" % int(distance_m / 1000.0),
+				"ROUTE    DIRECT TO DEST",
+				"HDG      %03d" % int(round(float(s.get("hdg", 0.0)))),
+				"GS       %d KM/H" % int(round(ground_speed * 3.6)),
+				"ALT      %d M" % int(round(float(s.get("alt", 0.0)))),
+				"V/S      %+d M/MIN" % int(round(float(s.get("vs", 0.0)) * 60.0))
+			]
+		"PROG":
+			rows = [
+				"DEST     " + str(to_ap.get("id", "----")),
+				"DIST REM %d KM" % int(distance_m / 1000.0),
+				"GS       %d KM/H" % int(round(ground_speed * 3.6)),
+				"ETE      " + ("--:--" if ete_seconds < 0.0 else "%02d:%02d" % [int(ete_seconds) / 3600, (int(ete_seconds) / 60) % 60]),
+				"TRACK    %03d" % int(round(float(s.get("hdg", 0.0)))),
+				"ALT      %d M" % int(round(float(s.get("alt", 0.0)))),
+				"V/S      %+d M/MIN" % int(round(float(s.get("vs", 0.0)) * 60.0))
+			]
+		"PERF":
+			rows = [
+				"PHASE    " + ("GROUND" if bool(s.get("onGround", false)) else ("AIRBORNE" if bool(s.get("air", false)) else "INACTIVE")),
+				"IAS      %d KM/H" % int(round(float(s.get("ias", 0.0)) * 3.6)),
+				"MACH     %.2f" % float(s.get("mach", 0.0)),
+				"ALT      %d M" % int(round(float(s.get("alt", 0.0)))),
+				"V/S      %+d M/MIN" % int(round(float(s.get("vs", 0.0)) * 60.0)),
+				"FLAPS    " + str(s.get("flapName", "0")),
+				"GEAR     " + ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else ("TRANSIT" if float(s.get("gear", 0.0)) > 0.02 else "UP")),
+				"AP       " + ("ON" if bool(c.get("apOn", false)) else "OFF")
+			]
+		"FUEL":
+			rows = [
+				"FUEL     %d KG" % int(maxf(0.0, float(s.get("fuel", 0.0)))),
+				"ENG 1    " + ("RUN" if engines.size() > 0 and float(engines[0]) > 0.5 else "OFF"),
+				"ENG 2    " + ("RUN" if engines.size() > 1 and float(engines[1]) > 0.5 else "OFF"),
+				"LOW FUEL " + ("CHECK" if warnings.has("lowfuel") or warnings.has("fuel0") else "NO FLAG"),
+				"FLOW     DATA NOT AVAILABLE",
+				"TOTAL    DATA NOT AVAILABLE"
+			]
+		"DATA":
+			rows = [
+				"QNH      %.0f HPA" % qnh,
+				"WIND     %03d DEG" % wind_dir,
+				"WIND SPD %d" % wind_speed,
+				"WX       CURRENT SIM DATA",
+				"ORIGIN   " + str(from_ap.get("id", "----")),
+				"DEST     " + str(to_ap.get("id", "----")),
+				"SIM TIME %02d:%02d" % [int(float(s.get("t", 0.0))) / 3600, (int(float(s.get("t", 0.0))) / 60) % 60]
+			]
+		_:
+			mcdu_page = "F-PLN"
+			rows = ["FROM     " + str(from_ap.get("id", "----")), "TO       " + str(to_ap.get("id", "----"))]
+	for row_index in range(rows.size()):
+		_t(Vector2(10, 42 + float(row_index) * 22.0), rows[row_index], 11, Color(0.55, 1.0, 0.68))
 	var alerts: Array = s.get("alerts", [])
-	var warnings: Array = s.get("warnings", [])
 	if not alerts.is_empty():
 		_t(Vector2(10, h - 10), "ALERT " + str(alerts[0]).substr(0, 22), 10, Color(1.0, 0.3, 0.2))
 	elif not warnings.is_empty():
