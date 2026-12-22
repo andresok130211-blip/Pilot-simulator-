@@ -602,7 +602,8 @@ func _mcdu(sz: Vector2i) -> void:
 	var tanks: Array = s.get("fuelTanks", [0, 0])
 	var warnings: Array = s.get("warnings", [])
 	var metar_qnh := float(wx.get("qnh", 1013.25))
-	var qnh := float(c.get("qnh", metar_qnh))
+	var selected_qnh: Variant = c.get("qnh", null)
+	var qnh := metar_qnh if selected_qnh == null else float(selected_qnh)
 	var wind_dir := int(round(float(wx.get("dir", 0.0))) % 360)
 	var visibility_km := maxf(0.0, float(wx.get("vis", 0.0)) / 1000.0)
 	var wind_speed := int(round(float(wx.get("spd", 0.0))))
@@ -659,15 +660,15 @@ func _mcdu(sz: Vector2i) -> void:
 				"ENG 1    " + ("RUN" if engines.size() > 0 and float(engines[0]) > 0.5 else "OFF"),
 				"ENG 2    " + ("RUN" if engines.size() > 1 and float(engines[1]) > 0.5 else "OFF"),
 				"LOW FUEL " + ("CHECK" if warnings.has("lowfuel") or warnings.has("fuel0") else "NO FLAG"),
-				"FLOW     NOT PROVIDED BY SIM"
+				"FLOW     NOT MODELLED"
 			]
 		"DATA":
 			rows = [
 				"BARO QNH %.0f HPA" % qnh,
-				"METAR QNH %.0f HPA" % metar_qnh,
-				"WIND     %03d DEG" % wind_dir,
+				"DEP METAR QNH %.0f HPA" % metar_qnh,
+				"DEP WIND %03d DEG" % wind_dir,
 				"WIND SPD %d" % wind_speed,
-				"VIS      %.1f KM" % visibility_km,
+				"DEP VIS  %.1f KM" % visibility_km,
 				"ORIGIN   " + str(from_ap.get("id", "----")),
 				"DEST     " + str(to_ap.get("id", "----")),
 				"SIM TIME %02d:%02d" % [int(float(s.get("t", 0.0)) / 3600.0), int(fposmod(float(s.get("t", 0.0)), 3600.0) / 60.0)]
