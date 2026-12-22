@@ -96,7 +96,7 @@ func configure(pid: String) -> void:
 	park_lever = null
 	spd_lever = null
 	is787 = st != "airbus"
-	is_a320neo = pid == "a320"
+	is_a320neo = pid == "a320" or pid == "a321"
 	SEAT_X = 0.55 if is787 or is_a320neo else 0.5625
 	def_pitch = -0.4 if is787 else -0.42
 	gscale = 1.0 if is787 or is_a320neo else 7.5
@@ -596,12 +596,7 @@ func _bind_lever_node(m: Node3D, pat: String, act: String, label: String, axis: 
 	m.add_child(l)
 
 func _build_glb() -> void:
-	# A321: временно полностью убираем незавершённую 3D-кабину.
-	# Полёт, внешняя модель, приборный HUD и управление остаются доступны.
-	if cur_pid == "a321":
-		_lights_in()
-		_hud_root_hint = true
-		return
+	# A320neo cockpit is shared by A320 and A321 variants.
 	if is_a320neo:
 		_build_a320neo()
 		return
