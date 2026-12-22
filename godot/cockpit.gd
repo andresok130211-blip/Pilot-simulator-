@@ -1791,14 +1791,14 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			"gear_unlk": lamp_node.visible = gear_position > 0.02 and gear_position < 0.98
 			"engine_fire_1", "engine_fire_2":
 				var fire_state: Variant = s.get("fire")
-				var engine_index := 0 if str(lamp_data.kind).ends_with("_1") else 1
-				lamp_node.visible = fire_state is Dictionary and int(fire_state.get("side", -1)) == engine_index and not bool(fire_state.get("ext", false))
+				var fire_engine_index := 0 if str(lamp_data.kind).ends_with("_1") else 1
+				lamp_node.visible = fire_state is Dictionary and int(fire_state.get("side", -1)) == fire_engine_index and not bool(fire_state.get("ext", false))
 			"engine_fault_1", "engine_fault_2":
-				var engine_index := 0 if str(lamp_data.kind).ends_with("_1") else 1
+				var fault_engine_index := 0 if str(lamp_data.kind).ends_with("_1") else 1
 				var engine_fault := false
 				for message in s.get("alerts", []):
 					var alert_text := str(message)
-					if alert_text.contains("ДВИГАТЕЛЬ " + str(engine_index + 1)) or alert_text.contains("ОБА ДВИГАТЕЛЯ"):
+					if alert_text.contains("ДВИГАТЕЛЬ " + str(fault_engine_index + 1)) or alert_text.contains("ОБА ДВИГАТЕЛЯ"):
 						engine_fault = true
 				lamp_node.visible = engine_fault
 	if not fcu_lbl.is_empty():
