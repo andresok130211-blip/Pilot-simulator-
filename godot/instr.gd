@@ -629,7 +629,7 @@ func _mcdu(sz: Vector2i) -> void:
 				"DEST     " + str(to_ap.get("id", "----")),
 				"DIST REM %d KM" % int(distance_m / 1000.0),
 				"GS       %d KM/H" % int(round(ground_speed * 3.6)),
-				"ETE      " + ("--:--" if ete_seconds < 0.0 else "%02d:%02d" % [int(ete_seconds) / 3600, (int(ete_seconds) / 60) % 60]),
+				"ETE      " + ("--:--" if ete_seconds < 0.0 else "%02d:%02d" % [int(ete_seconds / 3600.0), int(fposmod(ete_seconds, 3600.0) / 60.0)]),
 				"TRACK    %03d" % int(round(float(s.get("hdg", 0.0)))),
 				"ALT      %d M" % int(round(float(s.get("alt", 0.0)))),
 				"V/S      %+d M/MIN" % int(round(float(s.get("vs", 0.0)) * 60.0))
@@ -664,7 +664,7 @@ func _mcdu(sz: Vector2i) -> void:
 				"WX       CURRENT SIM DATA",
 				"ORIGIN   " + str(from_ap.get("id", "----")),
 				"DEST     " + str(to_ap.get("id", "----")),
-				"SIM TIME %02d:%02d" % [int(float(s.get("t", 0.0))) / 3600, (int(float(s.get("t", 0.0))) / 60) % 60]
+				"SIM TIME %02d:%02d" % [int(float(s.get("t", 0.0)) / 3600.0), int(fposmod(float(s.get("t", 0.0)), 3600.0) / 60.0)]
 			]
 		_:
 			mcdu_page = "F-PLN"
