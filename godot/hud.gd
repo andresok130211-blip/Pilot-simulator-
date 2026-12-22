@@ -12,6 +12,9 @@ var hint: Label
 var log_l: Label
 var evbox: Label
 var radio_caption: Label
+var checklist_panel: PanelContainer
+var checklist_state := {}
+var checklist_buttons := {}
 var dmgbox: Label
 var alert: Label
 var knob_it := {}
@@ -227,10 +230,108 @@ func _svc(k: String) -> void:
 		sb.bg_color = Color(0.1, 0.45, 0.25, 0.92) if on else Color(0.09, 0.11, 0.2, 0.88)
 		for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sb)
 
+func toggle_checklist() -> void:
+	if checklist_panel != null and is_instance_valid(checklist_panel):
+		checklist_panel.visible = not checklist_panel.visible
+		return
+	checklist_panel = PanelContainer.new()
+	checklist_panel.name = "FlightChecklist"
+	checklist_panel.position = Vector2(310, 58)
+	checklist_panel.custom_minimum_size = Vector2(660, 590)
+	checklist_panel.size = Vector2(660, 590)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.025, 0.045, 0.075, 0.97)
+	panel_style.border_color = Color(0.36, 0.52, 0.72, 0.95)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(14)
+	panel_style.content_margin_left = 16
+	panel_style.content_margin_right = 16
+	panel_style.content_margin_top = 12
+	panel_style.content_margin_bottom = 12
+	checklist_panel.add_theme_stylebox_override("panel", panel_style)
+	add_child(checklist_panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 7)
+	checklist_panel.add_child(outer)
+	var head := HBoxContainer.new()
+	outer.add_child(head)
+	var title := _lbl(24)
+	title.text = "КОНТРОЛЬНЫЕ КАРТЫ"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var close := _button("ЗАКРЫТЬ", "checklist", 105)
+	head.add_child(close)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 6)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+	var groups := [
+		["ПЕРЕД ЗАПУСКОМ", [
+			["pre_brake", "Стояночный тормоз установлен"],
+			["pre_fuel", "Количество топлива проверено"],
+			["pre_doors", "Двери и багажные отсеки проверены"],
+			["pre_route", "Маршрут и аэродром назначения проверены"]
+		]],
+		["ПЕРЕД РУЛЕНИЕМ", [
+			["taxi_controls", "Проверка органов управления выполнена"],
+			["taxi_flaps", "Закрылки проверены"],
+			["taxi_doors", "Пассажиры и двери готовы"],
+			["taxi_lights", "Наземные огни проверены"]
+		]],
+		["ПЕРЕД ВЗЛЁТОМ", [
+			["takeoff_runway", "ВПП и направление вылета подтверждены"],
+			["takeoff_config", "Взлётная конфигурация проверена"],
+			["takeoff_trim", "Триммер и органы управления проверены"],
+			["takeoff_clearance", "Разрешение диспетчера получено"]
+		]],
+		["ПЕРЕД ПОСАДКОЙ", [
+			["landing_brief", "План захода и ВПП проверены"],
+			["landing_clearance", "Разрешение на посадку получено"],
+			["landing_gear", "Выпуск шасси подтверждён"],
+			["landing_flaps", "Посадочная конфигурация проверена"]
+		]],
+		["ПОСЛЕ ПОСАДКИ", [
+			["after_runway", "ВПП освобождена"],
+			["after_flaps", "Закрылки убраны после освобождения ВПП"],
+			["after_lights", "Огни переведены в нужный режим"],
+			["after_stand", "Самолёт установлен на стоянке"]
+		]]
+	]
+	for group in groups:
+		var heading := _lbl(17)
+		heading.text = str(group[0])
+		heading.add_theme_color_override("font_color", Color(0.55, 0.82, 1.0))
+		content.add_child(heading)
+		for item in group[1]:
+			var key := str(item[0])
+			var caption := str(item[1])
+			var checked := bool(checklist_state.get(key, false))
+			var row := _button(("✓  " if checked else "□  ") + caption, "cl:" + key, 610)
+			row.custom_minimum_size = Vector2(610, 42)
+			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_theme_font_size_override("font_size", 15)
+			row.set_meta("check_label", caption)
+			checklist_buttons[key] = row
+			content.add_child(row)
+	var foot := _lbl(13)
+	foot.text = "Отмечайте пункты после личной проверки. Карта не управляет системами самолёта."
+	foot.add_theme_color_override("font_color", Color(0.72, 0.79, 0.88))
+	outer.add_child(foot)
+
 func _toast(t: String) -> void:
 	toast.text = t; toast_t = 3.5
 
 func _on_act(a: String):
+	if a.begins_with("cl:"):
+		var key := a.substr(3)
+		var checked := not bool(checklist_state.get(key, false))
+		checklist_state[key] = checked
+		if checklist_buttons.has(key) and is_instance_valid(checklist_buttons[key]):
+			(checklist_buttons[key] as Button).text = ("✓  " if checked else "□  ") + str(checklist_buttons[key].get_meta("check_label", key))
+		return
 	if a.begins_with("ev:"):
 		var tx := {"avoid": "Обходим грозу — отклонение ≈ 25 км", "belts": "Пассажиры пристёгнуты"}
 		_toast(str(tx.get(a.substr(3), "Выполнено")))
@@ -253,6 +354,7 @@ func _on_act(a: String):
 		"link": linked = not linked; _link_look()
 		"radio": toggle_radio()
 		"mcdu": get_parent().world.ckp.cycle_mcdu()
+		"checklist": toggle_checklist()
 		_:
 			if a.begins_with("lamp:"): _lamp(a.substr(5))
 			else: Sim.act(a)
@@ -279,7 +381,7 @@ func _ready():
 	# кнопки у краёв: слева блок 3×3 (правее рычагов газа), справа блок у штурвала, центр свободен
 	var blocks := [
 		[Vector2(272, 452), [[["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"]], [["ТОРМОЗ", "brake"], ["РЕВЕРС", "rev"], ["АВТОТОРМ", "abrk"]], [["ПОСАДКА", "appr"], ["АВТО\nРУЛ", "taxi"], ["×1", "warp"]]]],
-		[Vector2(745, 452), [[["ВИД", "view"], ["РАДИО", "radio"], ["MCDU", "mcdu"], ["ЗАПАСН.", "altp"]], [["ПАУЗА", "pause"]]]]]
+		[Vector2(745, 452), [[["ВИД", "view"], ["РАДИО", "radio"], ["MCDU", "mcdu"], ["ЧЕК", "checklist"], ["ЗАПАСН.", "altp"]], [["ПАУЗА", "pause"]]]]]
 	for bl in blocks:
 		var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 5); vb.position = bl[0]; rows.add_child(vb)
 		for rw in bl[1]:
