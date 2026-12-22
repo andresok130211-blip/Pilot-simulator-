@@ -767,6 +767,8 @@ func _build_a320neo() -> void:
 	_bind_a320neo_button(m, "NavLogoLtSwtch", "light:navlogo")
 	_bind_a320neo_button(m, "DomeLtSwtch", "dome")
 	_bind_a320neo_button(m, "SeatBeltSwtch", "seatbelt")
+	_bind_a320neo_button(m, "LeftWiperKnb", "lamp:!wipers")
+	_bind_a320neo_button(m, "RightWiperKnb", "lamp:!wipers")
 	_bind_a320neo_button(m, "gravity_gear", "altgear")
 	# Real thrust levers and both sidesticks retain their imported geometry.
 	for pattern in ["thr_l_body", "thr_r_body"]:
@@ -1627,6 +1629,13 @@ func _mcp(s: Dictionary, c: Dictionary) -> void:
 	var tm := Time.get_ticks_msec() / 1000
 	(mcp["clk"] as Label3D).text = "%02d:%02d:%02d" % [(tm / 3600) % 24, (tm / 60) % 60, tm % 60]
 
+func _world_light_state(kind: String) -> bool:
+	var state_value: Variant = world.get("lg")
+	if not (state_value is Dictionary): return false
+	var state: Dictionary = state_value
+	if kind == "navlogo":
+		return bool(state.get("nav", false)) and bool(state.get("logo", false))
+	return bool(state.get(kind, false))
 func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 	var tt := Time.get_ticks_msec() * 0.001
 	var warn: bool = s.alerts.size() > 0 or s.warnings.size() > 0
@@ -1661,11 +1670,7 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 						fire_alert = true
 				it["on"] = fire_alert and fmod(tt, 0.6) < 0.3
 		if act.begins_with("light:"):
-			var light_name := act.substr(6)
-			if light_name == "navlogo":
-				it["on"] = bool(world.get("lg", {}).get("nav", false)) and bool(world.get("lg", {}).get("logo", false))
-			else:
-				it["on"] = bool(world.get("lg", {}).get(light_name, false))
+			it["on"] = _world_light_state(act.substr(6))
 		if it.has("hot") and not act in ["appr", "nav"]: pass
 		if it.has("flash"): it["on"] = warn and fmod(tt, 0.8) < 0.4
 		if kind == "push":
