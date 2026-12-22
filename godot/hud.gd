@@ -421,12 +421,14 @@ func _input(e: InputEvent):
 				if yoke_home().distance_to(e.position) < 92.0: fingers[idx] = "yoke"; y_org = e.position; _set_yoke(Vector2.ZERO)
 				else:
 					var kn: Dictionary = get_parent().world.ckp.knob_at(e.position)
-					if not kn.is_empty(): fingers[idx] = "knob"; knob_it[idx] = kn; look_mv[idx] = 0.0; look_p0[idx] = e.position; knob_acc[idx] = 0.0
+					if not kn.is_empty():
+						fingers[idx] = "stick" if str(kn.get("kind", "")) == "mstick" else "knob"
+						knob_it[idx] = kn; look_mv[idx] = 0.0; look_p0[idx] = e.position; knob_acc[idx] = 0.0
 					else: fingers[idx] = "look"; look_mv[idx] = 0.0; look_p0[idx] = e.position
 				return
 			if (e.position.x < 580 if lefty else e.position.x > 700) and e.position.y > 230: fingers[idx] = "yoke"; y_org = e.position; _set_yoke(Vector2.ZERO)
 		else:
-			if fingers.get(idx, "") == "yoke": _set_yoke(Vector2.ZERO)
+			if fingers.get(idx, "") == "yoke" or fingers.get(idx, "") == "stick": _set_yoke(Vector2.ZERO)
 			if fingers.get(idx, "") == "rud": rud = 0.0; Sim.ctl({"rud": 0.0}); pads.queue_redraw()
 			if fingers.get(idx, "") == "look" and float(look_mv.get(idx, 99.0)) < 14.0: get_parent().world.ckp.pick(look_p0[idx])
 			if fingers.get(idx, "") == "knob" and float(look_mv.get(idx, 99.0)) < 14.0: get_parent().world.ckp.pick(look_p0[idx])
@@ -443,15 +445,32 @@ func _input(e: InputEvent):
 		elif f == "knob":
 			look_mv[e.index] = float(look_mv.get(e.index, 0.0)) + e.relative.length()
 			if float(look_mv[e.index]) >= 14.0:
-				knob_acc[e.index] = float(knob_acc.get(e.index, 0.0)) + e.relative.x
+				var knob_axis := -e.relative.y if str(knob_it[e.index].get("kind", "")) == "mthrottle" else e.relative.x
+				knob_acc[e.index] = float(knob_acc.get(e.index, 0.0)) + knob_axis
 				while absf(float(knob_acc[e.index])) >= 16.0:
 					var dr := 1 if float(knob_acc[e.index]) > 0.0 else -1
 					knob_acc[e.index] = float(knob_acc[e.index]) - 16.0 * dr
 					get_parent().world.ckp.knob_step(knob_it[e.index], dr)
-		elif f == "yoke": _set_yoke(e.position - y_org)
+		elif f == "stick":
+			look_mv[e.index] = float(look_mv.get(e.index, 0.0)) + e.relative.length()
+			if float(look_mv[e.index]) >= 14.0: get_parent().world.ckp.stick_drag(knob_it[e.index], e.relative)
+		elif f == "yoke": _set_yoke(e.position - y_org
 		elif f == "rud": _set_rud(e.position)
 		elif f.begins_with("t"): _set_thr(int(f.substr(1)), e.position)
 
+func _step_3d_throttle(i: int, direction: int) -> void:
+	if i < 0 or i > 1: return
+	var value := clampf(float(thr[i]) + 0.05 * float(direction), 0.0, 1.0)
+	if linked:
+		thr = [value, value]
+		Sim.ctl({"thr": value, "split": false})
+	else:
+		thr[i] = value
+		Sim.ctl({"split": true, "t1": thr[0], "t2": thr[1], "thr": maxf(thr[0], thr[1])})
+	pads.queue_redraw()
+
+func _nudge_yoke(delta: Vector2) -> void:
+	_set_yoke(yoke_knob * 95.0 + delta)
 func _set_thr(i: int, p: Vector2):
 	var r := _lv_rect(i); var v := clampf((r.end.y - p.y) / r.size.y, 0.0, 1.0)
 	if linked: thr = [v, v]; Sim.ctl({"thr": v, "split": false})

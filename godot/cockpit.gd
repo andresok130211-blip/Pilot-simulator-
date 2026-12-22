@@ -780,12 +780,30 @@ func _build_a320neo() -> void:
 	_bind_a320neo_button(m, "Eng2FireAgt1Btn", "ext")
 	_bind_a320neo_button(m, "Eng2FireAgt2Btn", "ext")
 	# Real thrust levers and both sidesticks retain their imported geometry.
-	for pattern in ["thr_l_body", "thr_r_body"]:
-		var throttle_pivot := _pivot_model_node(m, pattern)
-		if throttle_pivot != null: a320_throttles.append(throttle_pivot)
-	for pattern in ["sidestick_1", "sidestick_2"]:
-		var stick_pivot := _pivot_model_node(m, pattern)
-		if stick_pivot != null: a320_sidesticks.append(stick_pivot)
+	for i in range(2):
+		var throttle_pattern := "thr_l_body" if i == 0 else "thr_r_body"
+		var throttle_pivot := _pivot_model_node(m, throttle_pattern)
+		if throttle_pivot != null:
+			a320_throttles.append(throttle_pivot)
+			var throttle_mesh := throttle_pivot.find_child(throttle_pattern, true, false) as MeshInstance3D
+			if throttle_mesh != null:
+				var throttle_bounds: AABB = _lt(throttle_mesh, throttle_pivot) * throttle_mesh.get_aabb()
+				var throttle_half := throttle_bounds.size * 0.5 + Vector3.ONE * 0.012
+				var throttle_hit := Vector3(maxf(throttle_half.x, 0.028), maxf(throttle_half.y, 0.04), maxf(throttle_half.z, 0.028))
+				var throttle_item := _item(throttle_pivot, "mthrottle", "", throttle_hit, throttle_bounds.get_center())
+				throttle_item["index"] = i
+	for i in range(2):
+		var stick_pattern := "sidestick_1" if i == 0 else "sidestick_2"
+		var stick_pivot := _pivot_model_node(m, stick_pattern)
+		if stick_pivot != null:
+			a320_sidesticks.append(stick_pivot)
+			var stick_mesh := stick_pivot.find_child(stick_pattern, true, false) as MeshInstance3D
+			if stick_mesh != null:
+				var stick_bounds: AABB = _lt(stick_mesh, stick_pivot) * stick_mesh.get_aabb()
+				var stick_half := stick_bounds.size * 0.5 + Vector3.ONE * 0.012
+				var stick_hit := Vector3(maxf(stick_half.x, 0.06), maxf(stick_half.y, 0.06), maxf(stick_half.z, 0.04))
+				var stick_item := _item(stick_pivot, "mstick", "", stick_hit, stick_bounds.get_center())
+				stick_item["index"] = i
 	# Two PFDs, two navigation displays, ECAM engine/system pages, standby and dual MCDU.
 	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(312, 256), false, false, true, true)
 	_bind_model_display(m, "ND.screen", "nd", Vector2i(312, 256), false, false, true, true)
@@ -1744,13 +1762,20 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 # ---------- касания ----------
 func knob_at(pos: Vector2) -> Dictionary:
 	var it := _hit(pos)
-	return it if (not it.is_empty() and it.kind == "mknob") else {}
+	return it if (not it.is_empty() and it.kind in ["mknob", "mthrottle", "mstick"]) else {}
 
 func knob_step(it: Dictionary, dir: int) -> void:
+	if str(it.get("kind", "")) == "mthrottle":
+		hud.call("_step_3d_throttle", int(it.get("index", 0)), dir)
+		if snd: snd.call("click", 900.0)
+		return
 	it["tgt"] = float(it.tgt) + 0.3 * float(dir)
 	it["t"] = 1.0
 	if snd: snd.call("click", 900.0)
 	hud.call("_on_act", str((it.acts as Array)[1 if dir > 0 else 0]))
+
+func stick_drag(it: Dictionary, delta: Vector2) -> void:
+	hud.call("_nudge_yoke", delta)
 
 func pick(pos: Vector2) -> void:
 	var best := _hit(pos)
@@ -1786,6 +1811,8 @@ func _hit(pos: Vector2) -> Dictionary:
 func _activate(it: Dictionary, pos: Vector2) -> void:
 	var act: String = it.act
 	var kind: String = it.kind
+	if kind == "mthrottle":
+		hud.call("_step_3d_throttle", int(it.get("index", 0)), 1)
 	if kind == "mlever" and act == "fl":
 		var ly := ((it.n as Node3D).global_transform.affine_inverse() * _ray_pt(pos, it)).y
 		act = "fl-" if ly > 0.0 else "fl+"
