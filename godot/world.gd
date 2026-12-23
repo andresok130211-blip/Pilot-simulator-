@@ -260,7 +260,9 @@ func _airport_ops_tick(t: float) -> void:
 				p.z += side * (62.0 - gap.length() + 10.0)
 		n.position = p
 		# Сохраняем исходный поворот GLB -90° на дочерней модели, маршрут вращает родителя.
-		n.rotation.y = lerp_angle(n.rotation.y, yaw + PI * 0.5, 0.18)
+		# Самолёт-бот должен точно смотреть по заданному участку маршрута: постоянное
+		# сглаживание на каждом кадре запаздывало за траекторией и давало боковую посадку.
+		n.rotation.y = yaw + PI * 0.5
 		if is_instance_valid(service): service.visible = parked
 func set_quality(q: int) -> void:
 	quality = q
