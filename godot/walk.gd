@@ -79,9 +79,20 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 	w.cam_mode = 0; w.ckp.set_active(false)
 	layer = 6
 	var L: float = w.board_L
-	world.terrain.visible = false
-	for cn in world.cloud_nodes: cn.visible = false
-	for a in world.airports: a.node.visible = false
+	# Размещаем площадку внешнего осмотра у ангара действующего аэропорта,
+	# а не в мировом нуле вдали от аэродрома.
+	var inspection_anchor := Vector3.ZERO
+	var inspection_yaw := 0.0
+	if not world.airports.is_empty():
+		var inspection_airport: Dictionary = world.airports[0]
+		var airport_node: Node3D = inspection_airport.node
+		var airport_len := float(inspection_airport.get("len", 2800.0))
+		var terminal_offset := 73.0 if airport_len >= 3600.0 else -27.0
+		inspection_anchor = airport_node.to_global(Vector3(airport_len * 0.26, 0.0, 330.0 + terminal_offset))
+		inspection_yaw = airport_node.global_rotation.y
+	world.terrain.visible = true
+	for cn in world.cloud_nodes: cn.visible = true
+	for a in world.airports: a.node.visible = true
 	hid.clear()
 	for n in [world.geo, world.bld]:   # дома и дороги от прошлых рейсов не должны висеть в небе
 		if n is Node3D: hid.append(n)
@@ -89,7 +100,9 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 			for ch in n.get_children(): if ch is Node3D: hid.append(ch)
 	for n in hid: n.visible = false
 	world.board.visible = true; world.board_tick(true, 6.0)
-	world.plane.position = Vector3.ZERO; world.plane.rotation = Vector3.ZERO; world.plane.visible = true
+	world.plane.global_position = inspection_anchor
+	world.plane.global_rotation = Vector3(0.0, inspection_yaw, 0.0)
+	world.plane.visible = true
 	if world.gear: world.gear.visible = true; world.gear.scale = Vector3.ONE
 	saved_cam = [world.cam.near, world.cam.far]; world.cam.near = 0.15; world.cam.far = 3000.0
 	half = Vector2(L * 0.48 + 9.0, minf(L * 0.5 + 16.0, 45.0))
@@ -97,6 +110,8 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 	for a in OS.get_cmdline_user_args():   # тест: --wkpos=x,z,yawград
 		if a.begins_with("--wkpos="): var q := a.substr(8).split(","); pos = Vector2(float(q[0]), float(q[1])); yaw = deg_to_rad(float(q[2]))
 	_build_site(L)
+	root3.global_position = inspection_anchor
+	root3.global_rotation = Vector3(0.0, inspection_yaw, 0.0)
 	var ws := L * 0.46
 	var defs_: Array = [
 		["nose", "Носовая часть", 0.0, -L * 0.5 - 1.5, "Обтекатель целый, трубки Пито чистые."],
