@@ -203,24 +203,45 @@ const fmtRub = n => Math.round(n).toLocaleString('ru-RU') + ' ₽';
 // dir — откуда дует (истинный курс, °), spd/gust — м/с, vis/visD — видимость в аэропорту вылета/назначения, м, rain/rainD — дождь 0..1
 const WX_NAMES = ['штиль', 'обычная', 'сложная'];
 function makeWeather(rnd, level, brg, season) {
-  const L = level | 0;
-  const w = makeWeather0(rnd, level, brg);
-  if (!L) return w;
-  const winter = season === 2 || (!season && rnd() < 0.3);
-  if (winter) { w.winter = true; w.temp = Math.round(-26 + rnd() * 28); w.snow = true; w.snowG = true; if (w.temp > 1) w.temp = 1; }
+  // 0 summer, 1 autumn, 2 winter, 3 spring, 4 random.
+  const chosenSeason = season === 4 || season == null ? Math.floor(rnd() * 4) : Math.max(0, Math.min(3, season | 0));
+  let L = level | 0;
+  if (L >= 3) L = Math.floor(rnd() * 3);
+  const w = makeWeather0(rnd, L, brg);
+  const temps = [[16, 34], [2, 18], [-28, -2], [4, 20]][chosenSeason];
+  w.temp = Math.round(temps[0] + rnd() * (temps[1] - temps[0]));
+  w.season = chosenSeason;
+  w.winter = chosenSeason === 2;
+  if (chosenSeason === 2 && w.rain > 0.08 && w.temp <= 0) {
+    w.snow = true;
+    w.snowG = rnd() < 0.48;
+    w.rain = Math.max(w.rain, 0.22);
+    w.rainD = Math.max(w.rainD, 0.18);
+  } else {
+    w.snow = false;
+    w.snowG = false;
+  }
+  if (chosenSeason === 0) w.cloud = Math.max(0.08, w.cloud * 0.82);
+  if (chosenSeason === 1) w.cloud = Math.min(1.0, w.cloud + 0.12);
+  if (chosenSeason === 2) w.cloud = Math.min(1.0, w.cloud + 0.18);
+  if (chosenSeason === 3) w.cloud = Math.min(1.0, w.cloud + 0.06);
   return w;
 }
 function makeWeather0(rnd, level, brg) {
   const L = level | 0;
-  if (L <= 0) return { dir: brg || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0, temp: 14, qnh: 1013, level: 0 };
-  const cfg = L === 1 ? { s: [2, 8], g: [0, 4], bad: 0.15, rain: 0.2 } : { s: [6, 13], g: [3, 8], bad: 0.45, rain: 0.5 };
+  if (L <= 0) return { dir: brg || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0, temp: 20, qnh: 1013, level: 0, cloud: 0.12 + rnd() * 0.18, fog: false, storm: false };
+  const cfg = L === 1 ? { s: [2, 8], g: [0, 4], bad: 0.18, rain: 0.25 } : { s: [6, 13], g: [3, 8], bad: 0.48, rain: 0.58 };
   let spd = cfg.s[0] + rnd() * (cfg.s[1] - cfg.s[0]), gust = cfg.g[0] + rnd() * (cfg.g[1] - cfg.g[0]);
   const rel = (rnd() * 2 - 1) * 100;
   const cw = Math.abs(Math.sin(rel * Math.PI / 180)) * (spd + gust);
   if (cw > 9) { const k = 9 / cw; spd *= k; gust *= k; }
-  const vis = () => (rnd() < cfg.bad ? 700 + rnd() * 3300 : 6000 + rnd() * 4000);
+  const cloud = L === 1 ? 0.28 + rnd() * 0.5 : 0.62 + rnd() * 0.38;
+  const fog = rnd() < (L === 1 ? 0.08 : 0.18);
+  const vis = () => fog ? 350 + rnd() * 1700 : (rnd() < cfg.bad ? 700 + rnd() * 3300 : 6000 + rnd() * 4000);
   const rn = () => (rnd() < cfg.rain ? 0.3 + rnd() * 0.7 : 0);
-  return { dir: ((brg || 0) + rel + 360) % 360, spd, gust, vis: vis(), visD: vis(), rain: rn(), rainD: rn(), temp: Math.round(-12 + rnd() * 47), qnh: Math.round(1000 + rnd() * 25), level: L, jet: Math.round((rnd() < 0.5 ? -1 : 1) * (6 + rnd() * (L > 1 ? 18 : 10))) };
+  const rain = rn(), rainD = rn();
+  const storm = L > 1 && rain > 0.55 && rnd() < 0.24;
+  return { dir: ((brg || 0) + rel + 360) % 360, spd, gust, vis: vis(), visD: vis(), rain, rainD, temp: 18, qnh: Math.round(1000 + rnd() * 25), level: L, cloud, fog, storm, jet: Math.round((rnd() < 0.5 ? -1 : 1) * (6 + rnd() * (L > 1 ? 18 : 10))) };
 }
 // текст метеосводки для брифинга; headwind > 0 — встречный, cross > 0 — ветер справа
 function metarText(ap, wx, which) {

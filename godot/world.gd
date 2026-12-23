@@ -65,6 +65,15 @@ func set_shadows(on: bool) -> void:
 	var gfx := ConfigFile.new(); gfx.load("user://gfx.cfg"); gfx.set_value("gfx", "shadows", on); gfx.save("user://gfx.cfg")
 
 var base_fog := Color(0.68, 0.80, 0.92)
+var current_season := -1
+func set_season(season: int) -> void:
+	var next := clampi(season, 0, 3)
+	if next == current_season: return
+	current_season = next
+	if mat != null: mat.set_shader_parameter("season", next)
+	for c in clouds:
+		var tint := [Color(1.0, 1.0, 1.0), Color(1.0, 0.88, 0.72), Color(0.78, 0.86, 0.98), Color(0.88, 1.0, 0.9)][next]
+		c.set_shader_parameter("tint", tint)
 func set_tod(tod: int):
 	var tops := [Color(0.20, 0.42, 0.78), Color(0.16, 0.19, 0.44), Color(0.03, 0.06, 0.15)]
 	var hors := [Color(0.68, 0.80, 0.92), Color(0.95, 0.60, 0.40), Color(0.12, 0.19, 0.36)]
@@ -2640,7 +2649,11 @@ var flash_t := -10.0
 var base_amb := 1.0
 func _weather_fx(s: Dictionary) -> void:
 	var wx: Dictionary = s.get("wx", {})
+	set_season(int(wx.get("season", 0)))
 	var vis := float(wx.get("vis", 10000.0)); var rain := float(wx.get("rain", 0.0))
+	var cloud_cover := clampf(float(wx.get("cloud", 0.35)), 0.05, 1.0)
+	set_cloud_cover(cloud_cover)
+	if bool(wx.get("fog", false)): vis = minf(vis, 1400.0)
 	var fxd: Dictionary = s.get("fx", {})
 	var tb := float(fxd.get("turb", 0.0))
 	if tb > 0.3: rain = maxf(rain, clampf(tb / 1.6, 0.0, 1.0)); vis = minf(vis, 3500.0 / maxf(tb, 0.6))   # грозовой фронт: ливень и плохая видимость
@@ -2657,13 +2670,16 @@ func _weather_fx(s: Dictionary) -> void:
 	mat.set_shader_parameter("wet", clampf(rain * 1.4, 0.0, 1.0))
 	# грозовые вспышки при сильном дожде
 	flash_t -= get_process_delta_time()
-	if rain > 0.7 and flash_t < -4.0 and randf() < 0.01:
+	if (bool(wx.get("storm", false)) or rain > 0.82) and flash_t < -4.0 and randf() < 0.035:
 		flash_t = 0.14 + randf() * 0.1
 	var fl := clampf(flash_t / 0.12, 0.0, 1.0) if flash_t > 0.0 else 0.0
 	fl = maxf(fl, clampf(float(fxd.get("flash", 0.0)), 0.0, 1.0))
 	env.ambient_light_energy = base_amb + fl * 2.2
-	for gm in ground_mats: if is_instance_valid(gm): (gm as ShaderMaterial).set_shader_parameter("wetness", clampf(rain * 1.5, 0.0, 1.0))
-	var snowing := ("--snow" in OS.get_cmdline_user_args()) or (rain > 0.1 and float(wx.get("temp", 14.0)) <= 0.0)
+	var snowing := ("--snow" in OS.get_cmdline_user_args()) or (bool(wx.get("snow", false)) and rain > 0.08 and float(wx.get("temp", 14.0)) <= 0.0)
+	for gm in ground_mats:
+		if is_instance_valid(gm):
+			(gm as ShaderMaterial).set_shader_parameter("wetness", clampf(rain * 1.5, 0.0, 1.0))
+			(gm as ShaderMaterial).set_shader_parameter("snow_cover", 0.30 if snowing else (0.06 if current_season == 2 else 0.0))
 	rain_fx.emitting = rain > 0.1 and not snowing
 	rain_fx.amount = int(300 + 700 * rain)
 	if ultra_on:
