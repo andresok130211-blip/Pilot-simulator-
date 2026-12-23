@@ -16,6 +16,7 @@ var tower_alt := 0.0
 var tower_set := false
 var cur_ll := Vector2.ZERO
 var plane_id := ""
+var inspection_mode := false
 var orbit := 0.0
 var tiles
 var bld
@@ -3079,10 +3080,18 @@ func update_state(s: Dictionary, delta: float):
 	bld.update(lon, lat, float(s.h), mat, float(mat.get_shader_parameter("night")))
 	geo.update(lon, lat, float(s.h), mat, float(mat.get_shader_parameter("night")))
 	var alt: float = s.alt
-	plane.position = Vector3(0, alt - gnd + 0.33, 0)
 	var hdg: float = s.hdg
 	plane.rotation_order = EULER_ORDER_YXZ
-	plane.rotation = Vector3(float(s.theta), -deg_to_rad(hdg), -float(s.phi))
+	if inspection_mode and not airports.is_empty():
+		# Осмотр из ангара: ставим выбранный самолёт на реальную стоянку у терминала,
+		# а не оставляем в точке начала рейса на ВПП.
+		var stand: Dictionary = airports[0]
+		var stand_z := 305.0 if float(stand.len) >= 3600.0 else 205.0
+		plane.position = stand.node.to_global(Vector3(float(stand.len) * 0.45, 3.0, stand_z))
+		plane.rotation = Vector3(0.0, stand.node.rotation.y - PI * 0.5, 0.0)
+	else:
+		plane.position = Vector3(0, alt - gnd + 0.33, 0)
+		plane.rotation = Vector3(float(s.theta), -deg_to_rad(hdg), -float(s.phi))
 	plane.visible = cam_mode != 1
 	_tcas_tick(s)
 	var gp: float = clampf(float(s.get("gear", 1.0)), 0.0, 1.0)
