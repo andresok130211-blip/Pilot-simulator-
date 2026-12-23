@@ -110,17 +110,25 @@ static func lat_c(cy: int) -> float:
 	return (float(cy) + 0.5) * STEP
 
 func _process(dt: float) -> void:
-	# Spread procedural mesh creation across frames to avoid CPU spikes on mobile.
+	# Ограничиваем и количество зданий, и время работы за кадр:
+	# тяжёлая геометрия не должна надолго блокировать рендер на телефонах.
 	var budget := 8
-	if boot_t > 0.0: boot_t -= dt; budget = 14
+	var time_budget_usec := 1400
+	if boot_t > 0.0:
+		boot_t -= dt
+		budget = 14
+		time_budget_usec = 2000
 	_grow(dt)
-	while budget > 0 and not jobs.is_empty():
+	var build_started := Time.get_ticks_usec()
+	while budget > 0 and not jobs.is_empty() and Time.get_ticks_usec() - build_started < time_budget_usec:
 		var j: Dictionary = jobs[0]
 		var list: Array = j.list
-		while j.i < list.size() and budget > 0:
+		while j.i < list.size() and budget > 0 and Time.get_ticks_usec() - build_started < time_budget_usec:
 			_add_building(j, list[j.i]); j.i += 1; budget -= 1
 		if j.i >= list.size():
 			jobs.pop_front(); _finish(j)
+		else:
+			break
 	net_t += dt
 	if online and net_n < 2 and not net_q.is_empty() and net_t > 0.4:
 		net_t = 0.0
