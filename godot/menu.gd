@@ -56,6 +56,10 @@ func _camera_nudge(axis: String, amount: float) -> void:
 
 func _ready():
 	layer = 5
+	var lang_cfg := ConfigFile.new()
+	if lang_cfg.load("user://language.cfg") == OK:
+		ui_locale = str(lang_cfg.get_value("ui", "locale", "ru"))
+	TranslationServer.set_locale(ui_locale)
 
 func open(screen := "hub"):
 	scr = screen
@@ -736,6 +740,27 @@ func _settings():
 			_sec(b, "Земля", "")
 			_toggle(b, "Спутниковые снимки земли (без интернета — из загруженной карты)", "sat", o.get("sat", true))
 			_toggle(b, "Придуманные дома в городах (если нет данных карты). Выкл — только настоящие здания", "fakebld", bool(o.get("fakebld", true)))
+		5:
+			_sec(b, "Язык интерфейса", "Выберите язык меню и настроек")
+			var lr := _row(); b.add_child(lr)
+			var ru := _btn("Русский", func(): _save_locale("ru"), 21); ru.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ru.disabled = ui_locale == "ru"; lr.add_child(ru)
+			var en := _btn("Английский", func(): _save_locale("en"), 21); en.size_flags_horizontal = Control.SIZE_EXPAND_FILL; en.disabled = ui_locale == "en"; lr.add_child(en)
+			_sec(b, "Настройки камеры", "Шаг перемещения — 5 см. Настройка сохраняется на устройстве.")
+			var ckp = world_ref.ckp if world_ref != null and is_instance_valid(world_ref) else null
+			var pos := ckp.view_offset if ckp != null else Vector3.ZERO
+			b.add_child(_lbl("Смещение: X %.2f м · Y %.2f м · Z %.2f м" % [pos.x, pos.y, pos.z], 18, Color(0.65, 0.85, 1)))
+			var row_x := _row(); b.add_child(row_x); row_x.add_child(_lbl("Влево / вправо", 20))
+			row_x.add_child(_btn("←", func(): _camera_nudge("x", -0.05); _render(), 24))
+			row_x.add_child(_btn("→", func(): _camera_nudge("x", 0.05); _render(), 24))
+			var row_y := _row(); b.add_child(row_y); row_y.add_child(_lbl("Вверх / вниз", 20))
+			row_y.add_child(_btn("↑", func(): _camera_nudge("y", 0.05); _render(), 24))
+			row_y.add_child(_btn("↓", func(): _camera_nudge("y", -0.05); _render(), 24))
+			var row_z := _row(); b.add_child(row_z); row_z.add_child(_lbl("Ближе / дальше", 20))
+			row_z.add_child(_btn("+", func(): _camera_nudge("z", 0.05); _render(), 24))
+			row_z.add_child(_btn("−", func(): _camera_nudge("z", -0.05); _render(), 24))
+			b.add_child(_btn("Сбросить положение камеры", func():
+				if ckp != null: ckp.reset_view()
+				var cfg := ConfigFile.new(); cfg.set_value("camera", "offset", Vector3.ZERO); cfg.save("user://camera.cfg"); _render(), 20))
 		4:
 			_sec(b, "Карта для офлайна")
 			b.add_child(_btn("Скачать карту для офлайна (спутник и здания, ~40 МБ, нужен интернет)", func(): prefetch_request.emit(), 19))
