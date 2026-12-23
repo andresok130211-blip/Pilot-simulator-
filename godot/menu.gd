@@ -385,7 +385,10 @@ func _hangar():
 	_topbar(h)
 	# крупно выбранный самолёт
 	var nm := Label.new(); nm.text = str(p.name); nm.add_theme_font_override("font", UI.logo_font()); nm.add_theme_font_size_override("font_size", 50); nm.add_theme_color_override("font_outline_color", Color(0.05, 0.15, 0.4)); nm.add_theme_constant_override("outline_size", 6)
-	nm.position = Vector2(34, 100); root.add_child(nm)
+	nm.position = Vector2(vs.x - 660, 70); nm.size = Vector2(640, 48)
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.add_theme_font_size_override("font_size", 38)
+	root.add_child(nm)
 	var ds := Label.new(); ds.text = str(p.desc); ds.add_theme_font_size_override("font_size", 19); ds.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0)); ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_at(ds, Vector2(38, 170), Vector2(700, 46))
 	# три карточки
@@ -452,9 +455,9 @@ func _preview(p, vs: Vector2) -> void:
 	pv = null
 	if world_ref == null: return
 	var spc := SubViewportContainer.new(); spc.stretch = true; spc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var svp := SubViewport.new(); svp.own_world_3d = true; svp.transparent_bg = true; svp.size = Vector2i(640, 340); svp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var svp := SubViewport.new(); svp.own_world_3d = true; svp.transparent_bg = true; svp.size = Vector2i(640, 286); svp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	spc.add_child(svp)
-	_at(spc, Vector2(vs.x - 660, 70), Vector2(640, 340)); root.move_child(spc, 4)
+	_at(spc, Vector2(vs.x - 660, 124), Vector2(640, 286)); root.move_child(spc, 4)
 	var env := Environment.new(); env.background_mode = Environment.BG_CLEAR_COLOR; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.75, 0.8, 0.95); env.ambient_light_energy = 0.9
 	var we := WorldEnvironment.new(); we.environment = env; svp.add_child(we)
 	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-35, -40, 0); sun.light_energy = 1.5; svp.add_child(sun)
@@ -481,8 +484,17 @@ func _preview(p, vs: Vector2) -> void:
 				var q := inst.global_transform.affine_inverse() * mi.global_transform * (ab.position + Vector3(ab.size.x * (i & 1), ab.size.y * ((i >> 1) & 1), ab.size.z * ((i >> 2) & 1)))
 				lo = lo.min(q); hi = hi.max(q)
 	inst.position = -(inst.transform.basis * ((lo + hi) * 0.5))
-	var rad := maxf((hi - lo).x, (hi - lo).z) * k * 0.5
-	var cam := Camera3D.new(); cam.fov = 30.0; cam.position = Vector3(rad * 0.35, rad * 0.55, rad * 2.35); svp.add_child(cam); cam.look_at(Vector3(0, -rad * 0.05, 0))
+	# Кадрируем самолёт по полной трёхмерной рамке: стойки шасси остаются в кадре.
+	var half_x := (hi.x - lo.x) * k * 0.5
+	var half_y := (hi.y - lo.y) * k * 0.5
+	var half_z := (hi.z - lo.z) * k * 0.5
+	var vfov := deg_to_rad(36.0)
+	var aspect := 640.0 / 286.0
+	var hfov := 2.0 * atan(tan(vfov * 0.5) * aspect)
+	var dist := maxf(half_z / maxf(tan(hfov * 0.5), 0.01), half_y / maxf(tan(vfov * 0.5), 0.01)) * 1.22 + half_x * 0.35
+	var cam := Camera3D.new(); cam.fov = 36.0
+	cam.position = Vector3(half_x * 0.18, half_y * 0.16, dist)
+	svp.add_child(cam); cam.look_at(Vector3.ZERO)
 
 func _num(n) -> String:
 	var s := str(int(n)); var out := ""; var c := 0
@@ -962,7 +974,7 @@ func _fetch_metar() -> void:
 var pf_lbl: Label
 var poi_ed: LineEdit
 func _process(dt: float) -> void:
-	if scr == "hangar" and pv != null and is_instance_valid(pv): pv.rotation.y += dt * 0.5
+	if scr == "hangar" and pv != null and is_instance_valid(pv): pv.rotation.y += dt * 0.16
 	if scr == "settings" and pf_lbl and is_instance_valid(pf_lbl) and pf_status.is_valid(): pf_lbl.text = str(pf_status.call())
 
 

@@ -22,6 +22,7 @@ uniform vec3 c_belly = vec3(1.0);
 uniform vec3 c_tail = vec3(1.0);
 uniform vec3 c_stripe = vec3(1.0);
 uniform vec4 lv = vec4(-0.4, 0.0, 0.0, 0.0);      // низ окраски (в радиусах), центр полосы, ширина полосы, 1 = красить хвост по конусу
+uniform int pattern_mode = 1;
 varying vec3 lp;
 varying vec3 ln;
 void vertex() { lp = VERTEX; ln = NORMAL; }
@@ -65,6 +66,31 @@ void fragment() {
 		float st = fus * (1.0 - smoothstep(sw * 0.5, sw * 0.5 + 0.05, abs(yr - lv.y * r)));
 		st *= smoothstep(lm.z + 0.08 * lm.w, lm.z + 0.14 * lm.w, pp.z);
 		k = mix(k, c_stripe, st);
+		// Четыре заметных фирменных рисунка на бортах.
+		float prog = clamp((pp.z - lm.z) / max(lm.w, 0.001), 0.0, 1.0);
+		float sidepaint = fus * smoothstep(r * 0.25, r * 0.65, abs(pp.x))
+			* (1.0 - smoothstep(r * 0.72, r * 1.02, abs(yr)));
+		if (pattern_mode == 1) {
+			float sweep_y = -0.42 + 0.92 * prog + 0.07 * sin(prog * PI * 2.0);
+			float sweep = 1.0 - smoothstep(0.045, 0.085, abs(yr / max(r, 0.001) - sweep_y));
+			k = mix(k, c_stripe, sidepaint * sweep);
+			float echo = 1.0 - smoothstep(0.025, 0.05, abs(yr / max(r, 0.001) - (sweep_y - 0.13)));
+			k = mix(k, c_tail, sidepaint * echo * 0.48);
+		} else if (pattern_mode == 2) {
+			float twin_a = 1.0 - smoothstep(0.035, 0.065, abs(yr / max(r, 0.001) - 0.18));
+			float twin_b = 1.0 - smoothstep(0.035, 0.065, abs(yr / max(r, 0.001) - 0.34));
+			k = mix(k, c_stripe, sidepaint * max(twin_a, twin_b));
+		} else if (pattern_mode == 3) {
+			float block = smoothstep(0.48, 0.56, prog) * (1.0 - smoothstep(0.84, 0.94, prog));
+			float cargo_line = 1.0 - smoothstep(0.035, 0.07, abs(yr / max(r, 0.001) + 0.08));
+			k = mix(k, c_tail, sidepaint * block * 0.72);
+			k = mix(k, c_stripe, sidepaint * cargo_line);
+		} else if (pattern_mode == 4) {
+			float nose_block = 1.0 - smoothstep(0.14, 0.27, prog);
+			float cheatline = 1.0 - smoothstep(0.045, 0.08, abs(yr / max(r, 0.001) - 0.12));
+			k = mix(k, c_tail, sidepaint * nose_block * 0.82);
+			k = mix(k, c_stripe, sidepaint * cheatline);
+		}
 		float fin = step(0.0, tz) * (1.0 - smoothstep(0.17 * lm.w, 0.20 * lm.w, tz)) * smoothstep(r * 0.42, r * 0.55, yr) * (1.0 - smoothstep(r * 0.42, r * 0.6, abs(pp.x)));
 		float cone = lv.w * step(0.88 * lm.w, pp.z - lm.z) * (1.0 - smoothstep(r * 1.1, r * 1.3, dxy));
 		k = mix(k, c_tail, max(fin, cone));

@@ -424,6 +424,11 @@ const LIVERIES := {
 	"latam": ["LATAM", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.75, 0.05, 0.2), Color(0.75, 0.05, 0.2), -0.4, -0.1, 0.04, 0.0, "LATAM", Color(0.75, 0.05, 0.2), Color(0, 0, 0, 0)],
 	"aeromexico": ["Aeromexico", Color(0.85, 0.87, 0.9), Color(0.75, 0.77, 0.82), Color(0.0, 0.1, 0.35), Color(0.0, 0.1, 0.35), -0.4, -0.1, 0.04, 0.0, "AEROMEXICO", Color(0.0, 0.1, 0.35), Color(0, 0, 0, 0)],
 	"boeing": ["Boeing", Color(0.97, 0.97, 1.0), Color(0.97, 0.97, 1.0), Color(0.0, 0.23, 0.55), Color(0.2, 0.5, 0.8), -0.4, -0.1, 0.06, 0.0, "BOEING", Color(0.0, 0.23, 0.55), Color(0, 0, 0, 0)],
+	"aurora": ["Aurora", Color(0.92, 0.98, 1.0), Color(0.04, 0.13, 0.25), Color(0.0, 0.55, 0.62), Color(0.35, 0.95, 0.78), -0.38, 0.04, 0.12, 1.0, "AURORA", Color(0.0, 0.22, 0.3), Color(0, 0, 0, 0)],
+	"ocean": ["Oceanic", Color(0.86, 0.94, 1.0), Color(0.03, 0.12, 0.24), Color(0.02, 0.22, 0.45), Color(0.0, 0.72, 0.9), -0.4, 0.12, 0.16, 0.0, "OCEANIC", Color(0.02, 0.2, 0.4), Color(0, 0, 0, 0)],
+	"sunrise": ["Sunrise", Color(1.0, 0.93, 0.78), Color(0.4, 0.08, 0.02), Color(0.95, 0.28, 0.02), Color(1.0, 0.72, 0.0), -0.34, -0.1, 0.18, 1.0, "SUNRISE", Color(0.55, 0.12, 0.0), Color(0, 0, 0, 0)],
+	"midnight": ["Midnight", Color(0.12, 0.16, 0.25), Color(0.03, 0.05, 0.12), Color(0.02, 0.04, 0.1), Color(0.0, 0.72, 0.9), -0.42, -0.1, 0.14, 1.0, "MIDNIGHT", Color(0.3, 0.9, 1.0), Color(0, 0, 0, 0)],
+	"arctic": ["Arctic", Color(0.78, 0.91, 0.98), Color(0.48, 0.68, 0.82), Color(0.0, 0.35, 0.6), Color(0.2, 0.75, 0.85), -0.4, 0.12, 0.12, 0.0, "ARCTIC", Color(0.0, 0.25, 0.45), Color(0, 0, 0, 0)],
 }
 const PLANE_LIVS := {"ssj": ["aeroflot", "yamal", "redwings", "rossiya", ""], "crj2": ["delta", "united", "ups", "dhl", ""], "e190": ["", "lufthansa", "ba", "airfrance", "finnair"], "e175": ["united", "delta", "aeromexico", "airfrance", "finnair", ""], "mc21": ["rossiya", "aeroflot", "pobeda", "utair", ""], "t204": ["redwings", "pochta", "pochta_real", "rossiya", ""], "a320": ["s7", "aeroflot", "ural", "azur", "nordwind", "easyjet", "airfrance", "lufthansa", "finnair", "ba", "virgin", ""], "b738": ["ryanair", "pobeda", "utair", "nordwind", "southwest", "united", "delta", "qantas", "aeroflot", ""], "a223": ["swiss", "delta", "airfrance", "korean", ""], "a321": ["turkish", "aeroflot", "s7", "ural", "airfrance", "azur", "pochta", "pochta_real", ""], "b763": ["amazon", "fedex", "ups", "dhl", "delta", "ana", "jal", ""], "a333": ["airfrance", "turkish", "qatar", "csn", "cathay", "etihad", "flydubai", ""], "b789": ["singapore", "ana", "jal", "united", "ba", "etihad", "qatar", "korean", "aeromexico", ""], "a359": ["qatar", "finnair", "singapore", "cathay", "airfrance", "lufthansa", "delta", "latam", "virgin", ""], "b77w": ["ba", "emirates", "airfrance", "qatar", "cathay", "airchina", "jal", "ana", "aeroflot", "flydubai", ""], "b748": ["lufthansa", "airchina", "korean", "ups", "dhl", "fedex", ""], "a388": ["emirates", "qatar", "singapore", "ba", "lufthansa", "airfrance", "qantas", "korean", "etihad", ""], "a3st": ["beluga", "boeing", ""]}
 # ливрея по умолчанию для каждого самолёта (по реальным эксплуатантам типа)
@@ -438,10 +443,21 @@ static func liv_get(pid: String) -> String:
 	if v == "std": return ""
 	return v if LIVERIES.has(v) else str(DEF_LIV.get(pid, ""))
 static func liv_cycle(pid: String) -> String:
-	var cur := liv_get(pid); var lst: Array = PLANE_LIVS.get(pid, [""])
-	var nx: String = lst[(lst.find(cur) + 1) % lst.size()]
+	var cur := liv_get(pid); var lst: Array = (PLANE_LIVS.get(pid, [""]) as Array).duplicate()
+	for extra in ["aurora", "ocean", "sunrise", "midnight", "arctic"]:
+		if not lst.has(extra): lst.append(extra)
+	var at := lst.find(cur)
+	var nx: String = lst[(maxi(at, 0) + 1) % lst.size()]
 	var cf := ConfigFile.new(); cf.load("user://livery.cfg"); cf.set_value("liv", pid, "std" if nx == "" else nx); cf.save("user://livery.cfg")
 	return nx
+
+static func _liv_pattern(liv: String) -> int:
+	match liv:
+		"amazon", "fedex", "dhl", "ups", "pochta", "pochta_real": return 3
+		"qatar", "emirates", "singapore", "etihad", "flydubai", "virgin", "turkish", "cathay", "qantas", "aurora": return 1
+		"s7", "delta", "united", "lufthansa", "ba", "airfrance", "finnair", "swiss", "ana", "jal", "korean", "ocean", "arctic": return 2
+		"pobeda", "southwest", "redwings", "rossiya", "aeroflot", "ural", "utair", "azur", "nordwind", "yamal", "sunrise", "midnight": return 4
+		_: return 1
 
 # габариты фюзеляжа в системе самолёта: y оси, радиус, z носа, длина
 static func _rel_xf(nd: Node3D, top: Node) -> Transform3D:
@@ -546,6 +562,7 @@ func _polish_plane(root: Node, liv := "") -> void:
 					if not ld.is_empty():
 						# Сохраняем тёмные окна, но перекрываем старые цветные логотипы и полосы модели.
 						sm.set_shader_parameter("liv_on", 1.0)
+						sm.set_shader_parameter("pattern_mode", _liv_pattern(liv))
 						sm.set_shader_parameter("m2p", Projection(_rel_xf(mi, root.get_parent())))
 						sm.set_shader_parameter("fin_top", liv_fin)
 						sm.set_shader_parameter("c_logo", Vector4(ld[11].r, ld[11].g, ld[11].b, ld[11].a))

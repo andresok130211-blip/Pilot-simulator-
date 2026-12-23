@@ -1,5 +1,5 @@
 extends Control
-# Карта аэродромов: маршрут задаётся касанием по аэродромам или проводится пальцем; перелёты проверяются по дальности и полосе.
+# Карта маршрутов на актуальных тайлах OpenStreetMap; загружаются только видимые участки.
 signal changed
 var aps: Array = []
 var plan: Array = []
@@ -16,21 +16,24 @@ var tp := {}
 var moved := false
 var org := Vector2.ZERO
 var pdist := 0.0
-const MAP_L0 := -158.83    # долгота левого края картинки мира (подогнано по береговой линии)
-const MAP_KX := 3.41       # пикселей на градус долготы
-const MAP_Y0 := 441.0      # y экватора на картинке
-const MAP_KY := 276.53     # пикселей на радиан широты (равнопромежуточная проекция)
-const MAP_SRC := Rect2(22, 20, 1316, 748)   # без рамки и подписи
-var mtex: Texture2D = null
+const MAP_WORLD := 2048.0
+const TILE_URL := "https://tile.openstreetmap.org/%d/%d/%d.png"
+const TILE_CACHE_SECONDS := 604800
+var tile_textures := {}
+var tile_pending := {}
+var tile_queue: Array = []
+var tile_active := 0
+var tile_refresh := 0.0
 
 static func mp(lon: float, lat: float) -> Vector2:
-	return Vector2(fposmod(lon - MAP_L0, 360.0) * MAP_KX, MAP_Y0 - deg_to_rad(lat) * MAP_KY)
+	var x := fposmod(lon + 180.0, 360.0) / 360.0 * MAP_WORLD
+	var la := deg_to_rad(clampf(lat, -85.05112878, 85.05112878))
+	var y := (0.5 - log((1.0 + sin(la)) / (1.0 - sin(la))) / (4.0 * PI)) * MAP_WORLD
+	return Vector2(x, clampf(y, 0.0, MAP_WORLD))
 
 func setup(list: Array, start: String, ok: Callable, pl: Array) -> void:
 	aps = list; start_id = start; leg_ok = ok; plan = pl.duplicate()
-	mtex = load("res://assets/worldmap.jpg") as Texture2D
 	for a in aps: P[str(a.id)] = mp(float(a.lon), float(a.lat))
-	# начальный масштаб: стартовый аэродром и всё, куда можно долететь
 	var lo: Vector2 = P[start]; var hi: Vector2 = P[start]
 	for a in aps:
 		var id := str(a.id)
@@ -39,6 +42,8 @@ func setup(list: Array, start: String, ok: Callable, pl: Array) -> void:
 	var w := maxf(hi.x - lo.x, 110.0); var h := maxf(hi.y - lo.y, 70.0)
 	s0 = minf((size.x - 80.0) / w, (size.y - 70.0) / h)
 	clip_contents = true
+	set_process(true)
+	call_deferred("_queue_visible_tiles")
 
 func scr(id: String) -> Vector2:
 	return scr_px(P[id])
@@ -47,7 +52,8 @@ func scr_px(q: Vector2) -> Vector2:
 	return (q - ctr) * s0 * zoom + size * 0.5 + pan
 
 func _ap(id: String) -> Dictionary:
-	for a in aps: if str(a.id) == id: return a
+	for a in aps:
+		if str(a.id) == id: return a
 	return {}
 
 func km(a: String, b: String) -> float:
@@ -85,6 +91,69 @@ func clear_all() -> void:
 func undo() -> void:
 	if not plan.is_empty(): plan.pop_back(); changed.emit(); queue_redraw()
 
+func _tile_zoom(k: float) -> int:
+	return clampi(roundi(log(maxf(k * MAP_WORLD / 300.0, 0.001)) / log(2.0)), 1, 6)
+
+func _tile_unit(z: int) -> float:
+	return MAP_WORLD / float(1 << z)
+
+func _tile_key(z: int, x: int, y: int) -> String:
+	return "%d/%d/%d" % [z, x, y]
+
+func _tile_path(z: int, x: int, y: int) -> String:
+	return "user://map_tiles/%d/%d/%d.png" % [z, x, y]
+
+func _queue_visible_tiles() -> void:
+	var k := s0 * zoom
+	if k <= 0.00001 or size.x <= 0.0 or size.y <= 0.0: return
+	var z := _tile_zoom(k); var unit := _tile_unit(z); var n := 1 << z
+	var tl := ctr + (Vector2.ZERO - size * 0.5 - pan) / k
+	var br := ctr + (size - size * 0.5 - pan) / k
+	var x0 := floori(minf(tl.x, br.x) / unit) - 1
+	var x1 := floori(maxf(tl.x, br.x) / unit) + 1
+	var y0 := maxi(0, floori(minf(tl.y, br.y) / unit) - 1)
+	var y1 := mini(n - 1, floori(maxf(tl.y, br.y) / unit) + 1)
+	var requested := 0
+	for ty in range(y0, y1 + 1):
+		for tx in range(x0, x1 + 1):
+			if requested >= 20: return
+			var wx := posmod(tx, n); var key := _tile_key(z, wx, ty)
+			if tile_textures.has(key) or tile_pending.has(key): continue
+			var path := _tile_path(z, wx, ty)
+			if FileAccess.file_exists(path) and Time.get_unix_time_from_system() - FileAccess.get_modified_time(path) <= TILE_CACHE_SECONDS:
+				var im := Image.load_from_file(path)
+				if im != null and not im.is_empty():
+					tile_textures[key] = ImageTexture.create_from_image(im)
+					continue
+			tile_pending[key] = true
+			tile_queue.append([z, wx, ty])
+			requested += 1
+	_pump_tiles()
+
+func _pump_tiles() -> void:
+	while tile_active < 2 and not tile_queue.is_empty():
+		var q: Array = tile_queue.pop_front()
+		var z: int = int(q[0]); var x: int = int(q[1]); var y: int = int(q[2])
+		var key := _tile_key(z, x, y)
+		var req := HTTPRequest.new(); req.timeout = 18.0; req.body_size_limit = 2 * 1024 * 1024
+		add_child(req); tile_active += 1
+		req.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray):
+			tile_active -= 1
+			tile_pending.erase(key)
+			if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+				var im := Image.new()
+				if im.load_png_from_buffer(body) == OK and im.get_width() == 256 and im.get_height() == 256:
+					tile_textures[key] = ImageTexture.create_from_image(im)
+					var path := _tile_path(z, x, y)
+					DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
+					var f := FileAccess.open(path, FileAccess.WRITE)
+					if f: f.store_buffer(body)
+					queue_redraw()
+			req.queue_free())
+		var headers := PackedStringArray(["User-Agent: PilotSimulator/1.0 (Android route planner)", "Accept: image/png"])
+		if req.request(TILE_URL % [z, x, y], headers) != OK:
+			tile_active -= 1; tile_pending.erase(key); req.queue_free()
+
 func handle(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var p: Vector2 = e.position - global_position
@@ -116,20 +185,35 @@ func zoom_by(k: float) -> void:
 	var nz := clampf(zoom * k, 0.6, 12.0); var r := nz / zoom
 	pan *= r; zoom = nz; queue_redraw()
 
+func _process(dt: float) -> void:
+	tile_refresh += dt
+	if tile_refresh >= 0.35:
+		tile_refresh = 0.0
+		_queue_visible_tiles()
+
 func _draw() -> void:
 	var f := ThemeDB.fallback_font
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.08, 0.15, 0.95))
-	if mtex != null:   # карта мира под маршрутом
-		var k := s0 * zoom
-		var o := scr_px(MAP_SRC.position); draw_texture_rect_region(mtex, Rect2(o, MAP_SRC.size * k), MAP_SRC)
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.05, 0.12, 0.38))
-		for i in range(-8, 9):   # сетка 10°
-			var lo_ := scr_px(mp(MAP_L0 + 40.0 + float(i) * 20.0, 0.0)).x; draw_line(Vector2(lo_, 0), Vector2(lo_, size.y), Color(1, 1, 1, 0.07), 1.0)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.035, 0.075, 0.12, 1.0))
+	var k := s0 * zoom
+	var z := _tile_zoom(k); var unit := _tile_unit(z); var n := 1 << z
+	var tl := ctr + (Vector2.ZERO - size * 0.5 - pan) / maxf(k, 0.00001)
+	var br := ctr + (size - size * 0.5 - pan) / maxf(k, 0.00001)
+	var x0 := floori(minf(tl.x, br.x) / unit) - 1
+	var x1 := floori(maxf(tl.x, br.x) / unit) + 1
+	var y0 := maxi(0, floori(minf(tl.y, br.y) / unit) - 1)
+	var y1 := mini(n - 1, floori(maxf(tl.y, br.y) / unit) + 1)
+	for ty in range(y0, y1 + 1):
+		for tx in range(x0, x1 + 1):
+			var wx := posmod(tx, n); var key := _tile_key(z, wx, ty)
+			if tile_textures.has(key):
+				var origin := scr_px(Vector2(float(tx) * unit, float(ty) * unit))
+				draw_texture_rect(tile_textures[key], Rect2(origin, Vector2(unit * k, unit * k)), false)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.04, 0.08, 0.12))
 	var last: String = str(plan.back()) if not plan.is_empty() else start_id
 	var prev := start_id
 	for id in plan:
 		var a := scr(prev); var b := scr(str(id))
-		draw_line(a, b, Color(1, 0.82, 0.25, 0.95), 5.0)
+		draw_line(a, b, Color(1, 0.82, 0.25, 0.98), 5.0)
 		var dir := (b - a).normalized(); var mid := (a + b) * 0.5
 		draw_colored_polygon(PackedVector2Array([mid + dir * 14.0, mid - dir * 8.0 + Vector2(-dir.y, dir.x) * 9.0, mid - dir * 8.0 - Vector2(-dir.y, dir.x) * 9.0]), Color(1, 0.82, 0.25))
 		draw_string(f, mid + Vector2(10, -10), "%d км" % int(km(prev, str(id))), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 0.95, 0.7))
@@ -145,4 +229,6 @@ func _draw() -> void:
 		if inp or ok or zoom > 1.6:
 			draw_string(f, p + Vector2(12, 6), id, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.95 if (inp or ok) else 0.6))
 	draw_string(f, scr(start_id) + Vector2(-20, -16), "СТАРТ", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 0.9, 0.5))
-	if msg != "": draw_string(f, Vector2(14, size.y - 14), msg, HORIZONTAL_ALIGNMENT_LEFT, size.x - 28, 18, Color(1, 0.6, 0.5))
+	# Источник карты и лицензия всегда видны на экране.
+	draw_string(f, Vector2(size.x - 250, size.y - 10), "© OpenStreetMap contributors · ODbL", HORIZONTAL_ALIGNMENT_RIGHT, 240, 13, Color(0.08, 0.12, 0.16, 0.95))
+	if msg != "": draw_string(f, Vector2(14, size.y - 34), msg, HORIZONTAL_ALIGNMENT_LEFT, size.x - 28, 18, Color(1, 0.6, 0.5))
