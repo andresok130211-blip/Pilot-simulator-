@@ -1081,7 +1081,19 @@ func build_stands(parent: Node3D, x0: float, zs: float) -> void:
 	var zz := [-6.0, 4.0, -10.0, 8.0, -4.0]
 	for i in range(mods.size()):
 		parked_plane(parent, mods[i], Vector3(x0 + 28.0 + i * 38.0, 0, zs + zz[i]), 0.0)
-		_box(parent, Vector3(0.3, 0.02, 40), Color(0.95, 0.8, 0.1), Vector3(x0 + 28.0 + i * 38.0, gs + 0.01, zs + zz[i] - 28.0))
+		var stand_x := x0 + 28.0 + i * 38.0
+		_box(parent, Vector3(0.3, 0.02, 40), Color(0.95, 0.8, 0.1), Vector3(stand_x, gs + 0.01, zs + zz[i] - 28.0))
+		# Numbered gate marker beside each stand, readable from the apron.
+		var sign_post := _box(parent, Vector3(0.22, 2.2, 0.22), Color(0.32, 0.34, 0.37), Vector3(stand_x + 17.0, gs + 1.1, zs + zz[i] + 23.0))
+		var sign_board := _box(parent, Vector3(4.8, 2.0, 0.32), Color(0.08, 0.16, 0.22), Vector3(stand_x + 17.0, gs + 2.5, zs + zz[i] + 23.0))
+		var gate_label := Label3D.new()
+		gate_label.text = "GATE %02d" % (i + 1)
+		gate_label.font_size = 32
+		gate_label.pixel_size = 0.012
+		gate_label.modulate = Color(0.98, 0.88, 0.48)
+		gate_label.outline_size = 5
+		gate_label.position = Vector3(stand_x + 17.0, gs + 2.5, zs + zz[i] + 22.82)
+		parent.add_child(gate_label)
 	# машины у самолётов
 	for i in range(5):
 		var bx := x0 + 28.0 + i * 38.0
