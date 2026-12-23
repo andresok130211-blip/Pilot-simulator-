@@ -92,6 +92,7 @@ func set_tod(tod: int):
 	for lm in light_mats: lm.albedo_color = Color(1, 1, 1, light_k)
 	for pl in pools: if is_instance_valid(pl): (pl as Node3D).visible = light_k > 0.5
 	for rl in get_tree().get_nodes_in_group("airport_runway_lights"): (rl as Node3D).visible = light_k > 0.5
+	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as OmniLight3D).visible = light_k > 0.5 and quality >= 2
 
 func _build_env(tod: int):
 	var we := WorldEnvironment.new(); env = Environment.new()
@@ -270,6 +271,7 @@ func set_quality(q: int) -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_4X if q >= 3 else (Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED)
 	sun.directional_shadow_max_distance = 420.0 if q >= 3 else (280.0 if q >= 2 else 180.0)
 	RenderingServer.directional_shadow_atlas_set_size(4096 if q >= 3 else (2048 if q >= 2 else 1024), true)
+	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as OmniLight3D).visible = q >= 2 and light_k > 0.5
 	Engine.max_fps = 30 if q == 0 else (45 if q == 1 else 60)
 	mat.set_shader_parameter("lite", 1.0 if q == 0 else 0.0)
 	for cloud in clouds:
@@ -2209,9 +2211,24 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 	var mxx := ax0 + 120.0
 	while mxx < ax1 - 60.0:
 		masts.append(Vector3(mxx, 0, azf)); mxx += 130.0
+	var mast_i := 0
 	for mp in masts:
 		var mv := mp as Vector3
 		_box(n, Vector3(0.7, 28, 0.7), Color(0.55, 0.56, 0.6), Vector3(mv.x, 14, mv.z))
+		# Real local apron illumination: limited to the four main perimeter masts
+		# and disabled on lower graphics presets to protect mobile performance.
+		if mast_i < 4:
+			var apron_light := OmniLight3D.new()
+			apron_light.name = "ApronFloodlight_%d" % mast_i
+			apron_light.light_color = Color(1.0, 0.88, 0.70)
+			apron_light.light_energy = 1.15
+			apron_light.omni_range = 92.0
+			apron_light.shadow_enabled = false
+			apron_light.position = Vector3(mv.x, 27.0, mv.z)
+			apron_light.visible = light_k > 0.5 and quality >= 2
+			apron_light.add_to_group("airport_apron_lights")
+			n.add_child(apron_light)
+		mast_i += 1
 		var face := -1.0 if mv.z > (azn + azf) * 0.5 else 1.0
 		var hd := _box(n, Vector3(7.0, 2.6, 0.7), Color(0.3, 0.3, 0.34), Vector3(mv.x, 28.6, mv.z + face * 0.6)); hd.rotation_degrees = Vector3(-face * 18.0, 0, 0)
 		var pool := MeshInstance3D.new(); var pq := QuadMesh.new(); pq.size = Vector2(90, 90); pool.mesh = pq
