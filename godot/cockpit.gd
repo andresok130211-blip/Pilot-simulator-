@@ -452,9 +452,9 @@ func _levers_real(m: Node3D) -> Dictionary:
 	}
 
 func _bind_787_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false) -> bool:
-	# У B787 UV-ось V у экранных поверхностей ориентирована наоборот относительно ViewportTexture.
-	# Переворачиваем только текстуру дисплея, не трогая геометрию и ориентацию кабины.
-	return _bind_model_display(m, node_name, kind, px, clickable, false, false, false, true)
+	# LCD-поверхности B787 в исходной GLB ориентированы на 180° относительно отрисованного прибора.
+	# Разворачиваем обе UV-оси только у текстуры, сохраняя геометрию самой кабины.
+	return _bind_model_display(m, node_name, kind, px, clickable, false, false, false, true, true)
 
 func _build_787() -> void:
 	var m: Node3D = (load("res://assets/planes/B787_cockpit.glb") as PackedScene).instantiate()
@@ -913,16 +913,17 @@ func _build_a320neo() -> void:
 				var stick_item := _item(stick_pivot, "mstick", "", stick_hit, stick_bounds.get_center())
 				stick_item["index"] = i
 	# Two PFDs, two navigation displays, ECAM engine/system pages, standby and dual MCDU.
-	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(312, 256), false, false, true, true)
-	_bind_model_display(m, "ND.screen", "nd", Vector2i(312, 256), false, false, true, true)
-	_bind_model_display(m, "uecam.screen", "eng", Vector2i(330, 256), false, false, true, true)
-	_bind_model_display(m, "lecam.screen", "ecam", Vector2i(330, 256), false, false, true, true)
-	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(312, 256), false, false, true, true)
-	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(312, 256), false, false, true, true)
-	_bind_model_display(m, "iesi_screen", "stby", Vector2i(192, 192), false, false, true, true)
-	_bind_model_display(m, "clock_display", "clock", Vector2i(192, 128), false, false, true, true)
-	_bind_model_display(m, "mcdu1.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
-	_bind_model_display(m, "mcdu2.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
+	# Чуть более высокое разрешение делает мелкие подписи PFD/ND и ECAM чётче на телефонах.
+	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(384, 320), false, false, true, true)
+	_bind_model_display(m, "ND.screen", "nd", Vector2i(384, 320), false, false, true, true)
+	_bind_model_display(m, "uecam.screen", "eng", Vector2i(384, 304), false, false, true, true)
+	_bind_model_display(m, "lecam.screen", "ecam", Vector2i(384, 304), false, false, true, true)
+	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(384, 320), false, false, true, true)
+	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(384, 320), false, false, true, true)
+	_bind_model_display(m, "iesi_screen", "stby", Vector2i(224, 224), false, false, true, true)
+	_bind_model_display(m, "clock_display", "clock", Vector2i(224, 144), false, false, true, true)
+	_bind_model_display(m, "mcdu1.screen", "mcdu", Vector2i(288, 288), false, false, true, true)
+	_bind_model_display(m, "mcdu2.screen", "mcdu", Vector2i(288, 288), false, false, true, true)
 	# Initialize real EFIS filter annunciators from their default filter state.
 	for item in items:
 		var action := str(item.get("act", ""))
@@ -1056,7 +1057,7 @@ func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport
 
 # Привязывает показания к конкретной физической поверхности LCD внутри исходной GLB.
 # UV-остров экрана нормализуется до 0..1, чтобы viewport занимал всю матрицу дисплея.
-func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false, allow_main_panel := false, allow_first_surface := false, is_airbus_screen := false, flip_v := false) -> bool:
+func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false, allow_main_panel := false, allow_first_surface := false, is_airbus_screen := false, flip_v := false, flip_h := false) -> bool:
 	var mi := m.find_child(node_name, true, false) as MeshInstance3D
 	if mi == null or mi.mesh == null:
 		push_warning("Cockpit display node not found: " + node_name)
@@ -1094,8 +1095,8 @@ func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2
 	var screen := _screen_view(kind, px, allow_main_panel or is_airbus_screen)
 	var source := mi.get_active_material(surface_index)
 	var mat := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
-	mat.uv1_scale = Vector3(1.0 / uv_size.x, (-1.0 if flip_v else 1.0) / uv_size.y, 1.0)
-	mat.uv1_offset = Vector3(-uv_min.x / uv_size.x, (uv_max.y if flip_v else -uv_min.y) / uv_size.y, 0.0)
+	mat.uv1_scale = Vector3((-1.0 if flip_h else 1.0) / uv_size.x, (-1.0 if flip_v else 1.0) / uv_size.y, 1.0)
+	mat.uv1_offset = Vector3((uv_max.x if flip_h else -uv_min.x) / uv_size.x, (uv_max.y if flip_v else -uv_min.y) / uv_size.y, 0.0)
 	mat.albedo_texture = screen.get_texture()
 	mat.albedo_color = Color.WHITE
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1720,9 +1721,10 @@ func eye_local() -> Vector3:
 	return ORIGIN + Vector3((SEAT_X if seat == 1 else -SEAT_X), EYE_Y, 0.0) + head_off() + view_offset
 
 func _load_view_offset(pid: String) -> void:
+	# Не переносим смещение камеры с предыдущего самолёта, даже если файл повреждён.
+	view_offset = Vector3.ZERO
 	var camera_cfg := ConfigFile.new()
 	if camera_cfg.load("user://camera.cfg") != OK:
-		view_offset = Vector3.ZERO
 		return
 	var key := "offset_" + pid
 	var saved_offset: Variant = camera_cfg.get_value("camera", key, Vector3.ZERO)
