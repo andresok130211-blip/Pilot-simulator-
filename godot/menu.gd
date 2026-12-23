@@ -226,7 +226,10 @@ func _hub():
 	# карточка приветствия
 	var card := PanelContainer.new(); card.add_theme_stylebox_override("panel", UI.glass(Color(0.04, 0.09, 0.18, 0.62), 20))
 	var cv := VBoxContainer.new(); card.add_child(cv)
-	var w := Label.new(); w.text = "С Новым годом, пилот!" if ui_locale != "en" else "Happy New Year, pilot!" w.add_theme_font_size_override("font_size", 34); cv.add_child(w)
+	var w := Label.new()
+	w.text = "С Новым годом, пилот!" if ui_locale != "en" else "Happy New Year, pilot!"
+	w.add_theme_font_size_override("font_size", 34)
+	cv.add_child(w)
 	var sub := Label.new(); sub.text = "%s · %s (%s)  ·  рейсов %d, посадок %d  ·  ✦ зимний сезон ✦" % [h.rank.name, h.city, h.loc, int(h.flights), int(h.landings)]; sub.add_theme_font_size_override("font_size", 20); sub.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0)); cv.add_child(sub)
 	_at(card, Vector2(40, 214), Vector2(580, 104))
 	_at(_gold_btn("✈   НАЧАТЬ ПОЛЁТ   ›", func(): scr = "select"; _render(), 34), Vector2(40, 330), Vector2(580, 84))
