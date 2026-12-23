@@ -1845,7 +1845,7 @@ func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, 
 			_quad(st, stand_x - 0.12, stand_x + 0.12, dash_z, dash_z + 3.2, 0.365, yellow)
 		# Красные короткие штрихи отмечают внешнюю безопасную границу стоянки.
 		for side in [-1.0, 1.0]:
-			var edge_x := stand_x + side * 23.0
+			var edge_x: float = stand_x + float(side) * 23.0
 			for edge_dash in range(5):
 				var edge_z := z0 + 42.0 + float(edge_dash) * 7.0
 				_quad(st, edge_x - 0.10, edge_x + 0.10, edge_z, edge_z + 3.0, 0.355, Color(0.82, 0.18, 0.14))

@@ -98,17 +98,21 @@ jobs:
             exit 1
           fi
           ./godot-bin --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/pilot-sim-3d.apk"
-          ls -la pilot-sim-3d.apk
-          # 32-битная сборка (armeabi-v7a) для старых телефонов
+          test -s "$GITHUB_WORKSPACE/pilot-sim-3d.apk"
+          # 32-битная сборка (armeabi-v7a) для старых телефонов.
+          # Не маскируем ошибку: релиз должен содержать обе архитектуры.
           sed -i 's/^architectures\/armeabi-v7a=false/architectures\/armeabi-v7a=true/; s/^architectures\/arm64-v8a=true/architectures\/arm64-v8a=false/' godot/export_presets.cfg
           printf 'apk="pilot-sim-3d-arm32.apk"\n' >> godot/build.cfg
-          ./godot-bin --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/pilot-sim-3d-arm32.apk" || echo "arm32 export failed"
-          ls -la pilot-sim-3d-arm32.apk || true
+          ./godot-bin --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/pilot-sim-3d-arm32.apk"
+          test -s "$GITHUB_WORKSPACE/pilot-sim-3d-arm32.apk"
+          echo "Both Android APK targets exported successfully."
 
       - uses: actions/upload-artifact@v4
         with:
           name: pilot-sim-3d-apk
-          path: pilot-sim-3d.apk
+          path: |
+            pilot-sim-3d.apk
+            pilot-sim-3d-arm32.apk
 
       - name: Publish release
         uses: softprops/action-gh-release@v2

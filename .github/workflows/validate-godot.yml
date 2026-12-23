@@ -85,8 +85,14 @@ jobs:
               (line for line in cockpit.splitlines() if line.startswith("const A320_SHARED_COCKPIT_IDS")),
               ""
           )
-          if shared_ids.partition(":=")[2].strip() != '["a320", "a321"]':
-              raise SystemExit("A320 cockpit must be assigned to both A320 and A321.")
+          try:
+              shared_id_values = json.loads(shared_ids.partition(":=")[2].strip())
+          except json.JSONDecodeError as exc:
+              raise SystemExit(f"Shared A320 cockpit ID list is not valid: {exc}")
+          required_shared_ids = {"a320", "a321", "a223", "a333", "a359", "a388", "a3st"}
+          missing_shared_ids = sorted(required_shared_ids - set(shared_id_values))
+          if missing_shared_ids:
+              raise SystemExit("A320neo cockpit is not assigned to all required Airbus aircraft: " + ", ".join(missing_shared_ids))
 
           shared_scene = next(
               (line for line in cockpit.splitlines() if line.startswith("const A320_SHARED_COCKPIT_SCENE")),
