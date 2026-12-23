@@ -1027,6 +1027,7 @@ func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport
 		ins.set("kind", kind)
 		ins.set("airbus", is_airbus)
 		ins.set("ecam_page", ecam_page)
+		ins.set("mcdu_page", mcdu_page)
 		ins.set("nd_filters", nd_filter_state.duplicate(true))
 		ins.modulate = Color(float(display_brightness.get(kind, 1.0)), float(display_brightness.get(kind, 1.0)), float(display_brightness.get(kind, 1.0)), 1.0)
 		sv.add_child(ins)
