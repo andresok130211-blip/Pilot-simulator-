@@ -762,6 +762,11 @@ func _settings():
 				if ckp != null: ckp.reset_view()
 				var cfg := ConfigFile.new(); cfg.set_value("camera", "offset", Vector3.ZERO); cfg.save("user://camera.cfg"); _render(), 20))
 		4:
+			_sec(b, "Сохранение прогресса", "Автокопирование Android + ручной файл на случай переустановки")
+			b.add_child(_lbl("Автоматическая резервная копия Android включена. Она выполняется системой при подходящих условиях и может восстановиться при установке игры с тем же Google-аккаунтом. Для надёжности периодически экспортируйте файл вручную.", 17, Color(0.7, 0.82, 1)))
+			b.add_child(_btn("Экспортировать сохранение (.json)", func(): _save_file_dialog(true), 20))
+			b.add_child(_btn("Импортировать сохранение (.json)", func(): _save_file_dialog(false), 20))
+			b.add_child(_lbl("Импорт заменит текущий прогресс данными из выбранного файла. Перед импортом игра создаст локальную копию текущего сохранения.", 15, Color(0.55, 0.68, 0.82)))
 			_sec(b, "Карта для офлайна")
 			b.add_child(_btn("Скачать карту для офлайна (спутник и здания, ~40 МБ, нужен интернет)", func(): prefetch_request.emit(), 19))
 			pf_lbl = _lbl("", 18, Color(0.6, 1, 0.75)); b.add_child(pf_lbl)
@@ -959,3 +964,25 @@ var poi_ed: LineEdit
 func _process(dt: float) -> void:
 	if scr == "hangar" and pv != null and is_instance_valid(pv): pv.rotation.y += dt * 0.5
 	if scr == "settings" and pf_lbl and is_instance_valid(pf_lbl) and pf_status.is_valid(): pf_lbl.text = str(pf_status.call())
+
+
+func _save_file_dialog(exporting: bool) -> void:
+	var dialog := FileDialog.new()
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE if exporting else FileDialog.FILE_MODE_OPEN_FILE
+	dialog.title = "Экспорт сохранения Pilot Simulator" if exporting else "Импорт сохранения Pilot Simulator"
+	dialog.current_file = "PilotSimulator-save.json"
+	dialog.add_filter("*.json ; Сохранение Pilot Simulator")
+	get_tree().root.add_child(dialog)
+	dialog.file_selected.connect(func(path: String):
+		var success := Sim.export_save(path) if exporting else Sim.import_save(path)
+		var note := AcceptDialog.new()
+		note.title = "Сохранение"
+		note.dialog_text = ("Файл сохранения успешно создан." if exporting else "Прогресс восстановлен из файла.") if success else "Не удалось обработать файл. Проверьте, что это корректное сохранение Pilot Simulator."
+		get_tree().root.add_child(note)
+		note.confirmed.connect(func(): note.queue_free())
+		note.popup_centered()
+		dialog.queue_free()
+	)
+	dialog.canceled.connect(func(): dialog.queue_free())
+	dialog.popup_centered(Vector2i(760, 560))
