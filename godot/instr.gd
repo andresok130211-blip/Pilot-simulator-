@@ -240,7 +240,7 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 	_t(Vector2(8, h - 8), "QNH %d" % int(round(selected_qnh)), 8, muted)
 
 
-# Expanded Boeing engine-indication screen; no flight-model values are modified.
+# Boeing engine-indication screen. Only values actually present in sim_state are shown.
 func _eicas_boeing(sz: Vector2i) -> void:
 	var w := maxf(float(sz.x), 1.0)
 	var h := maxf(float(sz.y), 1.0)
@@ -248,40 +248,36 @@ func _eicas_boeing(sz: Vector2i) -> void:
 	var engines: Array = s.get("eng", [])
 	var muted := Color(0.72, 0.82, 0.9)
 	var green := Color(0.42, 1.0, 0.62)
+	var amber := Color(1.0, 0.72, 0.25)
+	var panel_w := (w - 36.0) * 0.5
 	draw_rect(Rect2(Vector2.ZERO, Vector2(w, h)), Color(0.005, 0.012, 0.018))
-	_t(Vector2(10, 19), "ENGINE INDICATION", 13, Color(0.75, 0.88, 1.0))
+	_t(Vector2(10, 19), "ENGINE / THRUST STATUS", 13, Color(0.75, 0.88, 1.0))
 	draw_line(Vector2(8, 27), Vector2(w - 8, 27), Color(0.25, 0.34, 0.4), 1.0)
-	var gap := 12.0
-	var col_w := (w - 3.0 * gap) * 0.5
 	for i in range(2):
-		var x := gap + float(i) * (col_w + gap)
-		var running := i < engines.size() and float(engines[i]) > 0.5
-		var n1 := 22.0 + 78.0 * throttle if running else 0.0
-		var egt := 350.0 + 480.0 * throttle if running else 30.0
-		var n2 := 55.0 + 45.0 * throttle if running else 0.0
-		_t(Vector2(x, 47), "ENGINE %d" % (i + 1), 11, muted)
-		_t(Vector2(x, 70), "N1", 10, muted)
-		draw_rect(Rect2(x + 26, 58, col_w - 30, 14), Color(0.10, 0.14, 0.16))
-		draw_rect(Rect2(x + 26, 58, (col_w - 30) * n1 / 100.0, 14), green if running else Color(0.35, 0.38, 0.42))
-		_t(Vector2(x + 26, 88), "%d%%" % int(round(n1)), 12, green if running else muted)
-		_t(Vector2(x, 116), "EGT", 10, muted)
-		_t(Vector2(x + 36, 116), "%d°" % int(round(egt)), 12, Color(1.0, 0.72, 0.25) if running and egt > 700.0 else muted)
-		draw_rect(Rect2(x, 127, col_w - 4, 5), Color(0.10, 0.14, 0.16))
-		draw_rect(Rect2(x, 127, (col_w - 4) * clampf(egt / 900.0, 0.0, 1.0), 5), Color(1.0, 0.65, 0.2) if running and egt > 700.0 else green if running else Color(0.35, 0.38, 0.42))
-		_t(Vector2(x, 157), "N2  %d%%" % int(round(n2)), 11, green if running else muted)
-		_t(Vector2(x, 180), "THR  %d%%" % int(round(throttle * 100.0)), 10, muted)
-	draw_line(Vector2(w * 0.5, 37), Vector2(w * 0.5, 190), Color(0.25, 0.34, 0.4), 1.0)
-	draw_line(Vector2(8, 197), Vector2(w - 8, 197), Color(0.25, 0.34, 0.4), 1.0)
-	_t(Vector2(10, 218), "FUEL  %d KG" % int(round(float(s.get("fuel", 0.0)))), 11, green)
-	_t(Vector2(w * 0.53, 218), "FLAPS  %s" % str(s.get("flapName", "0")), 10, muted)
-	_t(Vector2(10, 240), "GEAR  " + ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else ("MOVING" if float(s.get("gear", 0.0)) > 0.02 else "UP")), 10, muted)
+		var x := 12.0 + float(i) * (panel_w + 12.0)
+		var factor := clampf(float(engines[i]), 0.0, 1.0) if i < engines.size() else 0.0
+		var running := factor > 0.01
+		var factor_color := green if factor > 0.9 else amber if running else Color(0.45, 0.48, 0.52)
+		_t(Vector2(x, 50), "ENGINE %d" % (i + 1), 11, muted)
+		_t(Vector2(x, 72), "RUNNING" if running else "SHUTDOWN", 12, factor_color)
+		_t(Vector2(x, 100), "THRUST FACTOR", 9, muted)
+		draw_rect(Rect2(x, 108, panel_w - 4.0, 13), Color(0.10, 0.14, 0.16))
+		draw_rect(Rect2(x, 108, (panel_w - 4.0) * factor, 13), factor_color)
+		_t(Vector2(x, 141), "%d%%" % int(round(factor * 100.0)), 15, factor_color)
+	draw_line(Vector2(w * 0.5, 38), Vector2(w * 0.5, 154), Color(0.25, 0.34, 0.4), 1.0)
+	draw_line(Vector2(8, 166), Vector2(w - 8, 166), Color(0.25, 0.34, 0.4), 1.0)
+	_t(Vector2(12, 190), "THRUST LEVER  %d%%" % int(round(throttle * 100.0)), 12, green)
+	draw_rect(Rect2(12, 202, w - 24.0, 10), Color(0.10, 0.14, 0.16))
+	draw_rect(Rect2(12, 202, (w - 24.0) * throttle, 10), green)
+	_t(Vector2(12, 238), "FUEL  %d KG" % int(round(float(s.get("fuel", 0.0)))), 11, green)
+	_t(Vector2(w * 0.53, 238), "FLAPS  %s" % str(s.get("flapName", "0")), 10, muted)
+	_t(Vector2(12, 262), "GEAR  " + ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else ("MOVING" if float(s.get("gear", 0.0)) > 0.02 else "UP")), 10, muted)
 	var alerts: Array = s.get("alerts", [])
 	var warnings: Array = s.get("warnings", [])
 	if not alerts.is_empty():
 		_t(Vector2(10, h - 8), "WARNING  " + str(alerts[0]).substr(0, 25), 9, Color(1.0, 0.3, 0.22))
 	elif not warnings.is_empty():
-		_t(Vector2(10, h - 8), "CAUTION  " + str(warnings[0]).substr(0, 25), 9, Color(1.0, 0.75, 0.24))
-
+		_t(Vector2(10, h - 8), "CAUTION  " + str(warnings[0]).substr(0, 25), 9, amber)
 
 # Airbus PFD: раздельные шкалы скорости/высоты, FMA и прямоугольное окно горизонта.
 func _pfd_airbus(sz: Vector2i) -> void:
@@ -362,7 +358,12 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	var vertical_speed_mpm := float(s.get("vs", 0.0)) * 60.0
 	if bool(c.get("vsHold", false)):
 		vertical_speed_mpm = float(c.get("vsSel", 0.0)) * 0.3048
-	var footer := "КУРС %03d°   В/С %+d М/МИН" % [int(float(s.get("hdg", 0.0))), int(round(vertical_speed_mpm))]
+	var displayed_heading := int(round(float(s.get("hdg", 0.0))))
+	var heading_caption := "КУРС"
+	if bool(c.get("hdgM", false)) and c.get("hdgSel", null) != null:
+		displayed_heading = int(round(float(c.get("hdgSel"))))
+		heading_caption = "ЗАД. КУРС"
+	var footer := "%s %03d°   В/С %+d М/МИН" % [heading_caption, displayed_heading, int(round(vertical_speed_mpm))]
 	_t(Vector2(8, h - 8), footer, 10, Color(0.75, 0.9, 1.0))
 	var selected_speed: Variant = c.get("spdSel", null)
 	if selected_speed != null:
