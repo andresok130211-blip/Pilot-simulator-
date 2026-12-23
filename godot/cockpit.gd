@@ -1999,11 +1999,10 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 				n.rotation.z = lerpf(n.rotation.z, tz, minf(1.0, dt * 14.0))
 	if mcpd.has("hdg"):
 		(mcpd["hdg"] as Label3D).text = "%03d" % (int(float(c.hdgSel)) if c.get("hdgSel") != null else int(round(float(s.hdg))))
-		# B787 MCP windows: simulator speed is stored in m/s; display km/h and metres.
-		(mcpd["spd"] as Label3D).text = ("%d" % int(round(float(c.spdSel) * 3.6))) if c.get("spdSel") != null else "АВТО"
-		(mcpd["alt"] as Label3D).text = "%d" % int(round(float(c.apAlt)))
-		# В/С на B787: выбранная уставка или фактическая вертикальная скорость, м/мин.
-		var vs_display := float(c.get("vsSel", 0.0)) * 0.3048 if bool(c.get("vsHold", false)) else float(s.vs) * 60.0
+		# Boeing MCP uses knots, feet and feet per minute; convert only the displayed values.
+		(mcpd["spd"] as Label3D).text = ("%d" % int(round(float(c.spdSel) * 1.943844))) if c.get("spdSel") != null else "АВТО"
+		(mcpd["alt"] as Label3D).text = "%d" % int(round(float(c.apAlt) * 3.28084))
+		var vs_display := float(c.get("vsSel", 0.0)) if bool(c.get("vsHold", false)) else float(s.vs) * 196.8504
 		if mcpd.has("vs"): (mcpd["vs"] as Label3D).text = "%+d" % int(round(vs_display)) if bool(c.apOn) else "----"
 	# автоторможение — ручка показывает режим
 	if mcp.has("abrk"):
