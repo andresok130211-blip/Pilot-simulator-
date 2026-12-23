@@ -19,6 +19,7 @@ var reveal_all := false
 var root3: Node3D
 var pos := Vector2(-9.0, -26.0)
 var yaw := 0.0
+var inspection_yaw := 0.0
 var pitch := 0.0
 var half := Vector2(26.0, 40.0)
 var obst: Array = []
