@@ -34,4 +34,4 @@ The cockpit is an interactive visual integration, not a complete Boeing 787 syst
 Cockpit camera offsets are stored per aircraft identifier. The in-game camera adjustment panel can be used to align the B787 view without changing the A320neo camera setup.
 
 ## Automated checks
-The validation workflow imports and parses the Godot project, checks A320/A321 sharing, verifies the six B787 LCD meshes and checks the Boeing unit/display bindings. The smoke tests validate model resources and source bindings; they do not replace a visual test on an Android device.
+The validation workflow imports and parses the Godot project, checks A320/A321 sharing, verifies the six B787 LCD meshes and checks the Boeing unit/display bindings. The smoke tests validate model resources and source bindings; they do not replace a visual test on an Android device. The A320 smoke test reads the display resolution from `cockpit.gd`, where the GLB viewport bindings are defined.
