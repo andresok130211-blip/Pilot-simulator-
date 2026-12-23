@@ -2409,6 +2409,19 @@ func _terminal_lin(n: Node3D, col: Color, tx0: float, tlen: float, dz: float) ->
 	_merged(n, posts, Color(0.22, 0.24, 0.28))
 	# козырёк над перроном
 	_box(n, Vector3(tlen + 6, 0.7, 8.0), Color(0.88, 0.9, 0.93), Vector3(xc, 9.9, zf - 3.6))
+	# Soft canopy downlights make the terminal frontage readable at night.
+	# Four shadowless local lights keep the cost predictable on Android.
+	for li in range(4):
+		var canopy_light := OmniLight3D.new()
+		canopy_light.name = "TerminalCanopyLight_%d" % li
+		canopy_light.light_color = Color(0.78, 0.86, 1.0)
+		canopy_light.light_energy = 0.7
+		canopy_light.omni_range = 26.0
+		canopy_light.shadow_enabled = false
+		canopy_light.position = Vector3(tx0 + tlen * (0.15 + float(li) * 0.23), 9.2, zf - 5.0)
+		canopy_light.visible = light_k > 0.5 and quality >= 2
+		canopy_light.add_to_group("airport_apron_lights")
+		n.add_child(canopy_light)
 	var sup: Array = []
 	px = tx0 + 14.0
 	while px < tx0 + tlen - 4.0:
