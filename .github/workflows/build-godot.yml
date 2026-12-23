@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - 'godot/**'
+      - 'src/js/**'
       - 'tools/buildsim.mjs'
       - 'tools/build_ext.sh'
       - '.github/workflows/build-godot.yml'
