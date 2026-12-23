@@ -76,6 +76,9 @@ const AIRBUS := ["mc21", "a320", "a321", "a223", "a333", "a359", "a388", "a3st"]
 # У A321 остаётся только внешняя модель; отдельная кабина A321 в игре не используется.
 const A320_SHARED_COCKPIT_IDS := ["a320", "a321"]
 const A320_SHARED_COCKPIT_SCENE := "res://assets/planes/A320neo_cockpit.glb"
+# Камера капитана из исходной сцены A320 FlightGear (координаты GLB, метры).
+# Прежняя точка (0.45, 0.95, 0.50) была на 33 см выше эталонной.
+const A320NEO_EYE_ANCHOR := Vector3(0.24, 0.62, 0.52)
 
 func setup(w: Node3D, h: Node, sn: Node) -> void:
 	world = w; hud = h; snd = sn
@@ -115,7 +118,7 @@ func configure(pid: String) -> void:
 	SEAT_X = 0.55 if is787 or is_a320neo else 0.5625
 	def_pitch = -0.4 if is787 else -0.42
 	gscale = 1.0 if is787 or is_a320neo else 7.5
-	geye = Vector3(-0.55, 1.18, -1.05) if is787 else (Vector3(0.45, 0.95, 0.50) if is_a320neo else Vector3(1.05, 0.115, -0.075))
+	geye = Vector3(-0.55, 1.18, -1.05) if is787 else (A320NEO_EYE_ANCHOR if is_a320neo else Vector3(1.05, 0.115, -0.075))
 	if not look_set: tpitch = def_pitch; pitch = def_pitch
 	for c in root.get_children(): c.queue_free()
 	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear()
@@ -752,7 +755,9 @@ func _build_glb() -> void:
 func _build_a320neo() -> void:
 	var packed := load(A320_SHARED_COCKPIT_SCENE) as PackedScene
 	if packed == null:
-		push_warning("A320neo cockpit model unavailable; using the existing Airbus cockpit.")
+		var reason := "source file is missing" if not FileAccess.file_exists(A320_SHARED_COCKPIT_SCENE) else "Godot could not import it as a PackedScene"
+		push_error("A320neo cockpit load failed (%s): %s" % [reason, A320_SHARED_COCKPIT_SCENE])
+		# Keep a usable fallback, but make the failure explicit in Android/Godot logs.
 		is_a320neo = false
 		_build_glb()
 		return
