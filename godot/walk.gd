@@ -66,7 +66,7 @@ func _lbl(size: int, p: Vector2) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE; ui.add_child(l); return l
 
 func _btn(text: String, r: Rect2, col: Color) -> Button:
-	var b := Button.new(); b.text = text; b.position = r.position; b.size = r.size; b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var b := Button.new(); b.text = text; b.position = r.position; b.size = r.size; b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.add_theme_font_size_override("font_size", 24)
 	var sb := StyleBoxFlat.new(); sb.bg_color = col; sb.set_corner_radius_all(14); sb.border_color = Color(1, 1, 1, 0.4); sb.set_border_width_all(2)
 	for n in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(n, sb)
@@ -82,7 +82,7 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 	# Размещаем площадку внешнего осмотра у ангара действующего аэропорта,
 	# а не в мировом нуле вдали от аэродрома.
 	var inspection_anchor := Vector3.ZERO
-	var inspection_yaw := 0.0
+	inspection_yaw = 0.0
 	if not world.airports.is_empty():
 		var inspection_airport: Dictionary = world.airports[0]
 		var airport_node: Node3D = inspection_airport.node
@@ -147,7 +147,13 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 	hint = _lbl(18, Vector2(24, 52)); hint.text = "Левый палец — идти, правый — смотреть. Подойдите к метке «?» и осмотрите узел."
 	lb_msg = _lbl(24, Vector2(260, 130)); lb_msg.custom_minimum_size = Vector2(760, 0); lb_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; lb_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b_insp = _btn("ОСМОТРЕТЬ", Rect2(880, 510, 380, 80), Color(0.13, 0.5, 0.9)); b_insp.visible = false
+	b_insp.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	b_insp.offset_left = -400.0; b_insp.offset_top = -100.0; b_insp.offset_right = -20.0; b_insp.offset_bottom = -20.0
+	b_insp.pressed.connect(_inspect)
 	b_done = _btn("ЗАКОНЧИТЬ ОСМОТР ›", Rect2(960, 14, 300, 58), Color(0.12, 0.2, 0.34))
+	b_done.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	b_done.offset_left = -320.0; b_done.offset_top = 14.0; b_done.offset_right = -20.0; b_done.offset_bottom = 72.0
+	b_done.pressed.connect(_finish)
 	if tut:
 		hint.text = "Левый палец — идти, правый — смотреть."
 		lb_guide = _lbl(22, Vector2(24, 82)); lb_guide.custom_minimum_size = Vector2(880, 0); lb_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -213,8 +219,6 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var idx: int = e.index
 		if e.pressed:
-			if b_insp.visible and b_insp.get_global_rect().has_point(e.position): _inspect(); return
-			if b_done.get_global_rect().has_point(e.position): _finish(); return
 			if e.position.x < 520.0 and e.position.y > 230.0 and st_id < 0: st_id = idx; st_org = e.position; pad.queue_redraw()
 			elif look_id < 0: look_id = idx
 		else:
@@ -337,8 +341,8 @@ func _process(dt: float) -> void:
 		yaw = lerp_angle(yaw, turn_to, minf(1.0, dt * 4.0)); pitch = lerpf(pitch, 0.0, minf(1.0, dt * 4.0))
 	var cam: Camera3D = world.cam
 	cam.rotation_order = EULER_ORDER_YXZ
-	cam.position = Vector3(pos.x, GS + EYE + sin(Time.get_ticks_msec() * 0.009) * 0.03 * st_v.length(), pos.y)
-	cam.rotation = Vector3(pitch, yaw, 0.0)
+	cam.global_position = root3.to_global(Vector3(pos.x, GS + EYE + sin(Time.get_ticks_msec() * 0.009) * 0.03 * st_v.length(), pos.y))
+	cam.global_rotation = Vector3(pitch, root3.global_rotation.y + yaw, 0.0)
 	cur = -1; var best := 9.0
 	for i in range(spots.size()):
 		var dd: float = (spots[i].p - pos).length()
