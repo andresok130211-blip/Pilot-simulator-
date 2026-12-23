@@ -3089,16 +3089,17 @@ func update_state(s: Dictionary, delta: float):
 		# Осмотр из ангара: ставим выбранный самолёт на реальную стоянку у терминала,
 		# а не оставляем в точке начала рейса на ВПП.
 		var stand: Dictionary = airports[0]
-		var stand_z := 305.0 if float(stand.len) >= 3600.0 else 205.0
-		var stand_local := Vector3(float(stand.len) * 0.45, 3.0, stand_z)
-		# Используем точную координату первого созданного гейта, а не приблизительный центр перрона.
-		for op in airport_ops:
-			var bot: Node3D = op.get("n")
-			if is_instance_valid(bot) and bot.get_parent() == stand.node:
-				stand_local = op.get("home", stand_local)
-				break
+		# Площадка осмотра находится рядом с техническим ангаром, на открытом перроне.
+		# Не используем аэропортовый гейт: камера и самолёт должны оставаться у ангара.
+		var hangar_x := float(stand.len) * 0.22 + 72.0
+		var hangar_z := 410.0 + (73.0 if float(stand.len) >= 3600.0 else -27.0)
+		var stand_local := Vector3(hangar_x, 3.0, hangar_z)
 		plane.position = stand.node.to_global(stand_local)
 		plane.rotation = Vector3(0.0, stand.node.rotation.y - PI * 0.5, 0.0)
+		# Для осмотра держим обзорную камеру дальше, чтобы самолёт целиком помещался в кадр.
+		orbit = 35.0
+		orbit_d = 2.15
+		orbit_up = 0.62
 	else:
 		plane.position = Vector3(0, alt - gnd + 0.33, 0)
 		plane.rotation = Vector3(float(s.theta), -deg_to_rad(hdg), -float(s.phi))
