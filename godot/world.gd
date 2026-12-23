@@ -258,10 +258,13 @@ func _airport_ops_tick(t: float) -> void:
 			if absf(p.y - other_pos.y) < 16.0 and gap.length() < 62.0:
 				var side := 1.0 if float(op.get("offset", 0.0)) < float(other_op.get("offset", 0.0)) else -1.0
 				p.z += side * (62.0 - gap.length() + 10.0)
+		# Направление носа вычисляем по фактическому перемещению бота за кадр.
+		# Это синхронизирует курс с дугой захода, касанием полосы и рулением.
+		var travel := Vector3(p.x - n.position.x, 0.0, p.z - n.position.z)
+		if travel.length_squared() > 4.0:
+			yaw = atan2(-travel.x, -travel.z)
 		n.position = p
-		# Сохраняем исходный поворот GLB -90° на дочерней модели, маршрут вращает родителя.
-		# Самолёт-бот должен точно смотреть по заданному участку маршрута: постоянное
-		# сглаживание на каждом кадре запаздывало за траекторией и давало боковую посадку.
+		# Сохраняем исходный поворот GLB -90° на дочерней модели.
 		n.rotation.y = yaw + PI * 0.5
 		if is_instance_valid(service): service.visible = parked
 func set_quality(q: int) -> void:
