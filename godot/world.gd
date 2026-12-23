@@ -2838,6 +2838,7 @@ func _airport_profile(n: Node3D, id: String, len: float) -> void:
 func _local(lat: float, lon: float, clat: float, clon: float) -> Vector2:
 	return Vector2((lon - clon) * 111320.0 * cos(deg_to_rad(lat)), (clat - lat) * 110574.0)
 
+# Mobile performance release build; visual assets and flight physics remain unchanged.
 # ---------- кадр ----------
 var rain_fx: CPUParticles3D
 var flash_t := -10.0
