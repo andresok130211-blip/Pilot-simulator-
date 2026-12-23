@@ -143,11 +143,13 @@ func _render():
 # ---------- главная ----------
 var upd_url := ""
 var upd_num := 0
+var festive_flakes: Array[Dictionary] = []
 var upd_cb: Callable = func(): return "Не удалось"
 func _vs() -> Vector2:
 	return get_viewport().get_visible_rect().size
 
 func _scene(dim := 0.7, shift := 0.0) -> Control:
+	festive_flakes.clear()
 	# полноэкранная сцена с фоном (без прокрутки): главная и ангар
 	if root: root.queue_free()
 	sc = null; hsc = null; sliders = []; sl_cur = null; sl_id = -1
@@ -191,6 +193,27 @@ func _hub():
 	var h = Sim.g("game_hub")
 	_scene(0.72, 150.0)
 	var vs := _vs()
+	# Лёгкий праздничный снег только на главном экране: не затрагивает сцену полёта.
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for i in range(34):
+		var flake := Label.new()
+		flake.text = "❄"
+		flake.add_theme_font_size_override("font_size", rng.randi_range(12, 23))
+		flake.add_theme_color_override("font_color", Color(0.88, 0.95, 1.0, rng.randf_range(0.25, 0.72)))
+		flake.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flake.position = Vector2(rng.randf_range(0.0, vs.x), rng.randf_range(0.0, vs.y))
+		root.add_child(flake)
+		festive_flakes.append({"node": flake, "speed": rng.randf_range(18.0, 42.0), "drift": rng.randf_range(-9.0, 9.0)})
+	var holiday := Label.new()
+	holiday.text = "✦  НОВОГОДНИЙ РЕЙС  ✦" if ui_locale != "en" else "✦  NEW YEAR FLIGHT  ✦"
+	holiday.add_theme_font_size_override("font_size", 22)
+	holiday.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42, 0.98))
+	holiday.add_theme_color_override("font_outline_color", Color(0.03, 0.08, 0.17, 0.9))
+	holiday.add_theme_constant_override("outline_size", 4)
+	holiday.position = Vector2(650, 112)
+	holiday.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(holiday)
 	for i in range(2):
 		var t := Label.new(); t.text = "PILOT" if i == 0 else "SIMULATOR"; t.add_theme_font_override("font", UI.logo_font()); t.add_theme_font_size_override("font_size", 78)
 		t.add_theme_color_override("font_outline_color", Color(0.1, 0.25, 0.6)); t.add_theme_constant_override("outline_size", 7); t.position = Vector2(44, 6 + i * 78); root.add_child(t)
@@ -202,8 +225,8 @@ func _hub():
 	# карточка приветствия
 	var card := PanelContainer.new(); card.add_theme_stylebox_override("panel", UI.glass(Color(0.04, 0.09, 0.18, 0.62), 20))
 	var cv := VBoxContainer.new(); card.add_child(cv)
-	var w := Label.new(); w.text = "Добро пожаловать, пилот!"; w.add_theme_font_size_override("font_size", 34); cv.add_child(w)
-	var sub := Label.new(); sub.text = "%s · %s (%s)  ·  рейсов %d, посадок %d" % [h.rank.name, h.city, h.loc, int(h.flights), int(h.landings)]; sub.add_theme_font_size_override("font_size", 20); sub.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0)); cv.add_child(sub)
+	var w := Label.new(); w.text = "С Новым годом, пилот!" if ui_locale != "en" else "Happy New Year, pilot!" w.add_theme_font_size_override("font_size", 34); cv.add_child(w)
+	var sub := Label.new(); sub.text = "%s · %s (%s)  ·  рейсов %d, посадок %d  ·  ✦ зимний сезон ✦" % [h.rank.name, h.city, h.loc, int(h.flights), int(h.landings)]; sub.add_theme_font_size_override("font_size", 20); sub.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0)); cv.add_child(sub)
 	_at(card, Vector2(40, 214), Vector2(580, 104))
 	_at(_gold_btn("✈   НАЧАТЬ ПОЛЁТ   ›", func(): scr = "select"; _render(), 34), Vector2(40, 330), Vector2(580, 84))
 	var sl = Sim.g("story_list")
@@ -977,6 +1000,19 @@ func _fetch_metar() -> void:
 var pf_lbl: Label
 var poi_ed: LineEdit
 func _process(dt: float) -> void:
+	if scr == "hub" and root != null and is_instance_valid(root):
+		var height := _vs().y
+		var width := _vs().x
+		for flake_data in festive_flakes:
+			var flake: Label = flake_data.node
+			if not is_instance_valid(flake): continue
+			flake.position.y += float(flake_data.speed) * dt
+			flake.position.x += float(flake_data.drift) * dt
+			if flake.position.y > height + 24.0:
+				flake.position.y = -24.0
+				flake.position.x = randf_range(0.0, width)
+			if flake.position.x < -20.0: flake.position.x = width + 10.0
+			elif flake.position.x > width + 20.0: flake.position.x = -10.0
 	if scr == "hangar" and pv != null and is_instance_valid(pv): pv.rotation.y += dt * 0.16
 	if scr == "settings" and pf_lbl and is_instance_valid(pf_lbl) and pf_status.is_valid(): pf_lbl.text = str(pf_status.call())
 
