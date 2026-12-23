@@ -11,11 +11,18 @@ run() { # имя, флаги...
   ok=$([ -s "$OUT/$n.png" ] && echo 1 || echo 0)
   if [ "$e" != 0 ] || [ "$ok" != 1 ]; then echo "FAIL $n (ошибок: $e, скрин: $ok)" >> "$OUT/report.txt"; fail=1; else echo "ok   $n" >> "$OUT/report.txt"; fi
 }
-for p in a320 b737 b789 a350 a380; do
-  run fly_$p --plane=$p
-  run cockpit_$p --plane=$p --cam=1
-  run view_$p --view=$p
+i=0
+for p in a320 b738 b789 a359 a388; do
+  tod=$((i % 3))
+  next_tod=$(((i + 1) % 3))
+  last_tod=$(((i + 2) % 3))
+  # Three distinct views per model: exterior, pilot cockpit and inspection/hangar view.
+  run fly_$p --plane=$p --cam=0 --tod=$tod
+  run cockpit_$p --plane=$p --cam=1 --tod=$next_tod
+  run view_$p --view=$p --tod=$last_tod
+  i=$((i + 1))
 done
-run walk --screen=walk
-for c in 0 2 3 4 5 6 7; do run cam$c --cam=$c; done
+run walk --screen=walk --tod=1
+# Explicit camera modes: exterior, tower, wing, tail, landing gear, overhead and side/rear.
+for c in 0 2 3 4 5 6 7; do run cam$c --cam=$c --tod=2; done
 cat "$OUT/report.txt"; exit $fail
