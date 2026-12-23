@@ -145,6 +145,25 @@ void fragment(){
     } else {
       col = mix(col, col * vec3(1.02, 1.06, 0.98), 0.04 * step(0.5, land));
     }
+    // Дополнительная натуральная детализация поверхности вблизи камеры.
+    // Мелкая вариация не заменяет спутниковые снимки, а убирает плоский вид текстуры.
+    float near_detail = 1.0 - smoothstep(450.0, 5200.0, dist);
+    if (near_detail > 0.001) {
+      float grain_a = fbm(v_ll * 5200.0 + vec2(23.0, 7.0));
+      float grain_b = fbm(v_ll * 11800.0 + vec2(41.0, 19.0));
+      float soil_patch = smoothstep(0.42, 0.68, fbm(v_ll * 680.0 + vec2(5.0, 29.0)));
+      float grain = (grain_a - 0.5) * 0.075 + (grain_b - 0.5) * 0.035;
+      col *= 1.0 + grain * near_detail;
+      col = mix(col, col * vec3(0.88, 0.83, 0.72), soil_patch * near_detail * 0.10);
+    }
+    // Мягкое затенение крутых склонов подчёркивает настоящий рельеф.
+    float ground_slope = 1.0 - clamp(v_nrm.y, 0.0, 1.0);
+    float slope_shade = smoothstep(0.12, 0.62, ground_slope);
+    col *= 1.0 - slope_shade * 0.10 * (1.0 - smoothstep(1800.0, 18000.0, dist));
+    // После дождя земля слегка темнее и менее матовая; ВПП обрабатывается отдельно ниже.
+    float soil_wet = wet * (1.0 - smoothstep(1200.0, 14000.0, dist));
+    col *= 1.0 - soil_wet * 0.09;
+    ROUGHNESS = mix(0.95, 0.68, soil_wet);
     // города: серая застройка, кварталы, ночью — огни
     for (int i = 0; i < 8; i++) {
       if (i >= cty_n) break;
