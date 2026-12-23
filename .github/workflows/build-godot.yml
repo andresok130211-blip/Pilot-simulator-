@@ -98,22 +98,18 @@ jobs:
             echo "Godot project contains script or extension errors; refusing to export APK."
             exit 1
           fi
-          ./godot-bin --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/pilot-sim-3d.apk"
-          test -s "$GITHUB_WORKSPACE/pilot-sim-3d.apk"
-          # 32-битная сборка (armeabi-v7a) для старых телефонов.
-          # Не маскируем ошибку: релиз должен содержать обе архитектуры.
-          sed -i 's/^architectures\/armeabi-v7a=false/architectures\/armeabi-v7a=true/; s/^architectures\/arm64-v8a=true/architectures\/arm64-v8a=false/' godot/export_presets.cfg
-          printf 'apk="pilot-sim-3d-arm32.apk"\n' >> godot/build.cfg
-          ./godot-bin --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/pilot-sim-3d-arm32.apk"
-          test -s "$GITHUB_WORKSPACE/pilot-sim-3d-arm32.apk"
-          echo "Both Android APK targets exported successfully."
+          # Один универсальный APK содержит ARMv7 и ARM64.
+          grep -q '^architectures/armeabi-v7a=true$' godot/export_presets.cfg
+          grep -q '^architectures/arm64-v8a=true$' godot/export_presets.cfg
+          printf 'apk="pilot-sim-universal.apk"\n' >> godot/build.cfg
+          ./godot-bin --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/pilot-sim-universal.apk"
+          test -s "$GITHUB_WORKSPACE/pilot-sim-universal.apk"
+          echo "Universal APK (armeabi-v7a + arm64-v8a) exported successfully."
 
       - uses: actions/upload-artifact@v4
         with:
-          name: pilot-sim-3d-apk
-          path: |
-            pilot-sim-3d.apk
-            pilot-sim-3d-arm32.apk
+          name: pilot-sim-universal-apk
+          path: pilot-sim-universal.apk
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -123,5 +119,4 @@ jobs:
           name: ${{ github.ref_name == 'main' && 'Pilot Sim 3D (Godot, предпросмотр)' || format('Тест {0}', github.ref_name) }}
           body: "build ${{ github.run_number }}"
           files: |
-            pilot-sim-3d.apk
-            pilot-sim-3d-arm32.apk
+            pilot-sim-universal.apk
