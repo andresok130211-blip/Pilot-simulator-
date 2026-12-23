@@ -97,7 +97,8 @@ func setup(w: Node3D, h: Node, sn: Node) -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.62, 0.64, 0.7); env.ambient_light_energy = 0.9
 	we.environment = env; vp.add_child(we)
 	light = DirectionalLight3D.new(); light.rotation_degrees = Vector3(-55, 25, 0); light.light_energy = 0.7; vp.add_child(light)
-	# Configure loads the saved camera offset for this aircraft, with legacy fallback.
+	# Build the startup fallback cockpit; the selected aircraft reconfigures it when a flight begins.
+	configure("b738")
 
 # Перестраивает кабину под выбранный самолёт; A320neo заменяет только прежнюю кабину A321.
 func configure(pid: String) -> void:
