@@ -327,6 +327,8 @@ func _routemap():
 	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 12)
 	var bk := _btn("‹ Назад", func(): scr = "select"; _render(), 22); bk.custom_minimum_size = Vector2(140, 54); top.add_child(bk)
 	var t := Label.new(); t.text = "Свой маршрут"; t.add_theme_font_size_override("font_size", 34); t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; top.add_child(t)
+	var osm := _btn("© OSM · ODbL", func(): OS.shell_open("https://www.openstreetmap.org/copyright"), 14)
+	osm.custom_minimum_size = Vector2(128, 48); top.add_child(osm)
 	_at(top, Vector2(24, 10), Vector2(vs.x - 48, 56))
 	rmap = load("res://routemap.gd").new()
 	var cur_plan: Array = (h.opts.get("routePlan", []) as Array).duplicate()
