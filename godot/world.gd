@@ -282,15 +282,15 @@ func _airport_ops_tick(t: float) -> void:
 		var bot_state := "parked"
 		var parked := phase < 35.0 or phase >= 400.0
 
-		if phase >= 35.0 and phase < 50.0:
+		if phase >= 35.0 and phase < 65.0:
 			bot_state = "pushback"
 			pushing_back = true
-			var k := _ai_smooth01((phase - 35.0) / 15.0)
+			var k := _ai_smooth01((phase - 35.0) / 30.0)
 			p = home.lerp(Vector3(home.x, 3.0, taxi_z + 18.0), k)
 			motion_hint = Vector3(0.0, 0.0, -1.0)
-		elif phase >= 50.0 and phase < 105.0:
+		elif phase >= 65.0 and phase < 105.0:
 			bot_state = "taxi_out"
-			var k := _ai_smooth01((phase - 50.0) / 55.0)
+			var k := _ai_smooth01((phase - 65.0) / 40.0)
 			p = Vector3(lerpf(home.x, cx, k), 3.0, taxi_z + 18.0 * (1.0 - k))
 			motion_hint = Vector3(cx - home.x, 0.0, -18.0)
 		elif phase >= 105.0 and phase < 117.0:
@@ -298,14 +298,14 @@ func _airport_ops_tick(t: float) -> void:
 			var k := _ai_smooth01((phase - 105.0) / 12.0)
 			p = Vector3(cx, 3.0, lerpf(taxi_z, 0.0, k))
 			motion_hint = Vector3(0.0, 0.0, -taxi_z)
-		elif phase >= 117.0 and phase < 147.0:
+		elif phase >= 117.0 and phase < 140.0:
 			bot_state = "takeoff"
-			var k := _ai_smooth01((phase - 117.0) / 30.0)
+			var k := _ai_smooth01((phase - 117.0) / 23.0)
 			p = Vector3(lerpf(cx, len + 140.0, k), 3.0 + 90.0 * k, 0.0)
 			motion_hint = Vector3(len + 140.0 - cx, 90.0, 0.0)
-		elif phase >= 147.0 and phase < 215.0:
+		elif phase >= 140.0 and phase < 215.0:
 			bot_state = "departure_circuit"
-			var u := clampf((phase - 147.0) / 68.0, 0.0, 1.0)
+			var u := clampf((phase - 140.0) / 75.0, 0.0, 1.0)
 			var p0 := Vector3(len + 140.0, 93.0, 0.0)
 			var p1 := Vector3(len + 140.0 + maxf(850.0, len * 0.62), 900.0, 1100.0)
 			var p2 := Vector3(-2700.0, 520.0, 800.0)
