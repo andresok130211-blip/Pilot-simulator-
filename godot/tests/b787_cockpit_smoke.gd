@@ -64,8 +64,13 @@ func _run_smoke_test() -> void:
 			instance.free()
 			quit(1)
 			return
-	if not instrument_source.contains("selected_heading = (selected_heading % 360 + 360) % 360"):
-		push_error("B787 PFD does not safely fall back to the current heading.")
+	if not instrument_source.contains("bool(c.get(\"hdgM\", false)) and c.get(\"hdgSel\", null) != null"):
+		push_error("B787 PFD does not restrict the selected heading to HDG mode.")
+		instance.free()
+		quit(1)
+		return
+	if not instrument_source.contains("else \"MAN\""):
+		push_error("B787 PFD reports an unsupported V/S mode when autopilot is off.")
 		instance.free()
 		quit(1)
 		return
