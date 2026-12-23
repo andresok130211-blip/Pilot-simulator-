@@ -8,7 +8,7 @@
 - The upstream licence is included as `A320neo_GPL-2.0.txt`; source notices and corresponding source are retained in `ИИ/flight-simulator-main/flight-simulator-main/`.
 
 ## Runtime use
-The original A320neo cockpit is used by both the A320 and A321 selections. The exterior aircraft models are not replaced. The older `A320_cockpit.glb` remains available as a fallback.
+The shared A320 cockpit scene (`A320neo_cockpit.glb`) is explicitly assigned to both the A320 and A321 selections through one central mapping in `cockpit.gd`. A321 has no separate cockpit asset in the runtime path; its exterior `A321_nologo.glb` remains unchanged. The older `A320_cockpit.glb` remains a fallback for other non-787 aircraft.
 
 ## Connected physical controls
 The following original GLB parts are linked to simulator actions:
