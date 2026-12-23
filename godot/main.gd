@@ -267,7 +267,7 @@ func _view(id: String) -> void:
 	viewer = true
 	_start("", "none")
 	if not playing: viewer = false; Sim.g("game_view_end"); menu.open("hub"); return
-	board_left = 0.0; world.cam_mode = 0; hud.viewer = true; hud.set_viewer(true); world.orbit = 35.0
+	board_left = 0.0; world.inspection_mode = true; world.cam_mode = 0; hud.viewer = true; hud.set_viewer(true); world.orbit = 35.0
 	world.svc_reset(); world.svc_manual = true; world.board_tick(true, 0.0)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--oview="):
@@ -278,7 +278,7 @@ func _view(id: String) -> void:
 
 func _viewer_exit() -> void:
 	if is_instance_valid(coach): coach.queue_free(); coach = null
-	viewer = false; world.svc_manual = false; playing = false; hud.set_viewer(false); hud.visible = false; world.visible = false; world.cam_mode = 1
+	viewer = false; world.inspection_mode = false; world.svc_manual = false; playing = false; hud.set_viewer(false); hud.visible = false; world.visible = false; world.cam_mode = 1
 	Sim.g("game_view_end"); menu.open("hub")
 
 func _to_menu():
