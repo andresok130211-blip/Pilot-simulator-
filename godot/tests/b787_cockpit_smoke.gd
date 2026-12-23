@@ -69,6 +69,26 @@ func _run_smoke_test() -> void:
 		instance.free()
 		quit(1)
 		return
+	var eicas_start := instrument_source.find("func _eicas_boeing")
+	var eicas_end := instrument_source.find("\n\n# Airbus PFD:", eicas_start)
+	if eicas_start < 0 or eicas_end <= eicas_start:
+		push_error("B787 EICAS display function is missing.")
+		instance.free()
+		quit(1)
+		return
+	var eicas_source := instrument_source.substr(eicas_start, eicas_end - eicas_start)
+	for required_value in ["THRUST FACTOR", "THRUST LEVER", "RUNNING", "SHUTDOWN"]:
+		if not eicas_source.contains(required_value):
+			push_error("B787 EICAS is missing a real simulator indication: " + required_value)
+			instance.free()
+			quit(1)
+			return
+	for unsupported_gauge in ["\"N1\"", "\"N2\"", "\"EGT\""]:
+		if eicas_source.contains(unsupported_gauge):
+			push_error("B787 EICAS must not invent unmodelled engine sensor data: " + unsupported_gauge)
+			instance.free()
+			quit(1)
+			return
 
 	var mesh_count := _count_meshes(instance)
 	instance.free()
