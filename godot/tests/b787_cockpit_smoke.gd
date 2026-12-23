@@ -40,6 +40,31 @@ func _run_smoke_test() -> void:
 			quit(1)
 			return
 
+	# The sim already stores these targets; the cockpit needs them in its read-only state snapshot.
+	var sim_source := FileAccess.get_file_as_string("res://assets/sim.js")
+	for required_field in ["hdgM: c.hdgM", "hdgSel: c.hdgSel", "spdSel: c.spdSel"]:
+		if not sim_source.contains(required_field):
+			push_error("Simulator state does not expose cockpit target: " + required_field)
+			instance.free()
+			quit(1)
+			return
+
+	var instrument_source := FileAccess.get_file_as_string("res://instr.gd")
+	for required_display in ["\"KTS\"", "\"ALT FT\"", "1.943844", "3.28084"]:
+		if not instrument_source.contains(required_display):
+			push_error("B787 PFD is missing Boeing-standard display: " + required_display)
+			instance.free()
+			quit(1)
+			return
+
+	var cockpit_source := FileAccess.get_file_as_string("res://cockpit.gd")
+	for required_conversion in ["float(c.spdSel) * 1.943844", "float(c.apAlt) * 3.28084"]:
+		if not cockpit_source.contains(required_conversion):
+			push_error("B787 MCP is missing Boeing-standard conversion: " + required_conversion)
+			instance.free()
+			quit(1)
+			return
+
 	var mesh_count := _count_meshes(instance)
 	instance.free()
 	if mesh_count == 0:
