@@ -832,6 +832,7 @@ func _build_a320neo() -> void:
 	_bind_a320neo_button(m, "iesi_btn_rst", "qnhstd")
 	# The original chronograph pushbutton starts/stops the elapsed-time counter.
 	_bind_a320neo_button(m, "chrono_btn", "chrono")
+	_bind_a320neo_button(m, "chrono_reset", "chrono_reset")
 	# Real brightness knobs dim the corresponding live displays.
 	_bind_node(m, "pfd_brt_cpt", "knob", "", ["bright:pfd:down", "bright:pfd:up"])
 	_bind_node(m, "pfd_brt_fo", "knob", "", ["bright:pfd:down", "bright:pfd:up"])
@@ -2035,6 +2036,7 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 		"ndmode": (scr["nd"].ins as Control).call("cycle_mode") if scr.has("nd") else null
 		"dome": dome = bool(it["on"])
 		"chrono": chrono_running = not chrono_running
+		"chrono_reset": chrono_elapsed = 0.0
 		"seatbelt": world.get_parent().call("_seatbelt_sign", bool(it["on"])) if world.get_parent().has_method("_seatbelt_sign") else null
 		"fl":
 			var up: bool = true
