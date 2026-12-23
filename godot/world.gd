@@ -1855,12 +1855,17 @@ func _taxiway_connector(st: SurfaceTool, x: float, z0: float, z1: float, width: 
 	# Асфальтовая полоса повторяет ту же дугу, чтобы у соединений не оставались квадратные углы.
 	_line_strip(st, pts, width, 0.30, Color(0.19, 0.20, 0.22))
 	_line_strip(st, pts, 0.44, y, yellow)
-	# Линия ожидания расположена перед кромкой ВПП, поперёк рулёжной дорожки.
-	var hx := x - width * 0.5
-	_quad(st, hx, hx + 0.18, z0 + 7.5, z0 + 8.0, y + 0.01, yellow)
-	_quad(st, hx, hx + 0.18, z0 + 5.0, z0 + 5.5, y + 0.01, yellow)
-	_quad(st, x + width * 0.5 - 0.18, x + width * 0.5, z0 + 7.5, z0 + 8.0, y + 0.01, yellow)
-	_quad(st, x + width * 0.5 - 0.18, x + width * 0.5, z0 + 5.0, z0 + 5.5, y + 0.01, yellow)
+	# Разметка места ожидания: две сплошные и две прерывистые поперечные линии.
+	var hold_x0 := x - width * 0.5 + 1.0
+	var hold_x1 := x + width * 0.5 - 1.0
+	for offset in [5.0, 6.0]:
+		_quad(st, hold_x0, hold_x1, z0 + offset, z0 + offset + 0.22, y + 0.01, yellow)
+	for offset in [8.0, 9.0]:
+		var dash_x := hold_x0
+		while dash_x < hold_x1:
+			var dash_end := minf(dash_x + 2.0, hold_x1)
+			_quad(st, dash_x, dash_end, z0 + offset, z0 + offset + 0.22, y + 0.01, yellow)
+			dash_x += 3.5
 
 # Стандартная разметка ВПП: покрытие 45 м, обочины до 60 м, пороги,
 # осевая, точки прицеливания и зоны приземления. Все размеры — в метрах.
@@ -1975,12 +1980,19 @@ func _light_node(len: float, xia := false) -> Node3D:
 		while ax < 2700.0:
 			pts.append([Vector3(ax, 0.6, 263.0 - 12.5), B]); pts.append([Vector3(ax, 0.6, 263.0 + 12.5), B]); ax += 45.0
 	while tx < len + 40.0 and not xia:
-		pts.append([Vector3(tx, 0.6, 106.0 - 18.0), B]); pts.append([Vector3(tx, 0.6, 106.0 + 18.0), B]); tx += 45.0
+		pts.append([Vector3(tx, 0.6, 106.0 - 18.0), B]); pts.append([Vector3(tx, 0.6, 106.0 + 18.0), B])
+		# Зелёные огни осевой линии рулёжки между синими боковыми огнями.
+		if int((tx + 40.0) / 45.0) % 2 == 0:
+			pts.append([Vector3(tx, 0.72, 106.0), G])
+		tx += 45.0
 	if xia: pass
 	elif len >= 3600.0:
 		for k in range(10): pts.append([Vector3(len * 0.2 + k * len * 0.05, 12.0, 345.0), W])
 		var bx := len * 0.2
-		while bx <= len * 0.7: pts.append([Vector3(bx, 0.6, 196.0 - 18.0), B]); pts.append([Vector3(bx, 0.6, 196.0 + 18.0), B]); bx += 45.0
+		while bx <= len * 0.7:
+			pts.append([Vector3(bx, 0.6, 196.0 - 18.0), B]); pts.append([Vector3(bx, 0.6, 196.0 + 18.0), B])
+			if int(bx / 45.0) % 2 == 0: pts.append([Vector3(bx, 0.72, 196.0), G])
+			bx += 45.0
 	else:
 		for k in range(8): pts.append([Vector3(len * 0.28 + k * len * 0.045, 12.0, 235.0), W])
 	var qm := QuadMesh.new(); qm.size = Vector2(0.013, 0.013)
