@@ -30,7 +30,8 @@ func _run_smoke_test() -> void:
 		instance.free()
 		quit(1)
 		return
-	if not instrument_source.contains("Vector2i(448, 368)"):
+	var cockpit_source := FileAccess.get_file_as_string("res://cockpit.gd")
+	if not cockpit_source.contains("Vector2i(448, 368)"):
 		push_error("A320neo PFD/ND resolution enhancement is missing.")
 		instance.free()
 		quit(1)
