@@ -209,6 +209,8 @@ func _start(to := "", drill := ""):
 	if r.is_empty(): return
 	menu.close()
 	hud.reset_checklist()
+	# Каждый новый рейс начинается с вида из кабины, а не с последнего внешнего ракурса.
+	world.cam_mode = 1
 	world.visible = true
 	var pid: String = Sim.g("game_hub").plane
 	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--plane="): pid = ua.substr(8)
