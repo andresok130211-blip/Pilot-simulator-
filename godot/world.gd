@@ -2083,6 +2083,27 @@ func _houses(n: Node3D, len: float, avoid := []) -> void:
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mt; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.custom_aabb = AABB(Vector3(-1500, -5, -2500), Vector3(len + 3000, 60, 5000)); mi.add_to_group("det"); n.add_child(mi)
 
+# Указатели руления на обочине параллельной рулёжной дорожки.
+# Знаки декоративные и не меняют маршруты или физику самолёта.
+func _taxiway_signs(parent: Node3D, len: float) -> void:
+	var sign_xs: Array = [len * 0.22, len * 0.50, len * 0.78]
+	var labels: Array = ["A  →", "B  →", "RWY 09-27"]
+	for i in range(sign_xs.size()):
+		var sx := float(sign_xs[i])
+		var board_pos := Vector3(sx, 4.0, 130.5)
+		# Две опоры и жёлтая панель направления.
+		_box(parent, Vector3(0.16, 3.1, 0.16), Color(0.32, 0.34, 0.36), board_pos + Vector3(-2.35, -1.55, 0.0))
+		_box(parent, Vector3(0.16, 3.1, 0.16), Color(0.32, 0.34, 0.36), board_pos + Vector3(2.35, -1.55, 0.0))
+		_box(parent, Vector3(5.4, 1.65, 0.24), Color(0.96, 0.78, 0.12), board_pos)
+		var label := Label3D.new()
+		label.text = str(labels[i])
+		label.font_size = 54
+		label.pixel_size = 0.012
+		label.modulate = Color(0.08, 0.10, 0.11)
+		label.outline_size = 3
+		label.position = board_pos + Vector3(0.0, -0.12, -0.14)
+		parent.add_child(label)
+
 func set_airports(aps: Array, route_brg: float):
 	for a in airports: a.node.queue_free()
 	light_mats.clear(); pools.clear()
@@ -2110,6 +2131,7 @@ func set_airports(aps: Array, route_brg: float):
 				n.add_child(tm)
 		n.add_child(_light_node(float(a.len)))   # терминал, башня и ангары строит _airport_details
 		_airport_details(n, float(a.len), str(a.id))
+		_taxiway_signs(n, float(a.len))
 		_airport_profile(n, str(a.id), float(a.len))
 		var avoid := _profile_avoid(str(a.id), float(a.len))
 		_trees(n, float(a.len), avoid)
