@@ -32,6 +32,28 @@ var hg_scroll := 0
 var rec_mode := ""
 const UI := preload("res://ui.gd")
 
+var ui_locale := "ru"
+
+func _tr(value: String) -> String:
+	if ui_locale != "en": return value
+	var words := {"Настройки":"Settings","Игра":"Game","Звук":"Sound","Среда":"Environment","Графика":"Graphics","Данные":"Data","Камера и язык":"Camera & Language","Язык интерфейса":"Interface language","Русский":"Russian","Английский":"English","Настройки камеры":"Camera settings","Влево / вправо":"Left / Right","Вверх / вниз":"Up / Down","Ближе / дальше":"Forward / Back","Сбросить положение камеры":"Reset camera position","Изменения сохраняются на этом устройстве.":"Changes are saved on this device."}
+	return str(words.get(value, value))
+
+func _save_locale(code: String) -> void:
+	ui_locale = code
+	TranslationServer.set_locale(code)
+	var cfg := ConfigFile.new()
+	cfg.set_value("ui", "locale", code)
+	cfg.save("user://language.cfg")
+	_render()
+
+func _camera_nudge(axis: String, amount: float) -> void:
+	if world_ref == null or not is_instance_valid(world_ref) or world_ref.ckp == null: return
+	world_ref.ckp.adjust_view(axis, amount)
+	var cfg := ConfigFile.new()
+	cfg.set_value("camera", "offset", world_ref.ckp.view_offset)
+	cfg.save("user://camera.cfg")
+
 func _ready():
 	layer = 5
 
@@ -56,7 +78,7 @@ func _frame(title: String, back := "", nav := "") -> VBoxContainer:
 	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 14)
 	if back != "":
 		var bk := _btn("‹ Назад", func(): rec_mode = ""; scr = back; _render(), 22); bk.custom_minimum_size = Vector2(140, 54); top.add_child(bk)
-	var t := Label.new(); t.text = title; t.add_theme_font_size_override("font_size", 36); t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; top.add_child(t)
+	var t := Label.new(); t.text = _tr(title); t.add_theme_font_size_override("font_size", 36); t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; top.add_child(t)
 	_at(top, Vector2(24, 14), Vector2(vs.x - 500, 56))
 	_topbar(h)
 	sc = ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -86,11 +108,11 @@ func _theme() -> Theme:
 	return _th
 
 func _btn(text: String, cb: Callable, fs := 24) -> Button:
-	var b := Button.new(); b.text = text; b.add_theme_font_size_override("font_size", fs); b.custom_minimum_size = Vector2(0, 58)
+	var b := Button.new(); b.text = _tr(text); b.add_theme_font_size_override("font_size", fs); b.custom_minimum_size = Vector2(0, 58)
 	b.mouse_filter = Control.MOUSE_FILTER_PASS; b.pressed.connect(cb); return b
 
 func _lbl(text: String, fs := 22, col := Color(0.88, 0.93, 1.0)) -> Label:
-	var l := Label.new(); l.text = text; l.add_theme_font_size_override("font_size", fs); l.add_theme_color_override("font_color", col)
+	var l := Label.new(); l.text = _tr(text); l.add_theme_font_size_override("font_size", fs); l.add_theme_color_override("font_color", col)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; return l
 
 func _row() -> HBoxContainer:
@@ -655,7 +677,7 @@ var set_tab := 0
 var sliders: Array = []
 var sl_id := -1
 var sl_cur = null
-const SET_TABS := ["Игра", "Звук", "Среда", "Графика", "Данные"]
+const SET_TABS := ["Игра", "Звук", "Среда", "Графика", "Данные", "Камера и язык"]
 func _sec(b: VBoxContainer, title: String, sub := "") -> void:
 	var t := _lbl(title, 26, Color(1, 0.88, 0.45)); b.add_child(t)
 	if sub != "": b.add_child(_lbl(sub, 16, Color(0.6, 0.7, 0.85)))
