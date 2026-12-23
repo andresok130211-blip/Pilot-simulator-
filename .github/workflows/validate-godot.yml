@@ -74,6 +74,7 @@ jobs:
       - name: Verify A320 cockpit is shared with A321
         run: |
           python3 - <<'PY'
+          import json
           import pathlib
 
           cockpit = pathlib.Path("godot/cockpit.gd").read_text(encoding="utf-8")
