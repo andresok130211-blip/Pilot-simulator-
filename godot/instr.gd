@@ -644,9 +644,9 @@ func _mcdu(sz: Vector2i) -> void:
 				"MACH     %.2f" % float(s.get("mach", 0.0)),
 				"ALT      %d M" % int(round(float(s.get("alt", 0.0)))),
 				"V/S      %+d M/MIN" % int(round(float(s.get("vs", 0.0)) * 60.0)),
-				"V1       %d KM/H" % int(round(float(s.get("v1", 0.0)) * 3.6)),
-				"VR       %d KM/H" % int(round(float(s.get("vr", 0.0)) * 3.6)),
-				"V2       %d KM/H" % int(round(float(s.get("v2", 0.0)) * 3.6)),
+				"V1       " + ("--" if float(s.get("v1", 0.0)) <= 0.0 else "%d KM/H" % int(round(float(s.get("v1", 0.0)) * 3.6))),
+				"VR       " + ("--" if float(s.get("vr", 0.0)) <= 0.0 else "%d KM/H" % int(round(float(s.get("vr", 0.0)) * 3.6))),
+				"V2       " + ("--" if float(s.get("v2", 0.0)) <= 0.0 else "%d KM/H" % int(round(float(s.get("v2", 0.0)) * 3.6))),
 				"FLAPS    " + str(s.get("flapName", "0")),
 				"GEAR     " + ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else ("TRANSIT" if float(s.get("gear", 0.0)) > 0.02 else "UP")),
 				"AP       " + ("ON" if bool(c.get("apOn", false)) else "OFF")
