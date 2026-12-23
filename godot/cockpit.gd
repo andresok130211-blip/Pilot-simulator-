@@ -109,6 +109,7 @@ func configure(pid: String) -> void:
 	var st := "airbus" if pid in AIRBUS else "boeing"
 	if st == style and pid == cur_pid: return
 	cur_pid = pid
+	_load_view_offset(pid)
 	tint = TINT.get(pid, Color(1, 1, 1)); adash = ADASH.get(pid, Color(0.13, 0.19, 0.31))
 	style = st
 	glb = true
@@ -1716,10 +1717,20 @@ func swap_seat() -> void:
 func eye_local() -> Vector3:
 	return ORIGIN + Vector3((SEAT_X if seat == 1 else -SEAT_X), EYE_Y, 0.0) + head_off() + view_offset
 
+func _load_view_offset(pid: String) -> void:
+	var camera_cfg := ConfigFile.new()
+	if camera_cfg.load("user://camera.cfg") != OK:
+		view_offset = Vector3.ZERO
+		return
+	var key := "offset_" + pid
+	var saved_offset: Variant = camera_cfg.get_value("camera", key, camera_cfg.get_value("camera", "offset", Vector3.ZERO))
+	if saved_offset is Vector3:
+		view_offset = Vector3(clampf(saved_offset.x, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT), clampf(saved_offset.y, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT), clampf(saved_offset.z, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT))
+
 func _save_view_offset() -> void:
 	var camera_cfg := ConfigFile.new()
 	camera_cfg.load("user://camera.cfg")
-	camera_cfg.set_value("camera", "offset", view_offset)
+	camera_cfg.set_value("camera", "offset_" + cur_pid, view_offset)
 	var save_error := camera_cfg.save("user://camera.cfg")
 	if save_error != OK: push_warning("Could not save cockpit camera position: %s" % error_string(save_error))
 
