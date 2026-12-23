@@ -216,9 +216,28 @@ func _hub():
 	holiday.position = Vector2(650, 112)
 	holiday.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(holiday)
+	# Двухцветный объёмный логотип: серебристый PILOT и ледяной синий SIMULATOR.
 	for i in range(2):
-		var t := Label.new(); t.text = "PILOT" if i == 0 else "SIMULATOR"; t.add_theme_font_override("font", UI.logo_font()); t.add_theme_font_size_override("font_size", 78)
-		t.add_theme_color_override("font_outline_color", Color(0.1, 0.25, 0.6)); t.add_theme_constant_override("outline_size", 7); t.position = Vector2(44, 6 + i * 78); root.add_child(t)
+		var t := Label.new()
+		t.text = "PILOT" if i == 0 else "SIMULATOR"
+		t.add_theme_font_override("font", UI.logo_font())
+		t.add_theme_font_size_override("font_size", 78)
+		t.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0) if i == 0 else Color(0.12, 0.68, 1.0))
+		t.add_theme_color_override("font_outline_color", Color(0.025, 0.09, 0.24, 0.98))
+		t.add_theme_constant_override("outline_size", 8)
+		t.add_theme_color_override("font_shadow_color", Color(0.0, 0.22, 0.7, 0.8))
+		t.add_theme_constant_override("shadow_offset_x", 4)
+		t.add_theme_constant_override("shadow_offset_y", 5)
+		t.position = Vector2(44, 6 + i * 78)
+		root.add_child(t)
+	var plane_mark := Label.new()
+	plane_mark.text = "✈"
+	plane_mark.add_theme_font_size_override("font_size", 56)
+	plane_mark.add_theme_color_override("font_color", Color(0.88, 0.95, 1.0))
+	plane_mark.add_theme_color_override("font_outline_color", Color(0.04, 0.16, 0.42))
+	plane_mark.add_theme_constant_override("outline_size", 5)
+	plane_mark.position = Vector2(420, 42)
+	root.add_child(plane_mark)
 	var tg := Label.new(); tg.text = "FLY  •  EXPLORE  •  ENJOY"; tg.add_theme_font_size_override("font_size", 20); tg.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0, 0.9)); tg.position = Vector2(50, 184); root.add_child(tg)
 	_topbar(h)
 	var gear := Button.new(); gear.text = "⚙"; gear.add_theme_font_size_override("font_size", 36); gear.mouse_filter = Control.MOUSE_FILTER_PASS; gear.pressed.connect(func(): scr = "settings"; _render())
