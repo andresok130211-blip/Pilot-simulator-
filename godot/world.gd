@@ -462,7 +462,7 @@ var ground_mats: Array = []
 var dust_fx: GPUParticles3D
 
 func _particles(sh: String, n: int, life: float, sz: float, col: Color) -> GPUParticles3D:
-	var g := GPUParticles3D.new(); g.amount = n; g.lifetime = life; g.preprocess = life; g.local_coords = false
+	var g := GPUParticles3D.new(); g.amount = n; g.lifetime = life; g.preprocess = life; g.local_coords = false; g.emitting = false
 	g.visibility_aabb = AABB(Vector3(-60, -40, -60), Vector3(120, 80, 120)); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var pm := ShaderMaterial.new(); pm.shader = load(sh); g.process_material = pm
 	var q := QuadMesh.new(); q.size = Vector2(sz, sz)
@@ -2871,7 +2871,7 @@ func _weather_fx(s: Dictionary) -> void:
 		_last_weather_fog_color = fog_color
 
 	if rain_fx == null:
-		rain_fx = CPUParticles3D.new(); rain_fx.amount = 700; rain_fx.lifetime = 0.8; rain_fx.preprocess = 0.8
+		rain_fx = CPUParticles3D.new(); rain_fx.amount = 700; rain_fx.lifetime = 0.8; rain_fx.preprocess = 0.8; rain_fx.emitting = false
 		rain_fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; rain_fx.emission_box_extents = Vector3(30, 1, 30)
 		rain_fx.direction = Vector3(0.15, -1, 0); rain_fx.spread = 3.0; rain_fx.initial_velocity_min = 38.0; rain_fx.initial_velocity_max = 46.0; rain_fx.gravity = Vector3.ZERO
 		var qm := QuadMesh.new(); qm.size = Vector2(0.02, 0.9)
