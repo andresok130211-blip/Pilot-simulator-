@@ -64,6 +64,11 @@ func _run_smoke_test() -> void:
 			instance.free()
 			quit(1)
 			return
+	if not instrument_source.contains("selected_heading = (selected_heading % 360 + 360) % 360"):
+		push_error("B787 PFD does not safely fall back to the current heading.")
+		instance.free()
+		quit(1)
+		return
 
 	var mesh_count := _count_meshes(instance)
 	instance.free()
