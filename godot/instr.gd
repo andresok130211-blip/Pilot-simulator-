@@ -140,7 +140,8 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 	draw_line(Vector2(4, 33), Vector2(w - 4, 33), Color(0.32, 0.42, 0.48), 1.0)
 	var mode_a := "A/T" if bool(c.get("atOn", false)) else "THR"
 	var mode_b := "LNAV" if bool(c.get("nav", false)) else "HDG"
-	var mode_c := "APP" if bool(c.get("appr", false)) else ("ALT" if bool(c.get("apOn", false)) else "V/S")
+	# The current simulator has no independent V/S hold mode; don't display one when AP is off.
+	var mode_c := "APP" if bool(c.get("appr", false)) else ("ALT" if bool(c.get("apOn", false)) else "MAN")
 	_t(Vector2(12, 23), mode_a, 11, fg)
 	_t(Vector2(w * 0.31, 23), mode_b, 11, fg)
 	_t(Vector2(w * 0.59, 23), mode_c, 11, fg)
@@ -228,7 +229,7 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 	var target_altitude := int(round(float(c.get("apAlt", 0.0)) * 3.28084))
 	# Null heading selector means LNAV/current heading, not a zero-degree target.
 	var selected_heading := int(round(float(s.get("hdg", 0.0))))
-	if c.get("hdgSel", null) != null:
+	if bool(c.get("hdgM", false)) and c.get("hdgSel", null) != null:
 		selected_heading = int(round(float(c.get("hdgSel"))))
 	selected_heading = (selected_heading % 360 + 360) % 360
 	_t(Vector2(8, h - 34), "SEL " + target_speed_text, 9, Color(1.0, 0.78, 0.24))
