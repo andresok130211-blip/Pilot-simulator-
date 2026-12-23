@@ -97,12 +97,7 @@ func setup(w: Node3D, h: Node, sn: Node) -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.62, 0.64, 0.7); env.ambient_light_energy = 0.9
 	we.environment = env; vp.add_child(we)
 	light = DirectionalLight3D.new(); light.rotation_degrees = Vector3(-55, 25, 0); light.light_energy = 0.7; vp.add_child(light)
-	configure("b738")
-	var camera_cfg := ConfigFile.new()
-	if camera_cfg.load("user://camera.cfg") == OK:
-		var saved_offset = camera_cfg.get_value("camera", "offset", Vector3.ZERO)
-		if saved_offset is Vector3:
-			view_offset = Vector3(clampf(saved_offset.x, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT), clampf(saved_offset.y, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT), clampf(saved_offset.z, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT))
+	# Configure loads the saved camera offset for this aircraft, with legacy fallback.
 
 # Перестраивает кабину под выбранный самолёт; A320neo заменяет только прежнюю кабину A321.
 func configure(pid: String) -> void:
