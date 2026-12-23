@@ -82,13 +82,13 @@ jobs:
           aircraft_dir = pathlib.Path("godot/assets/planes")
 
           expected_ids = re.search(
-              r'const A320_SHARED_COCKPIT_IDS\\s*:=\\s*\\[([^]]+)\\]', cockpit
+              r'const A320_SHARED_COCKPIT_IDS\s*:=\s*\\[([^]]+)\\]', cockpit
           )
           if expected_ids is None or re.findall(r'"([^"]+)"', expected_ids.group(1)) != ["a320", "a321"]:
               raise SystemExit("A320 cockpit must be assigned to both A320 and A321.")
 
           expected_scene = re.search(
-              r'const A320_SHARED_COCKPIT_SCENE\\s*:=\\s*"([^"]+)"', cockpit
+              r'const A320_SHARED_COCKPIT_SCENE\s*:=\s*"([^"]+)"', cockpit
           )
           if expected_scene is None or expected_scene.group(1) != "res://assets/planes/A320neo_cockpit.glb":
               raise SystemExit("A320/A321 must load the shared A320neo cockpit scene.")
