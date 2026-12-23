@@ -238,7 +238,7 @@ func _hub():
 	plane_mark.add_theme_constant_override("outline_size", 5)
 	plane_mark.position = Vector2(420, 42)
 	root.add_child(plane_mark)
-	var tg := Label.new(); tg.text = "FLY  •  EXPLORE  •  ENJOY"; tg.add_theme_font_size_override("font_size", 20); tg.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0, 0.9)); tg.position = Vector2(50, 184); root.add_child(tg)
+	var tg := Label.new(); tg.text = "FLY  •  EXPLORE  •  ENJOY  •  WINTER"; tg.add_theme_font_size_override("font_size", 20); tg.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0, 0.9)); tg.position = Vector2(50, 184); root.add_child(tg)
 	_topbar(h)
 	var gear := Button.new(); gear.text = "⚙"; gear.add_theme_font_size_override("font_size", 36); gear.mouse_filter = Control.MOUSE_FILTER_PASS; gear.pressed.connect(func(): scr = "settings"; _render())
 	var gst := UI.glass(Color(0.04, 0.09, 0.18, 0.7), 18); for n in ["normal", "hover", "pressed"]: gear.add_theme_stylebox_override(n, gst)
