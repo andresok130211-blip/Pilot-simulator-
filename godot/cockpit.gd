@@ -833,6 +833,13 @@ func _build_a320neo() -> void:
 	# The original chronograph pushbutton starts/stops the elapsed-time counter.
 	_bind_a320neo_button(m, "chrono_btn", "chrono")
 	_bind_a320neo_button(m, "chrono_reset", "chrono_reset")
+	# Physical MCDU page keys drive the shared live page on both captain and first-officer displays.
+	for suffix in [".cpt", ".fo"]:
+		_bind_a320neo_button(m, "f-pln" + suffix, "mcdu:F-PLN")
+		_bind_a320neo_button(m, "prog" + suffix, "mcdu:PROG")
+		_bind_a320neo_button(m, "perf" + suffix, "mcdu:PERF")
+		_bind_a320neo_button(m, "fuel-pred" + suffix, "mcdu:FUEL")
+		_bind_a320neo_button(m, "data" + suffix, "mcdu:DATA")
 	# Real brightness knobs dim the corresponding live displays.
 	_bind_node(m, "pfd_brt_cpt", "knob", "", ["bright:pfd:down", "bright:pfd:up"])
 	_bind_node(m, "pfd_brt_fo", "knob", "", ["bright:pfd:down", "bright:pfd:up"])
@@ -1781,14 +1788,21 @@ func _toggle_nd_filter(filter_name: String) -> void:
 			nd_instrument.set("nd_filters", nd_filter_state.duplicate(true))
 			nd_instrument.queue_redraw()
 
-func cycle_mcdu() -> void:
-	var current := MCDU_PAGES.find(mcdu_page)
-	mcdu_page = MCDU_PAGES[(current + 1) % MCDU_PAGES.size()]
+func _select_mcdu_page(page: String) -> void:
+	if not MCDU_PAGES.has(page): return
+	mcdu_page = page
+	for item in items:
+		var action := str(item.get("act", ""))
+		if action.begins_with("mcdu:"): item["on"] = action.substr(5) == page
 	if scr.has("mcdu"):
 		var display := scr["mcdu"].ins as Control
 		if is_instance_valid(display):
 			display.set("mcdu_page", mcdu_page)
 			display.queue_redraw()
+
+func cycle_mcdu() -> void:
+	var current := MCDU_PAGES.find(mcdu_page)
+	_select_mcdu_page(MCDU_PAGES[(current + 1) % MCDU_PAGES.size()])
 	if snd: snd.call("click", 900.0)
 
 func _select_ecam_page(page: String) -> void:
@@ -2046,6 +2060,8 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 		_:
 			if act.begins_with("radioch:"):
 				pass
+			elif act.begins_with("mcdu:"):
+				_select_mcdu_page(act.substr(5))
 			elif act.begins_with("bright:"):
 				_brightness_action(act)
 			elif act.begins_with("ndfilter:"):
