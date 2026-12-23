@@ -125,7 +125,7 @@ func configure(pid: String) -> void:
 	geye = Vector3(-0.55, 1.18, -1.05) if is787 else (A320NEO_EYE_ANCHOR if is_a320neo else Vector3(1.05, 0.115, -0.075))
 	if not look_set: tpitch = def_pitch; pitch = def_pitch
 	for c in root.get_children(): c.queue_free()
-	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear()
+	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear(); fcu_lbl.clear()
 	_build(); _flush()
 
 
@@ -454,7 +454,8 @@ func _levers_real(m: Node3D) -> Dictionary:
 func _bind_787_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false) -> bool:
 	# LCD-поверхности B787 в исходной GLB ориентированы на 180° относительно отрисованного прибора.
 	# Разворачиваем обе UV-оси только у текстуры, сохраняя геометрию самой кабины.
-	return _bind_model_display(m, node_name, kind, px, clickable, false, false, false, true, true)
+	# U already follows the screen's left-to-right axis in the source mesh; only V needs reversing.
+	return _bind_model_display(m, node_name, kind, px, clickable, false, false, false, true, false)
 
 func _build_787() -> void:
 	var m: Node3D = (load("res://assets/planes/B787_cockpit.glb") as PackedScene).instantiate()
