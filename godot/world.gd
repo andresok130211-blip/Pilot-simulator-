@@ -1867,6 +1867,22 @@ func _taxiway_connector(st: SurfaceTool, x: float, z0: float, z1: float, width: 
 			_quad(st, dash_x, dash_end, z0 + offset, z0 + offset + 0.22, y + 0.01, yellow)
 			dash_x += 3.5
 
+func _append_taxiway_connector_lights(pts: Array, x: float, z0: float, z1: float, width: float) -> void:
+	var green := Color(0.2, 1.0, 0.3)
+	var amber := Color(1.0, 0.68, 0.12)
+	var path: Array = _bezier_points(Vector2(x - 25.0, 0.0), Vector2(x - 10.0, 0.0), Vector2(x - 2.0, z0 - 10.0), Vector2(x, z0), 12)
+	for p in _bezier_points(Vector2(x, z0), Vector2(x, z0 + 18.0), Vector2(x, z1 - 18.0), Vector2(x, z1 - 18.0), 8).slice(1):
+		path.append(p)
+	for p in _bezier_points(Vector2(x, z1 - 18.0), Vector2(x, z1 - 7.0), Vector2(x + 7.0, z1), Vector2(x + 18.0, z1), 12).slice(1):
+		path.append(p)
+	# Зелёные огни ведут по той же плавной траектории, что и осевая линия съезда.
+	for i in range(12, path.size(), 2):
+		var p: Vector2 = path[i]
+		pts.append([Vector3(p.x, 0.72, p.y), green])
+	# Парные янтарные огни обозначают края точки ожидания перед ВПП.
+	for side in [-1.0, 1.0]:
+		pts.append([Vector3(x + side * (width * 0.5 + 1.5), 0.72, z0 + 7.5), amber])
+
 # Стандартная разметка ВПП: покрытие 45 м, обочины до 60 м, пороги,
 # осевая, точки прицеливания и зоны приземления. Все размеры — в метрах.
 func _runway_markings(st: SurfaceTool, rl: float, width := 45.0) -> void:
@@ -1991,6 +2007,8 @@ func _light_node(len: float, xia := false) -> Node3D:
 		tx += 45.0
 	if xia: pass
 	elif len >= 3600.0:
+		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
+			_append_taxiway_connector_lights(pts, len * float(f) + 15.0, 22.5, 106.0, 30.0)
 		for k in range(10): pts.append([Vector3(len * 0.2 + k * len * 0.05, 12.0, 345.0), W])
 		var bx := len * 0.2
 		while bx <= len * 0.7:
@@ -1998,6 +2016,8 @@ func _light_node(len: float, xia := false) -> Node3D:
 			if int(bx / 45.0) % 2 == 0: pts.append([Vector3(bx, 0.72, 196.0), G])
 			bx += 45.0
 	else:
+		for f in [0.06, 0.5, 0.93]:
+			_append_taxiway_connector_lights(pts, len * float(f) + 9.0, 22.5, 106.0, 24.0)
 		for k in range(8): pts.append([Vector3(len * 0.28 + k * len * 0.045, 12.0, 235.0), W])
 	var qm := QuadMesh.new(); qm.size = Vector2(0.013, 0.013)
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
