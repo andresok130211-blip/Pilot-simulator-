@@ -47,6 +47,8 @@ func _pool_mat(cone := false) -> StandardMaterial3D:
 
 var light_k := 0.3
 var cities := []        # [lon, lat, pop]
+var _proximity_clock := 0.0
+var _proximity_refresh := true
 
 func _ready():
 	_build_env(0)
@@ -415,6 +417,7 @@ func _build_clouds():
 
 func set_cities(arr: Array):
 	cities = arr
+	_proximity_refresh = true
 
 func set_cloud_cover(c: float):
 	cloud_cover = c
@@ -3108,6 +3111,47 @@ func _crash_check(s: Dictionary) -> void:
 		crash_boom = true
 	crash_shake = float(crashfx.shake)
 
+func _refresh_proximity(lat: float, lon: float) -> void:
+	# Ближайшие аэродромы для шейдера земли и полос.
+	var near := []
+	var nearest_airports := []
+	for a in airports:
+		var l := _local(a.lat, a.lon, lat, lon)
+		var ahd: float = float(a.hd)
+		var dirv := Vector2(sin(deg_to_rad(ahd)), -cos(deg_to_rad(ahd)))
+		var runway_center := l + dirv * (float(a.len) * 0.5)
+		near.append([runway_center.length(), Vector4(runway_center.x, runway_center.y, float(a.elev), float(a.len))])
+		nearest_airports.append([l.length(), a])
+	near.sort_custom(func(p, q): return p[0] < q[0])
+	var aps := PackedVector4Array(); aps.resize(8)
+	var aps_n := mini(8, near.size())
+	for i in range(aps_n): aps[i] = near[i][1]
+	mat.set_shader_parameter("aps", aps)
+	mat.set_shader_parameter("ap_n", aps_n)
+
+	# Выравнивание рельефа под ближайшими четырьмя аэродромами.
+	nearest_airports.sort_custom(func(p, q): return p[0] < q[0])
+	var apt := PackedVector4Array(); apt.resize(4)
+	var apt_n := mini(4, nearest_airports.size())
+	for i in range(apt_n):
+		var a = nearest_airports[i][1]
+		apt[i] = Vector4(float(a.lon), float(a.lat), float(a.elev), float(a.hd))
+	mat.set_shader_parameter("apt", apt)
+	mat.set_shader_parameter("apt_n", apt_n)
+
+	# В шейдер передаются восемь ближайших городов по внешнему краю.
+	var nearest_cities := []
+	for city in cities:
+		var offset := _local(city[1], city[0], lat, lon)
+		var radius := 1100.0 + 8200.0 * sqrt(float(city[2]) / 1.0e6)
+		nearest_cities.append([offset.length() - radius, Vector4(city[0], city[1], radius, city[2])])
+	nearest_cities.sort_custom(func(p, q): return p[0] < q[0])
+	var cty := PackedVector4Array(); cty.resize(8)
+	var cty_n := mini(8, nearest_cities.size())
+	for i in range(cty_n): cty[i] = nearest_cities[i][1]
+	mat.set_shader_parameter("cty", cty)
+	mat.set_shader_parameter("cty_n", cty_n)
+
 func update_state(s: Dictionary, delta: float):
 	_wreck_check(s, delta)
 	_crash_check(s)
@@ -3183,45 +3227,23 @@ func update_state(s: Dictionary, delta: float):
 	if ltaxi: ltaxi.visible = gp > 0.5 and light_k > 0.5 and bool(lg["taxi"])
 	if llogo: llogo.visible = bool(lg["logo"]) and light_k > 0.2; logo_m.visible = llogo.visible
 	_blink_tick()
-	# аэродромы: ближайшие 8 -> шейдер, узлы -> позиции
-	var near := []
+	# Позиции аэродромных сцен остаются точными каждый кадр.
+	# Сортировку ближайших аэродромов/городов выполняем реже: это CPU-работа,
+	# она не требует пересчёта на каждом кадре и не меняет детализацию картинки.
 	for a in airports:
 		var l := _local(a.lat, a.lon, lat, lon)
-		# направление полосы в мировых (x=восток, z=юг): (sin hd, -cos hd)
 		var ahd: float = float(a.hd)
 		var dirv := Vector2(sin(deg_to_rad(ahd)), -cos(deg_to_rad(ahd)))
-		var c := l + dirv * (float(a.len) * 0.5)   # центр полосы
-		var d := c.length()
+		var runway_center := l + dirv * (float(a.len) * 0.5)
+		var d := runway_center.length()
 		var y := float(a.elev) - d * d / (2.0 * R_E)
 		a.node.position = Vector3(l.x, y, l.y)
 		a.node.visible = d < 120000.0
-		near.append([d, Vector4(c.x, c.y, float(a.elev), float(a.len))])
-	near.sort_custom(func(p, q): return p[0] < q[0])
-	var arr := PackedVector4Array(); arr.resize(8)
-	var n := mini(8, near.size())
-	for i in range(n): arr[i] = near[i][1]
-	mat.set_shader_parameter("aps", arr); mat.set_shader_parameter("ap_n", n)
-	# выравнивание рельефа под ближайшими аэродромами (до 4), чтобы полоса не уходила под землю
-	var ln := []
-	for a in airports: ln.append([_local(a.lat, a.lon, lat, lon).length(), a])
-	ln.sort_custom(func(p, q): return p[0] < q[0])
-	var apt := PackedVector4Array(); apt.resize(4)
-	var m := mini(4, ln.size())
-	for i in range(m):
-		var a = ln[i][1]
-		apt[i] = Vector4(float(a.lon), float(a.lat), float(a.elev), float(a.hd))
-	mat.set_shader_parameter("apt", apt); mat.set_shader_parameter("apt_n", m)
-	# города: 8 ближайших (по краю) -> шейдер
-	var cl := []
-	for c in cities:
-		var cc := _local(c[1], c[0], lat, lon)
-		var rr := 1100.0 + 8200.0 * sqrt(float(c[2]) / 1.0e6)
-		cl.append([cc.length() - rr, Vector4(c[0], c[1], rr, c[2])])
-	cl.sort_custom(func(p, q): return p[0] < q[0])
-	var carr := PackedVector4Array(); carr.resize(8)
-	var cn := mini(8, cl.size())
-	for i in range(cn): carr[i] = cl[i][1]
-	mat.set_shader_parameter("cty", carr); mat.set_shader_parameter("cty_n", cn)
+	_proximity_clock += maxf(delta, 0.0)
+	if _proximity_refresh or _proximity_clock >= 0.35:
+		_proximity_clock = 0.0
+		_proximity_refresh = false
+		_refresh_proximity(lat, lon)
 	# облачные слои
 	var gx := lon * 111320.0 * cos(deg_to_rad(lat)); var gz := -lat * 110574.0
 	for i in range(cloud_nodes.size()):
