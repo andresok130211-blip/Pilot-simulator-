@@ -1829,6 +1829,17 @@ func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, 
 		_quad(st, stand_x - 10.0, stand_x + 10.0, z0 + 80.0, z0 + 80.35, 0.37, white)
 		_quad(st, stand_x - 22.0, stand_x - 21.7, z0 + 38.0, z0 + 80.0, 0.35, white)
 		_quad(st, stand_x + 21.7, stand_x + 22.0, z0 + 38.0, z0 + 80.0, 0.35, white)
+		# Поперечная граница зоны остановки и короткие направляющие штрихи.
+		_quad(st, stand_x - 10.0, stand_x + 10.0, z0 + 37.5, z0 + 38.0, 0.365, white)
+		for dash in range(4):
+			var dash_z := z0 + 43.0 + float(dash) * 8.0
+			_quad(st, stand_x - 0.12, stand_x + 0.12, dash_z, dash_z + 3.2, 0.365, yellow)
+		# Красные короткие штрихи отмечают внешнюю безопасную границу стоянки.
+		for side in [-1.0, 1.0]:
+			var edge_x := stand_x + side * 23.0
+			for edge_dash in range(5):
+				var edge_z := z0 + 42.0 + float(edge_dash) * 7.0
+				_quad(st, edge_x - 0.10, edge_x + 0.10, edge_z, edge_z + 3.0, 0.355, Color(0.82, 0.18, 0.14))
 		stand_x += 62.0
 
 # Разметка соединительной рулёжной дорожки: осевая и стоп-линия перед ВПП.
