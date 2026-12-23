@@ -372,7 +372,9 @@ func _on_act(a: String):
 		"ck:fwd", "ck:left", "ck:right", "ck:up", "ck:down", "ck:other": get_parent().world.ckp.look_to(a.substr(3))
 		"ck:zoom": get_parent().world.ckp.toggle_zoom()
 		"ck:adjust":
-			if camera_adjust_panel != null and not paused: camera_adjust_panel.visible = not camera_adjust_panel.visible
+			if camera_adjust_panel != null and not paused:
+				camera_adjust_panel.visible = not camera_adjust_panel.visible
+				if camera_adjust_panel.visible: call_deferred("_position_camera_adjust_panel")
 		"ck:offset_left": _camera_nudge("x", -0.025)
 		"ck:offset_right": _camera_nudge("x", 0.025)
 		"ck:offset_up": _camera_nudge("y", 0.025)
@@ -546,7 +548,6 @@ func _build_camera_adjust_panel() -> void:
 	camera_adjust_panel = PanelContainer.new()
 	camera_adjust_panel.name = "CockpitCameraAdjust"
 	camera_adjust_panel.visible = false
-	camera_adjust_panel.position = Vector2(455, 350)
 	camera_adjust_panel.custom_minimum_size = Vector2(370, 228)
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.025, 0.045, 0.075, 0.96)
@@ -593,6 +594,26 @@ func _build_camera_adjust_panel() -> void:
 	depth.add_child(closer)
 	depth.add_child(farther)
 	depth.add_child(done)
+	camera_adjust_panel.resized.connect(_position_camera_adjust_panel)
+	get_viewport().size_changed.connect(_position_camera_adjust_panel)
+	call_deferred("_position_camera_adjust_panel")
+
+# Keep camera controls fully visible on different phone aspect ratios and viewport sizes.
+func _position_camera_adjust_panel() -> void:
+	if camera_adjust_panel == null or not is_instance_valid(camera_adjust_panel): return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var panel_size := camera_adjust_panel.size
+	if panel_size.x < 1.0 or panel_size.y < 1.0:
+		panel_size = camera_adjust_panel.custom_minimum_size
+	var fit_x := (viewport_size.x - 24.0) / maxf(panel_size.x, 1.0)
+	var fit_y := (viewport_size.y - 24.0) / maxf(panel_size.y, 1.0)
+	var fit_scale := clampf(minf(1.0, minf(fit_x, fit_y)), 0.5, 1.0)
+	camera_adjust_panel.scale = Vector2.ONE * fit_scale
+	var rendered_size := panel_size * fit_scale
+	camera_adjust_panel.position = Vector2(
+		maxf(8.0, (viewport_size.x - rendered_size.x) * 0.5),
+		maxf(8.0, (viewport_size.y - rendered_size.y) * 0.5)
+	)
 
 func _camera_nudge(axis: String, amount: float) -> void:
 	if get_parent() == null or get_parent().world == null or get_parent().world.ckp == null: return
