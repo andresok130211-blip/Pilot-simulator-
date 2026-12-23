@@ -1,5 +1,6 @@
 extends CanvasLayer
 # New Year menu visual pass
+# [build] Validate and package the corrected festive menu.
 # Меню карьеры: главная, выбор рейса, ангар, тренажёр, рекорды, настройки, итоги рейса.
 signal start_flight(to: String, drill: String)
 signal walk_request
