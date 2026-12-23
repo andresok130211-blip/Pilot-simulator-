@@ -451,6 +451,11 @@ func _levers_real(m: Node3D) -> Dictionary:
 		"brake": not _bind_lever(m, [1186, 1185], "brake", "СТОЯН.ТОРМ").is_empty()
 	}
 
+func _bind_787_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false) -> bool:
+	# У B787 UV-ось V у экранных поверхностей ориентирована наоборот относительно ViewportTexture.
+	# Переворачиваем только текстуру дисплея, не трогая геометрию и ориентацию кабины.
+	return _bind_model_display(m, node_name, kind, px, clickable, false, false, false, true)
+
 func _build_787() -> void:
 	var m: Node3D = (load("res://assets/planes/B787_cockpit.glb") as PackedScene).instantiate()
 	root.add_child(m)
@@ -487,12 +492,12 @@ func _build_787() -> void:
 		if not hid and bb.get_center().y > 0.2 and bb.get_center().y < 0.5 and absf(absf(bb.get_center().x) - 0.46) < 0.2 and absf(bb.get_center().z + 0.545) < 0.06 and bb.size.length() < 0.6: hid = true
 		if hid: mm.visible = false
 	# Подключаем приборы к шести подтверждённым LCD-мешам исходной B787 GLB.
-	_bind_model_display(m, "Object_2785", "pfd", Vector2i(356, 256))
-	_bind_model_display(m, "Object_2774", "nd", Vector2i(356, 256), true)
-	_bind_model_display(m, "Object_2777", "nd", Vector2i(356, 256), true)
-	_bind_model_display(m, "Object_2788", "pfd", Vector2i(356, 256))
-	_bind_model_display(m, "Object_2762", "eng", Vector2i(256, 248))
-	_bind_model_display(m, "Object_2729", "sys", Vector2i(210, 340))
+	_bind_787_display(m, "Object_2785", "pfd", Vector2i(512, 376))
+	_bind_787_display(m, "Object_2774", "nd", Vector2i(512, 376), true)
+	_bind_787_display(m, "Object_2777", "nd", Vector2i(512, 376), true)
+	_bind_787_display(m, "Object_2788", "pfd", Vector2i(512, 376))
+	_bind_787_display(m, "Object_2762", "eng", Vector2i(384, 368))
+	_bind_787_display(m, "Object_2729", "sys", Vector2i(256, 416))
 	if SMALL_NAME.has(cur_pid):   # табличка типа над экранами (малые самолёты)
 		_sb(m.transform * _xf(Vector3(0.0, 0.832, -2.03)), Vector3(0.16, 0.026, 0.006), Color(0.05, 0.055, 0.065))
 		_lab(m, SMALL_NAME[cur_pid], Vector3(0.0, 0.832, -2.025), 0.016, Color(0.85, 0.88, 0.92))
@@ -743,12 +748,12 @@ func _build_glb() -> void:
 		if String((mi as Node).name).begins_with("Cylinder_026") or String((mi as Node).name) == "Cylinder_fuselarge_0" or String((mi as Node).name).begins_with("Cylinder_002_white"): (mi as MeshInstance3D).visible = false
 	# Шесть живых экранов привязаны непосредственно к шести LCD-мешам из исходной GLB.
 	# Используем atlas UV острова модели, без QuadMesh-плоскостей поверх приборной доски.
-	_bind_model_display(m, "Cube.026_main panel_0", "pfd", Vector2i(312, 256), false, true)
-	_bind_model_display(m, "Cube.025_main panel_0", "nd", Vector2i(312, 256), true, true)
-	_bind_model_display(m, "Cube.024_main panel_0", "eng", Vector2i(312, 256), false, true)
-	_bind_model_display(m, "Cube.023_main panel_0", "sys", Vector2i(330, 256), false, true)
-	_bind_model_display(m, "Cube.028_main panel_0", "nd", Vector2i(312, 256), true, true)
-	_bind_model_display(m, "Cube.027_main panel_0", "pfd", Vector2i(312, 256), false, true)
+	_bind_model_display(m, "Cube.026_main panel_0", "pfd", Vector2i(448, 368), false, true)
+	_bind_model_display(m, "Cube.025_main panel_0", "nd", Vector2i(448, 368), true, true)
+	_bind_model_display(m, "Cube.024_main panel_0", "eng", Vector2i(448, 368), false, true)
+	_bind_model_display(m, "Cube.023_main panel_0", "sys", Vector2i(448, 368), false, true)
+	_bind_model_display(m, "Cube.028_main panel_0", "nd", Vector2i(448, 368), true, true)
+	_bind_model_display(m, "Cube.027_main panel_0", "pfd", Vector2i(448, 368), false, true)
 	_lights_in()
 	_pilots_glb()
 	_rear(1.9, 1.3, -1.0, 0.95, 0.4)
@@ -1051,7 +1056,7 @@ func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport
 
 # Привязывает показания к конкретной физической поверхности LCD внутри исходной GLB.
 # UV-остров экрана нормализуется до 0..1, чтобы viewport занимал всю матрицу дисплея.
-func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false, allow_main_panel := false, allow_first_surface := false, is_airbus_screen := false) -> bool:
+func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false, allow_main_panel := false, allow_first_surface := false, is_airbus_screen := false, flip_v := false) -> bool:
 	var mi := m.find_child(node_name, true, false) as MeshInstance3D
 	if mi == null or mi.mesh == null:
 		push_warning("Cockpit display node not found: " + node_name)
@@ -1089,18 +1094,19 @@ func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2
 	var screen := _screen_view(kind, px, allow_main_panel or is_airbus_screen)
 	var source := mi.get_active_material(surface_index)
 	var mat := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
-	mat.uv1_scale = Vector3(1.0 / uv_size.x, 1.0 / uv_size.y, 1.0)
-	mat.uv1_offset = Vector3(-uv_min.x / uv_size.x, -uv_min.y / uv_size.y, 0.0)
+	mat.uv1_scale = Vector3(1.0 / uv_size.x, (-1.0 if flip_v else 1.0) / uv_size.y, 1.0)
+	mat.uv1_offset = Vector3(-uv_min.x / uv_size.x, (uv_max.y if flip_v else -uv_min.y) / uv_size.y, 0.0)
 	mat.albedo_texture = screen.get_texture()
 	mat.albedo_color = Color.WHITE
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.roughness = 1.0
 	mat.metallic = 0.0
 	mat.emission_enabled = true
 	mat.emission = Color(0.72, 0.82, 1.0)
 	mat.emission_texture = screen.get_texture()
-	mat.emission_energy_multiplier = 0.45
+	mat.emission_energy_multiplier = 0.22
 	mi.set_surface_override_material(surface_index, mat)
 	if clickable:
 		var a := mi.mesh.get_aabb()
@@ -1719,7 +1725,7 @@ func _load_view_offset(pid: String) -> void:
 		view_offset = Vector3.ZERO
 		return
 	var key := "offset_" + pid
-	var saved_offset: Variant = camera_cfg.get_value("camera", key, camera_cfg.get_value("camera", "offset", Vector3.ZERO))
+	var saved_offset: Variant = camera_cfg.get_value("camera", key, Vector3.ZERO)
 	if saved_offset is Vector3:
 		view_offset = Vector3(clampf(saved_offset.x, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT), clampf(saved_offset.y, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT), clampf(saved_offset.z, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT))
 
