@@ -169,7 +169,10 @@ func _traffic_tick(t: float) -> void:
 		if not is_instance_valid(n): continue
 		var u: float = float(tr.ph) + t * float(tr.v) / float(tr.r) * float(tr.dir)
 		n.position = Vector3(float(tr.cx) + cos(u) * float(tr.r), n.position.y, float(tr.cz) + sin(u) * float(tr.r))
-		n.rotation.y = -u - (PI * 0.5 if float(tr.dir) > 0.0 else -PI * 0.5)
+		# Модель самолёта в parked_plane имеет локальный поворот -90°.
+		# Компенсируем его на корневом узле, чтобы нос AI-борта совпадал с касательной орбиты.
+		var traffic_yaw := -u - (PI * 0.5 if float(tr.dir) > 0.0 else -PI * 0.5)
+		n.rotation.y = traffic_yaw + PI * 0.5
 		# Разводим высотный трафик с самолётом игрока, если они оказываются на одной высоте.
 		var airport_node := n.get_parent() as Node3D
 		if is_instance_valid(plane) and is_instance_valid(airport_node):
