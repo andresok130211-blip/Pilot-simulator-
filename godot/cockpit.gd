@@ -19,7 +19,7 @@ const T787 := {"Interior_White": Color(0.58, 0.54, 0.46), "Console_Glay": Color(
 	"pedestal_lightglay": Color(0.3, 0.31, 0.34), "Cockpit_Alminium": Color(0.5, 0.5, 0.52), "Display_Flame": Color(0.07, 0.08, 0.1), "pedestal_main": Color(0.2, 0.21, 0.24),
 	"pedestal_01": Color(0.22, 0.23, 0.26), "ModeControl_Panel1": Color(0.15, 0.16, 0.18), "SidePanel": Color(0.24, 0.25, 0.28), "Interior_Black": Color(0.1, 0.09, 0.09),
 	"Pedestal_Black": Color(0.09, 0.1, 0.11), "Stick_Black": Color(0.08, 0.08, 0.09), "DreamLiner_LOGO1": Color(0.15, 0.35, 0.65), "material_21": Color(0.5, 0.36, 0.26)}
-const EYE_Y := -0.10  # камера опущена на 15 см: ближе к уровню глаз сидящего пилота
+var EYE_Y := 0.05    # базовая высота глаз; для общей кабины A320 опускается отдельно
 const ORIGIN := Vector3(0.0, 1.35, -14.0)   # мировая камера опущена вместе с обзором из кабины
 var world: Node3D
 var vp: SubViewport
@@ -94,7 +94,7 @@ func setup(w: Node3D, h: Node, sn: Node) -> void:
 	light = DirectionalLight3D.new(); light.rotation_degrees = Vector3(-55, 25, 0); light.light_energy = 0.7; vp.add_child(light)
 	configure("b738")
 
-# Единая кабина A320neo используется на всех самолётах; внешний самолёт не меняется.
+# Перестраивает кабину под выбранный самолёт; A320neo заменяет только прежнюю кабину A321.
 func configure(pid: String) -> void:
 	var st := "airbus" if pid in AIRBUS else "boeing"
 	if st == style and pid == cur_pid: return
@@ -109,8 +109,9 @@ func configure(pid: String) -> void:
 	flap_lever = null
 	park_lever = null
 	spd_lever = null
-	is787 = false
-	is_a320neo = true
+	is787 = st != "airbus"
+	is_a320neo = pid in A320_SHARED_COCKPIT_IDS
+	EYE_Y = -0.10 if is_a320neo else 0.05
 	SEAT_X = 0.55 if is787 or is_a320neo else 0.5625
 	def_pitch = -0.4 if is787 else -0.42
 	gscale = 1.0 if is787 or is_a320neo else 7.5
