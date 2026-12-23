@@ -226,7 +226,11 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 	var target_speed: Variant = c.get("spdSel", null)
 	var target_speed_text := "---" if target_speed == null else str(int(round(float(target_speed) * 1.943844)))
 	var target_altitude := int(round(float(c.get("apAlt", 0.0)) * 3.28084))
-	var selected_heading := int(round(float(c.get("hdgSel", s.get("hdg", 0.0))))) % 360
+	# Null heading selector means LNAV/current heading, not a zero-degree target.
+	var selected_heading := int(round(float(s.get("hdg", 0.0))))
+	if c.get("hdgSel", null) != null:
+		selected_heading = int(round(float(c.get("hdgSel"))))
+	selected_heading = (selected_heading % 360 + 360) % 360
 	_t(Vector2(8, h - 34), "SEL " + target_speed_text, 9, Color(1.0, 0.78, 0.24))
 	_t(Vector2(w - tape_width - 4, h - 34), "SEL %05d" % target_altitude, 9, Color(1.0, 0.78, 0.24))
 	draw_rect(Rect2(frame.position.x, h - 27, frame.size.x, 22), Color(0.01, 0.025, 0.035))
