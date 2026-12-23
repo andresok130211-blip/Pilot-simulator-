@@ -248,12 +248,25 @@ func _from_real(k: String, data: Array) -> Array:
 	return out
 
 func prefetch(lon: float, lat: float) -> void:
+	# Подготавливаем квадрат 5x5 клеток вокруг точки (примерно 10x10 км).
+	# Данные OSM сохраняются в user://bld и затем доступны без сети.
 	var cx := int(floor(lon / STEP)); var cy := int(floor(lat / STEP))
-	for dx in range(-1, 2):
-		for dy in range(-1, 2):
-			var k := "%d_%d" % [cx + dx, cy + dy]
-			if not FileAccess.file_exists("user://bld/%d_%d.json" % [cx + dx, cy + dy]) and not net_q.has(k):
-				cells[k] = {"node": null, "real": false}; net_q.append(k)
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			var x := cx + dx; var y := cy + dy
+			var k := "%d_%d" % [x, y]
+			if FileAccess.file_exists("user://bld/%d_%d.json" % [x, y]) or net_q.has(k) or (cells.has(k) and cells[k].get("net", false)):
+				continue
+			cells[k] = {"node": null, "real": false, "net": true}
+			net_q.append(k)
+
+func offline_status() -> String:
+	var count := 0
+	var dir := DirAccess.open("user://bld")
+	if dir:
+		for file in dir.get_files():
+			if file.ends_with(".json"): count += 1
+	return "Реальные здания OSM: %d участков сохранено · %d в очереди." % [count, net_q.size() + net_n]
 
 func _procedural(k: String) -> Array:
 	var b := _bounds(k); var o_lat: float = b[0]; var o_lon: float = b[1]; var cl := cos(deg_to_rad(o_lat))
@@ -291,6 +304,8 @@ func _procedural(k: String) -> Array:
 
 # ---- меш ----
 func _color(h: float, r: float, style: Dictionary = {}) -> Color:
+	var tagged := Color.from_string(str(style.get("colour", "")), Color(0.0, 0.0, 0.0, 0.0))
+	if tagged.a > 0.0: return tagged
 	var material := str(style.get("material", ""))
 	if material in ["brick", "bricks"]: return Color(0.57, 0.31, 0.23).lerp(Color(0.72, 0.43, 0.31), r)
 	if material in ["concrete", "plaster", "stucco"]: return Color(0.72, 0.70, 0.65).lerp(Color(0.86, 0.84, 0.78), r)
@@ -309,7 +324,7 @@ func _add_building(j: Dictionary, e: Array) -> void:
 	var v: PackedVector3Array = j.v; var n: PackedVector3Array = j.n; var c: PackedColorArray = j.c; var idx: PackedInt32Array = j.idx
 	var r := _hash(int(poly[0].x * 7.0), int(poly[0].y * 5.0))
 	var col := _color(h, r, style)
-	var roof := Color(0.25, 0.28, 0.31).lerp(col, 0.58)
+	var roof := Color.from_string(str(style.get("roof_colour", "")), Color(0.25, 0.28, 0.31).lerp(col, 0.58))
 	var roof_mat := str(style.get("roof_material", ""))
 	if roof_mat in ["metal", "tin", "zinc"]: roof = Color(0.36, 0.40, 0.43).lerp(col, 0.3)
 	elif roof_mat in ["tiles", "tile", "terracotta"]: roof = Color(0.48, 0.25, 0.18).lerp(col, 0.35)
@@ -321,13 +336,18 @@ func _add_building(j: Dictionary, e: Array) -> void:
 	var sg := 1.0 if area > 0.0 else -1.0
 	if absf(area) < 10.0: return
 	var floors := clampi(int(style.get("levels", roundi(h / 3.1))), 1, 40)
+	var base_h := clampf(float(style.get("min_height", 0.0)), 0.0, h - 2.0)
+	var roof_shape := str(style.get("roof_shape", "flat"))
+	var roof_h := clampf(float(style.get("roof_height", 0.0)), 0.0, minf(18.0, h * 0.35))
+	if roof_h <= 0.1 and roof_shape in ["gabled", "hipped", "pyramidal", "dome"]: roof_h = clampf(minf(4.0, h * 0.18), 1.0, 4.0)
+	var wall_top := maxf(base_h + 2.0, h - roof_h)
 	for i in range(poly.size()):
 		var p := poly[i]; var q := poly[(i + 1) % poly.size()]
 		var d := q - p; var ln := d.length()
 		if ln < 0.01: continue
 		var nm := Vector3(d.y, 0.0, -d.x) / ln * sg
 		var base := v.size()
-		v.append(Vector3(p.x, -8.0, p.y)); v.append(Vector3(q.x, -8.0, q.y)); v.append(Vector3(q.x, h, q.y)); v.append(Vector3(p.x, h, p.y))
+		v.append(Vector3(p.x, base_h, p.y)); v.append(Vector3(q.x, base_h, q.y)); v.append(Vector3(q.x, wall_top, q.y)); v.append(Vector3(p.x, wall_top, p.y))
 		for t in range(4): n.append(nm); c.append(col)
 		idx.append_array(PackedInt32Array([base, base + 2, base + 1, base, base + 3, base + 2]))
 		# Фасадные окна: повторяющиеся ряды с учётом длины стены и числа этажей OSM.
@@ -335,8 +355,8 @@ func _add_building(j: Dictionary, e: Array) -> void:
 			var count := clampi(int(ln / 5.5), 1, 12)
 			var glass := Color(0.13, 0.22, 0.29).lerp(Color(0.42, 0.37, 0.28), r * 0.16)
 			for fl in range(mini(floors, int(h / 3.0))):
-				var y0 := 1.0 + float(fl) * 3.0
-				if y0 + 1.45 >= h: continue
+				var y0 := base_h + 1.0 + float(fl) * 3.0
+				if y0 + 1.45 >= wall_top: continue
 				for wi in range(count):
 					var center := (float(wi) + 0.5) / float(count)
 					var halfw := minf(0.62, ln / float(count) * 0.22)
@@ -351,8 +371,18 @@ func _add_building(j: Dictionary, e: Array) -> void:
 	var tri := Geometry2D.triangulate_polygon(poly)
 	if tri.size() >= 3:
 		var rb := v.size()
-		for p in poly: v.append(Vector3(p.x, h, p.y)); n.append(Vector3.UP); c.append(roof)
+		for p in poly:
+			v.append(Vector3(p.x, wall_top, p.y)); n.append(Vector3.UP); c.append(roof)
 		for t in range(0, tri.size(), 3): idx.append_array(PackedInt32Array([rb + tri[t], rb + tri[t + 2], rb + tri[t + 1]]))
+		# Для зданий с отмеченной скатной крышей добавляем приподнятый конёк/центр.
+		if roof_h > 0.1:
+			var center := Vector2.ZERO
+			for p in poly: center += p
+			center /= float(poly.size())
+			var apex := v.size(); v.append(Vector3(center.x, h, center.y)); n.append(Vector3.UP); c.append(roof)
+			for i in range(poly.size()):
+				var a := rb + i; var b := rb + ((i + 1) % poly.size())
+				idx.append_array(PackedInt32Array([a, apex, b]))
 
 # ---- сеть ----
 func _height(tg: Dictionary, id: int) -> float:
@@ -400,6 +430,10 @@ func _fetch(k: String) -> void:
 				"material": str(tg.get("building:material", "")),
 				"roof_material": str(tg.get("roof:material", "")),
 				"roof_shape": str(tg.get("roof:shape", "flat")),
+				"roof_height": float(str(tg.get("roof:height", "0")).replace("m", "")) if str(tg.get("roof:height", "0")).replace("m", "").strip_edges().is_valid_float() else 0.0,
+				"min_height": float(str(tg.get("min_height", "0")).replace("m", "")) if str(tg.get("min_height", "0")).replace("m", "").strip_edges().is_valid_float() else 0.0,
+				"colour": str(tg.get("building:colour", tg.get("colour", ""))),
+				"roof_colour": str(tg.get("roof:colour", "")),
 				"levels": int(str(tg.get("building:levels", "0"))) if str(tg.get("building:levels", "0")).is_valid_int() else 0
 			}
 			data.append([snappedf(hh, 0.1), pts, style])

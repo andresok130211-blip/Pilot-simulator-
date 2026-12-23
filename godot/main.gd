@@ -69,7 +69,7 @@ func _ready():
 	_check_update()
 	menu.upd_cb = _download_update
 	menu.pf_status = func():
-		return world.dem.pf_text() + "\nЗдания, дороги, леса и вода: загружаются в локальный кеш."
+		return world.dem.pf_text() + "\n" + world.bld.offline_status() + "\nСпутниковые снимки сохраняются по мере просмотра; оффлайн-загрузка целых областей зависит от лицензии источника."
 	menu.prefetch_request.connect(func():
 		var pts: Array = []
 		var h = Sim.g("game_hub")
