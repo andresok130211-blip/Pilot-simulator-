@@ -72,7 +72,7 @@ func set_season(season: int) -> void:
 	current_season = next
 	if mat != null: mat.set_shader_parameter("season", next)
 	for c in clouds:
-		var tint := [Color(1.0, 1.0, 1.0), Color(1.0, 0.88, 0.72), Color(0.78, 0.86, 0.98), Color(0.88, 1.0, 0.9)][next]
+		var tint: Color = [Color(1.0, 1.0, 1.0), Color(1.0, 0.88, 0.72), Color(0.78, 0.86, 0.98), Color(0.88, 1.0, 0.9)][next]
 		c.set_shader_parameter("tint", tint)
 func set_tod(tod: int):
 	var tops := [Color(0.20, 0.42, 0.78), Color(0.16, 0.19, 0.44), Color(0.03, 0.06, 0.15)]
