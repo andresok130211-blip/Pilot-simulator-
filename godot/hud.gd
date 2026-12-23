@@ -11,6 +11,12 @@ var ap_lbl := {}
 var hint: Label
 var log_l: Label
 var evbox: Label
+var radio_caption: Label
+var radio_caption_bg: Panel
+var checklist_panel: PanelContainer
+var checklist_progress_label: Label
+var checklist_state := {}
+var checklist_buttons := {}
 var dmgbox: Label
 var alert: Label
 var knob_it := {}
@@ -126,16 +132,24 @@ func _lamp(k: String) -> void:
 
 func set_viewer(on: bool) -> void:
 	viewer = on
+	if on and checklist_panel != null and is_instance_valid(checklist_panel): checklist_panel.visible = false
 	pads.visible = not on
 	for k2 in ["c_warp"]: btn[k2].visible = not on
 	if lightp: lightp.visible = false
 	(ckbar.get_child(ckbar.get_child_count() - 1) as Button).text = "ВЫХОД" if on else "ПАУЗА"
 	for n in [info, hint, alert, log_l, evbox, get_node("link"), get_node("start")]: n.visible = not on
 	if on:
-		var t := _lbl(24); t.name = "view_t"; t.position = Vector2(20, 12); t.text = "ОСМОТР САМОЛЁТА — ВИД: двигайте пальцем; кабина: нажимайте тумблеры"; add_child(t)
+		var t := _lbl(18)
+		t.name = "view_t"
+		t.position = Vector2(16, 10)
+		t.custom_minimum_size = Vector2(900, 34)
+		t.clip_text = true
+		t.add_theme_font_size_override("font_size", 18)
+		t.text = "ОСМОТР • двигайте пальцем для обзора; нажимайте элементы кабины"
+		add_child(t)
 		svcbar = VBoxContainer.new(); svcbar.add_theme_constant_override("separation", 4); svcbar.position = Vector2(14, 64); add_child(svcbar)
 		var ht := _lbl(16); ht.text = "НАЗЕМНЫЕ СЛУЖБЫ"; svcbar.add_child(ht)
-		for it in [["jet", "Телетрап"], ["fuel", "Топливозаправщик"], ["cat", "Кейтеринг"], ["tug", "Буксировщик / пушбэк"], ["walk", "Обход самолёта"]]:
+		for it in [["jet", "Телетрап"], ["stairs", "Лестничный трап"], ["fuel", "Топливозаправщик"], ["cat", "Кейтеринг"], ["gpu", "Наземное питание"], ["tug", "Буксировщик / пушбэк"], ["walk", "Обход самолёта"]]:
 			var sb := _button(str(it[1]), "svc:" + str(it[0]), 210); sb.custom_minimum_size = Vector2(210, 40); sb.add_theme_font_size_override("font_size", 16); sb.name = "svc_" + str(it[0]); svcbar.add_child(sb)
 	else:
 		if get_node_or_null("view_t"): get_node("view_t").queue_free()
@@ -143,6 +157,7 @@ func set_viewer(on: bool) -> void:
 
 func boarding(left: float):
 	var on := left > 0.0
+	if on and checklist_panel != null and is_instance_valid(checklist_panel): checklist_panel.visible = false
 	var l = get_node_or_null("board_l")
 	if l == null:
 		l = _lbl(34); l.name = "board_l"; l.position = Vector2(200, 130); add_child(l)
@@ -168,6 +183,7 @@ var paused := false
 var pause_ui: Control
 func set_pause(on: bool) -> void:
 	paused = on; pause_ui.visible = on; fingers.clear()
+	if on and checklist_panel != null and is_instance_valid(checklist_panel): checklist_panel.visible = false
 
 func _build_pause() -> void:
 	pause_ui = Control.new(); pause_ui.set_anchors_preset(Control.PRESET_FULL_RECT); pause_ui.visible = false; pause_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(pause_ui)
@@ -209,16 +225,139 @@ func _ap_update(s: Dictionary, c: Dictionary) -> void:
 func _svc(k: String) -> void:
 	var w = get_parent().world
 	w.svc_toggle(k)
-	var on: bool = w.walk_on if k == "walk" else float(w.svc_goal[k]) > 0.5
-	var b := svcbar.get_node("svc_" + k) as Button
-	var sb := b.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
-	sb.bg_color = Color(0.1, 0.45, 0.25, 0.92) if on else Color(0.09, 0.11, 0.2, 0.88)
-	for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sb)
+	if svcbar == null: return
+	# При переключении телетрапа/автотрапа обновляем оба состояния кнопок.
+	for key in ["jet", "stairs", "fuel", "cat", "gpu", "tug", "walk"]:
+		var b := svcbar.get_node_or_null("svc_" + key) as Button
+		if b == null: continue
+		var on: bool = w.walk_on if key == "walk" else float(w.svc_goal[key]) > 0.5
+		var sb := b.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+		sb.bg_color = Color(0.1, 0.45, 0.25, 0.92) if on else Color(0.09, 0.11, 0.2, 0.88)
+		for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sb)
+
+func toggle_checklist() -> void:
+	if checklist_panel != null and is_instance_valid(checklist_panel):
+		checklist_panel.visible = not checklist_panel.visible
+		return
+	checklist_panel = PanelContainer.new()
+	checklist_panel.name = "FlightChecklist"
+	checklist_panel.position = Vector2(310, 58)
+	checklist_panel.custom_minimum_size = Vector2(660, 590)
+	checklist_panel.size = Vector2(660, 590)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.025, 0.045, 0.075, 0.97)
+	panel_style.border_color = Color(0.36, 0.52, 0.72, 0.95)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(14)
+	panel_style.content_margin_left = 16
+	panel_style.content_margin_right = 16
+	panel_style.content_margin_top = 12
+	panel_style.content_margin_bottom = 12
+	checklist_panel.add_theme_stylebox_override("panel", panel_style)
+	add_child(checklist_panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 7)
+	checklist_panel.add_child(outer)
+	var head := HBoxContainer.new()
+	outer.add_child(head)
+	var title := _lbl(24)
+	title.text = "КОНТРОЛЬНЫЕ КАРТЫ"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var close := _button("ЗАКРЫТЬ", "checklist", 105)
+	head.add_child(close)
+	checklist_progress_label = _lbl(15)
+	checklist_progress_label.add_theme_color_override("font_color", Color(0.55, 1.0, 0.68))
+	outer.add_child(checklist_progress_label)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 6)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+	var groups := [
+		["ПЕРЕД ЗАПУСКОМ", [
+			["pre_brake", "Стояночный тормоз установлен"],
+			["pre_fuel", "Количество топлива проверено"],
+			["pre_doors", "Двери и багажные отсеки проверены"],
+			["pre_route", "Маршрут и аэродром назначения проверены"]
+		]],
+		["ПЕРЕД РУЛЕНИЕМ", [
+			["taxi_controls", "Проверка органов управления выполнена"],
+			["taxi_flaps", "Закрылки проверены"],
+			["taxi_doors", "Пассажиры и двери готовы"],
+			["taxi_lights", "Наземные огни проверены"]
+		]],
+		["ПЕРЕД ВЗЛЁТОМ", [
+			["takeoff_runway", "ВПП и направление вылета подтверждены"],
+			["takeoff_config", "Взлётная конфигурация проверена"],
+			["takeoff_trim", "Триммер и органы управления проверены"],
+			["takeoff_clearance", "Разрешение диспетчера получено"]
+		]],
+		["ПЕРЕД ПОСАДКОЙ", [
+			["landing_brief", "План захода и ВПП проверены"],
+			["landing_clearance", "Разрешение на посадку получено"],
+			["landing_gear", "Выпуск шасси подтверждён"],
+			["landing_flaps", "Посадочная конфигурация проверена"]
+		]],
+		["ПОСЛЕ ПОСАДКИ", [
+			["after_runway", "ВПП освобождена"],
+			["after_flaps", "Закрылки убраны после освобождения ВПП"],
+			["after_lights", "Огни переведены в нужный режим"],
+			["after_stand", "Самолёт установлен на стоянке"]
+		]]
+	]
+	for group in groups:
+		var heading := _lbl(17)
+		heading.text = str(group[0])
+		heading.add_theme_color_override("font_color", Color(0.55, 0.82, 1.0))
+		content.add_child(heading)
+		for item in group[1]:
+			var key := str(item[0])
+			var caption := str(item[1])
+			var checked := bool(checklist_state.get(key, false))
+			var row := _button(("✓  " if checked else "□  ") + caption, "cl:" + key, 610)
+			row.custom_minimum_size = Vector2(610, 42)
+			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_theme_font_size_override("font_size", 15)
+			row.set_meta("check_label", caption)
+			checklist_buttons[key] = row
+			content.add_child(row)
+	var foot := _lbl(13)
+	foot.text = "Отмечайте пункты после личной проверки. Карта не управляет системами самолёта."
+	foot.add_theme_color_override("font_color", Color(0.72, 0.79, 0.88))
+	outer.add_child(foot)
+	_refresh_checklist_progress()
+
+func _refresh_checklist_progress() -> void:
+	if checklist_progress_label == null or not is_instance_valid(checklist_progress_label): return
+	var completed := 0
+	for value in checklist_state.values():
+		if bool(value): completed += 1
+	checklist_progress_label.text = "Выполнено: %d из %d" % [completed, checklist_buttons.size()]
+
+func reset_checklist() -> void:
+	if checklist_panel != null and is_instance_valid(checklist_panel): checklist_panel.visible = false
+	checklist_state.clear()
+	for key in checklist_buttons:
+		var button := checklist_buttons[key] as Button
+		if is_instance_valid(button):
+			button.text = "□  " + str(button.get_meta("check_label", key))
+	_refresh_checklist_progress()
 
 func _toast(t: String) -> void:
 	toast.text = t; toast_t = 3.5
 
 func _on_act(a: String):
+	if a.begins_with("cl:"):
+		var key := a.substr(3)
+		var checked := not bool(checklist_state.get(key, false))
+		checklist_state[key] = checked
+		if checklist_buttons.has(key) and is_instance_valid(checklist_buttons[key]):
+			(checklist_buttons[key] as Button).text = ("✓  " if checked else "□  ") + str(checklist_buttons[key].get_meta("check_label", key))
+		_refresh_checklist_progress()
+		return
 	if a.begins_with("ev:"):
 		var tx := {"avoid": "Обходим грозу — отклонение ≈ 25 км", "belts": "Пассажиры пристёгнуты"}
 		_toast(str(tx.get(a.substr(3), "Выполнено")))
@@ -228,7 +367,7 @@ func _on_act(a: String):
 			else: get_parent().world.cycle_cam()
 		"ck:fwd", "ck:left", "ck:right", "ck:up", "ck:down", "ck:other": get_parent().world.ckp.look_to(a.substr(3))
 		"ck:zoom": get_parent().world.ckp.toggle_zoom()
-		"svc:jet", "svc:fuel", "svc:cat", "svc:tug", "svc:walk": _svc(a.substr(4))
+		"svc:jet", "svc:stairs", "svc:fuel", "svc:cat", "svc:tug", "svc:walk": _svc(a.substr(4))
 		"ck:seat": get_parent().world.ckp.swap_seat()
 		"pause":
 			if viewer: exit_pressed.emit()
@@ -240,6 +379,8 @@ func _on_act(a: String):
 		"altp": toggle_alts()
 		"link": linked = not linked; _link_look()
 		"radio": toggle_radio()
+		"mcdu": get_parent().world.ckp.cycle_mcdu()
+		"checklist": toggle_checklist()
 		_:
 			if a.begins_with("lamp:"): _lamp(a.substr(5))
 			else: Sim.act(a)
@@ -256,6 +397,20 @@ func _ready():
 	log_l = _lbl(18); log_l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); log_l.position = Vector2(230, -330); add_child(log_l)
 	dmgbox = _lbl(18); dmgbox.position = Vector2(10, 250); dmgbox.add_theme_color_override("font_color", Color(1, 0.35, 0.3)); add_child(dmgbox)
 	evbox = _lbl(20); evbox.set_anchors_preset(Control.PRESET_TOP_RIGHT); evbox.position = Vector2(-740, 74); evbox.size = Vector2(540, 200); evbox.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; add_child(evbox)
+	radio_caption_bg = Panel.new()
+	radio_caption_bg.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	radio_caption_bg.position = Vector2(-454, -82)
+	radio_caption_bg.size = Vector2(444, 72)
+	radio_caption_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var caption_style := StyleBoxFlat.new()
+	caption_style.bg_color = Color(0.015, 0.025, 0.045, 0.82)
+	caption_style.border_color = Color(0.28, 0.43, 0.62, 0.65)
+	caption_style.set_border_width_all(1)
+	caption_style.set_corner_radius_all(10)
+	radio_caption_bg.add_theme_stylebox_override("panel", caption_style)
+	add_child(radio_caption_bg)
+	radio_caption = _lbl(15); radio_caption.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT); radio_caption.position = Vector2(-444, -77); radio_caption.size = Vector2(424, 62); radio_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; radio_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; add_child(radio_caption)
+	radio_caption_bg.visible = false
 	# рычаги газа и штурвал рисуются одним слоем, касания обрабатываются в _input (мультитач)
 	pads = Control.new(); pads.set_anchors_preset(Control.PRESET_FULL_RECT); pads.mouse_filter = Control.MOUSE_FILTER_IGNORE; pads.draw.connect(_draw_pads); add_child(pads)
 	var lk := _button("СВЯЗАНЫ", "link", 118); lk.position = Vector2(33, 536); lk.add_theme_font_size_override("font_size", 14); lk.name = "link"; add_child(lk); _link_look()
@@ -265,18 +420,29 @@ func _ready():
 	# кнопки у краёв: слева блок 3×3 (правее рычагов газа), справа блок у штурвала, центр свободен
 	var blocks := [
 		[Vector2(272, 452), [[["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"]], [["ТОРМОЗ", "brake"], ["РЕВЕРС", "rev"], ["АВТОТОРМ", "abrk"]], [["ПОСАДКА", "appr"], ["АВТО\nРУЛ", "taxi"], ["×1", "warp"]]]],
-		[Vector2(745, 452), [[["ВИД", "view"], ["РАДИО", "radio"], ["ЗАПАСН.", "altp"]], [["ПАУЗА", "pause"]]]]]
+		[Vector2(745, 452), [[["ВИД", "view"], ["РАДИО", "radio"], ["MCDU", "mcdu"], ["ЧЕК", "checklist"], ["ЗАПАСН.", "altp"]], [["ПАУЗА", "pause"]]]]]
 	for bl in blocks:
 		var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 5); vb.position = bl[0]; rows.add_child(vb)
 		for rw in bl[1]:
 			var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 5); vb.add_child(hb)
 			for d in rw: var bt := _button(d[0], d[1], 74); btn[d[1]] = bt; hb.add_child(bt)
 	ckbar = HBoxContainer.new(); ckbar.add_theme_constant_override("separation", 4); ckbar.position = Vector2(1000, 4); ckbar.visible = false; add_child(ckbar)
-	for d in [["СБРОС\nГОЛОВЫ", "ck:fwd"], ["ДРУГОЙ\nПИЛОТ", "ck:other"], ["МЕСТО\nКАП/2П", "ck:seat"], ["ЗУМ", "ck:zoom"], ["×1", "warp"], ["ЗАПАСН.", "altp"], ["ВИД", "view"], ["ПАУЗА", "pause"]]:
+	for d in [["СБРОС\nГОЛОВЫ", "ck:fwd"], ["ДРУГОЙ\nПИЛОТ", "ck:other"], ["МЕСТО\nКАП/2П", "ck:seat"], ["ЗУМ", "ck:zoom"], ["MCDU", "mcdu"], ["ЧЕК", "checklist"], ["×1", "warp"], ["ЗАПАСН.", "altp"], ["ВИД", "view"], ["ПАУЗА", "pause"]]:
 		var kb := _button(d[0], d[1], 86); kb.add_theme_font_size_override("font_size", 13)
-		if d[1] == "warp" or d[1] == "altp": btn["c_" + d[1]] = kb
+		if d[1] in ["warp", "altp", "mcdu", "checklist"]: btn["c_" + d[1]] = kb
 		if d[1] in ["ck:other", "ck:seat", "ck:zoom", "altp", "ck:fwd"]: kb.visible = false
 		ckbar.add_child(kb)
+	# Быстрая панель кабины прижимается к правому краю с учётом только видимых кнопок.
+	var quickbar_width := 0.0
+	var quickbar_visible_count := 0
+	for child in ckbar.get_children():
+		var quick_button := child as Control
+		if quick_button.visible:
+			quickbar_width += quick_button.custom_minimum_size.x
+			quickbar_visible_count += 1
+	if quickbar_visible_count > 1:
+		quickbar_width += float(quickbar_visible_count - 1) * 4.0
+	ckbar.position = Vector2(maxf(8.0, get_viewport().get_visible_rect().size.x - quickbar_width - 8.0), 4.0)
 	_build_lightp()
 	ctlbar = HBoxContainer.new(); ctlbar.add_theme_constant_override("separation", 4); ctlbar.position = Vector2(274, 584); ctlbar.visible = false; add_child(ctlbar)
 	for d in [["АВТО-\nПИЛОТ", "ap"], ["АВТО-\nТЯГА", "at"], ["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"], ["СТОЯН.\nТОРМОЗ", "brake"], ["ВЫС ▲", "altu"], ["ВЫС ▼", "altd"], ["ПОСАДКА", "appr"], ["НАВ", "nav"]]:
@@ -408,12 +574,14 @@ func _input(e: InputEvent):
 				if yoke_home().distance_to(e.position) < 92.0: fingers[idx] = "yoke"; y_org = e.position; _set_yoke(Vector2.ZERO)
 				else:
 					var kn: Dictionary = get_parent().world.ckp.knob_at(e.position)
-					if not kn.is_empty(): fingers[idx] = "knob"; knob_it[idx] = kn; look_mv[idx] = 0.0; look_p0[idx] = e.position; knob_acc[idx] = 0.0
+					if not kn.is_empty():
+						fingers[idx] = "stick" if str(kn.get("kind", "")) == "mstick" else "knob"
+						knob_it[idx] = kn; look_mv[idx] = 0.0; look_p0[idx] = e.position; knob_acc[idx] = 0.0
 					else: fingers[idx] = "look"; look_mv[idx] = 0.0; look_p0[idx] = e.position
 				return
 			if (e.position.x < 580 if lefty else e.position.x > 700) and e.position.y > 230: fingers[idx] = "yoke"; y_org = e.position; _set_yoke(Vector2.ZERO)
 		else:
-			if fingers.get(idx, "") == "yoke": _set_yoke(Vector2.ZERO)
+			if fingers.get(idx, "") == "yoke" or fingers.get(idx, "") == "stick": _set_yoke(Vector2.ZERO)
 			if fingers.get(idx, "") == "rud": rud = 0.0; Sim.ctl({"rud": 0.0}); pads.queue_redraw()
 			if fingers.get(idx, "") == "look" and float(look_mv.get(idx, 99.0)) < 14.0: get_parent().world.ckp.pick(look_p0[idx])
 			if fingers.get(idx, "") == "knob" and float(look_mv.get(idx, 99.0)) < 14.0: get_parent().world.ckp.pick(look_p0[idx])
@@ -430,15 +598,32 @@ func _input(e: InputEvent):
 		elif f == "knob":
 			look_mv[e.index] = float(look_mv.get(e.index, 0.0)) + e.relative.length()
 			if float(look_mv[e.index]) >= 14.0:
-				knob_acc[e.index] = float(knob_acc.get(e.index, 0.0)) + e.relative.x
+				var knob_axis: float = -e.relative.y if str(knob_it[e.index].get("kind", "")) == "mthrottle" else e.relative.x
+				knob_acc[e.index] = float(knob_acc.get(e.index, 0.0)) + knob_axis
 				while absf(float(knob_acc[e.index])) >= 16.0:
 					var dr := 1 if float(knob_acc[e.index]) > 0.0 else -1
 					knob_acc[e.index] = float(knob_acc[e.index]) - 16.0 * dr
 					get_parent().world.ckp.knob_step(knob_it[e.index], dr)
+		elif f == "stick":
+			look_mv[e.index] = float(look_mv.get(e.index, 0.0)) + e.relative.length()
+			if float(look_mv[e.index]) >= 14.0: get_parent().world.ckp.stick_drag(knob_it[e.index], e.relative)
 		elif f == "yoke": _set_yoke(e.position - y_org)
 		elif f == "rud": _set_rud(e.position)
 		elif f.begins_with("t"): _set_thr(int(f.substr(1)), e.position)
 
+func _step_3d_throttle(i: int, direction: int) -> void:
+	if i < 0 or i > 1: return
+	var value := clampf(float(thr[i]) + 0.05 * float(direction), 0.0, 1.0)
+	if linked:
+		thr = [value, value]
+		Sim.ctl({"thr": value, "split": false})
+	else:
+		thr[i] = value
+		Sim.ctl({"split": true, "t1": thr[0], "t2": thr[1], "thr": maxf(thr[0], thr[1])})
+	pads.queue_redraw()
+
+func _nudge_yoke(delta: Vector2) -> void:
+	_set_yoke(yoke_knob * 95.0 + delta)
 func _set_thr(i: int, p: Vector2):
 	var r := _lv_rect(i); var v := clampf((r.end.y - p.y) / r.size.y, 0.0, 1.0)
 	if linked: thr = [v, v]; Sim.ctl({"thr": v, "split": false})
@@ -497,7 +682,7 @@ func update_state(s: Dictionary):
 	topbar.visible = false
 	if lightp: lightp.visible = cockpit and not paused and not viewer and get_parent().world.ckp.pitch > 0.42
 	if viewer:
-		for n in [hint, alert, log_l, evbox]: n.visible = false
+		for n in [hint, alert, log_l, evbox, radio_caption, radio_caption_bg]: n.visible = false
 	log_l.position = Vector2(130, -540) if cockpit else Vector2(300, -300)
 	evbox.position.y = 70.0 if cockpit else 10.0
 	info.text = "В/С %+d м/с   М %.2f   топливо %d кг" % [float(s.vs), float(s.mach), float(s.fuel)]
@@ -507,6 +692,15 @@ func update_state(s: Dictionary):
 		if s.warnings.has(k) and not (k == "flaps" and s.warnings.has("gear")) and not (k == "lowfuel" and s.warnings.has("fuel0")): wt.append(WARN[k])
 	alert.text = "  ".join(s.alerts) if s.alerts.size() > 0 else "  ".join(wt.slice(0, 2))
 	log_l.text = "\n".join(s.msgs)
+	var captions: Array = []
+	for raw in s.get("msgs", []):
+		var line := str(raw)
+		if line.begins_with("📻"): captions.append("ДИСПЕТЧЕР: " + line.substr(2).strip_edges())
+		elif line.begins_with("🎧"): captions.append("ВТОРОЙ ПИЛОТ: " + line.substr(2).strip_edges())
+		elif line.begins_with("🧑‍✈️"): captions.append("ПИЛОТ: " + line.substr(2).strip_edges())
+	radio_caption.text = "\n".join(captions.slice(maxi(0, captions.size() - 2)))
+	radio_caption.visible = not viewer and not paused and not captions.is_empty()
+	radio_caption_bg.visible = radio_caption.visible
 	var dl: Array = s.get("dmg", [])
 	dmgbox.visible = dl.size() > 0 and not cockpit
 	dmgbox.text = "ПОВРЕЖДЕНИЯ:\n• " + "\n• ".join(dl) if dl.size() > 0 else ""
@@ -541,6 +735,13 @@ func _labels(s: Dictionary, c: Dictionary):
 	btn["fl-"].text = "ЗАКР −\n(%s)" % str(s.flapName)
 	btn["k_gear"].text = "ШАССИ\n" + ("▼" if gr > 0.98 else ("▲" if gr < 0.02 else "…")); btn["k_fl-"].text = "ЗАКР −\n(%s)" % str(s.flapName)
 	btn["warp"].text = "×%d" % int(c.warp); btn["c_warp"].text = "×%d" % int(c.warp)
+	if btn.has("mcdu"): btn["mcdu"].text = "MCDU\n" + str(get_parent().world.ckp.mcdu_page)
+	if btn.has("c_mcdu"): btn["c_mcdu"].text = "MCDU\n" + str(get_parent().world.ckp.mcdu_page)
+	var checklist_done := 0
+	for state in checklist_state.values():
+		if bool(state): checklist_done += 1
+	if btn.has("checklist"): btn["checklist"].text = "ЧЕК %d/20" % checklist_done
+	if btn.has("c_checklist"): btn["c_checklist"].text = "ЧЕК\n%d/20" % checklist_done
 	btn["abrk"].text = "АВТОТОРМ\n" + ["—", "1", "2", "MAX"][clampi(int(c.get("abrk", 0)), 0, 3)]
 	btn["view"].text = "ВИД:\n" + ["СНАРУЖИ", "КАБИНА", "БАШНЯ", "КРЫЛО", "ХВОСТ", "ШАССИ", "СЗАДИ", "СПЕРЕДИ"][get_parent().world.cam_mode]
 	_mark("nav", c.get("nav", true)); _mark("taxi", c.get("taxiAuto", false)); _ap_update(s, c)

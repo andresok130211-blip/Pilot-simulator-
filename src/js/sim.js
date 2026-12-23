@@ -2,7 +2,7 @@
 // Вся логика без графики — её можно гонять в node (см. tools/bot.mjs).
 import { PAX_KG, FUEL_PRICE } from './data.js';
 import { EVENT_DEFS, planEvents, evWhen } from './events.js';
-import { initDamage, updateDamage, touchdownDamage, gearCollapse, damageList } from './damage.js';
+import { initDamage, updateDamage, touchdownDamage, gearCollapse, damageList, smash, crash, roughGround, airStrike, groundHit, touchdownWreck } from './damage.js';
 import { buildWorld, terrainAt, toWorld, toLocal } from './terrain.js';
 
 export const DEG = Math.PI / 180;
@@ -462,8 +462,10 @@ export class Flight {
     else CL = Math.max(0.35, CL0 + dcl + CLA * as - 6 * (alpha - as));
     const spoil = c.brake;
     if (spoil) CL *= this.onGround ? 0.35 : 0.92;
-    const CD = p.cd0 + cdf + 0.022 * this.gearPos + (spoil && !this.onGround ? 0.03 : 0) + (this.onGround && spoil ? 0.05 : 0)
+    let CD = p.cd0 + cdf + 0.022 * this.gearPos + (spoil && !this.onGround ? 0.03 : 0) + (this.onGround && spoil ? 0.05 : 0)
       + 0.02 * this.fx.ice + this.K * CL * CL * (1 - 0.5 * Math.exp(-Math.max(0, this.h) / (0.5 * Math.sqrt(p.S * p.ar)))) + (M > p.cruiseM - 0.01 ? 12 * (M - p.cruiseM + 0.01) ** 2 : 0);
+    const wk = this.wreck.parts, lost = (wk.tipL || 0) + (wk.tipR || 0) + 2.5 * ((wk.wingL || 0) + (wk.wingR || 0)) + 0.5 * ((wk.nose || 0) + (wk.tail || 0));
+    if (lost) { CL *= Math.max(0.6, 1 - 0.035 * lost); CD += 0.012 * lost; }
     this.q = q; this.alpha = alpha; this.alphaS = as; this.CL = CL; this.CD = CD;
     this.L = q * p.S * CL; this.Dr = q * p.S * CD;
     this.Tavail = this.fuel > 0 ? p.T0 * Math.pow(A.sigma, 0.85) * (1 - 0.35 * M) * (this.eng[0] + this.eng[1]) / 2 * (1 - 0.08 * this.fx.ice) * (this.flex && this.eng[0] + this.eng[1] > 1.99 ? 1 - 0.14 * clamp((900 - this.h) / 300, 0, 1) : 1) : 0;
@@ -855,8 +857,8 @@ export class Flight {
       if (paved && !onRwy && this.v > 20) this.incident('taxispeed', 'Превышение скорости руления', 2, 30);
       for (const f of [this.fr0, this.fr1]) {
         const ax = this.x - f.x0;
-        if (f.xia) { if (this.yPos > f.term.z && ax > f.term.ax0 && ax < f.term.ax1 && this.yPos < 520 && this.v > 1) { this.finish('crash', 'Столкновение с терминалом.'); return; } continue; }
-        if (this.yPos > (f.big ? 348 : 238) && ax > f.len * (f.big ? 0.2 : 0.28) && ax < f.len * (f.big ? 0.7 : 0.65) && this.v > 1) { this.finish('crash', 'Столкновение с терминалом.'); return; }
+        if (f.xia) { if (this.yPos > f.term.z && ax > f.term.ax0 && ax < f.term.ax1 && this.yPos < 520 && this.v > 1) { groundHit(this, 'терминал'); this.yPos = f.term.z - 1; return; } continue; }
+        if (this.yPos > (f.big ? 348 : 238) && ax > f.len * (f.big ? 0.2 : 0.28) && ax < f.len * (f.big ? 0.7 : 0.65) && this.v > 1) { groundHit(this, 'терминал'); this.yPos = (f.big ? 348 : 238) - 1; return; }
       }
     }
     // отрыв
@@ -865,9 +867,8 @@ export class Flight {
       this.msg('Отрыв! Скорость ' + Math.round(this.ias * 3.6) + ' км/ч');
       return;
     }
-    // заход в траву
-    if (!onRwy && this.v > 30 && !this.td && (this.x > this.rwy0.e || Math.abs(this.yPos) > 32)) { this.finish('crash', Math.abs(this.yPos) > 32 ? 'Самолёт выкатился с боковой стороны полосы при взлёте.' : 'Самолёт выкатился за конец полосы при взлёте.'); return; }
-    if (!onRwy && this.td && this.v > 25) { this.finish('crash', Math.abs(this.yPos) > 32 ? 'Самолёт выкатился с боковой стороны полосы.' : this.x > this.rwy1.e ? 'Самолёт выкатился за пределы полосы на большой скорости.' : 'Посадка вне полосы на большой скорости.'); return; }
+    // заход в траву: повреждения копятся, взрыв только если на большой скорости долго нестись по грунту
+    if (!onRwy && (this.td || this.v > 30) && !(this.taxiOps && this.onPaved())) { roughGround(this, dt); if (this.done) return; }
     // автотормоз после касания
     if (this.td && this.assist.auto && this.v > 8 && !(this.taxiOps && c.taxiAuto && this.v < 24)) {
       c.brake = true; c.atOn = false; c.split = false;
@@ -891,12 +892,12 @@ export class Flight {
       else this.finish('forced', 'Остановились вне полосы назначения.');
     }
     // прерванный взлёт
-    if (!this.td && !this.airborneOnce && this.maxV > 25 && this.v < 0.5) this.finish('abort', 'Взлёт прекращён.');
+    if (!this.td && !this.airborneOnce && this.maxV > 25 && this.v < 0.5) this.finish(this.rough > 0.5 ? 'forced' : 'abort', this.rough > 0.5 ? 'Самолёт выкатился за полосу и повреждён. Эвакуация.' : 'Взлёт прекращён.');
   }
 
   onRunway(x, y = this.yPos) {
-    if (Math.abs(y) > 24) return false; // ширина ВПП около 45–48 м; рулёжки не считаются полосой
-    return (x >= this.rwy0.s - 5 && x <= this.rwy0.e) || (x >= this.rwy1.s - 5 && x <= this.rwy1.e);
+    if (Math.abs(y) > 30) return false; // ВПП 45 м + обочины ±30 м; рулёжки не считаются полосой
+    return (x >= this.rwy0.s - 45 && x <= this.rwy0.e + 40) || (x >= this.rwy1.s - 45 && x <= this.rwy1.e + 40);
   }
 
   stepAir(dt, T) {
@@ -916,8 +917,9 @@ export class Flight {
     if (n > this.stats.maxG) this.stats.maxG = n;
     if (this.ext && this.airborneOnce && this.h > 0.5) {
       toWorld(this.tf, this.x, this.yPos, _tw); const msl = this.h + this.world.ref(_tw.x), e = this.ext;
-      if (e.t[0] > msl + 4) { this.finish('crash', 'Столкновение с землёй: самолёт врезался в гору.'); return; }
-      if (e.b > 0 && e.b > msl + 1) { this.finish('crash', 'Столкновение со зданием.'); return; }
+      const penT = e.t[0] - msl - 4, penB = e.b > 0 ? e.b - msl - 1 : -1;
+      if (penB > 0) { if (!airStrike(this, true, penB)) return; }
+      else if (penT > 0) { if (!airStrike(this, false, penT)) return; }
     } else if (!this.ext && this.h < 1500 && this.h > 0.5 && this.airborneOnce && terrainAt(this, this.x, this.yPos) > this.h + 3) { this.finish('crash', 'Столкновение с землёй: самолёт врезался в гору.'); return; }
     if (this.h <= 0 && this.gamma <= 0.02) this.touchdown();
     else if (this.h < 0) this.h = 0;
@@ -939,20 +941,23 @@ export class Flight {
     const tdx = this.x; this.marks.push({ i: this.track.length, text: 'Касание' });
     this.h = 0;
     const lat = Math.abs(this.yPos);
-    const onDest = tdx >= this.rwy1.s && tdx <= this.rwy1.e && lat <= 24;
-    const onOrig = tdx >= this.rwy0.s && tdx <= this.rwy0.e && lat <= 24;
+    // допуск = нарисованное покрытие: обочины ±30 м, 60 м до/после полосы (раньше ±24 и строго от порога → взрывы при любой посадке)
+    const onDest = tdx >= this.rwy1.s - 40 && tdx <= this.rwy1.e + 40 && lat <= 30;
+    const onOrig = tdx >= this.rwy0.s - 40 && tdx <= this.rwy0.e + 40 && lat <= 30;
     const ias = this.ias;
     const belly = this.gearPos < 0.85;
-    if (belly && (sink > 5.5 || this.v > 120 || Math.abs(this.phi) > 6 * DEG)) { this.finish('crash', 'Посадка с невыпущенным шасси.'); return; }
-    if (this.rwyBlocked && onDest) { this.finish('crash', 'Столкновение с техникой на полосе при посадке.'); return; }
-    if (!onDest && !onOrig && this.v > 35) {
-      this.finish('crash', lat > 32 ? 'Приземление рядом с полосой: слишком большое боковое отклонение.' : tdx < this.rwy1.s ? 'Недолёт: самолёт приземлился до полосы.' : 'Приземление за пределами полосы.');
-      return;
-    }
-    if (Math.abs(this.phi) > 12 * DEG) { this.finish('crash', 'Касание крылом: слишком большой крен при посадке.'); return; }
-    if (Math.abs(this.psi) > 15 * DEG) { this.finish('crash', 'Боковой снос: самолёт приземлился не вдоль полосы.'); return; }
-    if (sink > 8.5) { this.finish('crash', 'Слишком жёсткое приземление (' + sink.toFixed(1) + ' м/с): конструкция разрушена.'); return; }
-    if (ias * 3.6 > 400) { this.finish('crash', 'Слишком высокая скорость при посадке.'); return; }
+    // конец рейса только при действительно разрушительном ударе; всё остальное — повреждения
+    const mlw = this.p.mlw || this.p.mtow * 0.86;
+    const hs = sink * (this.mass > mlw ? Math.sqrt(this.mass / mlw) : 1);
+    const bank = Math.abs(this.phi) / DEG, crab = Math.abs(this.psi) / DEG, pitch = this.theta / DEG;
+    const off = !onDest && !onOrig;
+    if (hs > 10.5) { crash(this, 'Слишком жёсткий удар о землю (' + sink.toFixed(1) + ' м/с): самолёт разрушился.'); return; }
+    if (bank > 32) { crash(this, 'Крыло зацепило землю: самолёт перевернулся.', ['nose', 'tail', this.phi > 0 ? 'wingR' : 'wingL', 'engL', 'engR', 'gear']); return; }
+    if (crab > 40) { crash(this, 'Касание боком: шасси сорвано, самолёт разрушился.', ['gear', 'engL', 'engR', 'wingL', 'tail']); return; }
+    if (pitch < -9 && sink > 5) { crash(this, 'Удар носом о полосу.', ['nose', 'gear', 'engL', 'engR']); return; }
+    if (this.rwyBlocked && onDest) { crash(this, 'Столкновение с техникой на полосе при посадке.'); return; }
+    if (belly && (hs > 7.5 || this.v > 125 || bank > 18)) { crash(this, 'Посадка с невыпущенным шасси: самолёт разрушился.'); return; }
+    if (ias * 3.6 > 480) { crash(this, 'Касание на огромной скорости: самолёт разрушился.'); return; }
     const phi0 = this.phi, th0 = this.theta, psi0 = this.psi;
     this.onGround = true; this.gamma = 0;
     this.td = { t: this.time, sink: Math.max(0, sink), v: this.v, ias, pitch: this.theta / DEG, x: tdx, onDest, onOrig, past: tdx - this.rwy1.s, lat, bounce: clamp(sink * 0.018, 0.025, 0.12) };
@@ -962,7 +967,13 @@ export class Flight {
     if (this.theta > 11.7 * DEG && !this.stats.tail) { this.stats.tail = true; this.incident('tail', 'Касание хвостом', 6, 999); }
     if (sink > 3.4) this.incident('hard', 'Жёсткая посадка', 0, 999);
     touchdownDamage(this, { sink, phi: phi0, theta: th0, lat, v: this.v, psiD: psi0 / DEG });
-    if (belly || sink > 5.5) { gearCollapse(this, belly, sink); this.msg(belly ? 'ПОСАДКА НА БРЮХО! Тормозите, глушите двигатели' : 'ШАССИ СЛОМАНО! Самолёт скользит по полосе'); }
+    touchdownWreck(this, { sink, hs, phi: phi0, theta: th0, psiD: psi0 / DEG });
+    if (ias * 3.6 > 400) { this.fx.flapJam = true; smash(this, ['gear'], 0.6); this.msg('Касание на слишком большой скорости — повреждены шасси и закрылки'); }
+    if (off) {
+      this.incident('offrwy', tdx < this.rwy1.s ? 'Недолёт: касание до полосы' : 'Касание вне полосы', 8, 999);
+      this.rough += sink > 3 || this.v > 90 ? 1.2 : 0.3;
+    }
+    if (belly || hs > 5.5) { gearCollapse(this, belly, sink); this.msg(belly ? 'ПОСАДКА НА БРЮХО! Тормозите, глушите двигатели' : 'ШАССИ СЛОМАНО! Самолёт скользит по полосе'); }
     else this.msg(onOrig && !onDest ? 'Вынужденная посадка на аэродроме вылета' : 'Касание: ' + sink.toFixed(1) + ' м/с');
     // вынужденная посадка в аэропорту вылета — сразу завершить рейс после остановки
   }

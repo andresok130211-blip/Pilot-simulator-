@@ -110,8 +110,9 @@ static func lat_c(cy: int) -> float:
 	return (float(cy) + 0.5) * STEP
 
 func _process(dt: float) -> void:
-	var budget := 50
-	if boot_t > 0.0: boot_t -= dt; budget = 140
+	# Spread procedural mesh creation across frames to avoid CPU spikes on mobile.
+	var budget := 8
+	if boot_t > 0.0: boot_t -= dt; budget = 14
 	_grow(dt)
 	while budget > 0 and not jobs.is_empty():
 		var j: Dictionary = jobs[0]
@@ -366,7 +367,8 @@ func _fetch(k: String) -> void:
 		var f := FileAccess.open("user://bld/%d_%d.json" % [int(p[0]), int(p[1])], FileAccess.WRITE)
 		if f: f.store_string(JSON.stringify(data))
 		fails.erase(k)
-		if cells.has(k): _queue(k, _from_real(k, data), true))
+		if cells.has(k): _queue(k, _from_real(k, data), true)
+	)
 	if rq.request(EPS[ep] + "?data=" + q.uri_encode()) != OK:
 		rq.queue_free(); net_n -= 1; fail.call()
 

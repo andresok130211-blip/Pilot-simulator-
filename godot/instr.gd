@@ -3,7 +3,13 @@ extends Control
 var s := {}
 var mode := 0
 var cockpit := false
-var kind := ""      # экран кабины: pfd / nd / eng / sys
+var kind := ""      # экран кабины: pfd / nd / eng / sys / stby / mcdu
+var nd_mode := 0
+var nd_filters := {"cstr": true, "wpt": true, "ils": false, "vor": false}
+var ecam_page := "STS"
+var mcdu_page := "F-PLN"
+var airbus := false  # Airbus использует отдельную компоновку PFD/ECAM
+var chrono_seconds := 0.0
 var panel := false   # отрисовка приборной панели в текстуру 3D-кабины
 var font: Font
 
@@ -71,7 +77,7 @@ func _cockpit():
 	draw_rect(Rect2(626, 64, 28, 250), dk)
 	draw_rect(Rect2(0, 300, 1280, 340), Color(0.11, 0.12, 0.14)); draw_rect(Rect2(0, 300, 1280, 36), Color(0.05, 0.06, 0.07))
 	draw_rect(Rect2(330, 305, 620, 26), Color(0.02, 0.02, 0.03))   # MCP
-	var vals := [["СК", "%d" % (float(s.ias) * 3.6)], ["КУРС", "%03d" % float(s.hdg)], ["ВЫС", "%d" % float(s.c.apAlt)], ["В/С", "%+d" % float(s.vs)], ["М", "%.2f" % float(s.mach)]]
+	var vals := [["СК", "%d" % (float(s.ias) * 3.6)], ["КУРС", "%03d" % float(s.hdg)], ["ВЫС", "%d" % float(s.c.apAlt)], ["В/С М/МИН", "%+d" % int(round(float(s.vs) * 60.0))], ["М", "%.2f" % float(s.mach)]]
 	for i in range(5):
 		_t(Vector2(346 + i * 120, 324), "%s %s" % [vals[i][0], vals[i][1]], 16, Color(0.4, 1, 0.5))
 	_pfd(Vector2(200, 340), 70.0); _pfd(Vector2(950, 340), 70.0)
@@ -83,7 +89,7 @@ func _cockpit():
 func _panel():
 	draw_rect(Rect2(0, 300, 1280, 190), Color(0.03, 0.035, 0.04))
 	draw_rect(Rect2(330, 305, 620, 26), Color(0.0, 0.0, 0.0))   # MCP
-	var vals := [["СК", "%d" % (float(s.ias) * 3.6)], ["КУРС", "%03d" % float(s.hdg)], ["ВЫС", "%d" % float(s.c.apAlt)], ["В/С", "%+d" % float(s.vs)], ["М", "%.2f" % float(s.mach)]]
+	var vals := [["СК", "%d" % (float(s.ias) * 3.6)], ["КУРС", "%03d" % float(s.hdg)], ["ВЫС", "%d" % float(s.c.apAlt)], ["В/С М/МИН", "%+d" % int(round(float(s.vs) * 60.0))], ["М", "%.2f" % float(s.mach)]]
 	for i in range(5): _t(Vector2(346 + i * 120, 324), "%s %s" % [vals[i][0], vals[i][1]], 16, Color(0.4, 1, 0.5))
 	for x in [160.0, 380.0, 560.0, 720.0, 900.0, 1120.0]: draw_rect(Rect2(x - 2, 336, 4, 150), Color(0.1, 0.11, 0.13))
 	_pfd(Vector2(200, 340), 70.0); _pfd(Vector2(950, 340), 70.0)
@@ -98,35 +104,250 @@ func _screen():
 	var c: Dictionary = s.c
 	match kind:
 		"pfd":
-			var fg := Color(0.4, 1, 0.5)
-			_t(Vector2(8, 20), "A/T" if c.get("atOn", false) else "", 14, fg); _t(Vector2(62, 20), ("LNAV" if c.get("nav", false) else "HDG") if c.get("apOn", false) else "FD", 14, fg)
-			_t(Vector2(138, 20), ("APP" if c.get("appr", false) else "ALT") if c.get("apOn", false) else "", 14, fg); _t(Vector2(206, 20), "CMD" if c.get("apOn", false) else "FD", 14, Color(0.9, 0.9, 0.9))
-			_pfd(Vector2(58, 58), 70.0)
-			var hd := float(s.hdg)
-			draw_rect(Rect2(88, 214, 80, 26), Color(0, 0, 0)); draw_rect(Rect2(88, 214, 80, 26), Color(1, 1, 1, 0.6), false, 1.0)
-			_t(Vector2(100, 233), "%03d°" % hd, 20, Color(1, 1, 1))
-			var target_spd: Variant = c.get("spdSel", null)
-			_t(Vector2(8, 251), "SPD SEL %s" % (str(int(float(target_spd) * 3.6)) if target_spd != null else "---"), 12, Color(0.7, 0.9, 1))
-			_t(Vector2(8, 239), "V/S %+d" % float(s.vs), 12, Color(0.7, 0.9, 1))
-			_t(Vector2(112, 239), "ALT %d" % int(c.get("apAlt", 0)), 12, Color(0.7, 0.9, 1))
-			_t(Vector2(196, 239), "M %.2f" % float(s.mach), 12, Color(0.7, 0.9, 1))
+			if airbus:
+				_pfd_airbus(sz)
+			else:
+				# Горизонт Boeing сохраняет круговую геометрию на широком дисплее.
+				var pfd_scale := minf(float(sz.x) / 256.0, float(sz.y) / 256.0)
+				var pfd_offset := (Vector2(sz) - Vector2(256.0, 256.0) * pfd_scale) * 0.5
+				draw_set_transform(pfd_offset, 0.0, Vector2.ONE * pfd_scale)
+				var fg := Color(0.4, 1, 0.5)
+				_t(Vector2(8, 20), "A/T" if c.get("atOn", false) else "", 14, fg); _t(Vector2(62, 20), ("LNAV" if c.get("nav", false) else "HDG") if c.get("apOn", false) else "FD", 14, fg)
+				_t(Vector2(138, 20), ("APP" if c.get("appr", false) else "ALT") if c.get("apOn", false) else "", 14, fg); _t(Vector2(206, 20), "CMD" if c.get("apOn", false) else "FD", 14, Color(0.9, 0.9, 0.9))
+				_pfd(Vector2(58, 58), 70.0)
+				var hd := float(s.hdg)
+				draw_rect(Rect2(88, 214, 80, 26), Color(0, 0, 0)); draw_rect(Rect2(88, 214, 80, 26), Color(1, 1, 1, 0.6), false, 1.0)
+				_t(Vector2(100, 233), "%03d°" % hd, 20, Color(1, 1, 1))
+				var target_spd: Variant = c.get("spdSel", null)
+				_t(Vector2(8, 251), "SPD SEL %s" % (str(int(float(target_spd) * 3.6)) if target_spd != null else "---"), 12, Color(0.7, 0.9, 1))
+				_t(Vector2(8, 239), "В/С %+d М/МИН" % int(round(float(s.vs) * 60.0)), 12, Color(0.7, 0.9, 1))
+				_t(Vector2(112, 239), "ALT %d" % int(c.get("apAlt", 0)), 12, Color(0.7, 0.9, 1))
+				_t(Vector2(196, 239), "M %.2f" % float(s.mach), 12, Color(0.7, 0.9, 1))
 		"nd":
 			_radar(Vector2(sz.x * 0.5, sz.y * 0.5), minf(sz.x, sz.y) * 0.39)
-			_t(Vector2(8, 18), "GS %d" % (float(s.v) * 3.6), 14, Color(0.4, 1, 0.5)); _t(Vector2(sz.x - 90, 18), "HDG %03d" % float(s.hdg), 14, Color(1, 1, 1))
+			var nd_modes := ["ARC", "ROSE", "PLAN"]
+			_t(Vector2(8, 18), nd_modes[nd_mode], 14, Color(0.4, 1, 0.5))
+			_t(Vector2(sz.x - 90, 18), "HDG %03d" % float(s.hdg), 14, Color(1, 1, 1))
 			_t(Vector2(8, sz.y - 8), "%s  %d км" % [str(s.rw1.id), int(float(s.get("dist", 0.0)) / 1000.0)], 13, Color(0.7, 0.9, 1))
-		"eng": _eicas(Vector2(48, 24)); _t(Vector2(52, 12), "ENGINE / EICAS", 13, Color(0.7, 0.85, 1))
-		"sys": _systems(sz)
+		"stby": _standby(sz)
+		"clock": _clock(sz)
+		"mcdu": _mcdu(sz)
+		"eng":
+			if airbus:
+				_ecam_engine(sz)
+			else:
+				_eicas(Vector2(48, 24)); _t(Vector2(52, 12), "ENGINE / EICAS", 13, Color(0.7, 0.85, 1))
+		"sys": _systems(sz, "ECAM STATUS" if airbus else "AIRCRAFT SYSTEMS")
+		"ecam": _ecam_selected(sz)
 
-func _systems(sz: Vector2i) -> void:
+
+# Airbus PFD: раздельные шкалы скорости/высоты, FMA и прямоугольное окно горизонта.
+func _pfd_airbus(sz: Vector2i) -> void:
+	var w := float(sz.x)
+	var h := float(sz.y)
+	var c: Dictionary = s.get("c", {})
+	var fg := Color(0.42, 1.0, 0.62)
+	var mode_nav := "NAV" if bool(c.get("nav", true)) else "HDG"
+	draw_rect(Rect2(4, 4, w - 8, 25), Color(0.03, 0.05, 0.07))
+	for i in range(4):
+		var x := 6.0 + float(i) * (w - 12.0) / 4.0
+		draw_line(Vector2(x, 5), Vector2(x, 28), Color(0.28, 0.34, 0.38), 1.0)
+	_t(Vector2(10, 21), "THR CLB" if bool(c.get("atOn", false)) else "MAN THR", 11, fg)
+	_t(Vector2(w * 0.25 + 3, 21), mode_nav, 11, fg)
+	_t(Vector2(w * 0.50 + 3, 21), "ALT" if not bool(c.get("vsHold", false)) else "V/S", 11, fg)
+	var weather: Dictionary = s.get("wx", {})
+	var actual_qnh := float(weather.get("qnh", 1013.25))
+	var selected_qnh := actual_qnh if c.get("qnh", null) == null else float(c.qnh)
+	var qnh_text := "STD" if absf(selected_qnh - 1013.25) < 0.1 else "QNH %d" % int(round(selected_qnh))
+	_t(Vector2(w * 0.75 + 3, 21), ("AP1" if bool(c.get("apOn", false)) else ("FD" if bool(c.get("fdOn", false)) else "FD OFF")) + " " + qnh_text, 9, fg)
+
+	var frame := Rect2(54, 38, w - 108, h - 83)
+	draw_rect(frame, Color(0.03, 0.04, 0.06))
+	draw_rect(frame, Color(0.65, 0.72, 0.78), false, 1.0)
+	var center := frame.get_center()
+	var pitch := clampf(rad_to_deg(float(s.get("theta", 0.0))), -30.0, 30.0)
+	var roll := float(s.get("phi", 0.0))
+	var offset := pitch * 2.2
+	draw_rect(frame, Color(0.20, 0.43, 0.70))
+	var half_w := frame.size.x * 2.0
+	var ground := PackedVector2Array([
+		Vector2(-half_w, offset), Vector2(half_w, offset),
+		Vector2(half_w, frame.size.y * 3.0), Vector2(-half_w, frame.size.y * 3.0)
+	])
+	var rotated_ground := PackedVector2Array()
+	for p in ground:
+		rotated_ground.append(center + p.rotated(-roll))
+	var frame_poly := PackedVector2Array([
+		frame.position, Vector2(frame.end.x, frame.position.y),
+		frame.end, Vector2(frame.position.x, frame.end.y)
+	])
+	for poly in Geometry2D.intersect_polygons(frame_poly, rotated_ground):
+		draw_colored_polygon(poly, Color(0.43, 0.30, 0.18))
+	draw_line(center + Vector2(-frame.size.x, offset).rotated(-roll), center + Vector2(frame.size.x, offset).rotated(-roll), Color(0.94, 0.91, 0.82), 1.4)
+	for d in [-20, -10, -5, 5, 10, 20]:
+		var yy := offset - float(d) * 2.2
+		var half := 18.0 if abs(d) == 5 else 13.0
+		draw_line(center + Vector2(-half, yy).rotated(-roll), center + Vector2(half, yy).rotated(-roll), Color.WHITE, 1.2)
+	draw_line(center + Vector2(-29, 0), center + Vector2(-9, 0), Color(1.0, 0.84, 0.12), 3.0)
+	draw_line(center + Vector2(9, 0), center + Vector2(29, 0), Color(1.0, 0.84, 0.12), 3.0)
+	draw_circle(center, 2.8, Color(1.0, 0.84, 0.12))
+	draw_arc(center + Vector2(0, -frame.size.y * 0.37), 13, PI, TAU, 20, Color(1, 0.8, 0.2), 1.2)
+
+	# Airbus PFD: скорость в км/ч, высота в метрах.
+	var speed := float(s.get("ias", 0.0)) * 3.6
+	var altitude := float(s.get("alt", 0.0)) + (selected_qnh - actual_qnh) * 8.3
+	var tape_y := frame.position.y
+	var tape_h := frame.size.y
+	draw_rect(Rect2(5, tape_y, 43, tape_h), Color(0.01, 0.02, 0.03))
+	draw_rect(Rect2(w - 48, tape_y, 43, tape_h), Color(0.01, 0.02, 0.03))
+	_t(Vector2(10, tape_y + 10), "КМ/Ч", 9, Color(0.55, 0.8, 0.9))
+	_t(Vector2(w - 41, tape_y + 10), "М", 9, Color(0.55, 0.8, 0.9))
+	for k in range(-4, 5):
+		var sv := roundf(speed / 10.0) * 10.0 + float(k) * 10.0
+		var sy := center.y - (sv - speed) * 1.55
+		if sy > tape_y + 4 and sy < tape_y + tape_h - 4 and sv >= 0:
+			draw_line(Vector2(39, sy), Vector2(45, sy), Color.WHITE, 1.0)
+			_t(Vector2(7, sy + 4), "%d" % int(sv), 10, Color(0.9, 0.95, 1))
+		var av := roundf(altitude / 100.0) * 100.0 + float(k) * 100.0
+		var ay := center.y - (av - altitude) * 0.15
+		if ay > tape_y + 4 and ay < tape_y + tape_h - 4:
+			draw_line(Vector2(w - 47, ay), Vector2(w - 41, ay), Color.WHITE, 1.0)
+			_t(Vector2(w - 39, ay + 4), "%d" % int(av), 10, Color(0.9, 0.95, 1))
+	draw_rect(Rect2(4, center.y - 10, 44, 20), Color(0.0, 0.0, 0.0, 0.95))
+	draw_rect(Rect2(w - 48, center.y - 10, 44, 20), Color(0.0, 0.0, 0.0, 0.95))
+	_t(Vector2(8, center.y + 4), "%d" % int(speed), 11, fg)
+	_t(Vector2(w - 45, center.y + 4), "%d" % int(altitude), 11, fg)
+	var vertical_speed_mpm := float(s.get("vs", 0.0)) * 60.0
+	if bool(c.get("vsHold", false)):
+		vertical_speed_mpm = float(c.get("vsSel", 0.0)) * 0.3048
+	var footer := "КУРС %03d°   В/С %+d М/МИН" % [int(float(s.get("hdg", 0.0))), int(round(vertical_speed_mpm))]
+	_t(Vector2(8, h - 8), footer, 10, Color(0.75, 0.9, 1.0))
+	var selected_speed: Variant = c.get("spdSel", null)
+	if selected_speed != null:
+		_t(Vector2(8, h - 22), "СКОР. %d КМ/Ч" % int(float(selected_speed) * 3.6), 10, fg)
+	_t(Vector2(w - 108, h - 8), "M %.2f" % float(s.get("mach", 0.0)), 10, Color(0.75, 0.9, 1.0))
+	_t(Vector2(w - 106, 44), "ВЫС %05d М" % int(float(c.get("apAlt", 0.0))), 10, fg)
+
+func _ecam_selected(sz: Vector2i) -> void:
+	match ecam_page:
+		"ENG": _ecam_engine(sz)
+		"STS", "ALL": _systems(sz, "ECAM STATUS" if ecam_page == "STS" else "ECAM ALL / AVAILABLE DATA")
+		"FUEL": _ecam_fuel(sz)
+		"WHEEL": _ecam_wheel(sz)
+		"F/CTL": _ecam_fctl(sz)
+		"HYD": _ecam_hyd(sz)
+		"ELEC": _ecam_elec(sz)
+		"APU": _ecam_apu(sz)
+		_: _ecam_unavailable(sz, ecam_page)
+
+func _ecam_hyd(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	_t(Vector2(10, 20), "HYD", 15, Color(0.55, 1.0, 0.65))
+	var failed := bool(s.get("hyd", false))
+	_t(Vector2(12, 72), "HYDRAULIC FAILURE" if failed else "NO HYDRAULIC FAILURE FLAG", 14, Color(1.0, 0.35, 0.25) if failed else Color(0.45, 1.0, 0.62))
+	_t(Vector2(12, 109), "Flaps and gear commands are limited" if failed else "Hydraulic fault flag is clear", 11, Color(0.82, 0.86, 0.9))
+	_t(Vector2(12, 143), "Pump pressures / reservoir quantity are not modelled", 10, Color(1.0, 0.72, 0.25))
+
+func _ecam_elec(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	_t(Vector2(10, 20), "ELEC", 15, Color(0.55, 1.0, 0.65))
+	var failed := bool(s.get("fx", {}).get("elec", false))
+	_t(Vector2(12, 72), "ELECTRICAL FAILURE" if failed else "NO ELECTRICAL FAILURE FLAG", 14, Color(1.0, 0.35, 0.25) if failed else Color(0.45, 1.0, 0.62))
+	_t(Vector2(12, 109), "Autopilot lock: " + ("ACTIVE" if bool(s.get("c", {}).get("apOn", false)) == false and failed else "CLEAR"), 11, Color(0.82, 0.86, 0.9))
+	_t(Vector2(12, 143), "Generator loads / bus voltage are not modelled", 10, Color(1.0, 0.72, 0.25))
+
+func _ecam_apu(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	_t(Vector2(10, 20), "APU", 15, Color(0.55, 1.0, 0.65))
+	var running := bool(s.get("apu", false))
+	_t(Vector2(12, 72), "APU RUNNING" if running else "APU OFF", 18, Color(0.45, 1.0, 0.62) if running else Color(0.8, 0.85, 0.9))
+	_t(Vector2(12, 109), "State follows the simplified engine-start sequence", 10, Color(0.82, 0.86, 0.9))
+	_t(Vector2(12, 143), "APU controls / bleed / generator load are not modelled", 10, Color(1.0, 0.72, 0.25))
+func _ecam_unavailable(sz: Vector2i, page: String) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	_t(Vector2(10, 20), "ECAM " + page, 15, Color(0.7, 0.85, 1.0))
+	draw_line(Vector2(8, 28), Vector2(sz.x - 8, 28), Color(0.25, 0.32, 0.36), 1.0)
+	_t(Vector2(12, 72), "SYSTEM NOT SIMULATED", 16, Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 101), "Эта система пока не реализована", 12, Color(0.82, 0.86, 0.9))
+	_t(Vector2(12, 129), "Показания не подменяются условными значениями", 10, Color(0.6, 0.68, 0.74))
+
+func _ecam_fuel(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	_t(Vector2(10, 20), "FUEL", 15, Color(0.55, 1.0, 0.65))
+	var total := float(s.get("fuel", 0.0))
+	var w := float(sz.x)
+	var tanks: Array = s.get("fuelTanks", [total * 0.5, total * 0.5])
+	_t(Vector2(12, 57), "FOB / TOTAL", 12, Color(0.75, 0.85, 0.9))
+	_t(Vector2(12, 91), "%d KG" % int(round(total)), 25, Color(0.45, 1.0, 0.62))
+	if tanks.size() >= 2:
+		_t(Vector2(12, 121), "LEFT  %d KG" % int(tanks[0]), 13, Color(0.8, 0.9, 0.95))
+		_t(Vector2(w * 0.55, 121), "RIGHT  %d KG" % int(tanks[1]), 13, Color(0.8, 0.9, 0.95))
+	_t(Vector2(12, 149), "CROSSFEED  " + ("ON" if bool(s.get("xfeed", false)) else "OFF"), 12, Color(0.45, 1.0, 0.62) if bool(s.get("xfeed", false)) else Color(0.8, 0.85, 0.9))
+	_t(Vector2(12, 178), "ENGINE 1", 11, Color(0.75, 0.85, 0.9))
+	_t(Vector2(w * 0.55, 178), "ENGINE 2", 11, Color(0.75, 0.85, 0.9))
+	_t(Vector2(12, 202), "RUN" if s.eng.size() > 0 and float(s.eng[0]) > 0.5 else "OFF", 14, Color(0.45, 1.0, 0.62) if s.eng.size() > 0 and float(s.eng[0]) > 0.5 else Color(1.0, 0.45, 0.3))
+	_t(Vector2(w * 0.55, 202), "RUN" if s.eng.size() > 1 and float(s.eng[1]) > 0.5 else "OFF", 14, Color(0.45, 1.0, 0.62) if s.eng.size() > 1 and float(s.eng[1]) > 0.5 else Color(1.0, 0.45, 0.3))
+
+func _ecam_wheel(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	var c: Dictionary = s.get("c", {})
+	_t(Vector2(10, 20), "WHEEL", 15, Color(0.55, 1.0, 0.65))
+	var gear_pos := float(s.get("gear", 0.0))
+	_t(Vector2(12, 61), "LANDING GEAR", 12, Color(0.75, 0.85, 0.9))
+	_t(Vector2(12, 92), "DOWN" if gear_pos > 0.98 else ("MOVING" if gear_pos > 0.02 else "UP"), 22, Color(0.45, 1.0, 0.62) if gear_pos > 0.98 else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 131), "SPEED  %d KM/H" % int(round(float(s.get("v", 0.0)) * 3.6)), 13, Color(0.8, 0.9, 1.0))
+	_t(Vector2(12, 161), "BRAKE  " + ("SET" if bool(c.get("brake", false)) else "RELEASED"), 13, Color(1.0, 0.78, 0.25) if bool(c.get("brake", false)) else Color(0.45, 1.0, 0.62))
+	_t(Vector2(12, 190), "SPEEDBRAKE  %s" % ("EXTENDED" if float(c.get("spoiler", 0.0)) > 0.5 else "RETRACTED"), 12, Color(0.8, 0.9, 1.0))
+
+func _ecam_fctl(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	var c: Dictionary = s.get("c", {})
+	_t(Vector2(10, 20), "F/CTL", 15, Color(0.55, 1.0, 0.65))
+	_t(Vector2(12, 57), "PITCH  %+.1f°" % rad_to_deg(float(s.get("theta", 0.0))), 13, Color(0.8, 0.9, 1.0))
+	_t(Vector2(12, 85), "ROLL   %+.1f°" % rad_to_deg(float(s.get("phi", 0.0))), 13, Color(0.8, 0.9, 1.0))
+	_t(Vector2(12, 113), "RUDDER %+.2f" % float(c.get("rud", 0.0)), 13, Color(0.8, 0.9, 1.0))
+	_t(Vector2(12, 146), "FLAPS  " + str(s.get("flapName", "0")), 13, Color(0.8, 0.9, 1.0))
+	_t(Vector2(12, 174), "GEAR   " + ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else "UP / MOVING"), 13, Color(0.8, 0.9, 1.0))
+	_t(Vector2(12, 202), "SPEEDBRAKE  %s" % ("EXTENDED" if float(c.get("spoiler", 0.0)) > 0.5 else "RETRACTED"), 11, Color(0.8, 0.9, 1.0))
+# Airbus ECAM engine page: twin engine columns and compact fuel/flap/gear status.
+func _ecam_engine(sz: Vector2i) -> void:
+	var w := float(sz.x)
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	_t(Vector2(10, 18), "ENG", 14, Color(0.5, 1.0, 0.65))
+	var throttle := clampf(float(s.get("thr", 0.0)), 0.0, 1.0)
+	for i in range(2):
+		var x := 14.0 + float(i) * (w * 0.5)
+		var running := float(s.eng[i]) > 0.5
+		var bar := Rect2(x + 5, 38, 18, 112)
+		draw_rect(bar, Color(0.12, 0.16, 0.16))
+		if running:
+			draw_rect(Rect2(bar.position, Vector2(bar.size.x, bar.size.y * throttle)), Color(0.24, 0.85, 0.48))
+		_t(Vector2(x + 30, 50), "ENGINE %d" % (i + 1), 11, Color(0.72, 0.86, 0.9))
+		_t(Vector2(x + 30, 76), "THR %d%%" % int(round(throttle * 100.0)), 14, Color(0.45, 1.0, 0.6) if running else Color(0.8, 0.8, 0.8))
+		_t(Vector2(x + 30, 105), "RUN" if running else "OFF", 12, Color(0.45, 1.0, 0.6) if running else Color(1.0, 0.35, 0.28))
+		draw_rect(Rect2(x + 30, 125, 64, 5), Color(0.1, 0.14, 0.14))
+		if running: draw_rect(Rect2(x + 30, 125, 64.0 * throttle, 5), Color(0.24, 0.85, 0.48))
+	draw_line(Vector2(w * 0.5, 34), Vector2(w * 0.5, 158), Color(0.25, 0.32, 0.34), 1.0)
+	draw_line(Vector2(8, 166), Vector2(w - 8, 166), Color(0.28, 0.36, 0.36), 1.0)
+	_t(Vector2(10, 185), "FUEL %d KG" % int(float(s.get("fuel", 0.0))), 12, Color(0.45, 1, 0.6))
+	_t(Vector2(10, 205), "FLAPS %s" % str(s.get("flapName", "0")), 11, Color(0.8, 0.9, 0.95))
+	_t(Vector2(10, 224), "GEAR %s" % ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else "UP / MOVING"), 11, Color(0.8, 0.9, 0.95))
+	var alerts: Array = s.get("alerts", [])
+	var warnings: Array = s.get("warnings", [])
+	if not alerts.is_empty():
+		_t(Vector2(w * 0.52, 185), str(alerts[0]).substr(0, 22), 10, Color(1.0, 0.28, 0.18))
+	elif not warnings.is_empty():
+		_t(Vector2(w * 0.52, 185), str(warnings[0]).substr(0, 22), 10, Color(1.0, 0.72, 0.25))
+func _systems(sz: Vector2i, heading := "AIRCRAFT SYSTEMS") -> void:
 	var c: Dictionary = s.get("c", {})
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.015, 0.025, 0.035))
-	_t(Vector2(10, 20), "AIRCRAFT SYSTEMS", 15, Color(0.55, 0.85, 1.0))
+	_t(Vector2(10, 20), heading, 15, Color(0.55, 0.85, 1.0))
 	var rows := [
 		["LANDING GEAR", "DOWN" if float(s.get("gear", 0.0)) > 0.98 else ("MOVING" if float(s.get("gear", 0.0)) > 0.02 else "UP"), Color(0.35, 1, 0.55) if float(s.get("gear", 0.0)) > 0.98 else Color(1, 0.78, 0.25)],
 		["FLAPS", str(s.get("flapName", "0")) , Color(0.8, 0.9, 1)],
 		["PARK BRAKE", "SET" if c.get("brake", false) else "RELEASED", Color(1, 0.78, 0.25) if c.get("brake", false) else Color(0.35, 1, 0.55)],
 		["AUTOPILOT", "ON" if c.get("apOn", false) else "OFF", Color(0.35, 1, 0.55) if c.get("apOn", false) else Color(0.7, 0.75, 0.8)],
-		["AUTO THROTTLE", "ON" if c.get("atOn", false) else "OFF", Color(0.35, 1, 0.55) if c.get("atOn", false) else Color(0.7, 0.75, 0.8)],
+		["AUTO THRUST" if heading == "ECAM STATUS" else "AUTO THROTTLE", "ON" if c.get("atOn", false) else "OFF", Color(0.35, 1, 0.55) if c.get("atOn", false) else Color(0.7, 0.75, 0.8)],
 		["APPROACH", "ARMED" if c.get("appr", false) else "OFF", Color(0.35, 1, 0.55) if c.get("appr", false) else Color(0.7, 0.75, 0.8)],
 		["FUEL", "%d kg" % int(float(s.get("fuel", 0.0))), Color(0.4, 1, 0.6)]
 	]
@@ -197,7 +418,7 @@ func _pfd(o: Vector2, r: float):
 	draw_rect(Rect2(ax, c.y - 12, 66, 24), Color(0, 0, 0, 0.9)); _t(Vector2(ax + 4, c.y + 7), "%d" % alt, 20, Color(0.5, 1, 0.6))
 	if s.c.apOn: _t(Vector2(ax, top - 4), "ЦЕЛЬ %d" % float(s.c.apAlt), 15, Color(1, 0.4, 1))
 	if cockpit: return
-	_t(Vector2(c.x - 110, bot + 24), "КУРС %03d°   В/С %+d" % [float(s.hdg), float(s.vs)], 20)
+	_t(Vector2(c.x - 110, bot + 24), "КУРС %03d°   В/С %+d М/МИН" % [float(s.hdg), int(round(float(s.vs) * 60.0))], 20)
 	_t(Vector2(c.x - 110, bot + 48), "V1 %d  Vr %d  V2 %d" % [float(s.v1) * 3.6, float(s.vr) * 3.6, float(s.v2) * 3.6], 15, Color(0.7, 0.85, 1))
 
 func _eng(o: Vector2):
@@ -236,7 +457,8 @@ func _radar(c: Vector2, R: float):
 		var gx := g * R / 3.2; var hl := sqrt(maxf(R * R - gx * gx, 0.0)) - 1.0
 		draw_line(c + Vector2(gx, -hl), c + Vector2(gx, hl), gcol, 1.0); draw_line(c + Vector2(-hl, gx), c + Vector2(hl, gx), gcol, 1.0)
 	draw_line(c, c + Vector2(0, -R).rotated(sweep), Color(0.5, 1, 0.6, 0.5), 2.0)
-	var k := R / rng; var psi := float(s.psi); var cs := cos(psi); var sn := sin(psi)
+	var k := R / rng; var psi := float(s.psi) if not (kind == "nd" and nd_mode == 2) else 0.0
+	var cs := cos(psi); var sn := sin(psi)
 	var px := float(s.x); var pz := float(s.y)
 	var a := _rp(c, k, 0.0, 0.0, px, pz, cs, sn); var b := _rp(c, k, float(s.D), 0.0, px, pz, cs, sn)
 	# осадки: эхо у аэропортов вылета и назначения (по метео рейса)
@@ -249,20 +471,26 @@ func _radar(c: Vector2, R: float):
 			var rr := (4500.0 + float((q * 53) % 7) * 900.0) * k
 			var ec := Color(0.2, 0.85, 0.3, 0.45) if q % 3 != 0 else (Color(1.0, 0.85, 0.2, 0.5) if float(wp[1]) < 0.7 else Color(1.0, 0.25, 0.2, 0.55))
 			draw_circle(cp, rr, ec); draw_circle(cp, rr * 0.5, Color(ec.r, ec.g, ec.b, ec.a * 0.9))
-	# маршрут пунктиром, точки IAF (25 км) и FAF (12 км) до ВПП назначения
+	# ND filters: WPT hides the route/airports, CSTR hides IAF/FAF constraints.
+	var show_wpts := kind != "nd" or bool(nd_filters.get("wpt", true))
+	var show_cstr := kind != "nd" or bool(nd_filters.get("cstr", true))
 	var dd := b - a
 	if dd.length() > 1.0:
-		var u := dd.normalized(); var n := int(minf(dd.length(), 3000.0) / 14.0)
-		for i in range(n):
-			var p0 := a + u * (i * 14.0); var p1 := p0 + u * 8.0
-			if p0.distance_to(c) < R - 3.0 and p1.distance_to(c) < R - 3.0: draw_line(p0, p1, Color(0.55, 0.9, 1, 0.95), 2.5)
-		for fx in [[25000.0, "IAF", Color(0.75, 0.5, 1)], [12000.0, "FAF", Color(0.45, 1, 0.9)]]:
-			var fp := b - u * (float(fx[0]) * k)
-			if fp.distance_to(c) < R - 12.0:
-				draw_rect(Rect2(fp - Vector2(7, 7), Vector2(14, 14)), Color(0.4, 1, 0.5, 0.35)); draw_rect(Rect2(fp - Vector2(7, 7), Vector2(14, 14)), Color(0.4, 1, 0.5), false, 2.0)
-				_t(fp + Vector2(10, 2), str(fx[1]), 14, fx[2])
-	if b.distance_to(c) < R: _t(b + Vector2(8, -8), str(s.rw1.id), 17, Color.WHITE)
-	if a.distance_to(c) < R: draw_circle(a, 4, Color(0.5, 1, 0.6)); _t(a + Vector2(6, -6), str(s.rw0.id), 13, Color(0.5, 1, 0.6))
+		var u := dd.normalized()
+		if show_wpts:
+			var n := int(minf(dd.length(), 3000.0) / 14.0)
+			for i in range(n):
+				var p0 := a + u * (i * 14.0); var p1 := p0 + u * 8.0
+				if p0.distance_to(c) < R - 3.0 and p1.distance_to(c) < R - 3.0: draw_line(p0, p1, Color(0.55, 0.9, 1, 0.95), 2.5)
+		if show_cstr:
+			for fx in [[25000.0, "IAF", Color(0.75, 0.5, 1)], [12000.0, "FAF", Color(0.45, 1, 0.9)]]:
+				var fp := b - u * (float(fx[0]) * k)
+				if fp.distance_to(c) < R - 12.0:
+					draw_rect(Rect2(fp - Vector2(7, 7), Vector2(14, 14)), Color(0.4, 1, 0.5, 0.35)); draw_rect(Rect2(fp - Vector2(7, 7), Vector2(14, 14)), Color(0.4, 1, 0.5), false, 2.0)
+					_t(fp + Vector2(10, 2), str(fx[1]), 14, fx[2])
+	if show_wpts:
+		if b.distance_to(c) < R: _t(b + Vector2(8, -8), str(s.rw1.id), 17, Color.WHITE)
+		if a.distance_to(c) < R: draw_circle(a, 4, Color(0.5, 1, 0.6)); _t(a + Vector2(6, -6), str(s.rw0.id), 13, Color(0.5, 1, 0.6))
 	var tc: Variant = s.get("tcas", null)
 	if tc != null:
 		var tp := c + Vector2(0, -float((tc as Dictionary).d) * k)
@@ -283,19 +511,22 @@ func _radar(c: Vector2, R: float):
 		draw_dashed_line(c, vend, Color(1, 0.4, 1), 2.5, 8.0)
 		draw_rect(Rect2(vend - Vector2(6, 6), Vector2(12, 12)), Color(1, 0.4, 1), false, 2.5)
 	# запасные аэродромы: значок, код и расстояние (серые — недоступны)
-	for al in s.get("alts", []):
-		var ap_ := _rp(c, k, float(al[0]), float(al[1]), px, pz, cs, sn)
-		var oc := Color(0.4, 0.9, 1) if int(al[3]) == 1 else Color(0.55, 0.6, 0.65)
-		var cl := ap_
-		var inside := (ap_ - c).length() < R - 10.0
-		if not inside: cl = c + (ap_ - c).normalized() * (R - 10.0)
-		draw_arc(cl, 6, 0, TAU, 14, oc, 2.0); draw_line(cl - Vector2(4, 0), cl + Vector2(4, 0), oc, 1.5); draw_line(cl - Vector2(0, 4), cl + Vector2(0, 4), oc, 1.5)
-		_t(cl + Vector2(9, 4), str(al[2]) + ("" if inside else " ▸"), 12, oc)
-	# север: метка «С» на кольце
+	if show_wpts:
+		for al in s.get("alts", []):
+			var ap_ := _rp(c, k, float(al[0]), float(al[1]), px, pz, cs, sn)
+			var oc := Color(0.4, 0.9, 1) if int(al[3]) == 1 else Color(0.55, 0.6, 0.65)
+			var cl := ap_
+			var inside := (ap_ - c).length() < R - 10.0
+			if not inside: cl = c + (ap_ - c).normalized() * (R - 10.0)
+			draw_arc(cl, 6, 0, TAU, 14, oc, 2.0); draw_line(cl - Vector2(4, 0), cl + Vector2(4, 0), oc, 1.5); draw_line(cl - Vector2(0, 4), cl + Vector2(0, 4), oc, 1.5)
+			_t(cl + Vector2(9, 4), str(al[2]) + ("" if inside else " ▸"), 12, oc)
+		# север: метка «С» на кольце
 	var na := -deg_to_rad(float(s.hdg))
 	_t(c + Vector2(0, -(R - 14)).rotated(na) + Vector2(-5, 5), "С", 15, Color(1, 0.5, 0.3))
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -17), c + Vector2(11, 14), c + Vector2(0, 8), c + Vector2(-11, 14)]), Color.WHITE)
 	_t(c + Vector2(-R * 0.12, R * 0.8), "%d км" % (rng / 1000.0), 14 if R > 80 else 11, Color(0.7, 1, 0.8))
+	if kind == "nd" and bool(nd_filters.get("ils", false)): _t(Vector2(8, 34), "ILS DATA NOT AVAILABLE", 9, Color(1.0, 0.72, 0.25))
+	if kind == "nd" and bool(nd_filters.get("vor", false)): _t(Vector2(8, 46), "VOR DATA NOT AVAILABLE", 9, Color(1.0, 0.72, 0.25))
 	var tb := _rp(c, 1.0, float(s.D), 0.0, px, pz, cs, sn)
 	var ang := rad_to_deg(atan2(tb.x - c.x, -(tb.y - c.y)))
 	if absf(ang) > 2.0: _t(r.position + Vector2(R * 0.5, 26), "%s %d°" % ["ВПРАВО" if ang > 0 else "ВЛЕВО", int(absf(ang))], 20 if R > 80 else 11, Color(1, 0.75, 0.3))
@@ -307,3 +538,150 @@ func _rp(c: Vector2, k: float, tx: float, tz: float, px: float, pz: float, cs: f
 func cycle_range():
 	var rs := [10000.0, 20000.0, 40000.0, 80000.0, 160000.0]
 	rng = rs[(rs.find(rng) + 1) % 5]
+
+func cycle_mode() -> void:
+	nd_mode = (nd_mode + 1) % 3
+	queue_redraw()
+
+# Compact integrated standby instrument. Units match the cockpit: km/h, metres and m/min.
+func _standby(sz: Vector2i) -> void:
+	var w := float(sz.x)
+	var h := float(sz.y)
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.015, 0.025, 0.035))
+	_t(Vector2(8, 16), "STANDBY", 12, Color(0.55, 0.9, 1.0))
+	var cx := w * 0.5
+	var cy := h * 0.48
+	var radius := minf(w, h) * 0.235
+	var pitch_px := clampf(rad_to_deg(float(s.get("theta", 0.0))), -25.0, 25.0) * radius / 45.0
+	var c: Dictionary = s.get("c", {})
+	var wx: Dictionary = s.get("wx", {})
+	var actual_qnh := float(wx.get("qnh", 1013.25))
+	var selected_qnh := actual_qnh if c.get("qnh", null) == null else float(c.qnh)
+	var indicated_altitude := float(s.get("alt", 0.0)) + (selected_qnh - actual_qnh) * 8.3
+	var roll := float(s.get("phi", 0.0))
+	draw_circle(Vector2(cx, cy), radius, Color(0.08, 0.12, 0.16))
+	draw_arc(Vector2(cx, cy), radius, 0.0, TAU, 48, Color(0.82, 0.9, 0.95), 2.0)
+	var horizon_center := Vector2(cx, cy + pitch_px)
+	var horizon_span := Vector2(radius, 0).rotated(-roll)
+	var horizon_a := horizon_center - horizon_span
+	var horizon_b := horizon_center + horizon_span
+	draw_line(horizon_a, horizon_b, Color(0.95, 0.86, 0.55), 2.0)
+	draw_line(Vector2(cx - 16, cy), Vector2(cx - 5, cy), Color(1.0, 0.82, 0.2), 3.0)
+	draw_line(Vector2(cx + 5, cy), Vector2(cx + 16, cy), Color(1.0, 0.82, 0.2), 3.0)
+	draw_circle(Vector2(cx, cy), 2.5, Color(1.0, 0.82, 0.2))
+	_t(Vector2(8, 42), "СК %d" % int(round(float(s.get("ias", 0.0)) * 3.6)), 13, Color(0.45, 1.0, 0.65))
+	_t(Vector2(w - 76, 42), "ВЫС", 11, Color(0.75, 0.85, 0.95))
+	_t(Vector2(w - 78, 57), "%d" % int(round(indicated_altitude)), 13, Color(0.45, 1.0, 0.65))
+	_t(Vector2(w - 78, 73), "STD" if absf(selected_qnh - 1013.25) < 0.1 else "QNH %d" % int(round(selected_qnh)), 9, Color(0.7, 0.85, 1.0))
+	_t(Vector2(8, h - 24), "КУРС %03d" % int(round(float(s.get("hdg", 0.0)))), 12, Color(0.8, 0.9, 1.0))
+	_t(Vector2(8, h - 8), "В/С %+d М/МИН" % int(round(float(s.get("vs", 0.0)) * 60.0)), 10, Color(0.7, 0.85, 1.0))
+
+# Live route/FCU summary. This is intentionally a read-only page, not an editable FMGS.
+func _clock(sz: Vector2i) -> void:
+	var seconds_total := maxi(0, int(float(s.get("t", 0.0))))
+	var hours := int(seconds_total / 3600) % 100
+	var minutes := int(seconds_total / 60) % 60
+	var seconds := seconds_total % 60
+	var w := float(sz.x)
+	var h := float(sz.y)
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.008, 0.015, 0.025))
+	draw_rect(Rect2(3, 3, w - 6, h - 6), Color(0.12, 0.16, 0.2), false, 1.0)
+	_t(Vector2(8, 18), "FLIGHT TIME", 12, Color(0.65, 0.78, 0.9))
+	_t(Vector2(18, h * 0.62), "%02d:%02d:%02d" % [hours, minutes, seconds], 22, Color(0.5, 1.0, 0.72))
+	var chrono_total := maxi(0, int(chrono_seconds))
+	_t(Vector2(8, h * 0.82), "CHRONO  %02d:%02d" % [int(chrono_total / 60) % 100, chrono_total % 60], 13, Color(1.0, 0.82, 0.42))
+	_t(Vector2(8, h - 8), "ELAPSED SIM TIME  |  TAP CHRONO TO START/STOP", 8, Color(0.65, 0.75, 0.82))
+func _mcdu(sz: Vector2i) -> void:
+	var w := float(sz.x)
+	var h := float(sz.y)
+	var from_ap: Dictionary = s.get("rw0", {})
+	var to_ap: Dictionary = s.get("rw1", {})
+	var c: Dictionary = s.get("c", {})
+	var wx: Dictionary = s.get("wx", {})
+	var engines: Array = s.get("eng", [0.0, 0.0])
+	var tanks: Array = s.get("fuelTanks", [0, 0])
+	var warnings: Array = s.get("warnings", [])
+	var metar_qnh := float(wx.get("qnh", 1013.25))
+	var selected_qnh: Variant = c.get("qnh", null)
+	var qnh := metar_qnh if selected_qnh == null else float(selected_qnh)
+	var wind_dir := int(round(float(wx.get("dir", 0.0))) % 360)
+	var visibility_km := maxf(0.0, float(wx.get("vis", 0.0)) / 1000.0)
+	var wind_speed := int(round(float(wx.get("spd", 0.0))))
+	var distance_m := maxf(0.0, float(s.get("dist", 0.0)))
+	var ground_speed := maxf(0.0, float(s.get("v", 0.0)))
+	var ete_seconds := distance_m / ground_speed if ground_speed > 1.0 else -1.0
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.025, 0.018))
+	draw_rect(Rect2(3, 3, w - 6, h - 6), Color(0.08, 0.16, 0.12), false, 1.0)
+	_t(Vector2(10, 17), "MCDU     " + mcdu_page, 13, Color(0.55, 1.0, 0.65))
+	draw_line(Vector2(8, 23), Vector2(w - 8, 23), Color(0.25, 0.5, 0.35), 1.0)
+	var rows: Array[String] = []
+	match mcdu_page:
+		"F-PLN":
+			rows = [
+				"FROM     " + str(from_ap.get("id", "----")),
+				"TO       " + str(to_ap.get("id", "----")),
+				"DIST     %d KM" % int(distance_m / 1000.0),
+				"ROUTE    DIRECT TO DEST",
+				"HDG      %03d" % int(round(float(s.get("hdg", 0.0)))),
+				"GS       %d KM/H" % int(round(ground_speed * 3.6)),
+				"ALT      %d M" % int(round(float(s.get("alt", 0.0)))),
+				"V/S      %+d M/MIN" % int(round(float(s.get("vs", 0.0)) * 60.0))
+			]
+		"PROG":
+			rows = [
+				"DEST     " + str(to_ap.get("id", "----")),
+				"DIST REM %d KM" % int(distance_m / 1000.0),
+				"GS       %d KM/H" % int(round(ground_speed * 3.6)),
+				"ETE      " + ("--:--" if ete_seconds < 0.0 else "%02d:%02d" % [int(ete_seconds / 3600.0), int(fposmod(ete_seconds, 3600.0) / 60.0)]),
+				"TRACK    %03d" % int(round(float(s.get("hdg", 0.0)))),
+				"ALT      %d M" % int(round(float(s.get("alt", 0.0)))),
+				"V/S      %+d M/MIN" % int(round(float(s.get("vs", 0.0)) * 60.0))
+			]
+		"PERF":
+			rows = [
+				"PHASE    " + ("GROUND" if bool(s.get("onGround", false)) else ("AIRBORNE" if bool(s.get("air", false)) else "INACTIVE")),
+				"IAS      %d KM/H" % int(round(float(s.get("ias", 0.0)) * 3.6)),
+				"MACH     %.2f" % float(s.get("mach", 0.0)),
+				"ALT      %d M" % int(round(float(s.get("alt", 0.0)))),
+				"V/S      %+d M/MIN" % int(round(float(s.get("vs", 0.0)) * 60.0)),
+				"V1       " + ("--" if float(s.get("v1", 0.0)) <= 0.0 else "%d KM/H" % int(round(float(s.get("v1", 0.0)) * 3.6))),
+				"VR       " + ("--" if float(s.get("vr", 0.0)) <= 0.0 else "%d KM/H" % int(round(float(s.get("vr", 0.0)) * 3.6))),
+				"V2       " + ("--" if float(s.get("v2", 0.0)) <= 0.0 else "%d KM/H" % int(round(float(s.get("v2", 0.0)) * 3.6))),
+				"FLAPS    " + str(s.get("flapName", "0")),
+				"GEAR     " + ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else ("TRANSIT" if float(s.get("gear", 0.0)) > 0.02 else "UP")),
+				"AP       " + ("ON" if bool(c.get("apOn", false)) else "OFF")
+			]
+		"FUEL":
+			rows = [
+				"TOTAL    %d KG" % int(maxf(0.0, float(s.get("fuel", 0.0)))),
+				"LEFT     %d KG" % int(tanks[0]) if tanks.size() > 0 else "LEFT     N/A",
+				"RIGHT    %d KG" % int(tanks[1]) if tanks.size() > 1 else "RIGHT    N/A",
+				"X-FEED   " + ("ON" if bool(s.get("xfeed", false)) else "OFF"),
+				"ENG 1    " + ("RUN" if engines.size() > 0 and float(engines[0]) > 0.5 else "OFF"),
+				"ENG 2    " + ("RUN" if engines.size() > 1 and float(engines[1]) > 0.5 else "OFF"),
+				"LOW FUEL " + ("CHECK" if warnings.has("lowfuel") or warnings.has("fuel0") else "NO FLAG"),
+				"FLOW     NOT MODELLED"
+			]
+		"DATA":
+			rows = [
+				"BARO QNH %.0f HPA" % qnh,
+				"DEP WX QNH %.0f HPA" % metar_qnh,
+				"DEP WIND %03d DEG" % wind_dir,
+				"WIND SPD %d" % wind_speed,
+				"DEP VIS  %.1f KM" % visibility_km,
+				"ORIGIN   " + str(from_ap.get("id", "----")),
+				"DEST     " + str(to_ap.get("id", "----")),
+				"SIM TIME %02d:%02d" % [int(float(s.get("t", 0.0)) / 3600.0), int(fposmod(float(s.get("t", 0.0)), 3600.0) / 60.0)]
+			]
+		_:
+			mcdu_page = "F-PLN"
+			rows = ["FROM     " + str(from_ap.get("id", "----")), "TO       " + str(to_ap.get("id", "----"))]
+	var row_gap := minf(22.0, (h - 82.0) / float(maxi(rows.size() - 1, 1)))
+	var row_font := 11 if rows.size() <= 8 else 10
+	for row_index in range(rows.size()):
+		_t(Vector2(10, 39 + float(row_index) * row_gap), rows[row_index], row_font, Color(0.55, 1.0, 0.68))
+	var alerts: Array = s.get("alerts", [])
+	if not alerts.is_empty():
+		_t(Vector2(10, h - 10), "ALERT " + str(alerts[0]).substr(0, 22), 10, Color(1.0, 0.3, 0.2))
+	elif not warnings.is_empty():
+		_t(Vector2(10, h - 10), "WARN  " + str(warnings[0]).substr(0, 22), 10, Color(1.0, 0.75, 0.25))

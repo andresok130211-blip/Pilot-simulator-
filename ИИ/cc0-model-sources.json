@@ -1,0 +1,47 @@
+{
+  "license": "CC0 1.0",
+  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "instructions": "Import each original GLB once. Duplicate or instance it according to its copies value.",
+  "models": [
+    {
+      "name": "Aircraft Cargo Loader",
+      "file": "aircraft-cargo-loader.glb",
+      "copies": 1,
+      "trianglesPerOriginal": 19900,
+      "source": "https://mint.gg/free-3d-models/aircraft-cargo-loader",
+      "glbUrl": "https://mint.gg/api/free-models/aircraft-cargo-loader"
+    },
+    {
+      "name": "Aircraft Fuel Tanker Truck",
+      "file": "aircraft-fuel-tanker-truck.glb",
+      "copies": 1,
+      "trianglesPerOriginal": 18644,
+      "source": "https://mint.gg/free-3d-models/aircraft-fuel-tanker-truck",
+      "glbUrl": "https://mint.gg/api/free-models/aircraft-fuel-tanker-truck"
+    },
+    {
+      "name": "Aircraft Ground Power Unit",
+      "file": "aircraft-ground-power-unit.glb",
+      "copies": 1,
+      "trianglesPerOriginal": 18792,
+      "source": "https://mint.gg/free-3d-models/aircraft-ground-power-unit",
+      "glbUrl": "https://mint.gg/api/free-models/aircraft-ground-power-unit"
+    },
+    {
+      "name": "Airport Belt Loader",
+      "file": "airport-belt-loader.glb",
+      "copies": 1,
+      "trianglesPerOriginal": 19224,
+      "source": "https://mint.gg/free-3d-models/airport-belt-loader",
+      "glbUrl": "https://mint.gg/api/free-models/airport-belt-loader"
+    },
+    {
+      "name": "Airport Catering Truck",
+      "file": "airport-catering-truck.glb",
+      "copies": 1,
+      "trianglesPerOriginal": 18864,
+      "source": "https://mint.gg/free-3d-models/airport-catering-truck",
+      "glbUrl": "https://mint.gg/api/free-models/airport-catering-truck"
+    }
+  ]
+}

@@ -54,6 +54,7 @@ func _ready():
 	hud.exit_pressed.connect(_to_menu)
 	hud.cabin_pressed.connect(_cabin)
 	snd = load("res://sound.gd").new(); add_child(snd)
+	speko_voice = AudioStreamPlayer.new(); speko_voice.name = "SpekoRadioVoice"; add_child(speko_voice)
 	world.ckp.setup(world, hud, snd)
 	var rep := Node.new(); rep.set_script(load("res://report.gd")); rep.name = "Report"; add_child(rep)
 	ll.text = "Почти готово…"; pb.value = 0.92
@@ -74,7 +75,8 @@ func _ready():
 		world.tiles.start_prefetch(pts)
 		var h = Sim.g("game_hub")
 		for a in Sim.data.airports:
-			if a.id == h.loc: world.bld.prefetch(float(a.lon), float(a.lat)); world.geo.prefetch(float(a.lon), float(a.lat)))
+			if a.id == h.loc: world.bld.prefetch(float(a.lon), float(a.lat)); world.geo.prefetch(float(a.lon), float(a.lat))
+	)
 	menu.poi_request.connect(func(): _apply_poi(true))
 	ld.queue_free(); ready_ok = true
 	if not _args(): _show_menu()
@@ -206,6 +208,7 @@ func _start(to := "", drill := ""):
 	var r := Sim.begin(to, drill)
 	if r.is_empty(): return
 	menu.close()
+	hud.reset_checklist()
 	world.visible = true
 	var pid: String = Sim.g("game_hub").plane
 	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--plane="): pid = ua.substr(8)
@@ -327,25 +330,43 @@ func _check_update() -> void:
 		var n := int(m.get_string(1))
 		if n > mine:
 			menu.upd_num = n; menu.upd_url = "https://github.com/andresok130211-blip/Pilot-simulator-/releases/tag/" + tag
-			if menu.scr == "hub" and menu.root != null: menu._render())
+			if menu.scr == "hub" and menu.root != null: menu._render()
+	)
 	hr.request("https://api.github.com/repos/andresok130211-blip/Pilot-simulator-/releases/tags/" + tag, ["User-Agent: PilotSim"])
 var atc_voice_id := ""
 func _atc_voice(s: Dictionary) -> void:
 	var ms: Array = s.get("msgs", [])
 	var cur := ""
+	var copilot_line := false
 	for m in ms:
-		if str(m).begins_with("📻"): cur = str(m)
+		var line := str(m)
+		if line.begins_with("📻"): cur = line.substr(2).strip_edges(); copilot_line = false
+		elif line.begins_with("🎧"): cur = line.substr(2).strip_edges(); copilot_line = true
 	if cur == "" or cur == last_atc: return
 	last_atc = cur
 	if not bool(Sim.g("game_hub").opts.get("atcVoice", true)) or "--auto" in OS.get_cmdline_user_args(): return
+	var clip := ""
+	if copilot_line:
+		if cur.begins_with("Ротейт"): clip = "res://assets/audio/copilot_rotate.wav"
+		elif cur.begins_with("Положительный набор"): clip = "res://assets/audio/copilot_positive_climb.wav"
+		elif cur.begins_with("Сто футов"): clip = "res://assets/audio/copilot_one_hundred.wav"
+	elif cur.to_lower().contains("остановитесь. впереди другой самолёт"):
+		clip = "res://assets/audio/atc_stop.wav"
+	if clip != "":
+		if speko_voice:
+			speko_voice.stop(); speko_voice.stream = load(clip)
+			speko_voice.volume_db = linear_to_db(clampf(float(Sim.g("game_hub").opts.get("atcVol", 0.8)), 0.0, 1.0))
+			speko_voice.play()
+		return
 	if atc_voice_id == "":
 		var vs := DisplayServer.tts_get_voices_for_language("ru")
 		atc_voice_id = str(vs[0]) if vs.size() > 0 else "-"
 	if atc_voice_id != "-":
 		DisplayServer.tts_stop()
-		DisplayServer.tts_speak(cur.substr(2).strip_edges(), atc_voice_id, int(clampf(float(Sim.g("game_hub").opts.get("atcVol", 0.8)), 0.0, 1.0) * 100.0), 1.0, 1.0)
+		DisplayServer.tts_speak(cur, atc_voice_id, int(clampf(float(Sim.g("game_hub").opts.get("atcVol", 0.8)), 0.0, 1.0) * 100.0), 1.0, 1.0)
 var board_left := 0.0
 var snd
+var speko_voice: AudioStreamPlayer
 var endat := 2.0
 var rec: Array = []        # кадры для повтора
 var prof: Array = []       # высота по времени для графика

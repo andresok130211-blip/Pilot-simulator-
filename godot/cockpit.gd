@@ -7,14 +7,20 @@ var glb := false
 var gscale := 7.5
 var geye := Vector3(1.05, 0.115, -0.075)   # глаза капитана в координатах модели
 var is787 := false
+var is_a320neo := false
 var dome := false
+var chrono_running := false
+var chrono_elapsed := 0.0
 var thr787: Array = []
+var a320_throttles: Array = []
+var a320_sidesticks: Array = []
+var cockpit_lamps: Array = []
 const T787 := {"Interior_White": Color(0.58, 0.54, 0.46), "Console_Glay": Color(0.2, 0.21, 0.24), "Pedestal_White": Color(0.34, 0.35, 0.38), "Overhed_Panel": Color(0.13, 0.14, 0.17),
 	"pedestal_lightglay": Color(0.3, 0.31, 0.34), "Cockpit_Alminium": Color(0.5, 0.5, 0.52), "Display_Flame": Color(0.07, 0.08, 0.1), "pedestal_main": Color(0.2, 0.21, 0.24),
 	"pedestal_01": Color(0.22, 0.23, 0.26), "ModeControl_Panel1": Color(0.15, 0.16, 0.18), "SidePanel": Color(0.24, 0.25, 0.28), "Interior_Black": Color(0.1, 0.09, 0.09),
 	"Pedestal_Black": Color(0.09, 0.1, 0.11), "Stick_Black": Color(0.08, 0.08, 0.09), "DreamLiner_LOGO1": Color(0.15, 0.35, 0.65), "material_21": Color(0.5, 0.36, 0.26)}
-const EYE_Y := 0.2   # высота глаз над точкой отсчёта: 1,22 м от пола кабины
-const ORIGIN := Vector3(0.0, 1.5, -14.0)   # точка между глазами пилотов в системе самолёта
+const EYE_Y := 0.05   # камера ниже на 15 см — ближе к естественной высоте глаз сидящего пилота
+const ORIGIN := Vector3(0.0, 1.35, -14.0)   # мировая камера опущена вместе с обзором из кабины
 var world: Node3D
 var vp: SubViewport
 var cam: Camera3D
@@ -38,6 +44,12 @@ const RADIO_CHANNELS := ["118.100", "121.500", "123.450", "121.700", "122.800", 
 var _st := {}
 var _mats := {}
 var scr := {}
+var display_brightness := {"pfd": 1.0, "nd": 1.0, "eng": 1.0, "ecam": 1.0, "sys": 1.0, "stby": 1.0, "mcdu": 1.0}
+var ecam_page := "STS"
+var mcdu_page := "F-PLN"
+const MCDU_PAGES := ["F-PLN", "PROG", "PERF", "FUEL", "DATA"]
+var nd_filter_state := {"cstr": true, "wpt": true, "ils": false, "vor": false}
+# Поверхности экранов исходной GLB-кабины: не используем один и тот же полигон повторно.
 var thr_lev: Array = []
 var yokes: Array = []
 var gear_lever: Node3D
@@ -86,17 +98,23 @@ func configure(pid: String) -> void:
 	tint = TINT.get(pid, Color(1, 1, 1)); adash = ADASH.get(pid, Color(0.13, 0.19, 0.31))
 	style = st
 	glb = true
-	thr787.clear(); mcpd.clear()
+	thr787.clear(); a320_throttles.clear(); a320_sidesticks.clear(); cockpit_lamps.clear(); mcpd.clear()
+	# После смены самолёта старые процедурные рычаги уже не принадлежат новой кабине.
+	# Сбрасываем ссылки, чтобы _sync не обращался к узлам предыдущей модели.
+	gear_lever = null
+	flap_lever = null
+	park_lever = null
+	spd_lever = null
 	is787 = st != "airbus"
-	SEAT_X = 0.55 if is787 else 0.5625
+	is_a320neo = pid == "a320" or pid == "a321"
+	SEAT_X = 0.55 if is787 or is_a320neo else 0.5625
 	def_pitch = -0.4 if is787 else -0.42
-	gscale = 1.0 if is787 else 7.5
-	geye = Vector3(-0.55, 1.18, -1.05) if is787 else Vector3(1.05, 0.115, -0.075)
+	gscale = 1.0 if is787 or is_a320neo else 7.5
+	geye = Vector3(-0.55, 1.18, -1.05) if is787 else (Vector3(0.45, 0.95, 0.50) if is_a320neo else Vector3(1.05, 0.115, -0.075))
 	if not look_set: tpitch = def_pitch; pitch = def_pitch
 	for c in root.get_children(): c.queue_free()
 	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear()
 	_build(); _flush()
-	if glb: _overhead_deco()
 
 
 # ---------- потолочная панель и боковые щитки: плотные ряды кнопок, тумблеров и ламп ----------
@@ -380,10 +398,13 @@ func _mcp_window(m: Node3D, id: String, key: String, cap: String) -> void:
 
 func _mcp_real(m: Node3D) -> void:
 	_mcp_window(m, "1743", "spd", "СКОРОСТЬ"); _mcp_window(m, "1746", "hdg", "КУРС")
-	_mcp_window(m, "1749", "vs", "ВЕРТ.СК."); _mcp_window(m, "1752", "alt", "ВЫСОТА")
-	_bind(m, -0.119, 0.875, "knob", "spd", "", ["spd-", "spd+"])
+	_mcp_window(m, "1749", "vs", "В/С М/МИН"); _mcp_window(m, "1752", "alt", "ВЫСОТА")
+	# Ручка установки скорости на B787 находится левее окна IAS в оригинальной GLB.
+	_bind(m, -0.2195, 0.8939, "knob", "spd", "", ["spd-", "spd+"])
 	_bind(m, -0.01, 0.887, "knob", "hdg", "", ["hdg-", "hdg+"])
 	_bind(m, 0.111, 0.888, "knob", "alt", "", ["altd", "altu"])
+	# Физический селектор V/S между окном вертикальной скорости и ручкой высоты.
+	_bind(m, 0.0504, 0.8740, "knob", "vs", "", ["vs-", "vs+"])
 	_bind(m, -0.157, 0.882, "push", "at", "А/Т")
 	_bind(m, -0.157, 0.86, "push", "spda", "АВТО")
 	_bind(m, -0.083, 0.882, "push", "nav", "МАРШ")
@@ -408,7 +429,7 @@ func _bind_lever(m: Node3D, ids: Array, act: String, label: String, base := 0.25
 	it["b0"] = pv.transform.basis; it["ang"] = 0.0
 	var l := Label3D.new(); l.text = label; l.font_size = 40; l.pixel_size = 0.0005; l.modulate = Color(1, 0.95, 0.6); l.outline_size = 10; l.outline_modulate = Color(0, 0, 0, 0.95)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.shaded = false; l.position = bb.get_center() + Vector3(0, bb.size.y * 0.5 + 0.02, 0.01); l.render_priority = 5
-	l.free()
+	m.add_child(l)
 	return it
 
 func _levers_real(m: Node3D) -> Dictionary:
@@ -426,7 +447,8 @@ func _build_787() -> void:
 	var inv := m.global_transform.affine_inverse()
 	for mi in _meshes(m):
 		var c: Vector3 = (inv * (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()).get_center()
-		if absf(c.x) > 1.7 or c.z < -3.2 or c.z > 0.3 or c.y > 2.3 or c.y < -0.2: mi.queue_free()
+		# Не удаляем нижнюю часть модели: это пол кабины и основания кресел.
+		if absf(c.x) > 1.7 or c.z < -3.2 or c.z > 0.3 or c.y > 2.3: mi.queue_free()
 	# стекло
 	for mi in _meshes(m):
 		var me := (mi as MeshInstance3D).mesh
@@ -452,12 +474,13 @@ func _build_787() -> void:
 			if str(mm.mesh.surface_get_material(k).resource_name) == "material_21": hid = true
 		if not hid and bb.get_center().y > 0.2 and bb.get_center().y < 0.5 and absf(absf(bb.get_center().x) - 0.46) < 0.2 and absf(bb.get_center().z + 0.545) < 0.06 and bb.size.length() < 0.6: hid = true
 		if hid: mm.visible = false
-	# живые экраны: PFD / ND / ND / PFD
-	var xs := [-0.575, -0.225, 0.225, 0.575]; var ks := ["pfd", "nd", "nd", "pfd"]
-	for i in range(4):
-		_gdisplay(m, Vector3(float(xs[i]), 0.69, -2.036), 0.22, str(ks[i]), Vector2i(256, 256), 0.0, Vector2(0.31, 0.22))
-	_gdisplay(m, Vector3(0.0, 0.735, -2.036), 0.2, "eng", Vector2i(256, 176), 0.0, Vector2(0.22, 0.16))
-	_gdisplay(m, Vector3(0.0, 0.57, -2.036), 0.17, "sys", Vector2i(280, 340), 0.0, Vector2(0.19, 0.19))
+	# Подключаем приборы к шести подтверждённым LCD-мешам исходной B787 GLB.
+	_bind_model_display(m, "Object_2785", "pfd", Vector2i(356, 256))
+	_bind_model_display(m, "Object_2774", "nd", Vector2i(356, 256), true)
+	_bind_model_display(m, "Object_2777", "nd", Vector2i(356, 256), true)
+	_bind_model_display(m, "Object_2788", "pfd", Vector2i(356, 256))
+	_bind_model_display(m, "Object_2762", "eng", Vector2i(256, 248))
+	_bind_model_display(m, "Object_2729", "sys", Vector2i(210, 340))
 	if SMALL_NAME.has(cur_pid):   # табличка типа над экранами (малые самолёты)
 		_sb(m.transform * _xf(Vector3(0.0, 0.832, -2.03)), Vector3(0.16, 0.026, 0.006), Color(0.05, 0.055, 0.065))
 		_lab(m, SMALL_NAME[cur_pid], Vector3(0.0, 0.832, -2.025), 0.016, Color(0.85, 0.88, 0.92))
@@ -478,9 +501,8 @@ func _build_787() -> void:
 				var bb2: AABB = _lt(mi, m) * (mi as MeshInstance3D).get_aabb()
 				print("CKDBG ", rn2, " ", bb2.position, " ", bb2.size)
 	_mcp_real(m)
-	_lab_on = true
-	_eng_strip(m, Vector3(0.0, 0.4, -1.4), -70.0, 1.0)
-	_lab_on = false
+	# Не создаём дополнительную декоративную полосу запуска/пожара поверх штатного пьедестала.
+	# Запуск и аварийные команды остаются доступны через функциональные элементы HUD.
 	# Если в конкретной GLB нет собственного рычага, добавляем только отсутствующий орган управления.
 	var lever_ok := _levers_real(m)
 	if not bool(lever_ok.gear):
@@ -513,22 +535,47 @@ func _bind_node(m: Node3D, pat: String, kind: String, act: String, acts := [], t
 
 var fcu_lbl := {}
 func _fcu_lab(m: Node3D, key: String, z: float, head: String) -> void:
-	for k in range(1):
-		var l := Label3D.new(); l.font_size = 64 if k == 0 else 30; l.pixel_size = 0.0001 if k == 0 else 0.00007
-		l.modulate = Color(1.0, 0.72, 0.15) if k == 0 else Color(0.85, 0.95, 1.0); l.outline_size = 12; l.outline_modulate = Color(0, 0, 0, 1)
-		l.shaded = false; l.double_sided = true; l.render_priority = 4
-		l.position = Vector3(1.122, 0.074 if k == 0 else 0.083, z); l.no_depth_test = true; l.rotation_degrees = Vector3(0, -90, 0)
-		l.text = head if k == 1 else "---"; m.add_child(l)
-		if k == 0: fcu_lbl[key] = l
+	# Отдельные подпись и цифровое значение: раньше цикл range(1) создавал
+	# только пустое значение и никогда не выводил название параметра.
+	var caption := Label3D.new()
+	caption.text = head
+	caption.font_size = 30
+	caption.pixel_size = 0.00007
+	caption.modulate = Color(0.85, 0.95, 1.0)
+	caption.outline_size = 12
+	caption.outline_modulate = Color(0, 0, 0, 1)
+	caption.shaded = false
+	caption.double_sided = true
+	caption.render_priority = 4
+	caption.position = Vector3(1.122, 0.083, z)
+	caption.no_depth_test = true
+	caption.rotation_degrees = Vector3(0, -90, 0)
+	m.add_child(caption)
+	var value := Label3D.new()
+	value.text = "---"
+	value.font_size = 64
+	value.pixel_size = 0.0001
+	value.modulate = Color(1.0, 0.72, 0.15)
+	value.outline_size = 12
+	value.outline_modulate = Color(0, 0, 0, 1)
+	value.shaded = false
+	value.double_sided = true
+	value.render_priority = 4
+	value.position = Vector3(1.122, 0.074, z)
+	value.no_depth_test = true
+	value.rotation_degrees = Vector3(0, -90, 0)
+	m.add_child(value)
+	fcu_lbl[key] = value
 
 func _fcu_real(m: Node3D) -> void:
 	fcu_lbl.clear()
-	_fcu_lab(m, "spd", -0.028, "СКОР"); _fcu_lab(m, "hdg", -0.001, "КУРС"); _fcu_lab(m, "alt", 0.027, "ВЫС")
-	_bind_node(m, "Cube_033_main*", "knob", "spd", ["spd-", "spd+"])
-	_bind_node(m, "Cube_024_main*", "knob", "hdg", ["hdg-", "hdg+"])
-	_bind_node(m, "Cube_032_main*", "knob", "alt", ["altd", "altu"])
-	_bind_node(m, "Cube_023_main*", "push", "hdgm")
-	_bind_node(m, "Cube_022_main*", "push", "spda")
+	_fcu_lab(m, "spd", -0.028, "СКОР КМ/Ч"); _fcu_lab(m, "hdg", -0.001, "КУРС"); _fcu_lab(m, "alt", 0.027, "ВЫС М")
+	# Четыре отдельные небольшие mesh-детали FCU найдены в исходной GLB.
+	# Привязываем именно их, не трогая Cube.022/.032/.033 — это поверхности панели.
+	_bind_node(m, "Cube.100_main panel_0", "knob", "spd", ["spd-", "spd+"])
+	_bind_node(m, "Cube.099_main panel_0", "knob", "hdg", ["hdg-", "hdg+"])
+	_bind_node(m, "Cube.101_main panel_0", "knob", "alt", ["altd", "altu"])
+	_bind_node(m, "Cube.102_main panel_0", "knob", "vs", ["vs-", "vs+"])
 
 # A320: в модели нет отдельных рычагов шасси/закрылков/тормоза — делаем объёмные рычаги, которые двигаются
 func _lever3d(m: Node3D, p: Vector3, act: String, label: String, col: Color) -> void:
@@ -542,8 +589,8 @@ func _lever3d(m: Node3D, p: Vector3, act: String, label: String, col: Color) -> 
 	var it := _item(pv, "mlever", act, Vector3(0.013, 0.02, 0.013), Vector3(0, 0.012, 0))
 	it["b0"] = pv.transform.basis; it["ang"] = 0.0; it["axis"] = Vector3(0, 0, 1)
 	var l := Label3D.new(); l.text = label; l.font_size = 40; l.pixel_size = 0.00007; l.modulate = Color(1, 0.95, 0.6); l.outline_size = 10; l.outline_modulate = Color(0, 0, 0, 0.95)
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.shaded = false; l.position = p + Vector3(0, 0.036, 0); l.render_priority = 5
-	l.free()
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.shaded = false; l.position = Vector3(0, 0.04, 0.012); l.render_priority = 5
+	pv.add_child(l)
 
 func _bind_lever_node(m: Node3D, pat: String, act: String, label: String, axis: Vector3) -> void:
 	var mi := m.find_child(pat, true, false) as MeshInstance3D
@@ -556,9 +603,103 @@ func _bind_lever_node(m: Node3D, pat: String, act: String, label: String, axis: 
 	it["b0"] = pv.transform.basis; it["ang"] = 0.0; it["axis"] = axis
 	var l := Label3D.new(); l.text = label; l.font_size = 40; l.pixel_size = 0.00007; l.modulate = Color(1, 0.95, 0.6); l.outline_size = 10; l.outline_modulate = Color(0, 0, 0, 0.95)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.shaded = false; l.position = b.get_center() + Vector3(0, 0.03, 0); l.render_priority = 5
-	l.free()
+	m.add_child(l)
+
+# Bind a separate illuminated mesh from the source GLB to a simulator state.
+func _bind_a320neo_lamp(m: Node3D, pattern: String, kind: String) -> void:
+	var lamp := m.find_child(pattern, true, false) as MeshInstance3D
+	if lamp == null:
+		push_warning("A320neo cockpit indicator not found: " + pattern)
+		return
+	lamp.visible = false
+	cockpit_lamps.append({"node": lamp, "kind": kind})
+# Make a named original GLB button tappable; never replace it with a procedural button.
+func _bind_a320neo_button(m: Node3D, pattern: String, act: String, led_pattern := "") -> void:
+	var mi := m.find_child(pattern, true, false) as MeshInstance3D
+	if mi == null or mi.mesh == null or mi.has_meta("bound"):
+		push_warning("A320neo cockpit button not found: " + pattern)
+		return
+	var bounds := mi.get_aabb()
+	var half := bounds.size * 0.5 + Vector3.ONE * 0.002
+	var hit := Vector3(maxf(half.x, 0.008), maxf(half.y, 0.008), maxf(half.z, 0.008))
+	mi.set_meta("bound", true)
+	var item := _item(mi, "mpush", act, hit, bounds.get_center())
+	item["trv"] = clampf(minf(bounds.size.x, minf(bounds.size.y, bounds.size.z)) * 0.18, 0.0006, 0.0025)
+	item["fm"] = null
+	item["fcol"] = Color.BLACK
+	if led_pattern != "":
+		var led := m.find_child(led_pattern, true, false) as MeshInstance3D
+		if led != null and led.mesh != null:
+			for si in range(led.mesh.get_surface_count()):
+				var source := led.get_active_material(si)
+				if source is StandardMaterial3D:
+					var led_material := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
+					led.set_surface_override_material(si, led_material)
+					item["fm"] = led_material
+					item["fcol"] = led_material.albedo_color
+					break
+
+# Wrap a real control mesh in its own local pivot so its imported geometry stays intact.
+func _pivot_model_node(m: Node3D, pattern: String) -> Node3D:
+	var mi := m.find_child(pattern, true, false) as MeshInstance3D
+	if mi == null or mi.get_parent() == null:
+		push_warning("A320neo moving control not found: " + pattern)
+		return null
+	var parent := mi.get_parent() as Node3D
+	if parent == null: return null
+	var pivot := Node3D.new()
+	pivot.name = pattern + "_motion_pivot"
+	parent.add_child(pivot)
+	pivot.transform = mi.transform
+	mi.reparent(pivot, true)
+	return pivot
+# Group original mesh parts of one physical lever under a shared pivot.
+func _bind_lever_group(m: Node3D, patterns: Array, act: String, label: String, axis: Vector3) -> void:
+	var selected: Array[MeshInstance3D] = []
+	var bounds := AABB()
+	var first := true
+	for pattern in patterns:
+		var mi := m.find_child(str(pattern), true, false) as MeshInstance3D
+		if mi == null or mi.is_queued_for_deletion() or mi.has_meta("bound"):
+			continue
+		var part_bounds: AABB = _lt(mi, m) * mi.get_aabb()
+		bounds = part_bounds if first else bounds.merge(part_bounds)
+		first = false
+		selected.append(mi)
+	if selected.is_empty():
+		push_warning("A320neo cockpit control not found: " + str(patterns))
+		return
+	var pivot := Node3D.new()
+	m.add_child(pivot)
+	pivot.position = bounds.get_center()
+	for mi in selected:
+		mi.set_meta("bound", true)
+		mi.reparent(pivot, true)
+	var half := bounds.size * 0.5 + Vector3.ONE * 0.008
+	var hit := Vector3(maxf(half.x, 0.018), maxf(half.y, 0.018), maxf(half.z, 0.018))
+	var item := _item(pivot, "mlever", act, hit, Vector3.ZERO)
+	item["b0"] = pivot.transform.basis
+	item["ang"] = 0.0
+	item["axis"] = axis.normalized()
+	var caption := Label3D.new()
+	caption.text = label
+	caption.font_size = 34
+	caption.pixel_size = 0.000065
+	caption.modulate = Color(1.0, 0.95, 0.6)
+	caption.outline_size = 9
+	caption.outline_modulate = Color(0, 0, 0, 0.95)
+	caption.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	caption.no_depth_test = true
+	caption.shaded = false
+	caption.position = Vector3(0, half.y + 0.012, 0)
+	caption.render_priority = 5
+	m.add_child(caption)
 
 func _build_glb() -> void:
+	# A320neo cockpit is shared by A320 and A321 variants.
+	if is_a320neo:
+		_build_a320neo()
+		return
 	if is787:
 		_build_787(); return
 	var m: Node3D = (load("res://assets/planes/A320_cockpit.glb") as PackedScene).instantiate()
@@ -575,27 +716,213 @@ func _build_glb() -> void:
 		var cb: AABB = (inv0 * (mi as MeshInstance3D).global_transform) * (mi as MeshInstance3D).get_aabb()
 		if cb.get_center().z > 0.3 and cb.position.z > 0.0: mi.queue_free()
 	_fcu_real(m)
-	_ap_strip(root, (m.transform * Vector3(1.115, 0.098, 0.0)), 0.9)
+	# Управление FCU привязано к штатным ручкам и кнопкам модели.
+	# Рычаг шасси добавлен только потому, что отдельного подвижного рычага в этой GLB нет.
 	_lever3d(m, Vector3(1.0, 0.003, 0.02), "gear", "ШАССИ", Color(0.9, 0.15, 0.12))
-	_bind_lever_node(m, "a random_060_cockpit*", "fl", "ЗАКРЫЛКИ", Vector3(0, 0, 1))
-	_bind_lever_node(m, "Cube_030__0", "brake", "СТОЯН.ТОРМ", Vector3(1, 0, 0))
+	# Не вращаем узел a random.060_cockpit center_0: GLB показывает, что это крупная часть центральной консоли, а не отдельный рычаг закрылков.
+	# Закрылки остаются доступны через штатные кнопки HUD; отдельный физический рычаг добавим после точной идентификации mesh-детали.
+	_bind_lever_node(m, "Cube.030__0", "brake", "СТОЯН.ТОРМ", Vector3(1, 0, 0))
 	_lab_on = true
-	_eng_strip(root, Vector3(-0.12, -0.30, -0.35), -35.0, 0.6)
-	_fire_pair(root, Vector3(0.16, 0.53, -0.13), 0.0, 0.9)
+	# Не перекрываем штатные органы управления дополнительными дублирующими панелями.
+	# Запуск двигателей и остальные системные команды доступны через штатные элементы HUD.
 	_lab_on = false
 	_tone_down(m)
 	for mi in _meshes(m):
 		if String((mi as Node).name).begins_with("Cylinder_026") or String((mi as Node).name) == "Cylinder_fuselarge_0" or String((mi as Node).name).begins_with("Cylinder_002_white"): (mi as MeshInstance3D).visible = false
-	# живые экраны поверх макетных
-	var fx := 1.1294 - 0.0004
-	for it in [[-0.0911, 0.0543, "pfd", Vector2i(256, 256)], [-0.0586, 0.0543, "nd", Vector2i(256, 256)], [-0.0011, 0.0573, "eng", Vector2i(256, 176)], [-0.0011, 0.0287, "sys", Vector2i(280, 340)], [0.0564, 0.0543, "nd", Vector2i(256, 256)], [0.0889, 0.0543, "pfd", Vector2i(256, 256)]]:
-		_gdisplay(m, Vector3(fx, float(it[1]), float(it[0])), 0.0235 if it[2] != "eng" else 0.0235, str(it[2]), it[3])
+	# Шесть живых экранов привязаны непосредственно к шести LCD-мешам из исходной GLB.
+	# Используем atlas UV острова модели, без QuadMesh-плоскостей поверх приборной доски.
+	_bind_model_display(m, "Cube.026_main panel_0", "pfd", Vector2i(312, 256), false, true)
+	_bind_model_display(m, "Cube.025_main panel_0", "nd", Vector2i(312, 256), true, true)
+	_bind_model_display(m, "Cube.024_main panel_0", "eng", Vector2i(312, 256), false, true)
+	_bind_model_display(m, "Cube.023_main panel_0", "sys", Vector2i(330, 256), false, true)
+	_bind_model_display(m, "Cube.028_main panel_0", "nd", Vector2i(312, 256), true, true)
+	_bind_model_display(m, "Cube.027_main panel_0", "pfd", Vector2i(312, 256), false, true)
 	_lights_in()
 	_pilots_glb()
 	_rear(1.9, 1.3, -1.0, 0.95, 0.4)
+	_glb_windows()
+	_overhead()
+	_hud_root_hint = true
+
+func _build_a320neo() -> void:
+	var packed := load("res://assets/planes/A320neo_cockpit.glb") as PackedScene
+	if packed == null:
+		push_warning("A320neo cockpit model unavailable; using the existing Airbus cockpit.")
+		is_a320neo = false
+		_build_glb()
+		return
+	var m := packed.instantiate() as Node3D
+	root.add_child(m)
+	# Source cockpit faces -X; rotate it so the captain's seat is on the left in the game view.
+	var orient := Basis.from_euler(Vector3(0.0, deg_to_rad(-90.0), 0.0))
+	m.transform = Transform3D(orient, Vector3(-SEAT_X, EYE_Y, 0.0) - orient * geye)
+	# Actual original-model levers: gear, flaps, parking brake, speedbrake and reverser.
+	_bind_lever_group(m, ["gear_lever"], "gear", "ШАССИ", Vector3(0, 0, 1))
+	_bind_lever_group(m, ["FlapsLever", "FlapsLever_low"], "fl", "ЗАКРЫЛКИ", Vector3(0, 0, 1))
+	_bind_lever_group(m, ["ParkBrk"], "brake", "СТОЯНОЧНЫЙ ТОРМОЗ", Vector3(0, 0, 1))
+	_bind_lever_group(m, ["SpdBrk"], "spoiler", "ВОЗДУШНЫЙ ТОРМОЗ", Vector3(0, 0, 1))
+	_bind_lever_group(m, ["rev_l"], "rev", "РЕВЕРС", Vector3(0, 0, 1))
+	_bind_lever_group(m, ["rev_r"], "rev", "РЕВЕРС", Vector3(0, 0, 1))
+	_bind_a320neo_button(m, "fd1", "fd", "fd1_led")
+	_bind_a320neo_button(m, "fd2", "fd", "fd2_led")
+	# FCU: AP1/AP2, auto-thrust, approach and physical speed/heading/altitude selectors.
+	_bind_a320neo_button(m, "ap1", "ap", "ap1_led")
+	_bind_a320neo_button(m, "ap2", "ap", "ap2_led")
+	_bind_a320neo_button(m, "a-thr", "at", "a-thr_led")
+	_bind_a320neo_button(m, "appr", "appr", "appr_led")
+	var speed_knob := _bind_node(m, "spd-sel", "knob", "spd", ["spd-", "spd+"])
+	if not speed_knob.is_empty(): speed_knob["center_act"] = "spda"
+	_bind_node(m, "alt-sel", "knob", "alt", ["altd", "altu"])
+	var heading_knob := _bind_node(m, "hdg-vs", "knob", "hdg", ["hdg-", "hdg+"])
+	if not heading_knob.is_empty(): heading_knob["center_act"] = "hdgm"
+	# EFIS buttons control the live navigation display.
+	_bind_a320neo_button(m, "nd_mode", "ndmode")
+	_bind_a320neo_button(m, "nd_range", "ndrange")
+	_bind_a320neo_button(m, "nd_mode_fo", "ndmode")
+	_bind_a320neo_button(m, "nd_range_fo", "ndrange")
+	_bind_a320neo_button(m, "cstr", "ndfilter:cstr", "cstr_led")
+	_bind_a320neo_button(m, "cstr.001", "ndfilter:cstr", "cstr_led.001")
+	_bind_a320neo_button(m, "wpt", "ndfilter:wpt", "wpt_led")
+	_bind_a320neo_button(m, "wpt.001", "ndfilter:wpt", "wpt_led.001")
+	_bind_a320neo_button(m, "ils", "ndfilter:ils", "ils_led")
+	_bind_a320neo_button(m, "ils2", "ndfilter:ils", "ils2_led")
+	_bind_a320neo_button(m, "vord", "ndfilter:vor", "vord_led")
+	_bind_a320neo_button(m, "vord.001", "ndfilter:vor", "vord_led.001")
+	# ECAM lower-display page buttons select data pages supported by this sim.
+	_bind_a320neo_button(m, "ecam_eng", "ecam:ENG", "ecam_eng_led")
+	_bind_a320neo_button(m, "ecam_fuel", "ecam:FUEL", "ecam_fuel_led")
+	_bind_a320neo_button(m, "FuelXFeedBtn", "xfeed")
+	# Native annunciators: master warning/caution and the three gear indicators.
+	_bind_a320neo_lamp(m, "master_caution_on", "caution")
+	_bind_a320neo_lamp(m, "master_warning_on", "warning")
+	_bind_a320neo_lamp(m, "engine_fire_1", "engine_fire_1")
+	_bind_a320neo_lamp(m, "engine_fire_2", "engine_fire_2")
+	_bind_a320neo_lamp(m, "engine_fault_1", "engine_fault_1")
+	_bind_a320neo_lamp(m, "engine_fault_2", "engine_fault_2")
+	for pattern in ["lgear_down", "ngear_down", "rgear_down"]:
+		_bind_a320neo_lamp(m, pattern, "gear_down")
+	for pattern in ["lgear_unlk", "ngear_unlk", "rgear_unlk"]:
+		_bind_a320neo_lamp(m, pattern, "gear_unlk")
+	_bind_a320neo_button(m, "ecam_wheel", "ecam:WHEEL", "ecam_wheel_led")
+	_bind_a320neo_button(m, "ecam_fctl", "ecam:F/CTL", "ecam_fctl_led")
+	_bind_a320neo_button(m, "ecam_sts", "ecam:STS", "ecam_sts_led")
+	_bind_a320neo_button(m, "ecam_all", "ecam:ALL")
+	# Unsupported subsystem pages explicitly display that their systems are not modelled.
+	_bind_a320neo_button(m, "ecam_bleed", "ecam:BLEED", "ecam_bleed_led")
+	_bind_a320neo_button(m, "ecam_press", "ecam:PRESS", "ecam_press_led")
+	_bind_a320neo_button(m, "ecam_elec", "ecam:ELEC", "ecam_elec_led")
+	_bind_a320neo_button(m, "ecam_hyd", "ecam:HYD", "ecam_hyd_led")
+	_bind_a320neo_button(m, "ecam_apu", "ecam:APU", "ecam_apu_led")
+	_bind_a320neo_button(m, "ecam_cond", "ecam:COND", "ecam_cond_led")
+	_bind_a320neo_button(m, "ecam_door", "ecam:DOOR", "ecam_door_led")
+	_bind_node(m, "vs-sel", "knob", "", ["vs-", "vs+"])
+	# QNH selectors are shared with the standby altimeter setting in this simplified sim.
+	_bind_node(m, "qnh_cpt_knb", "knob", "", ["qnh-", "qnh+"])
+	_bind_node(m, "qnh_fo_knb", "knob", "", ["qnh-", "qnh+"])
+	_bind_node(m, "iesi_baro_knb", "knob", "", ["qnh-", "qnh+"])
+	_bind_a320neo_button(m, "qnh_cpt_sw", "qnhstd")
+	_bind_a320neo_button(m, "qnh_fo_sw", "qnhstd")
+	# Standby instrument pushbuttons adjust/reset the same barometric reference.
+	_bind_a320neo_button(m, "iesi_btn_plus", "qnh+")
+	_bind_a320neo_button(m, "iesi_btn_minus", "qnh-")
+	_bind_a320neo_button(m, "iesi_btn_rst", "qnhstd")
+	# The original chronograph pushbutton starts/stops the elapsed-time counter.
+	_bind_a320neo_button(m, "chrono_btn", "chrono")
+	# Real brightness knobs dim the corresponding live displays.
+	_bind_node(m, "pfd_brt_cpt", "knob", "", ["bright:pfd:down", "bright:pfd:up"])
+	_bind_node(m, "pfd_brt_fo", "knob", "", ["bright:pfd:down", "bright:pfd:up"])
+	_bind_node(m, "brightness_nd_1_cpt", "knob", "", ["bright:nd:down", "bright:nd:up"])
+	_bind_node(m, "brightness_nd_1_fo", "knob", "", ["bright:nd:down", "bright:nd:up"])
+	_bind_node(m, "brightness_nd_2_cpt", "knob", "", ["bright:nd:down", "bright:nd:up"])
+	_bind_node(m, "brightness_nd_2_fo", "knob", "", ["bright:nd:down", "bright:nd:up"])
+	_bind_node(m, "ecam_brt_upper", "knob", "", ["bright:eng:down", "bright:eng:up"])
+	_bind_node(m, "ecam_brt_lower", "knob", "", ["bright:ecam:down", "bright:ecam:up"])
+	# Flight deck external-light switches use the lights already simulated by world.gd.
+	_bind_a320neo_button(m, "BeaconLtSwtch", "light:beacon")
+	_bind_a320neo_button(m, "StrobeLtSwtch", "light:strobe")
+	_bind_a320neo_button(m, "LandingLtSwtch", "light:land")
+	_bind_a320neo_button(m, "LandingLtRSwtch", "light:land")
+	_bind_a320neo_button(m, "NoseLtSwtch", "light:taxi")
+	_bind_a320neo_button(m, "TurnoffLtSwtch", "light:taxi")
+	_bind_a320neo_button(m, "NavLogoLtSwtch", "light:navlogo")
+	_bind_a320neo_button(m, "DomeLtSwtch", "dome")
+	_bind_a320neo_button(m, "Eng1AntiIceBtn", "anti")
+	_bind_a320neo_button(m, "Eng2AntiIceBtn", "anti")
+	_bind_a320neo_button(m, "WingAntiIceBtn", "anti")
+	_bind_a320neo_button(m, "SeatBeltSwtch", "seatbelt")
+	_bind_a320neo_button(m, "LeftWiperKnb", "lamp:!wipers")
+	_bind_a320neo_button(m, "RightWiperKnb", "lamp:!wipers")
+	_bind_a320neo_button(m, "gravity_gear", "altgear")
+	# Engine fire-agent pushbuttons call the simulator fire-extinguish action.
+	_bind_a320neo_button(m, "Eng1FireAgt1Btn", "ext")
+	_bind_a320neo_button(m, "Eng1FireAgt2Btn", "ext")
+	_bind_a320neo_button(m, "Eng2FireAgt1Btn", "ext")
+	_bind_a320neo_button(m, "Eng2FireAgt2Btn", "ext")
+	_bind_a320neo_button(m, "PedestalFireBtn.cpt", "ext")
+	_bind_a320neo_button(m, "PedestalFireBtn.fo", "ext")
+	# Real thrust levers and both sidesticks retain their imported geometry.
+	for i in range(2):
+		var throttle_pattern := "thr_l_body" if i == 0 else "thr_r_body"
+		var throttle_pivot := _pivot_model_node(m, throttle_pattern)
+		if throttle_pivot != null:
+			a320_throttles.append(throttle_pivot)
+			var throttle_mesh := throttle_pivot.find_child(throttle_pattern, true, false) as MeshInstance3D
+			if throttle_mesh != null:
+				var throttle_bounds: AABB = _lt(throttle_mesh, throttle_pivot) * throttle_mesh.get_aabb()
+				var throttle_half := throttle_bounds.size * 0.5 + Vector3.ONE * 0.012
+				var throttle_hit := Vector3(maxf(throttle_half.x, 0.028), maxf(throttle_half.y, 0.04), maxf(throttle_half.z, 0.028))
+				var throttle_item := _item(throttle_pivot, "mthrottle", "", throttle_hit, throttle_bounds.get_center())
+				throttle_item["index"] = i
+	for i in range(2):
+		var stick_pattern := "sidestick_1" if i == 0 else "sidestick_2"
+		var stick_pivot := _pivot_model_node(m, stick_pattern)
+		if stick_pivot != null:
+			a320_sidesticks.append(stick_pivot)
+			var stick_mesh := stick_pivot.find_child(stick_pattern, true, false) as MeshInstance3D
+			if stick_mesh != null:
+				var stick_bounds: AABB = _lt(stick_mesh, stick_pivot) * stick_mesh.get_aabb()
+				var stick_half := stick_bounds.size * 0.5 + Vector3.ONE * 0.012
+				var stick_hit := Vector3(maxf(stick_half.x, 0.06), maxf(stick_half.y, 0.06), maxf(stick_half.z, 0.04))
+				var stick_item := _item(stick_pivot, "mstick", "", stick_hit, stick_bounds.get_center())
+				stick_item["index"] = i
+	# Two PFDs, two navigation displays, ECAM engine/system pages, standby and dual MCDU.
+	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(312, 256), false, false, true, true)
+	_bind_model_display(m, "ND.screen", "nd", Vector2i(312, 256), false, false, true, true)
+	_bind_model_display(m, "uecam.screen", "eng", Vector2i(330, 256), false, false, true, true)
+	_bind_model_display(m, "lecam.screen", "ecam", Vector2i(330, 256), false, false, true, true)
+	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(312, 256), false, false, true, true)
+	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(312, 256), false, false, true, true)
+	_bind_model_display(m, "iesi_screen", "stby", Vector2i(192, 192), false, false, true, true)
+	_bind_model_display(m, "clock_display", "clock", Vector2i(192, 128), false, false, true, true)
+	_bind_model_display(m, "mcdu1.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
+	_bind_model_display(m, "mcdu2.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
+	# Initialize real EFIS filter annunciators from their default filter state.
+	for item in items:
+		var action := str(item.get("act", ""))
+		if action.begins_with("ndfilter:"): item["on"] = bool(nd_filter_state.get(action.substr(9), false))
+	_select_ecam_page(ecam_page)
+	_lights_in()
 	_hud_root_hint = true
 
 var _hud_root_hint := false
+# Рамы лобовых и боковых окон, козырёк и стёкла для GLB-кабины (в модели A320 нос срезан, окон нет)
+func _glb_windows() -> void:
+	var dk := Color(0.15, 0.16, 0.19); var md := Color(0.3, 0.31, 0.34)
+	var rk := 15.0; var tk := tan(deg_to_rad(rk)); var yb := -0.08; var gh := 0.74
+	var zr := func(y: float) -> float: return -1.2 + (y - yb) * tk
+	_sb(_xf(Vector3(0, yb - 0.13, zr.call(yb - 0.13)), Vector3(rk, 0, 0)), Vector3(2.4, 0.26, 0.06), dk)
+	_sb(_xf(Vector3(0, yb + gh + 0.06, zr.call(yb + gh + 0.06)), Vector3(rk, 0, 0)), Vector3(2.4, 0.12, 0.06), md)
+	for px in [-1.0, -0.43, 0.0, 0.43, 1.0]:
+		_sb(_xf(Vector3(px, yb + gh * 0.5, zr.call(yb + gh * 0.5)), Vector3(rk, 0, 0)), Vector3(0.05 if absf(px) < 0.9 else 0.1, gh, 0.06), dk)
+	var gq := MeshInstance3D.new(); var gqm := QuadMesh.new(); gqm.size = Vector2(2.0, gh / cos(deg_to_rad(rk))); gq.mesh = gqm
+	var gmt := StandardMaterial3D.new(); gmt.albedo_color = Color(0.6, 0.8, 1.0, 0.06); gmt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; gmt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; gmt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	gq.material_override = gmt; gq.transform = _xf(Vector3(0, yb + gh * 0.5, zr.call(yb + gh * 0.5) + 0.032), Vector3(rk, 0, 0)); root.add_child(gq)
+	for sx in [-1.0, 1.0]:
+		for zz in [-0.85, -0.2, 0.35]:
+			_sb(_xf(Vector3(sx * 1.16, 0.12, zz)), Vector3(0.07, 0.62, 0.05), dk)
+		_sb(_xf(Vector3(sx * 1.16, 0.43, -0.2)), Vector3(0.07, 0.05, 1.3), dk)
+		_sb(_xf(Vector3(sx * 1.16, -0.19, -0.2)), Vector3(0.07, 0.05, 1.3), dk)
+		_sb(_xf(Vector3(sx * 1.1, -0.2, -0.3)), Vector3(0.1, 0.06, 1.3), md)
 func _glb_trim(m: Node3D, top: Node3D) -> void:
 	# оставляем только кабину (нос самолёта), салон и хвост убираем
 	var inv := top.global_transform.affine_inverse()
@@ -676,18 +1003,86 @@ func _meshes(n: Node) -> Array:
 	for c in n.get_children(): out.append_array(_meshes(c))
 	return out
 
-func _gdisplay(par: Node3D, p: Vector3, sz: float, kind: String, px: Vector2i, roty := -90.0, back := Vector2.ZERO) -> void:
+func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport:
 	if not scr.has(kind):
-		var sv := SubViewport.new(); sv.size = px; sv.render_target_update_mode = SubViewport.UPDATE_DISABLED; sv.transparent_bg = false; add_child(sv)
-		var ins := Control.new(); ins.set_script(load("res://instr.gd")); ins.set("kind", kind); sv.add_child(ins)
+		var sv := SubViewport.new()
+		sv.size = px
+		sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+		sv.transparent_bg = false
+		add_child(sv)
+		var ins := Control.new()
+		ins.set_script(load("res://instr.gd"))
+		ins.set("kind", kind)
+		ins.set("airbus", is_airbus)
+		ins.set("ecam_page", ecam_page)
+		ins.set("nd_filters", nd_filter_state.duplicate(true))
+		ins.modulate = Color(float(display_brightness.get(kind, 1.0)), float(display_brightness.get(kind, 1.0)), float(display_brightness.get(kind, 1.0)), 1.0)
+		sv.add_child(ins)
 		scr[kind] = {"vp": sv, "ins": ins}
-	var qm := QuadMesh.new(); qm.size = Vector2(sz, sz * (0.69 if kind == "eng" else 1.0))
-	var mi := MeshInstance3D.new(); mi.mesh = qm; mi.position = p; mi.rotation_degrees = Vector3(0, roty, 0)
-	if back != Vector2.ZERO:
-		var bq := QuadMesh.new(); bq.size = back; var bm := MeshInstance3D.new(); bm.mesh = bq; bm.position = p + Vector3(0, 0, -0.0015); bm.material_override = _mat(Color(0.02, 0.02, 0.03)); par.add_child(bm)
-	var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.albedo_texture = (scr[kind].vp as SubViewport).get_texture(); mi.material_override = mt
-	par.add_child(mi)
-	if kind == "nd": _item(mi, "scr", "ndrange", Vector3(sz * 0.5, sz * 0.5, 0.01), Vector3.ZERO)
+	else:
+		var existing_vp := scr[kind].vp as SubViewport
+		if existing_vp.size != px:
+			existing_vp.size = px
+		(scr[kind].ins as Control).set("airbus", is_airbus)
+	return scr[kind].vp as SubViewport
+
+# Привязывает показания к конкретной физической поверхности LCD внутри исходной GLB.
+# UV-остров экрана нормализуется до 0..1, чтобы viewport занимал всю матрицу дисплея.
+func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false, allow_main_panel := false, allow_first_surface := false, is_airbus_screen := false) -> bool:
+	var mi := m.find_child(node_name, true, false) as MeshInstance3D
+	if mi == null or mi.mesh == null:
+		push_warning("Cockpit display node not found: " + node_name)
+		return false
+	if not (mi.mesh is ArrayMesh):
+		push_warning("Cockpit display is not an ArrayMesh: " + node_name)
+		return false
+	var surface_index := -1
+	for si in range(mi.mesh.get_surface_count()):
+		var source := mi.get_active_material(si)
+		var material_name := str(source.resource_name).to_lower() if source != null else ""
+		if material_name.contains("main_display") or material_name.contains("side_display") or (allow_main_panel and material_name == "main_panel"):
+			surface_index = si
+			break
+	if surface_index < 0 and allow_first_surface and mi.mesh.get_surface_count() > 0:
+		# В A320neo каждый экран — отдельный GLB-узел; его первая поверхность является экранной.
+		surface_index = 0
+	if surface_index < 0:
+		push_warning("Cockpit display material not found: " + node_name)
+		return false
+	var arrays: Array = (mi.mesh as ArrayMesh).surface_get_arrays(surface_index)
+	var uv_data: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	if uv_data.is_empty():
+		push_warning("Cockpit display UV data missing: " + node_name)
+		return false
+	var uv_min := Vector2(INF, INF)
+	var uv_max := Vector2(-INF, -INF)
+	for uv in uv_data:
+		uv_min.x = minf(uv_min.x, uv.x); uv_min.y = minf(uv_min.y, uv.y)
+		uv_max.x = maxf(uv_max.x, uv.x); uv_max.y = maxf(uv_max.y, uv.y)
+	var uv_size := uv_max - uv_min
+	if uv_size.x < 0.0001 or uv_size.y < 0.0001:
+		push_warning("Cockpit display UV range invalid: " + node_name)
+		return false
+	var screen := _screen_view(kind, px, allow_main_panel or is_airbus_screen)
+	var source := mi.get_active_material(surface_index)
+	var mat := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
+	mat.uv1_scale = Vector3(1.0 / uv_size.x, 1.0 / uv_size.y, 1.0)
+	mat.uv1_offset = Vector3(-uv_min.x / uv_size.x, -uv_min.y / uv_size.y, 0.0)
+	mat.albedo_texture = screen.get_texture()
+	mat.albedo_color = Color.WHITE
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = 1.0
+	mat.metallic = 0.0
+	mat.emission_enabled = true
+	mat.emission = Color(0.72, 0.82, 1.0)
+	mat.emission_texture = screen.get_texture()
+	mat.emission_energy_multiplier = 0.45
+	mi.set_surface_override_material(surface_index, mat)
+	if clickable:
+		var a := mi.mesh.get_aabb()
+		_item(mi, "scr", "ndrange", a.size * 0.5, a.get_center())
+	return true
 
 func _pilots_glb() -> void:
 	for i in range(2):
@@ -1236,7 +1631,8 @@ func _dress(n: Node, idx: int) -> void:
 		for l in ["Left", "Right"]: _g(sk, l + "ForeArm", Basis(Vector3(1, 0, 0), -0.9), false)
 	for mi in _meshes(n):
 		var nm := String((mi as Node).name).to_lower()
-		for k in ["head", "hair", "eye", "teeth", "glass", "beard", "brow", "lash", "cap", "hat"]:
+		# Не скрываем лицо целиком: пилот должен выглядеть как человек, а не как пустая форма.
+		for k in ["hair", "cap", "hat"]:
 			if nm.contains(k): (mi as MeshInstance3D).visible = false
 	_tint(n, idx)
 
@@ -1326,6 +1722,13 @@ func tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> vo
 	if glb:
 		for i in range(mini(thr787.size(), 2)):
 			if is_instance_valid(thr787[i]): (thr787[i] as Node3D).rotation.x = -float(thr[i]) * 0.5
+		for i in range(mini(a320_throttles.size(), 2)):
+			var throttle_pivot := a320_throttles[i] as Node3D
+			throttle_pivot.rotation.z = lerpf(throttle_pivot.rotation.z, -float(thr[i]) * 0.58, minf(1.0, dt * 10.0))
+		for stick_pivot in a320_sidesticks:
+			var stick_node := stick_pivot as Node3D
+			stick_node.rotation.z = lerpf(stick_node.rotation.z, -roll * 0.45, minf(1.0, dt * 12.0))
+			stick_node.rotation.x = lerpf(stick_node.rotation.x, -stick * 0.45, minf(1.0, dt * 12.0))
 		_sync(s, c, dt); return
 	_mcp(s, c)
 	for i in range(2): (thr_lev[i] as Node3D).rotation.x = (float(thr[i]) * 0.9) - 0.0
@@ -1335,31 +1738,120 @@ func tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> vo
 		else:
 			(y as Node3D).rotation.z = -roll * 0.9; (y as Node3D).position.z = -0.5 + stick * 0.06
 	var gr := float(s.gear)
-	gear_lever.rotation.x = 0.0 if c.gear else -0.0
-	gear_lever.position.y = (-0.12 + (0.03 if c.gear else -0.02)) if false else gear_lever.position.y
-	var gy := -0.1 if c.gear else -0.14
-	gear_lever.position.y = lerpf(gear_lever.position.y, gy, minf(1.0, dt * 8.0))
+	# Процедурные кабины используют отдельные ссылки на рычаги.
+	# В исходных GLB-кабинах органы управления привязаны к узлам модели,
+	# поэтому эти ссылки могут отсутствовать.
+	if is_instance_valid(gear_lever):
+		var gy := -0.1 if c.gear else -0.14
+		gear_lever.position.y = lerpf(gear_lever.position.y, gy, minf(1.0, dt * 8.0))
+	if is_instance_valid(flap_lever):
+		flap_lever.position.z = lerpf(flap_lever.position.z, 0.03 + float(c.flaps) * 0.022, minf(1.0, dt * 6.0))
+	if is_instance_valid(park_lever):
+		park_lever.rotation.x = lerpf(park_lever.rotation.x, -0.9 if c.brake else 0.0, minf(1.0, dt * 8.0))
 	for lm in mcp.get("gl", []): (lm as StandardMaterial3D).emission_enabled = gr > 0.98
-	flap_lever.position.z = lerpf(flap_lever.position.z, 0.03 + float(c.flaps) * 0.022, minf(1.0, dt * 6.0))
-	park_lever.rotation.x = lerpf(park_lever.rotation.x, -0.9 if c.brake else 0.0, minf(1.0, dt * 8.0))
 	_sync(s, c, dt)
 
 func _mcp(s: Dictionary, c: Dictionary) -> void:
-	var v: float = float(s.ias) * 3.6
-	(mcp["SPD"] as Label3D).text = "%03d" % int(v) if c.atOn else "---"
-	(mcp["HDG"] as Label3D).text = "%03d" % int(float(s.hdg))
-	(mcp["ALT"] as Label3D).text = "%05d" % int(float(c.apAlt))
-	(mcp["V/S"] as Label3D).text = "%+04d" % int(float(s.vs) * 196.85) if c.apOn else "----"
+	# Единицы кабины: скорость — км/ч, высота — метры, вертикальная скорость — м/мин.
+	# Выбранная скорость остаётся видимой независимо от включения автотяги.
+	(mcp["SPD"] as Label3D).text = "%03d" % int(round(float(c.spdSel) * 3.6)) if c.get("spdSel") != null else "---"
+	(mcp["HDG"] as Label3D).text = "%03d" % int(round(float(c.hdgSel))) if c.get("hdgSel") != null else "%03d" % int(round(float(s.hdg)))
+	(mcp["ALT"] as Label3D).text = "%05d" % int(round(float(c.apAlt)))
+	# Если выбран режим V/S, показываем заданную вертикальную скорость в м/мин.
+	# В симуляторе уставка хранится в ft/min, поэтому переводим её в метры.
+	var vs_display := float(c.get("vsSel", 0.0)) * 0.3048 if c.get("vsHold", false) else float(s.vs) * 60.0
+	(mcp["V/S"] as Label3D).text = "%+04d" % int(round(vs_display)) if c.apOn else "----"
 	var tm := Time.get_ticks_msec() / 1000
 	(mcp["clk"] as Label3D).text = "%02d:%02d:%02d" % [(tm / 3600) % 24, (tm / 60) % 60, tm % 60]
 
+func _toggle_nd_filter(filter_name: String) -> void:
+	if not nd_filter_state.has(filter_name): return
+	nd_filter_state[filter_name] = not bool(nd_filter_state[filter_name])
+	for item in items:
+		if str(item.get("act", "")) == "ndfilter:" + filter_name:
+			item["on"] = bool(nd_filter_state[filter_name])
+	if scr.has("nd"):
+		var nd_instrument := scr["nd"].ins as Control
+		if is_instance_valid(nd_instrument):
+			nd_instrument.set("nd_filters", nd_filter_state.duplicate(true))
+			nd_instrument.queue_redraw()
+
+func cycle_mcdu() -> void:
+	var current := MCDU_PAGES.find(mcdu_page)
+	mcdu_page = MCDU_PAGES[(current + 1) % MCDU_PAGES.size()]
+	if scr.has("mcdu"):
+		var display := scr["mcdu"].ins as Control
+		if is_instance_valid(display):
+			display.set("mcdu_page", mcdu_page)
+			display.queue_redraw()
+	if snd: snd.call("click", 900.0)
+
+func _select_ecam_page(page: String) -> void:
+	ecam_page = page
+	for item in items:
+		var action := str(item.get("act", ""))
+		if action.begins_with("ecam:"):
+			item["on"] = action == "ecam:" + page
+	if scr.has("ecam"):
+		var lower := scr["ecam"].ins as Control
+		if is_instance_valid(lower):
+			lower.set("ecam_page", page)
+			lower.queue_redraw()
+
+func _set_display_brightness(kind: String, delta: int) -> void:
+	if not display_brightness.has(kind): return
+	var level := clampf(float(display_brightness[kind]) + 0.08 * float(delta), 0.25, 1.0)
+	display_brightness[kind] = level
+	if scr.has(kind):
+		var instrument := scr[kind].ins as Control
+		if is_instance_valid(instrument): instrument.modulate = Color(level, level, level, 1.0)
+
+func _brightness_action(act: String) -> void:
+	var args := act.split(":")
+	if args.size() != 3: return
+	_set_display_brightness(args[1], 1 if args[2] == "up" else -1)
+func _world_light_state(kind: String) -> bool:
+	var state_value: Variant = world.get("lg")
+	if not (state_value is Dictionary): return false
+	var state: Dictionary = state_value
+	if kind == "navlogo":
+		return bool(state.get("nav", false)) and bool(state.get("logo", false))
+	return bool(state.get(kind, false))
 func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 	var tt := Time.get_ticks_msec() * 0.001
 	var warn: bool = s.alerts.size() > 0 or s.warnings.size() > 0
+	if chrono_running: chrono_elapsed += maxf(0.0, dt)
+	if scr.has("clock"):
+		var clock_instrument := scr["clock"].ins as Control
+		if is_instance_valid(clock_instrument):
+			clock_instrument.set("chrono_seconds", chrono_elapsed)
+			clock_instrument.queue_redraw()
+	var gear_position := float(s.get("gear", 0.0))
+	for lamp_data in cockpit_lamps:
+		var lamp_node := lamp_data.node as MeshInstance3D
+		if not is_instance_valid(lamp_node): continue
+		match str(lamp_data.kind):
+			"caution": lamp_node.visible = s.warnings.size() > 0
+			"warning": lamp_node.visible = s.alerts.size() > 0
+			"gear_down": lamp_node.visible = gear_position > 0.98
+			"gear_unlk": lamp_node.visible = gear_position > 0.02 and gear_position < 0.98
+			"engine_fire_1", "engine_fire_2":
+				var fire_state: Variant = s.get("fire")
+				var fire_engine_index := 0 if str(lamp_data.kind).ends_with("_1") else 1
+				lamp_node.visible = fire_state is Dictionary and int(fire_state.get("side", -1)) == fire_engine_index and not bool(fire_state.get("ext", false))
+			"engine_fault_1", "engine_fault_2":
+				var fault_engine_index := 0 if str(lamp_data.kind).ends_with("_1") else 1
+				var engine_fault := false
+				for message in s.get("alerts", []):
+					var alert_text := str(message)
+					if alert_text.contains("ДВИГАТЕЛЬ " + str(fault_engine_index + 1)) or alert_text.contains("ОБА ДВИГАТЕЛЯ"):
+						engine_fault = true
+				lamp_node.visible = engine_fault
 	if not fcu_lbl.is_empty():
-		(fcu_lbl["spd"] as Label3D).text = str(int(float(c.spdSel) * 3.6)) if c.get("spdSel") != null else "АВТО"
+		# На Airbus FCU скорость выводится в км/ч, высота — в метрах.
+		(fcu_lbl["spd"] as Label3D).text = str(int(round(float(c.spdSel) * 3.6))) if c.get("spdSel") != null else "АВТО"
 		(fcu_lbl["hdg"] as Label3D).text = "%03d" % (int(float(c.hdgSel)) if c.get("hdgSel") != null else int(round(float(s.hdg))))
-		(fcu_lbl["alt"] as Label3D).text = str(int(c.apAlt))
+		(fcu_lbl["alt"] as Label3D).text = "%05d" % int(round(float(c.apAlt)))
 	for it in items:
 		var n: Node3D = it.n
 		var kind: String = it.kind
@@ -1369,11 +1861,17 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 		match act:
 			"gear": it["on"] = bool(c.gear)
 			"ap": it["on"] = bool(c.apOn)
+			"fd": it["on"] = bool(c.get("fdOn", false))
 			"at": it["on"] = bool(c.atOn)
 			"appr": it["on"] = bool(c.appr)
 			"nav": it["on"] = bool(c.get("nav", true))
 			"brake": it["on"] = bool(c.brake)
+			"spoiler": it["on"] = float(c.get("spoiler", 0.0)) > 0.5
 			"rev": it["on"] = bool(c.rev)
+			"dome": it["on"] = dome
+			"chrono": it["on"] = chrono_running
+			"anti": it["on"] = bool(s.get("fx", {}).get("anti", false))
+			"xfeed": it["on"] = bool(s.get("xfeed", false))
 			"hdgm": it["on"] = bool(c.get("hdgM", false))
 			"spda": it["on"] = c.get("spdSel") != null
 			"start": it["on"] = float(s.eng[0]) > 0.5 and float(s.eng[1]) > 0.5
@@ -1383,6 +1881,8 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 					if str(al).begins_with("ПОЖАР"):
 						fire_alert = true
 				it["on"] = fire_alert and fmod(tt, 0.6) < 0.3
+		if act.begins_with("light:"):
+			it["on"] = _world_light_state(act.substr(6))
 		if it.has("hot") and not act in ["appr", "nav"]: pass
 		if it.has("flash"): it["on"] = warn and fmod(tt, 0.8) < 0.4
 		if kind == "push":
@@ -1410,6 +1910,8 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			match act:
 				"gear": tg = 0.0 if c.gear else 0.7
 				"brake": tg = -0.6 if c.brake else 0.0
+				"spoiler": tg = -0.65 * float(c.get("spoiler", 0.0))
+				"rev": tg = -0.45 if c.rev else 0.0
 				"fl": tg = float(c.flaps) * -0.12
 			it["ang"] = lerpf(float(it.ang), tg, minf(1.0, dt * 8.0))
 			n.transform.basis = (it.b0 as Basis) * Basis(it.get("axis", Vector3.RIGHT) as Vector3, float(it.ang))
@@ -1430,9 +1932,12 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 				n.rotation.z = lerpf(n.rotation.z, tz, minf(1.0, dt * 14.0))
 	if mcpd.has("hdg"):
 		(mcpd["hdg"] as Label3D).text = "%03d" % (int(float(c.hdgSel)) if c.get("hdgSel") != null else int(round(float(s.hdg))))
-		(mcpd["spd"] as Label3D).text = ("%d" % int(float(c.spdSel) * 3.6)) if c.get("spdSel") != null else "АВТО"
-		(mcpd["alt"] as Label3D).text = "%d" % int(c.apAlt)
-		if mcpd.has("vs"): (mcpd["vs"] as Label3D).text = "%+d" % int(float(s.vs) * 196.85)
+		# B787 MCP windows: simulator speed is stored in m/s; display km/h and metres.
+		(mcpd["spd"] as Label3D).text = ("%d" % int(round(float(c.spdSel) * 3.6))) if c.get("spdSel") != null else "АВТО"
+		(mcpd["alt"] as Label3D).text = "%d" % int(round(float(c.apAlt)))
+		# В/С на B787: выбранная уставка или фактическая вертикальная скорость, м/мин.
+		var vs_display := float(c.get("vsSel", 0.0)) * 0.3048 if bool(c.get("vsHold", false)) else float(s.vs) * 60.0
+		if mcpd.has("vs"): (mcpd["vs"] as Label3D).text = "%+d" % int(round(vs_display)) if bool(c.apOn) else "----"
 	# автоторможение — ручка показывает режим
 	if mcp.has("abrk"):
 		var ab: Dictionary = mcp["abrk"]
@@ -1441,13 +1946,22 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 # ---------- касания ----------
 func knob_at(pos: Vector2) -> Dictionary:
 	var it := _hit(pos)
-	return it if (not it.is_empty() and it.kind == "mknob") else {}
+	return it if (not it.is_empty() and it.kind in ["mknob", "mthrottle", "mstick"]) else {}
 
 func knob_step(it: Dictionary, dir: int) -> void:
+	if str(it.get("kind", "")) == "mthrottle":
+		hud.call("_step_3d_throttle", int(it.get("index", 0)), dir)
+		if snd: snd.call("click", 900.0)
+		return
 	it["tgt"] = float(it.tgt) + 0.3 * float(dir)
 	it["t"] = 1.0
 	if snd: snd.call("click", 900.0)
-	hud.call("_on_act", str((it.acts as Array)[1 if dir > 0 else 0]))
+	var command := str((it.acts as Array)[1 if dir > 0 else 0])
+	if command.begins_with("bright:"): _brightness_action(command)
+	else: hud.call("_on_act", command)
+
+func stick_drag(it: Dictionary, delta: Vector2) -> void:
+	hud.call("_nudge_yoke", delta)
 
 func pick(pos: Vector2) -> void:
 	var best := _hit(pos)
@@ -1483,17 +1997,23 @@ func _hit(pos: Vector2) -> Dictionary:
 func _activate(it: Dictionary, pos: Vector2) -> void:
 	var act: String = it.act
 	var kind: String = it.kind
+	if kind == "mthrottle":
+		hud.call("_step_3d_throttle", int(it.get("index", 0)), 1)
 	if kind == "mlever" and act == "fl":
 		var ly := ((it.n as Node3D).global_transform.affine_inverse() * _ray_pt(pos, it)).y
 		act = "fl-" if ly > 0.0 else "fl+"
 	if kind == "mknob":
 		var lx := ((it.n as Node3D).global_transform.affine_inverse() * _ray_pt(pos, it)).x
-		var dir := 1 if lx > 0.0 else -1
-		it["tgt"] = float(it.tgt) + 0.55 * float(dir)
-		act = str((it.acts as Array)[1 if dir > 0 else 0])
+		if it.has("center_act") and absf(lx) < 0.003:
+			act = str(it["center_act"])
+		else:
+			var dir := 1 if lx > 0.0 else -1
+			it["tgt"] = float(it.tgt) + 0.55 * float(dir)
+			act = str((it.acts as Array)[1 if dir > 0 else 0])
 	it["t"] = 1.0
 	if snd: snd.call("click", 1500.0 if kind == "push" else (2400.0 if kind == "tog" else 900.0))
 	if kind == "tog": it["on"] = not bool(it["on"])
+	elif kind == "mpush" and (act.begins_with("light:") or act in ["dome", "seatbelt", "ndmode", "chrono"]): it["on"] = not bool(it["on"])
 	elif kind == "knob":
 		it["step"] = (int(it["step"]) + 1) % maxi(int(it["steps"]), 2)
 	elif kind == "push" and not act in ["gear", "ap", "at", "appr", "nav", "brake", "rev"]:
@@ -1507,18 +2027,31 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 				rit["on"] = int(str(rit.act).get_slice(":", 1)) == radio_channel
 	match act:
 		"": pass
-		"ndrange": (scr["nd"].ins as Control).call("cycle_range")
-		"seatbelt": world.get_parent().call("_seatbelt_sign", int(it["step"]) != 0) if world.get_parent().has_method("_seatbelt_sign") else null
+		"ndrange": (scr["nd"].ins as Control).call("cycle_range") if scr.has("nd") else null
+		"ndmode": (scr["nd"].ins as Control).call("cycle_mode") if scr.has("nd") else null
+		"dome": dome = bool(it["on"])
+		"chrono": chrono_running = not chrono_running
+		"seatbelt": world.get_parent().call("_seatbelt_sign", bool(it["on"])) if world.get_parent().has_method("_seatbelt_sign") else null
 		"fl":
 			var up: bool = true
 			var inv := (it.n as Node3D).global_transform.affine_inverse()
-			up = (inv * _ray_pt(pos, it)).y > 0.04
+			up = (inv * _ray_pt(pos, it)).y > 0.0
 			hud.call("_on_act", "fl-" if up else "fl+")
 		_:
 			if act.begins_with("radioch:"):
 				pass
+			elif act.begins_with("bright:"):
+				_brightness_action(act)
+			elif act.begins_with("ndfilter:"):
+				_toggle_nd_filter(act.substr(9))
+			elif act.begins_with("ecam:"):
+				_select_ecam_page(act.substr(5))
 			elif act.begins_with("light:"):
-				world.call("set_light", act.substr(6), bool(it["on"]))
+				if act == "light:navlogo":
+					world.call("set_light", "nav", bool(it["on"]))
+					world.call("set_light", "logo", bool(it["on"]))
+				else:
+					world.call("set_light", act.substr(6), bool(it["on"]))
 			else: hud.call("_on_act", act)
 	if it.has("lkind") and str(it.lkind) != "" and not act.begins_with("light:"): pass
 
@@ -1527,4 +2060,10 @@ func _ray_pt(pos: Vector2, it: Dictionary) -> Vector3:
 	var p := Vector2(pos.x / vs.x * float(vp.size.x), pos.y / vs.y * float(vp.size.y))
 	var o := cam.project_ray_origin(p); var d := cam.project_ray_normal(p)
 	var n: Node3D = it.n
-	return o + d * (o.distance_to(n.global_position) * 1.0)
+	var target := n.global_transform * (it.get("off", Vector3.ZERO) as Vector3)
+	var normal := n.global_transform.basis.z.normalized()
+	var denom := d.dot(normal)
+	if absf(denom) < 0.000001:
+		return target
+	var distance := (target - o).dot(normal) / denom
+	return o + d * distance
