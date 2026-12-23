@@ -740,6 +740,8 @@ func _build_glb() -> void:
 	_lights_in()
 	_pilots_glb()
 	_rear(1.9, 1.3, -1.0, 0.95, 0.4)
+	_glb_windows()
+	_overhead()
 	_hud_root_hint = true
 
 func _build_a320neo() -> void:
@@ -903,6 +905,24 @@ func _build_a320neo() -> void:
 	_hud_root_hint = true
 
 var _hud_root_hint := false
+# Рамы лобовых и боковых окон, козырёк и стёкла для GLB-кабины (в модели A320 нос срезан, окон нет)
+func _glb_windows() -> void:
+	var dk := Color(0.15, 0.16, 0.19); var md := Color(0.3, 0.31, 0.34)
+	var rk := 15.0; var tk := tan(deg_to_rad(rk)); var yb := -0.08; var gh := 0.74
+	var zr := func(y: float) -> float: return -1.2 + (y - yb) * tk
+	_sb(_xf(Vector3(0, yb - 0.13, zr.call(yb - 0.13)), Vector3(rk, 0, 0)), Vector3(2.4, 0.26, 0.06), dk)
+	_sb(_xf(Vector3(0, yb + gh + 0.06, zr.call(yb + gh + 0.06)), Vector3(rk, 0, 0)), Vector3(2.4, 0.12, 0.06), md)
+	for px in [-1.0, -0.43, 0.0, 0.43, 1.0]:
+		_sb(_xf(Vector3(px, yb + gh * 0.5, zr.call(yb + gh * 0.5)), Vector3(rk, 0, 0)), Vector3(0.05 if absf(px) < 0.9 else 0.1, gh, 0.06), dk)
+	var gq := MeshInstance3D.new(); var gqm := QuadMesh.new(); gqm.size = Vector2(2.0, gh / cos(deg_to_rad(rk))); gq.mesh = gqm
+	var gmt := StandardMaterial3D.new(); gmt.albedo_color = Color(0.6, 0.8, 1.0, 0.06); gmt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; gmt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; gmt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	gq.material_override = gmt; gq.transform = _xf(Vector3(0, yb + gh * 0.5, zr.call(yb + gh * 0.5) + 0.032), Vector3(rk, 0, 0)); root.add_child(gq)
+	for sx in [-1.0, 1.0]:
+		for zz in [-0.85, -0.2, 0.35]:
+			_sb(_xf(Vector3(sx * 1.16, 0.12, zz)), Vector3(0.07, 0.62, 0.05), dk)
+		_sb(_xf(Vector3(sx * 1.16, 0.43, -0.2)), Vector3(0.07, 0.05, 1.3), dk)
+		_sb(_xf(Vector3(sx * 1.16, -0.19, -0.2)), Vector3(0.07, 0.05, 1.3), dk)
+		_sb(_xf(Vector3(sx * 1.1, -0.2, -0.3)), Vector3(0.1, 0.06, 1.3), md)
 func _glb_trim(m: Node3D, top: Node3D) -> void:
 	# оставляем только кабину (нос самолёта), салон и хвост убираем
 	var inv := top.global_transform.affine_inverse()

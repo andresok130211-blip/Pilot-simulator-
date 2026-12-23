@@ -2842,6 +2842,38 @@ func _gear_failure_check(s: Dictionary) -> void:
 	crash_shake = 0.45
 	crash_boom = true
 
+var breakup: Node3D = null
+var _wreck_n := 0
+
+func _wreck_check(s: Dictionary, delta: float) -> void:
+	var w = s.get("wreck", null)
+	var n := int((w as Dictionary).get("n", 0)) if w is Dictionary else 0
+	if n == 0 or plane == null:
+		if breakup != null and is_instance_valid(breakup): breakup.queue_free()
+		breakup = null; _wreck_n = 0; return
+	if breakup == null or not is_instance_valid(breakup) or breakup.get("plane") != plane:
+		if breakup != null and is_instance_valid(breakup): breakup.queue_free()
+		breakup = (load("res://breakup.gd") as GDScript).new(); add_child(breakup)
+		breakup.start(plane); breakup.set("rear", str(MODELS.get(plane_id, "")) == "CRJ200"); _wreck_n = 0
+	var done := bool(s.get("done", false))
+	var res = s.get("res", null)
+	var crashed: bool = done and res is Dictionary and str((res as Dictionary).get("kind", "")) == "crash"
+	var spd := float(s.get("v", 0.0))
+	if n != _wreck_n:
+		_wreck_n = n
+		var k := float((w as Dictionary).get("k", 0.5))
+		landing_bump = maxf(landing_bump, clampf(0.2 + k * 0.2, 0.2, 0.45))
+		crash_boom = true
+		breakup.apply((w as Dictionary).get("parts", {}), spd, bool((w as Dictionary).get("fire", false)))
+		if float(((w as Dictionary).get("parts", {}) as Dictionary).get("gear", 0.0)) >= 1.0 and gear != null: gear.visible = false
+	if crashed:
+		breakup.drop()
+		if gear != null: gear.visible = false
+	var fwd: Vector3 = -plane.global_transform.basis.z
+	fwd.y = 0.0
+	var vel: Vector3 = Vector3.ZERO if done else fwd.normalized() * spd
+	breakup.set_motion(plane.global_position.y + gnd - 0.33 - float(s.get("h", 0.0)), vel)
+
 func _crash_check(s: Dictionary) -> void:
 	var res = s.get("res", null)
 	var is_crash: bool = bool(s.get("done", false)) and res is Dictionary and str((res as Dictionary).get("kind", "")) == "crash"
@@ -2851,11 +2883,14 @@ func _crash_check(s: Dictionary) -> void:
 	if crashfx == null:
 		cam_mode = 0; orbit_d = 1.6; orbit_up = 0.6
 		crashfx = (load("res://crashfx.gd") as GDScript).new(); add_child(crashfx)
-		crashfx.start(plane, gnd, not bool(s.get("onGround", false)), float(s.get("v", 0.0)), board_L)
+		var wk = s.get("wreck", null)
+		var burn: bool = not (wk is Dictionary) or bool((wk as Dictionary).get("fire", true))
+		crashfx.start(plane, plane.global_position.y + gnd - 0.33 - float(s.get("h", 0.0)), not bool(s.get("onGround", false)), float(s.get("v", 0.0)), board_L, burn)
 		crash_boom = true
 	crash_shake = float(crashfx.shake)
 
 func update_state(s: Dictionary, delta: float):
+	_wreck_check(s, delta)
 	_crash_check(s)
 	_gear_failure_check(s)
 	_fighters_tick(s, delta)
