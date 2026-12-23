@@ -8,6 +8,9 @@ on:
       - "src/js/**"
       - "tools/build_ext.sh"
       - "tools/buildsim.mjs"
+      - "tools/bot.mjs"
+      - "tools/qa-100.mjs"
+      - "tools/smoke.sh"
       - ".github/workflows/validate-godot.yml"
   workflow_dispatch:
 
@@ -15,6 +18,25 @@ permissions:
   contents: read
 
 jobs:
+  flight-qa:
+    name: 100 deterministic flight scenarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Simulate 100 unique flights
+        run: node tools/qa-100.mjs
+      - name: Upload per-flight report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pilot-sim-100-flight-report
+          path: qa-100/
+          if-no-files-found: error
+
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -29,7 +51,7 @@ jobs:
         run: node tools/buildsim.mjs
 
       - name: Install native build tools
-        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build git unzip
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build git unzip xvfb
 
       - name: Build Linux JSVM extension for editor validation
         run: bash tools/build_ext.sh linux
@@ -243,6 +265,11 @@ jobs:
       - name: Smoke-test Boeing 787 cockpit resource
         run: ./godot-bin --headless --path godot --script res://tests/b787_cockpit_smoke.gd
 
+      - name: Render visual smoke suite (23 screenshots)
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/qa-visual"
+          GODOT="$GITHUB_WORKSPACE/godot-bin" bash tools/smoke.sh "$GITHUB_WORKSPACE/qa-visual"
+
       - name: Upload validation logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -251,4 +278,5 @@ jobs:
           path: |
             godot-import.log
             godot-parse.log
+            qa-visual/**
           if-no-files-found: ignore
