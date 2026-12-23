@@ -420,9 +420,13 @@ func set_cities(arr: Array):
 	_proximity_refresh = true
 
 func set_cloud_cover(c: float):
-	cloud_cover = c
-	if clouds.size() > 0: clouds[0].set_shader_parameter("cover", c)
-	if clouds.size() > 1: clouds[1].set_shader_parameter("cover", c * 0.7)
+	var next := clampf(c, 0.05, 1.0)
+	# Погодные данные приходят каждый кадр, но облачный слой не нужно
+	# повторно отправлять в GPU, пока покрытие визуально не изменилось.
+	if absf(next - cloud_cover) < 0.001: return
+	cloud_cover = next
+	if clouds.size() > 0: clouds[0].set_shader_parameter("cover", next)
+	if clouds.size() > 1: clouds[1].set_shader_parameter("cover", next * 0.7)
 
 # ---------- самолёт ----------
 func _mk(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
@@ -2836,18 +2840,33 @@ func _local(lat: float, lon: float, clat: float, clon: float) -> Vector2:
 var rain_fx: CPUParticles3D
 var flash_t := -10.0
 var base_amb := 1.0
+var _last_weather_wet := -1.0
+var _last_weather_snow := -1.0
+var _last_weather_fog := -1.0
+var _last_weather_fog_color := Color(-1, -1, -1, -1)
+var _last_rain_amount := -1
+var _last_rain_active := false
+var _last_snow_active := false
+var _last_dust_active := false
+
 func _weather_fx(s: Dictionary) -> void:
 	var wx: Dictionary = s.get("wx", {})
 	set_season(int(wx.get("season", 0)))
 	var vis := float(wx.get("vis", 10000.0)); var rain := float(wx.get("rain", 0.0))
-	var cloud_cover := clampf(float(wx.get("cloud", 0.35)), 0.05, 1.0)
-	set_cloud_cover(cloud_cover)
+	set_cloud_cover(clampf(float(wx.get("cloud", 0.35)), 0.05, 1.0))
 	if bool(wx.get("fog", false)): vis = minf(vis, 1400.0)
 	var fxd: Dictionary = s.get("fx", {})
 	var tb := float(fxd.get("turb", 0.0))
-	if tb > 0.3: rain = maxf(rain, clampf(tb / 1.6, 0.0, 1.0)); vis = minf(vis, 3500.0 / maxf(tb, 0.6))   # грозовой фронт: ливень и плохая видимость
-	env.fog_density = maxf(0.00003, 2.6 / vis if vis < 9000.0 else 0.00003)
-	env.fog_light_color = base_fog.lerp(Color(0.62, 0.66, 0.7), 0.5) if vis < 9000.0 else base_fog
+	if tb > 0.3: rain = maxf(rain, clampf(tb / 1.6, 0.0, 1.0)); vis = minf(vis, 3500.0 / maxf(tb, 0.6))
+	var fog_density := maxf(0.00003, 2.6 / vis if vis < 9000.0 else 0.00003)
+	var fog_color := base_fog.lerp(Color(0.62, 0.66, 0.7), 0.5) if vis < 9000.0 else base_fog
+	if absf(fog_density - _last_weather_fog) > 0.000001:
+		env.fog_density = fog_density
+		_last_weather_fog = fog_density
+	if not fog_color.is_equal_approx(_last_weather_fog_color):
+		env.fog_light_color = fog_color
+		_last_weather_fog_color = fog_color
+
 	if rain_fx == null:
 		rain_fx = CPUParticles3D.new(); rain_fx.amount = 700; rain_fx.lifetime = 0.8; rain_fx.preprocess = 0.8
 		rain_fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; rain_fx.emission_box_extents = Vector3(30, 1, 30)
@@ -2856,26 +2875,37 @@ func _weather_fx(s: Dictionary) -> void:
 		var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.8, 0.85, 0.95, 0.35); rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; rm.cull_mode = BaseMaterial3D.CULL_DISABLED
 		qm.material = rm; rain_fx.mesh = qm; rain_fx.position = Vector3(0, 14, -8); rain_fx.local_coords = false; rain_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cam.add_child(rain_fx)
-	mat.set_shader_parameter("wet", clampf(rain * 1.4, 0.0, 1.0))
-	# грозовые вспышки при сильном дожде
+	var wetness := clampf(rain * 1.4, 0.0, 1.0)
+	if absf(wetness - _last_weather_wet) > 0.002:
+		mat.set_shader_parameter("wet", wetness)
+		_last_weather_wet = wetness
+
+	# Грозовые вспышки при сильном дожде остаются покадровыми.
 	flash_t -= get_process_delta_time()
 	if (bool(wx.get("storm", false)) or rain > 0.82) and flash_t < -4.0 and randf() < 0.035:
 		flash_t = 0.14 + randf() * 0.1
 	var fl := clampf(flash_t / 0.12, 0.0, 1.0) if flash_t > 0.0 else 0.0
 	fl = maxf(fl, clampf(float(fxd.get("flash", 0.0)), 0.0, 1.0))
 	env.ambient_light_energy = base_amb + fl * 2.2
+
 	var snowing := ("--snow" in OS.get_cmdline_user_args()) or (bool(wx.get("snow", false)) and rain > 0.08 and float(wx.get("temp", 14.0)) <= 0.0)
-	for gm in ground_mats:
-		if is_instance_valid(gm):
-			(gm as ShaderMaterial).set_shader_parameter("wetness", clampf(rain * 1.5, 0.0, 1.0))
-			(gm as ShaderMaterial).set_shader_parameter("snow_cover", 0.30 if snowing else (0.06 if current_season == 2 else 0.0))
-	rain_fx.emitting = rain > 0.1 and not snowing
-	rain_fx.amount = int(300 + 700 * rain)
+	var snow_cover := 0.30 if snowing else (0.06 if current_season == 2 else 0.0)
+	if absf(wetness - _last_weather_wet) > 0.002 or absf(snow_cover - _last_weather_snow) > 0.001:
+		for gm in ground_mats:
+			if is_instance_valid(gm):
+				(gm as ShaderMaterial).set_shader_parameter("wetness", clampf(rain * 1.5, 0.0, 1.0))
+				(gm as ShaderMaterial).set_shader_parameter("snow_cover", snow_cover)
+		_last_weather_snow = snow_cover
+	var rain_active := rain > 0.1 and not snowing
+	if rain_active != _last_rain_active: rain_fx.emitting = rain_active; _last_rain_active = rain_active
+	var rain_amount := int(300 + 700 * rain)
+	if rain_amount != _last_rain_amount: rain_fx.amount = rain_amount; _last_rain_amount = rain_amount
 	if ultra_on:
 		if snow_fx == null: snow_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/snow_weather_particles.gdshader", 700, 9.0, 0.14, Color(1, 1, 1, 0.9))
-		snow_fx.emitting = snowing
+		if snowing != _last_snow_active: snow_fx.emitting = snowing; _last_snow_active = snowing
 		if dust_fx == null: dust_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/windblown_dust_particles.gdshader", 250, 6.0, 0.25, Color(0.72, 0.64, 0.5, 0.25))
-		dust_fx.emitting = float(wx.get("spd", 0.0)) > 12.0 and rain < 0.1 and not snowing
+		var dust_active := float(wx.get("spd", 0.0)) > 12.0 and rain < 0.1 and not snowing
+		if dust_active != _last_dust_active: dust_fx.emitting = dust_active; _last_dust_active = dust_active
 
 var tcas_ac: Node3D
 # встречный борт (событие TCAS): летит навстречу по курсу на заданной дистанции/превышении
