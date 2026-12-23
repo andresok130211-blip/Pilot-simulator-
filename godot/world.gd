@@ -355,6 +355,7 @@ func set_quality(q: int) -> void:
 		cloud.set_shader_parameter("detail_octaves", 2 if q == 0 else (3 if q == 1 else 4))
 
 var cloud_cover := 0.5
+var _cloud_cover_ready := false
 var uc: MultiMeshInstance3D
 var uc_cell := Vector2i(1 << 30, 1 << 30)
 var uc_anchor := Vector2.ZERO
@@ -423,7 +424,8 @@ func set_cloud_cover(c: float):
 	var next := clampf(c, 0.05, 1.0)
 	# Погодные данные приходят каждый кадр, но облачный слой не нужно
 	# повторно отправлять в GPU, пока покрытие визуально не изменилось.
-	if absf(next - cloud_cover) < 0.001: return
+	if _cloud_cover_ready and absf(next - cloud_cover) < 0.001: return
+	_cloud_cover_ready = true
 	cloud_cover = next
 	if clouds.size() > 0: clouds[0].set_shader_parameter("cover", next)
 	if clouds.size() > 1: clouds[1].set_shader_parameter("cover", next * 0.7)
@@ -2841,6 +2843,7 @@ var rain_fx: CPUParticles3D
 var flash_t := -10.0
 var base_amb := 1.0
 var _last_weather_wet := -1.0
+var _last_ground_wetness := -1.0
 var _last_weather_snow := -1.0
 var _last_weather_fog := -1.0
 var _last_weather_fog_color := Color(-1, -1, -1, -1)
@@ -2890,12 +2893,14 @@ func _weather_fx(s: Dictionary) -> void:
 
 	var snowing := ("--snow" in OS.get_cmdline_user_args()) or (bool(wx.get("snow", false)) and rain > 0.08 and float(wx.get("temp", 14.0)) <= 0.0)
 	var snow_cover := 0.30 if snowing else (0.06 if current_season == 2 else 0.0)
-	if absf(wetness - _last_weather_wet) > 0.002 or absf(snow_cover - _last_weather_snow) > 0.001:
+	var ground_wetness := clampf(rain * 1.5, 0.0, 1.0)
+	if absf(ground_wetness - _last_ground_wetness) > 0.002 or absf(snow_cover - _last_weather_snow) > 0.001:
 		for gm in ground_mats:
 			if is_instance_valid(gm):
-				(gm as ShaderMaterial).set_shader_parameter("wetness", clampf(rain * 1.5, 0.0, 1.0))
+				(gm as ShaderMaterial).set_shader_parameter("wetness", ground_wetness)
 				(gm as ShaderMaterial).set_shader_parameter("snow_cover", snow_cover)
-		_last_weather_snow = snow_cover
+		_last_ground_wetness = ground_wetness
+	_last_weather_snow = snow_cover
 	var rain_active := rain > 0.1 and not snowing
 	if rain_active != _last_rain_active: rain_fx.emitting = rain_active; _last_rain_active = rain_active
 	var rain_amount := int(300 + 700 * rain)
