@@ -166,7 +166,7 @@ jobs:
           )
           PY
 
-      - name: Verify B787 cockpit displays and 180-degree screen orientation
+      - name: Verify B787 cockpit displays and vertical UV orientation
         run: |
           python3 - <<'PY'
           import json
@@ -203,12 +203,12 @@ jobs:
               raise SystemExit("B787 display meshes are not connected to live instruments: " + ", ".join(unbound))
 
           helper = cockpit.split("func _bind_787_display", 1)[1].split("\\nfunc ", 1)[0]
-          if "false, false, false, true, true" not in helper:
-              raise SystemExit("B787 display textures are not rotated by 180 degrees.")
+          if "false, false, false, true, false" not in helper:
+              raise SystemExit("B787 display textures are missing the required vertical UV flip.")
           if "flip_h := false" not in cockpit or "flip_v := false" not in cockpit:
               raise SystemExit("Shared cockpit display UV orientation options are missing.")
 
-          print("B787 cockpit verified: six live display meshes and 180-degree texture orientation.")
+          print("B787 cockpit verified: six live display meshes and corrected vertical texture orientation.")
           PY
 
       - name: Install Godot 4.3
