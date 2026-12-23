@@ -1716,14 +1716,23 @@ func swap_seat() -> void:
 func eye_local() -> Vector3:
 	return ORIGIN + Vector3((SEAT_X if seat == 1 else -SEAT_X), EYE_Y, 0.0) + head_off() + view_offset
 
+func _save_view_offset() -> void:
+	var camera_cfg := ConfigFile.new()
+	camera_cfg.load("user://camera.cfg")
+	camera_cfg.set_value("camera", "offset", view_offset)
+	var save_error := camera_cfg.save("user://camera.cfg")
+	if save_error != OK: push_warning("Could not save cockpit camera position: %s" % error_string(save_error))
+
 func adjust_view(axis: String, amount: float) -> void:
 	match axis:
 		"x": view_offset.x = clampf(view_offset.x + amount, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT)
 		"y": view_offset.y = clampf(view_offset.y + amount, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT)
 		"z": view_offset.z = clampf(view_offset.z + amount, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT)
+	_save_view_offset()
 
 func reset_view() -> void:
 	view_offset = Vector3.ZERO
+	_save_view_offset()
 
 # голова вращается вокруг шеи: глаза смещаются, появляется объём
 func head_off() -> Vector3:
