@@ -72,6 +72,10 @@ const TINT := {"b738": Color(1.0, 0.92, 0.80), "b763": Color(0.88, 0.92, 0.76), 
 const ADASH := {"a321": Color(0.2, 0.2, 0.23), "a223": Color(0.1, 0.25, 0.23), "a333": Color(0.22, 0.15, 0.1), "a359": Color(0.08, 0.1, 0.2), "ssj": Color(0.12, 0.15, 0.2), "mc21": Color(0.14, 0.24, 0.14)}
 const SMALL_NAME := {"crj2": "CRJ-200", "e190": "E190", "e175": "E175", "ssj": "SSJ 100"}
 const AIRBUS := ["mc21", "a320", "a321", "a223", "a333", "a359", "a388", "a3st"]
+# Единственная кабина для обеих коротко-/среднемагистральных версий Airbus.
+# У A321 остаётся только внешняя модель; отдельная кабина A321 в игре не используется.
+const A320_SHARED_COCKPIT_IDS := ["a320", "a321"]
+const A320_SHARED_COCKPIT_SCENE := "res://assets/planes/A320neo_cockpit.glb"
 
 func setup(w: Node3D, h: Node, sn: Node) -> void:
 	world = w; hud = h; snd = sn
@@ -106,7 +110,7 @@ func configure(pid: String) -> void:
 	park_lever = null
 	spd_lever = null
 	is787 = st != "airbus"
-	is_a320neo = pid == "a320" or pid == "a321"
+	is_a320neo = pid in A320_SHARED_COCKPIT_IDS
 	SEAT_X = 0.55 if is787 or is_a320neo else 0.5625
 	def_pitch = -0.4 if is787 else -0.42
 	gscale = 1.0 if is787 or is_a320neo else 7.5
@@ -696,7 +700,7 @@ func _bind_lever_group(m: Node3D, patterns: Array, act: String, label: String, a
 	m.add_child(caption)
 
 func _build_glb() -> void:
-	# A320neo cockpit is shared by A320 and A321 variants.
+	# Кабина A320 используется и для A320, и для A321; отдельную кабину A321 не загружаем.
 	if is_a320neo:
 		_build_a320neo()
 		return
@@ -745,7 +749,7 @@ func _build_glb() -> void:
 	_hud_root_hint = true
 
 func _build_a320neo() -> void:
-	var packed := load("res://assets/planes/A320neo_cockpit.glb") as PackedScene
+	var packed := load(A320_SHARED_COCKPIT_SCENE) as PackedScene
 	if packed == null:
 		push_warning("A320neo cockpit model unavailable; using the existing Airbus cockpit.")
 		is_a320neo = false
