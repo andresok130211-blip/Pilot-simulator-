@@ -159,7 +159,7 @@ func _scene(dim := 0.7, shift := 0.0) -> Control:
 	var vs := _vs()
 	var pic := TextureRect.new(); pic.texture = load("res://assets/ui/menu_bg_winter.jpg"); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_SCALE
 	var base := ColorRect.new(); base.color = Color(0.02, 0.05, 0.12); base.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(base)
-	root.add_child(pic); UI.cover(pic, vs, Vector2(1280, 640)); pic.position.x += shift
+	root.add_child(pic); UI.cover(pic, vs, Vector2(1280, 720)); pic.position.x += shift
 	root.add_child(UI.side_shade(dim)); root.add_child(UI.shade(vs.y, 0.0, 0.55))
 	_fix.call_deferred()
 	return root
@@ -193,7 +193,7 @@ func _gold_btn(text: String, cb: Callable, fs := 32) -> Button:
 
 func _hub():
 	var h = Sim.g("game_hub")
-	_scene(0.72, 150.0)
+	_scene(0.72, 0.0)
 	var vs := _vs()
 	# Лёгкий праздничный снег только на главном экране: не затрагивает сцену полёта.
 	var rng := RandomNumberGenerator.new()
