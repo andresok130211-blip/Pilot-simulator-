@@ -205,6 +205,7 @@ func _input(e: InputEvent) -> void:
 		_rp_tap = t_all
 
 func _show_menu():
+	world.ckp.set_active(false)
 	if is_instance_valid(coach): coach.queue_free(); coach = null
 	playing = false; hud.visible = false; world.visible = false
 	menu.open("hub")
@@ -223,6 +224,9 @@ func _start(to := "", drill := ""):
 	for p in Sim.data.planes: if p.id == pid: col = Color(str(p.color))
 	world.build_plane(pid, col)
 	world.ckp.configure(pid)
+	# Enter the pilot camera immediately; do not show a ground/external fallback frame.
+	world.cam.make_current()
+	world.ckp.set_active(true)
 	world.set_airports(r.aps, float(r.brg))
 	world.set_tod(int(r.tod) if tod < 0 else tod)
 	snd_opt = bool(Sim.g("game_hub").opts.get("sound", true)); snd.on = snd_opt; snd.eng_vol = float(Sim.g("game_hub").opts.get("engVol", 0.8)) / 0.8; snd.emg_vol = float(Sim.g("game_hub").opts.get("emgVol", 0.8)) / 0.8; hud.set_pause(false); hud.set_lefty(bool(Sim.g("game_hub").opts.get("lefty", false)))
@@ -289,6 +293,7 @@ func _to_menu():
 		_show_menu()
 
 func _end_flight():
+	world.ckp.set_active(false)
 	if is_instance_valid(coach): coach.queue_free(); coach = null
 	if cabin != null: cabin._close()
 	playing = false; hud.visible = false

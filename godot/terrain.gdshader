@@ -15,15 +15,15 @@ uniform int cty_n = 0;
 uniform float night = 0.0;
 uniform float wet = 0.0;
 uniform int season = 0; // 0 summer, 1 autumn, 2 winter, 3 spring
-uniform sampler2D sat_mid : source_color, filter_linear, repeat_disable;
-uniform sampler2D sat_near : source_color, filter_linear, repeat_disable;
+uniform sampler2D sat_mid : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D sat_near : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec2 sat_mid_org = vec2(0.0);
 uniform float sat_mid_size = 1.0;
 uniform vec2 sat_near_org = vec2(0.0);
 uniform float sat_near_size = 1.0;
 uniform float sat_on = 0.0;
-uniform sampler2D det_g : filter_linear_mipmap, repeat_enable;
-uniform sampler2D det_r : filter_linear_mipmap, repeat_enable;
+uniform sampler2D det_g : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D det_r : filter_linear_mipmap_anisotropic, repeat_enable;
 vec4 sat_sample(vec2 ll){
   float la = radians(clamp(ll.y, -85.0, 85.0));
   vec2 m = vec2((ll.x + 180.0) / 360.0, 0.5 - log(tan(0.78539816 + la * 0.5)) / 6.2831853);

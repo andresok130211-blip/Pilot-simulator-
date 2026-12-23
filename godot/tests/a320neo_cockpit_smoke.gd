@@ -37,6 +37,26 @@ func _run_smoke_test() -> void:
 		quit(1)
 		return
 
+	var world_source := FileAccess.get_file_as_string("res://world.gd")
+	if not world_source.contains("cam.make_current()"):
+		push_error("The world viewport camera is not explicitly activated.")
+		instance.free()
+		quit(1)
+		return
+	var main_source := FileAccess.get_file_as_string("res://main.gd")
+	if not main_source.contains("world.ckp.set_active(true)"):
+		push_error("The pilot cockpit overlay is not activated at flight start.")
+		instance.free()
+		quit(1)
+		return
+	var tiles_source := FileAccess.get_file_as_string("res://tiles.gd")
+	var terrain_source := FileAccess.get_file_as_string("res://terrain.gdshader")
+	if not tiles_source.contains("im.generate_mipmaps()") or not terrain_source.contains("filter_linear_mipmap_anisotropic"):
+		push_error("Satellite terrain textures are missing mipmaps or anisotropic filtering.")
+		instance.free()
+		quit(1)
+		return
+
 	var mesh_count := _count_meshes(instance)
 	instance.free()
 	if mesh_count == 0:

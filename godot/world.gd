@@ -53,8 +53,11 @@ func _ready():
 	_build_terrain()
 	_build_clouds()
 	set_tod(0)
-	cam = Camera3D.new(); cam.far = 600000.0; cam.near = 1.0; cam.fov = 62
+	cam = Camera3D.new(); cam.far = 600000.0; cam.near = 0.1; cam.fov = 62
 	add_child(cam)
+	# Explicitly select the simulator camera. Without this, some Android renderers
+	# can keep drawing from the default viewport camera instead of the pilot view.
+	cam.make_current()
 	ckp = load("res://cockpit.gd").new(); add_child(ckp)
 
 func set_shadows(on: bool) -> void:
@@ -3236,6 +3239,8 @@ func _bo() -> float:
 	return 40.0 + sin(Time.get_ticks_msec() * 0.0004) * 22.0
 
 func _camera(s: Dictionary, hdg: float, alt: float):
+	# Keep the world viewport attached to the camera whose transform is updated below.
+	if not cam.current: cam.make_current()
 	if OS.get_cmdline_user_args().has("--sky"):
 		cam.position = Vector3(0, 1700, 0); cam.look_at(Vector3(0, 1750, -6000), Vector3.UP); cam.far = 60000; cam.fov = 70.0; return
 	for ua in OS.get_cmdline_user_args():

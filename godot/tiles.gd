@@ -20,7 +20,9 @@ func setup(m: ShaderMaterial):
 	mat = m
 	DirAccess.make_dir_recursive_absolute("user://tiles")
 	for i in range(2):
-		var im := Image.create(256 * GRID, 256 * GRID, false, Image.FORMAT_RGBA8); im.fill(Color(0, 0, 0, 0))
+		var im := Image.create(256 * GRID, 256 * GRID, false, Image.FORMAT_RGBA8)
+		im.fill(Color(0, 0, 0, 0))
+		im.generate_mipmaps()
 		comp.append(im); tex.append(ImageTexture.create_from_image(im)); org.append(Vector2.ZERO)
 	m.set_shader_parameter("sat_mid", tex[0]); m.set_shader_parameter("sat_near", tex[1])
 	m.set_shader_parameter("sat_on", 1.0 if enabled else 0.0)
@@ -110,13 +112,17 @@ func _compose(i: int):
 	var z: int = LEVELS[i]; var n := 1 << z
 	var c: Vector2i = cen[i]
 	if c.x < 0: return
-	var im: Image = comp[i]
+	var im := Image.create(256 * GRID, 256 * GRID, false, Image.FORMAT_RGBA8)
 	im.fill(Color(0, 0, 0, 0))
 	for dx in range(-1, 2):
 		for dy in range(-1, 2):
 			var x := posmod(c.x + dx, n); var y := c.y + dy
 			var k := _key(z, x, y)
 			if imgs.has(k): im.blit_rect(imgs[k], Rect2i(0, 0, 256, 256), Vector2i((dx + 1) * 256, (dy + 1) * 256))
+	# Generate mip levels for the newly composed satellite image. This removes
+	# harsh pixel shimmer at shallow viewing angles without reducing source detail.
+	im.generate_mipmaps()
+	comp[i] = im
 	org[i] = Vector2(float(c.x - 1) / n, float(c.y - 1) / n)
 	tex[i].update(im)
 	var key := "sat_mid" if i == 0 else "sat_near"
