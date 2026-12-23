@@ -1,0 +1,67 @@
+name: UI visual QA (no APK)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ui-smoke.sh"
+      - ".github/workflows/ui-qa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui-visual:
+    name: Menu, hangar and interface screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build embedded JavaScript
+        run: node tools/buildsim.mjs
+
+      - name: Install native build tools and virtual display
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build git unzip xvfb
+
+      - name: Build Linux JSVM extension
+        run: bash tools/build_ext.sh linux
+
+      - name: Install Godot 4.3
+        run: |
+          V=4.3-stable
+          curl --fail --silent --show-error --location -o godot.zip "https://github.com/godotengine/godot/releases/download/$V/Godot_v${V}_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${V}_linux.x86_64" godot-bin
+          chmod +x godot-bin
+
+      - name: Import project and validate scripts
+        run: |
+          set -o pipefail
+          ./godot-bin --headless --path godot --import 2>&1 | tee godot-import.log
+          ./godot-bin --headless --editor --path godot --quit 2>&1 | tee godot-parse.log
+          if grep -E "SCRIPT ERROR:|ERROR: Failed to load script|ERROR: Failed to create an autoload|GDExtension dynamic library not found" godot-import.log godot-parse.log; then
+            echo "Godot import or script validation failed."
+            exit 1
+          fi
+
+      - name: Render 12 menu and interface screens
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/qa-ui"
+          GODOT="$GITHUB_WORKSPACE/godot-bin" bash tools/ui-smoke.sh "$GITHUB_WORKSPACE/qa-ui"
+
+      - name: Upload UI screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pilot-sim-ui-visual-report
+          path: |
+            qa-ui/**
+            godot-import.log
+            godot-parse.log
+          if-no-files-found: ignore
