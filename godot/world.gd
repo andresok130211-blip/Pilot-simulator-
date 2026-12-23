@@ -1041,7 +1041,7 @@ func _movers_tick(t: float) -> void:
 		var route_len := maxf(x1 - x0, 1.0)
 		var radius := maxf(float(m.get("r", 3.5)), 1.0)
 		var side := -1.0 if float(m.get("side", -1.0)) < 0.0 else 1.0
-		var speed := maxf(float(m.v), 0.1)
+		var speed := clampf(float(m.v), 0.1, 2.8)
 		var arc_len := PI * radius
 		var loop_len := route_len * 2.0 + arc_len * 2.0
 		var d := fposmod((t + float(m.ph)) * speed, loop_len)
@@ -1109,7 +1109,7 @@ func build_stands(parent: Node3D, x0: float, zs: float) -> void:
 	var bus: Node3D = _ground_model(parent, "apron-passenger-bus-c46aef", bus_pos, 0.0, 11.0)
 	if bus == null:
 		bus = _veh_bus(parent, Vector3(bus_pos.x, gs, bus_pos.z), 0.0)
-	movers.append({"n": bus, "x0": x0 + 10.0, "x1": x0 + 180.0, "z": zs + 52.0, "v": 5.5, "ph": 0.0, "r": 7.0, "side": -1.0})
+	movers.append({"n": bus, "x0": x0 + 10.0, "x1": x0 + 180.0, "z": zs + 52.0, "v": 2.4, "ph": 0.0, "r": 7.0, "side": -1.0})
 	for k in range(2):
 		var lane := zs + 68.0 + k * 10.0
 		var tug_pos := Vector3(x0 + 20.0, 0.0, lane)
@@ -1118,7 +1118,7 @@ func build_stands(parent: Node3D, x0: float, zs: float) -> void:
 			tr = _veh_tractor(parent, Vector3(tug_pos.x, gs, tug_pos.z), 0.0, 3)
 		else:
 			_ground_baggage_carts(tr, 2)
-		movers.append({"n": tr, "x0": x0 + 15.0, "x1": x0 + 175.0, "z": lane, "v": 4.0 + k * 1.5, "ph": 50.0 * k, "r": 3.5, "side": (-1.0 if k == 0 else 1.0)})
+		movers.append({"n": tr, "x0": x0 + 15.0, "x1": x0 + 175.0, "z": lane, "v": 1.5 + k * 0.35, "ph": 50.0 * k, "r": 3.5, "side": (-1.0 if k == 0 else 1.0)})
 
 func _blink_light(pos: Vector3, col: Color, sz: float, strobe: bool, kind := "nav") -> void:
 	var sm := SphereMesh.new(); sm.radius = sz; sm.height = sz * 2.0
