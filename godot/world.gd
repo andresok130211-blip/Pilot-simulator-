@@ -1663,7 +1663,7 @@ func _drive_ground_vehicle(vehicle: Node3D, start: Vector3, finish: Vector3, pro
 func svc_tick(dt: float) -> void:
 	if board == null or not svc_manual: return
 	board.visible = cam_mode != 1
-	for k in svc: svc[k] = move_toward(float(svc[k]), float(svc_goal[k]), dt / 3.0)
+	for k in svc: svc[k] = move_toward(float(svc[k]), float(svc_goal[k]), dt / 9.0)
 	if walk_on: orbit += dt * 16.0
 	var L := board_L; var gs := gnd; var zd := -L * 0.30; var fl := -0.05
 	var door_x := -2.55; var base_x := -8.5
@@ -1724,17 +1724,17 @@ func board_tick(on: bool, bt: float):
 	var L := board_L; var gs := gnd; var zd := -L * 0.30; var fl := -0.05
 	# Все машины въезжают с обозначенной служебной полосы.
 	var fuel_vehicle: Node3D = bd.fuel
-	_service_vehicle_trip(fuel_vehicle, t, 0.4, 2.8, 8.6, 2.8,
+	_service_vehicle_trip(fuel_vehicle, t, 0.4, 8.0, 14.0, 7.0,
 		Vector3(133.0, gs, 42.0), Vector3(0.0, gs, -board_L * 0.03), Vector3(-45.0, 0.0, -8.0))
 	var catering_vehicle: Node3D = bd.cat
-	_service_vehicle_trip(catering_vehicle, t, 2.1, 2.6, 8.8, 2.8,
+	_service_vehicle_trip(catering_vehicle, t, 2.1, 8.5, 14.5, 7.0,
 		Vector3(159.5, gs, 27.0), Vector3(0.0, gs, board_L * 0.30), Vector3(-45.0, 0.0, -6.0))
 	var stairs_vehicle: Node3D = bd.stairs
-	_service_vehicle_trip(stairs_vehicle, t, 0.8, 2.2, 8.9, 2.6,
+	_service_vehicle_trip(stairs_vehicle, t, 0.8, 7.5, 14.5, 7.0,
 		Vector3(150.0, gs, -3.0), Vector3(-8.5, gs, -board_L * 0.30), Vector3(4.0, 0.0, -7.0))
 	var gpu: Node3D = bd.gpu
-	var gpu_progress := clampf((t - 1.0) / 2.5, 0.0, 1.0)
-	var gpu_departure := 1.0 - clampf((t - 7.0) / 2.5, 0.0, 1.0)
+	var gpu_progress := clampf((t - 1.0) / 7.0, 0.0, 1.0)
+	var gpu_departure := 1.0 - clampf((t - 14.0) / 7.0, 0.0, 1.0)
 	gpu.visible = t < 9.5
 	var gpu_route_progress := minf(gpu_progress, gpu_departure)
 	_drive_ground_vehicle(gpu, Vector3(150.0, gs, 12.0), Vector3(-12.0, gs, -board_L * 0.18), gpu_route_progress, Vector3(-45.0, 0.0, -4.0))
@@ -1771,7 +1771,7 @@ func board_tick(on: bool, bt: float):
 	plat.position.y = lerpf(1.4, 3.1, clampf(t / 2.5, 0.0, 1.0)) - clampf((t - 8.0) / 1.5, 0.0, 1.0) * 1.7
 	# буксировщик подъезжает к носу
 	var tug: Node3D = bd.tug
-	var k := clampf((t - 10.4) / 2.6, 0.0, 1.0)
+	var k := clampf((t - 10.4) / 7.0, 0.0, 1.0)
 	_drive_ground_vehicle(tug, Vector3(150.0, gs, -20.0), Vector3(0.0, gs, -L * 0.5 - 5.2), minf(k * 1.3, 1.0), Vector3(-45.0, 0.0, -5.0))
 	# маяк мигает после закрытия дверей
 	(bd.beacon as MeshInstance3D).visible = t > 9.5 and fmod(t * 3.0, 1.0) < 0.5
