@@ -1972,13 +1972,17 @@ func _light_node(len: float, xia := false) -> Node3D:
 		pts.append([Vector3(len - 300.0, 0.8, 32.0 + k * 5.0), Rr if k < 2 else W])
 	var tx := -40.0
 	if xia:
-		# рулёжки А (z=183) и Б (z=263) большого аэропорта из 3D-модели: синие боковые огни
+		# Рулёжки А и Б: синие боковые огни и зелёные огни осевой линии.
 		var ax := 30.0
 		while ax < 2780.0:
-			pts.append([Vector3(ax, 0.6, 183.0 - 12.5), B]); pts.append([Vector3(ax, 0.6, 183.0 + 12.5), B]); ax += 45.0
+			pts.append([Vector3(ax, 0.6, 183.0 - 12.5), B]); pts.append([Vector3(ax, 0.6, 183.0 + 12.5), B])
+			if int(ax / 30.0) % 2 == 0: pts.append([Vector3(ax, 0.72, 183.0), G])
+			ax += 30.0
 		ax = 100.0
 		while ax < 2700.0:
-			pts.append([Vector3(ax, 0.6, 263.0 - 12.5), B]); pts.append([Vector3(ax, 0.6, 263.0 + 12.5), B]); ax += 45.0
+			pts.append([Vector3(ax, 0.6, 263.0 - 12.5), B]); pts.append([Vector3(ax, 0.6, 263.0 + 12.5), B])
+			if int(ax / 30.0) % 2 == 0: pts.append([Vector3(ax, 0.72, 263.0), G])
+			ax += 30.0
 	while tx < len + 40.0 and not xia:
 		pts.append([Vector3(tx, 0.6, 106.0 - 18.0), B]); pts.append([Vector3(tx, 0.6, 106.0 + 18.0), B])
 		# Зелёные огни осевой линии рулёжки между синими боковыми огнями.
