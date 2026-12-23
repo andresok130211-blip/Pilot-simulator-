@@ -781,8 +781,9 @@ func _settings():
 			b.add_child(_btn("Экспортировать сохранение (.json)", func(): _save_file_dialog(true), 20))
 			b.add_child(_btn("Импортировать сохранение (.json)", func(): _save_file_dialog(false), 20))
 			b.add_child(_lbl("Импорт заменит текущий прогресс данными из выбранного файла. Перед импортом игра создаст локальную копию текущего сохранения.", 15, Color(0.55, 0.68, 0.82)))
-			_sec(b, "Карта для офлайна")
-			b.add_child(_btn("Скачать карту для офлайна (спутник и здания, ~40 МБ, нужен интернет)", func(): prefetch_request.emit(), 19))
+			_sec(b, "Офлайн-карты", "Выберите маршрут и загрузите район вокруг аэропортов заранее")
+			b.add_child(_lbl("В пакет входят настоящий рельеф, реальные контуры зданий, дороги, леса и водоёмы. Снимки Земли, уже просмотренные онлайн, сохраняются в кеше и могут быть доступны без сети. Объём зависит от района.", 16, Color(0.66, 0.78, 0.92)))
+			b.add_child(_btn("Загрузить районы маршрута для офлайна", func(): prefetch_request.emit(), 19))
 			pf_lbl = _lbl("", 18, Color(0.6, 1, 0.75)); b.add_child(pf_lbl)
 			_sec(b, "Моя точка", "Дом или достопримечательность: столб света и настоящие здания вокруг")
 			poi_ed = LineEdit.new(); poi_ed.text = str(o.get("poi", "")); poi_ed.placeholder_text = "широта, долгота — например 59.9343, 30.3351"
@@ -795,7 +796,7 @@ func _settings():
 				var r = get_parent().get_node_or_null("Report")
 				if r: r.copy(); rep_lbl.text = "Скопировано в буфер обмена. Откройте чат и вставьте.", 19))
 			b.add_child(rep_lbl)
-			b.add_child(_lbl("Модели самолётов: amvlab/aircraft-models (CC BY 4.0). Снимки Земли: Sentinel-2 cloudless 2020 by EOX (CC BY-NC 4.0), содержит изменённые данные Copernicus Sentinel.", 15, Color(0.5, 0.6, 0.75)))
+			b.add_child(_lbl("Модели самолётов: amvlab/aircraft-models (CC BY 4.0). Снимки Земли: Sentinel-2 cloudless 2020 by EOX IT Services GmbH (CC BY-NC-SA 4.0), содержит изменённые данные Copernicus Sentinel.", 15, Color(0.5, 0.6, 0.75)))
 			b.add_child(_lbl("Версия: Godot-предпросмотр. Сохранение хранится на устройстве.", 16, Color(0.5, 0.6, 0.75)))
 
 func _toggle(b: VBoxContainer, text: String, key: String, val: bool):

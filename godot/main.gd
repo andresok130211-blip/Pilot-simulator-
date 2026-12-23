@@ -68,14 +68,19 @@ func _ready():
 	menu.replay_request.connect(_replay)
 	_check_update()
 	menu.upd_cb = _download_update
-	menu.pf_status = func(): return world.tiles.pf_text()
+	menu.pf_status = func():
+		return world.dem.pf_text() + "\nЗдания, дороги, леса и вода: загружаются в локальный кеш."
 	menu.prefetch_request.connect(func():
-		var pts := []
-		for a in Sim.data.airports: pts.append([float(a.lon), float(a.lat)])
-		world.tiles.start_prefetch(pts)
+		var pts: Array = []
 		var h = Sim.g("game_hub")
+		var from_id := str(h.get("loc", ""))
+		var to_id := str(menu.sel_to)
 		for a in Sim.data.airports:
-			if a.id == h.loc: world.bld.prefetch(float(a.lon), float(a.lat)); world.geo.prefetch(float(a.lon), float(a.lat))
+			if str(a.id) == from_id or (to_id != "" and str(a.id) == to_id):
+				pts.append([float(a.lon), float(a.lat)])
+				world.bld.prefetch(float(a.lon), float(a.lat))
+				world.geo.prefetch(float(a.lon), float(a.lat))
+		world.dem.start_prefetch(pts)
 	)
 	menu.poi_request.connect(func(): _apply_poi(true))
 	ld.queue_free(); ready_ok = true

@@ -1,7 +1,7 @@
 extends Node
 # Спутниковые снимки (Sentinel-2 cloudless, EOX, CC BY-NC 4.0): подгружаются плитками и кешируются на устройстве.
 const URL := "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/%d/%d/%d.jpg"
-const LEVELS := [9, 12]       # дальний и ближний слой
+const LEVELS := [9, 14]       # дальний и ближний слой
 const GRID := 3
 var enabled := true
 var imgs := {}                # "z/x/y" -> Image

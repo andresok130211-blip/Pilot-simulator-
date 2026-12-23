@@ -76,9 +76,10 @@ func _want(x: int, y: int, k: String) -> void:
 	if online: net_q.append(k)
 
 func prefetch(lon: float, lat: float) -> void:
+	# Небольшой офлайн-квадрат вокруг аэропорта: 3x3 ячейки дорог, лесов и воды.
 	var cx := int(floor(lon / STEP)); var cy := int(floor(lat / STEP))
-	for dx in range(-2, 3):
-		for dy in range(-2, 3):
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
 			var k := "%d_%d" % [cx + dx, cy + dy]
 			if not FileAccess.file_exists("user://geo/%d_%d.json" % [cx + dx, cy + dy]) and not net_q.has(k): net_q.append(k)
 
