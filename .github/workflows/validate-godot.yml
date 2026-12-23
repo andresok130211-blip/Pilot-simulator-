@@ -185,6 +185,9 @@ jobs:
           fi
           echo "Godot project import and script parse checks passed."
 
+      - name: Smoke-test A320neo cockpit resource
+        run: ./godot-bin --headless --path godot --script res://tests/a320neo_cockpit_smoke.gd
+
       - name: Upload validation logs
         if: always()
         uses: actions/upload-artifact@v4
