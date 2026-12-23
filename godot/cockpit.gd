@@ -37,6 +37,8 @@ var seat := 0          # 0 — левое (капитан), 1 — правое
 var zoom := false
 var fov_now := 70.0
 var pinch := 1.0
+var view_offset := Vector3.ZERO
+const VIEW_OFFSET_LIMIT := 0.45
 var active := false
 var items: Array = []
 var radio_channel := 0
@@ -1707,7 +1709,16 @@ func swap_seat() -> void:
 	seat = 1 - seat; tyaw = 0.0; tpitch = def_pitch
 
 func eye_local() -> Vector3:
-	return ORIGIN + Vector3((SEAT_X if seat == 1 else -SEAT_X), EYE_Y, 0.0) + head_off()
+	return ORIGIN + Vector3((SEAT_X if seat == 1 else -SEAT_X), EYE_Y, 0.0) + head_off() + view_offset
+
+func adjust_view(axis: String, amount: float) -> void:
+	match axis:
+		"x": view_offset.x = clampf(view_offset.x + amount, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT)
+		"y": view_offset.y = clampf(view_offset.y + amount, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT)
+		"z": view_offset.z = clampf(view_offset.z + amount, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT)
+
+func reset_view() -> void:
+	view_offset = Vector3.ZERO
 
 # голова вращается вокруг шеи: глаза смещаются, появляется объём
 func head_off() -> Vector3:
@@ -1728,7 +1739,7 @@ func tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> vo
 	fov_now = lerpf(fov_now, (38.0 if zoom else 72.0) * pinch, minf(1.0, dt * 8.0))
 	cam.fov = fov_now
 	var ex := -SEAT_X if seat == 0 else SEAT_X
-	cam.transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0), EULER_ORDER_YXZ), Vector3(ex, EYE_Y, 0) + head_off())
+	cam.transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0), EULER_ORDER_YXZ), Vector3(ex, EYE_Y, 0) + head_off() + view_offset)
 	pilots[0].visible = seat == 1; pilots[1].visible = seat == 0
 	# освещение по времени суток
 	var nk := clampf((world.light_k - 0.3) / 0.7, 0.0, 1.0)
