@@ -23,7 +23,7 @@ The B787 PFD and MCP display simulator values in Boeing-style units:
 - Vertical speed: feet per minute.
 - Heading: degrees.
 
-The selected heading/speed values are passed through the read-only `sim_state()` snapshot. When no heading target is selected, the PFD falls back to current aircraft heading.
+The selected heading/speed values are passed through the read-only `sim_state()` snapshot. When no heading target is selected, the PFD falls back to current aircraft heading. The PFD shows the selected heading only while HDG mode is active; in NAV mode it shows current heading. The FMA does not invent a V/S hold mode when the simulator has no such mode.
 
 ## Engine display and simulation limits
 The engine display shows values that are actually available from the current simulator state: each engine's thrust-availability factor, the thrust-lever command, total fuel, flap state, gear state and available caution/warning messages. It does not invent N1, N2, EGT, oil-pressure or fuel-flow readings because those sensors are not currently modelled as independent simulator values.
