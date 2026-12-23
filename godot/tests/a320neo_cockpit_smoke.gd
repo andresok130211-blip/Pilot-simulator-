@@ -24,6 +24,18 @@ func _run_smoke_test() -> void:
 		quit(1)
 		return
 
+	var instrument_source := FileAccess.get_file_as_string("res://instr.gd")
+	if not instrument_source.contains("heading_caption = \"ЗАД. КУРС\"") or not instrument_source.contains("float(c.get(\"hdgSel\"))"):
+		push_error("A320neo PFD does not show the selected heading when HDG mode is active.")
+		instance.free()
+		quit(1)
+		return
+	if not instrument_source.contains("Vector2i(448, 368)"):
+		push_error("A320neo PFD/ND resolution enhancement is missing.")
+		instance.free()
+		quit(1)
+		return
+
 	var mesh_count := _count_meshes(instance)
 	instance.free()
 	if mesh_count == 0:
