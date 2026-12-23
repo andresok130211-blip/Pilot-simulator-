@@ -3087,7 +3087,14 @@ func update_state(s: Dictionary, delta: float):
 		# а не оставляем в точке начала рейса на ВПП.
 		var stand: Dictionary = airports[0]
 		var stand_z := 305.0 if float(stand.len) >= 3600.0 else 205.0
-		plane.position = stand.node.to_global(Vector3(float(stand.len) * 0.45, 3.0, stand_z))
+		var stand_local := Vector3(float(stand.len) * 0.45, 3.0, stand_z)
+		# Используем точную координату первого созданного гейта, а не приблизительный центр перрона.
+		for op in airport_ops:
+			var bot: Node3D = op.get("n")
+			if is_instance_valid(bot) and bot.get_parent() == stand.node:
+				stand_local = op.get("home", stand_local)
+				break
+		plane.position = stand.node.to_global(stand_local)
 		plane.rotation = Vector3(0.0, stand.node.rotation.y - PI * 0.5, 0.0)
 	else:
 		plane.position = Vector3(0, alt - gnd + 0.33, 0)
