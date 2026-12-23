@@ -1107,7 +1107,7 @@ func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2
 	mat.emission_enabled = true
 	mat.emission = Color(0.72, 0.82, 1.0)
 	mat.emission_texture = screen.get_texture()
-	mat.emission_energy_multiplier = 0.22
+	mat.emission_energy_multiplier = 0.30
 	mi.set_surface_override_material(surface_index, mat)
 	if clickable:
 		var a := mi.mesh.get_aabb()
