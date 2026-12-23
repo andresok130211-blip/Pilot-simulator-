@@ -1365,7 +1365,7 @@ func _build_boarding(L: float):
 	board = Node3D.new(); plane.add_child(board)
 	var gs := gnd            # уровень площадки относительно центра самолёта
 	var zd := -L * 0.30       # передняя левая дверь
-	var fl := -0.05           # пол телетрапа
+	var fl := 3.15            # высота пола телетрапа совпадает с уровнем двери самолёта
 	var padm: MeshInstance3D = _box(board, Vector3(230, 0.12, L * 2.6), Color(1, 1, 1), Vector3(69, gs - 0.06, 0))
 	var sm := StandardMaterial3D.new(); sm.albedo_texture = mip_tex("res://assets/tex/det_r.png"); sm.albedo_color = Color(0.72, 0.73, 0.75); sm.uv1_triplanar = true; sm.uv1_scale = Vector3(0.18, 0.18, 0.18); sm.roughness = 0.95
 	padm.material_override = sm
