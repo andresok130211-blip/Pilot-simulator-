@@ -161,36 +161,83 @@ func _traffic_build() -> void:
 			n.add_to_group("traffic")
 			traffic.append({"n": n, "r": 5500.0 + j * 1500.0, "v": 85.0 + j * 15.0, "ph": float(k * 2 + j) * 1.7, "cx": float(a.len) * 0.5, "cz": 0.0, "dir": 1.0 if j == 0 else -1.0})
 		k += 1
+var _ai_clock := 0.0
+const AI_DECISION_STEP := 0.05
+
+func _ai_set_target(n: Node3D, target_pos: Vector3, target_yaw: float) -> void:
+	# Первый кадр ставит борт сразу на маршрут; далее движение сглаживается отдельно.
+	if not n.has_meta("ai_target_position"):
+		n.position = target_pos
+		n.rotation.y = target_yaw
+	n.set_meta("ai_target_position", target_pos)
+	n.set_meta("ai_target_yaw", target_yaw)
+
+func _ai_visual_tick(delta: float) -> void:
+	# Решения ИИ считаются 20 раз/с, но модель двигается каждый кадр без рывков.
+	var response := 1.0 - exp(-34.0 * maxf(delta, 0.0))
+	for tr in traffic:
+		var n: Node3D = tr.get("n")
+		if not is_instance_valid(n) or not n.has_meta("ai_target_position"): continue
+		var target_pos = n.get_meta("ai_target_position")
+		if target_pos is Vector3: n.position = n.position.lerp(target_pos, response)
+		var target_yaw := float(n.get_meta("ai_target_yaw", n.rotation.y))
+		n.rotation.y = lerp_angle(n.rotation.y, target_yaw, response)
+	for op in airport_ops:
+		var n: Node3D = op.get("n")
+		if not is_instance_valid(n) or not n.has_meta("ai_target_position"): continue
+		var target_pos = n.get_meta("ai_target_position")
+		if target_pos is Vector3: n.position = n.position.lerp(target_pos, response)
+		var target_yaw := float(n.get_meta("ai_target_yaw", n.rotation.y))
+		n.rotation.y = lerp_angle(n.rotation.y, target_yaw, response)
+
+func _airport_ai_tick(delta: float) -> void:
+	_ai_clock += maxf(delta, 0.0)
+	if _ai_clock >= AI_DECISION_STEP:
+		# Не накапливаем длинную очередь решений после просадки кадра.
+		_ai_clock = fmod(_ai_clock, AI_DECISION_STEP)
+		var now := Time.get_ticks_msec() / 1000.0
+		_traffic_tick(now)
+		_airport_ops_tick(now)
+	_ai_visual_tick(delta)
+
 func _traffic_tick(t: float) -> void:
 	if quality < 2: return
 	_traffic_build()
 	for tr in traffic:
-		var n: Node3D = tr.n
+		var n: Node3D = tr.get("n")
 		if not is_instance_valid(n): continue
 		var u: float = float(tr.ph) + t * float(tr.v) / float(tr.r) * float(tr.dir)
-		n.position = Vector3(float(tr.cx) + cos(u) * float(tr.r), n.position.y, float(tr.cz) + sin(u) * float(tr.r))
+		var target_pos := Vector3(float(tr.cx) + cos(u) * float(tr.r), n.position.y, float(tr.cz) + sin(u) * float(tr.r))
 		# Модель самолёта в parked_plane имеет локальный поворот -90°.
 		# Компенсируем его на корневом узле, чтобы нос AI-борта совпадал с касательной орбиты.
 		var traffic_yaw := -u - (PI * 0.5 if float(tr.dir) > 0.0 else -PI * 0.5)
-		n.rotation.y = traffic_yaw + PI * 0.5
-		# Разводим высотный трафик с самолётом игрока, если они оказываются на одной высоте.
+		var target_yaw := traffic_yaw + PI * 0.5
 		var airport_node := n.get_parent() as Node3D
+		# Разводим высотный трафик с самолётом игрока заранее, а не после пересечения траекторий.
 		if is_instance_valid(plane) and is_instance_valid(airport_node):
 			var player_local := airport_node.to_local(plane.global_position)
-			var player_gap := Vector2(n.position.x - player_local.x, n.position.z - player_local.z)
-			if absf(n.position.y - player_local.y) < 80.0 and player_gap.length() < 110.0:
-				var player_away := player_gap.normalized() if player_gap.length() > 0.1 else Vector2(0.0, 1.0)
-				n.position.x += player_away.x * (110.0 - player_gap.length() + 12.0)
-				n.position.z += player_away.y * (110.0 - player_gap.length() + 12.0)
-		# Проверяем также другие высотные борта этого же аэродрома.
+			var player_gap := Vector2(target_pos.x - player_local.x, target_pos.z - player_local.z)
+			var player_dist2 := player_gap.length_squared()
+			if absf(target_pos.y - player_local.y) < 80.0 and player_dist2 < 110.0 * 110.0:
+				var player_dist := sqrt(player_dist2)
+				var player_away := player_gap / player_dist if player_dist > 0.1 else Vector2(0.0, 1.0)
+				target_pos.x += player_away.x * (110.0 - player_dist + 12.0)
+				target_pos.z += player_away.y * (110.0 - player_dist + 12.0)
+		# Проверяем конфликт с другими ботами по их целевым координатам, чтобы не было взаимных рывков.
 		for other_tr in traffic:
 			var other_n: Node3D = other_tr.get("n")
 			if other_n == n or not is_instance_valid(other_n) or other_n.get_parent() != airport_node: continue
-			var traffic_gap := Vector2(n.position.x - other_n.position.x, n.position.z - other_n.position.z)
-			if absf(n.position.y - other_n.position.y) < 80.0 and traffic_gap.length() < 100.0:
-				var traffic_away := traffic_gap.normalized() if traffic_gap.length() > 0.1 else Vector2(0.0, 1.0)
-				n.position.x += traffic_away.x * (100.0 - traffic_gap.length() + 10.0)
-				n.position.z += traffic_away.y * (100.0 - traffic_gap.length() + 10.0)
+			var other_pos: Vector3 = other_n.position
+			var other_target = other_n.get_meta("ai_target_position", other_pos)
+			if other_target is Vector3: other_pos = other_target
+			var traffic_gap := Vector2(target_pos.x - other_pos.x, target_pos.z - other_pos.z)
+			var traffic_dist2 := traffic_gap.length_squared()
+			if absf(target_pos.y - other_pos.y) < 80.0 and traffic_dist2 < 100.0 * 100.0:
+				var traffic_dist := sqrt(traffic_dist2)
+				var traffic_away := traffic_gap / traffic_dist if traffic_dist > 0.1 else Vector2(0.0, 1.0)
+				target_pos.x += traffic_away.x * (100.0 - traffic_dist + 10.0)
+				target_pos.z += traffic_away.y * (100.0 - traffic_dist + 10.0)
+		_ai_set_target(n, target_pos, target_yaw)
 
 # Цикл рейсового борта: обслуживание, руление, вылет, заход, посадка и возврат на стоянку.
 func _airport_ops_tick(t: float) -> void:
@@ -209,6 +256,16 @@ func _airport_ops_tick(t: float) -> void:
 		var p := home
 		var yaw := -PI * 0.5
 		var parked := phase < 35.0 or phase >= 180.0
+		var bot_state := "gate"
+		if phase < 35.0: bot_state = "parked"
+		elif phase < 45.0: bot_state = "pushback"
+		elif phase < 60.0: bot_state = "taxi_out"
+		elif phase < 68.0: bot_state = "line_up"
+		elif phase < 86.0: bot_state = "takeoff"
+		elif phase < 135.0: bot_state = "departure_circuit"
+		elif phase < 150.0: bot_state = "final_approach"
+		elif phase < 164.0: bot_state = "landing_roll"
+		elif phase < 180.0: bot_state = "taxi_in"
 		if phase >= 35.0 and phase < 45.0:
 			var k := clampf((phase - 35.0) / 10.0, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k)
 			p = home.lerp(Vector3(home.x, 3.0, taxi_z + 18.0), k); yaw = 0.0
@@ -223,11 +280,16 @@ func _airport_ops_tick(t: float) -> void:
 			var k := clampf((phase - 68.0) / 18.0, 0.0, 1.0)
 			p = Vector3(lerpf(cx, len + 140.0, k), 3.0 + 90.0 * k, 0.0); yaw = -PI * 0.5
 		elif phase >= 86.0 and phase < 135.0:
-			var u := (phase - 86.0) / 49.0 * TAU
-			var rx := len * 0.55 + 600.0
-			var rz := maxf(taxi_z * 5.0, 520.0)
-			p = Vector3(len * 0.5 + cos(u) * rx, 650.0 + sin(u * 2.0) * 55.0, sin(u) * rz)
-			var tangent := Vector3(-sin(u) * rx, 0.0, cos(u) * rz)
+			# Плавный круговой вылет: начинается точно в конце разбега и заканчивается
+			# в точке входа на прямую. Кубическая траектория убирает прежний телепорт.
+			var u := clampf((phase - 86.0) / 49.0, 0.0, 1.0)
+			var p0 := Vector3(len + 140.0, 93.0, 0.0)
+			var p1 := Vector3(len + 140.0 + maxf(850.0, len * 0.62), 900.0, 1100.0)
+			var p2 := Vector3(-1300.0, 650.0, 0.0)
+			var p3 := Vector3(-800.0, 650.0, 0.0)
+			var omu := 1.0 - u
+			p = omu * omu * omu * p0 + 3.0 * omu * omu * u * p1 + 3.0 * omu * u * u * p2 + u * u * u * p3
+			var tangent := 3.0 * omu * omu * (p1 - p0) + 6.0 * omu * u * (p2 - p1) + 3.0 * u * u * (p3 - p2)
 			yaw = atan2(-tangent.x, -tangent.z)
 		elif phase >= 135.0 and phase < 150.0:
 			var k := clampf((phase - 135.0) / 15.0, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k)
@@ -267,9 +329,8 @@ func _airport_ops_tick(t: float) -> void:
 		var travel := Vector3(p.x - n.position.x, 0.0, p.z - n.position.z)
 		if travel.length_squared() > 4.0:
 			yaw = atan2(-travel.x, -travel.z)
-		n.position = p
-		# Сохраняем исходный поворот GLB -90° на дочерней модели.
-		n.rotation.y = yaw + PI * 0.5
+		n.set_meta("ai_state", bot_state)
+		_ai_set_target(n, p, yaw + PI * 0.5)
 		if is_instance_valid(service): service.visible = parked
 func set_quality(q: int) -> void:
 	quality = q
@@ -281,7 +342,9 @@ func set_quality(q: int) -> void:
 	sun.directional_shadow_max_distance = 420.0 if q >= 3 else (280.0 if q >= 2 else 180.0)
 	RenderingServer.directional_shadow_atlas_set_size(4096 if q >= 3 else (2048 if q >= 2 else 1024), true)
 	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as OmniLight3D).visible = q >= 2 and light_k > 0.5
-	Engine.max_fps = 30 if q == 0 else (45 if q == 1 else 60)
+	# Не связываем частоту кадров с уровнем графики: целимся в 120 Гц,
+	# а реальную частоту ограничат экран, GPU и тепловой режим устройства.
+	Engine.max_fps = 120
 	mat.set_shader_parameter("lite", 1.0 if q == 0 else 0.0)
 	for cloud in clouds:
 		cloud.set_shader_parameter("detail_octaves", 2 if q == 0 else (3 if q == 1 else 4))
@@ -3049,8 +3112,7 @@ func update_state(s: Dictionary, delta: float):
 	_fighters_tick(s, delta)
 	_weather_fx(s)
 	_movers_tick(Time.get_ticks_msec() / 1000.0)
-	_traffic_tick(Time.get_ticks_msec() / 1000.0)
-	_airport_ops_tick(Time.get_ticks_msec() / 1000.0)
+	_airport_ai_tick(delta)
 	var td_state = s.get("td", null)
 	if td_state is Dictionary and float(td_state.get("t", -1.0)) != last_td_time:
 		last_td_time = float(td_state.get("t", -1.0))
