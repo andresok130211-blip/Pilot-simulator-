@@ -192,17 +192,18 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 	draw_line(center + Vector2(0, -4), center + Vector2(0, 4), Color(1.0, 0.82, 0.12), 2.0)
 
 	# Speed tape (left) and altitude tape (right).
-	var speed := float(s.get("ias", 0.0)) * 3.6
+	# Boeing flight instruments use knots and feet; the simulator core stores SI units.
+	var speed := float(s.get("ias", 0.0)) * 1.943844
 	var wx: Dictionary = s.get("wx", {})
 	var actual_qnh := float(wx.get("qnh", 1013.25))
 	var selected_qnh := actual_qnh if c.get("qnh", null) == null else float(c.get("qnh"))
-	var altitude := float(s.get("alt", 0.0)) + (selected_qnh - actual_qnh) * 8.3
+	var altitude := (float(s.get("alt", 0.0)) + (selected_qnh - actual_qnh) * 8.3) * 3.28084
 	var tape_y := tape_top
 	var tape_bottom := tape_top + tape_height
 	draw_rect(Rect2(4, tape_y, tape_width, tape_height), Color(0.015, 0.025, 0.035, 0.96))
 	draw_rect(Rect2(w - tape_width - 4, tape_y, tape_width, tape_height), Color(0.015, 0.025, 0.035, 0.96))
-	_t(Vector2(8, tape_y + 10), "KM/H", 8, muted)
-	_t(Vector2(w - tape_width + 1, tape_y + 10), "ALT M", 8, muted)
+	_t(Vector2(8, tape_y + 10), "KTS", 8, muted)
+	_t(Vector2(w - tape_width + 1, tape_y + 10), "ALT FT", 8, muted)
 	for k in range(-4, 5):
 		var speed_mark := roundf(speed / 20.0) * 20.0 + float(k) * 20.0
 		var speed_y := center.y - (speed_mark - speed) * 0.48
@@ -223,14 +224,14 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 
 	# Selected targets and heading/vertical-speed footer.
 	var target_speed: Variant = c.get("spdSel", null)
-	var target_speed_text := "---" if target_speed == null else str(int(round(float(target_speed) * 3.6)))
-	var target_altitude := int(round(float(c.get("apAlt", 0.0))))
+	var target_speed_text := "---" if target_speed == null else str(int(round(float(target_speed) * 1.943844)))
+	var target_altitude := int(round(float(c.get("apAlt", 0.0)) * 3.28084))
 	var selected_heading := int(round(float(c.get("hdgSel", s.get("hdg", 0.0))))) % 360
 	_t(Vector2(8, h - 34), "SEL " + target_speed_text, 9, Color(1.0, 0.78, 0.24))
 	_t(Vector2(w - tape_width - 4, h - 34), "SEL %05d" % target_altitude, 9, Color(1.0, 0.78, 0.24))
 	draw_rect(Rect2(frame.position.x, h - 27, frame.size.x, 22), Color(0.01, 0.025, 0.035))
 	_t(Vector2(frame.position.x + 5, h - 11), "HDG %03d°" % selected_heading, 9, fg)
-	_t(Vector2(frame.position.x + frame.size.x * 0.43, h - 11), "V/S %+d" % int(round(float(s.get("vs", 0.0)) * 60.0)), 9, muted)
+	_t(Vector2(frame.position.x + frame.size.x * 0.43, h - 11), "V/S %+d" % int(round(float(s.get("vs", 0.0)) * 196.8504)), 9, muted)
 	_t(Vector2(frame.position.x + frame.size.x * 0.75, h - 11), "M %.2f" % float(s.get("mach", 0.0)), 9, muted)
 	_t(Vector2(8, h - 8), "QNH %d" % int(round(selected_qnh)), 8, muted)
 
