@@ -30,6 +30,7 @@ pointing/emulate_touch_from_mouse=true
 [autoload]
 
 Sim="*res://sim.gd"
+PerfMonitor="*res://perf_monitor.gd"
 
 [debug]
 
