@@ -722,7 +722,13 @@ export class Flight {
         let psiC;
         const ff = -this.wl.z / Math.max(v, 50);
         if (dist > 30000) psiC = Math.atan2(-(this.yPos - this.starTgt(dist)), aim) + ff;
-        else { const lim = (20 + 17 * clamp((Math.abs(this.yPos) - 1500) / 2500, 0, 1)) * DEG; psiC = clamp(-this.yPos * (0.0015 + 0.004 * clamp(1 - dist / 8000, 0, 1)), -lim, lim) + ff; }
+        else {
+          // На финале задаём курс на точку касания за порогом полосы.
+          // Геометрическая поправка плавно уменьшается с дальностью и не раскачивает самолёт.
+          const lookAhead = Math.max(500, aim);
+          const localizer = Math.atan2(-this.yPos, lookAhead);
+          psiC = clamp(localizer, -25 * DEG, 25 * DEG) + ff;
+        }
         phiT = this.hold ? 25 * DEG : clamp(2.5 * wrapPi(psiC - this.psi), -25 * DEG, 25 * DEG);
       } else if (c.apOn && c.hdgM && c.hdgSel != null) {
         const psiT = (c.hdgSel - this.brg) * DEG - this.tf.a;
