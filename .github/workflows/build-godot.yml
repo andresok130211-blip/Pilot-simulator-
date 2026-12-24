@@ -121,4 +121,4 @@ jobs:
           files: |
             pilot-sim-universal.apk
 
-# Manual release build requested by user; [build] trigger marker.
+# Manual release build requested by user on 2026-12-24; CI benchmark/QA gate adjusted without changing simulation code.
