@@ -15,7 +15,9 @@ var tod := -1
 var sel := {"plane": "a320", "from": "SVO", "to": "LED"}
 
 var ready_ok := false
+var _user_args: PackedStringArray = []
 func _ready():
+	_user_args = OS.get_cmdline_user_args()
 	# сначала рисуем экран загрузки и отдаём системе кадры между тяжёлыми шагами (слабые телефоны: иначе «приложение не отвечает»)
 	var UI = load("res://ui.gd")
 	var ld := CanvasLayer.new(); ld.layer = 100; add_child(ld)
@@ -92,7 +94,7 @@ func _ready():
 	if screen_arg != "": menu.open(screen_arg)
 
 func _args() -> bool:
-	var a := OS.get_cmdline_user_args()
+	var a: PackedStringArray = _user_args
 	for s in a:
 		if s.begins_with("--plane="): sel.plane = s.substr(8)
 		elif s.begins_with("--from="): sel.from = s.substr(7)
@@ -195,12 +197,12 @@ func _start(to := "", drill := ""):
 	# Каждый новый рейс начинается с вида из кабины, а не с последнего внешнего ракурса.
 	world.cam_mode = 1
 	# Явный CLI-ракурс имеет приоритет над стандартной камерой кабины (для QA и снимков).
-	for ua in OS.get_cmdline_user_args():
+	for ua in _user_args:
 		if ua.begins_with("--cam="):
 			world.cam_mode = clampi(int(ua.substr(6)), 0, 7)
 	world.visible = true
 	var pid: String = Sim.g("game_hub").plane
-	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--plane="): pid = ua.substr(8)
+	for ua in _user_args: if ua.begins_with("--plane="): pid = ua.substr(8)
 	var col := Color.WHITE
 	for p in Sim.data.planes: if p.id == pid: col = Color(str(p.color))
 	world.build_plane(pid, col)
@@ -212,14 +214,14 @@ func _start(to := "", drill := ""):
 	world.set_tod(int(r.tod) if tod < 0 else tod)
 	snd_opt = bool(Sim.g("game_hub").opts.get("sound", true)); snd.on = snd_opt; snd.eng_vol = float(Sim.g("game_hub").opts.get("engVol", 0.8)) / 0.8; snd.emg_vol = float(Sim.g("game_hub").opts.get("emgVol", 0.8)) / 0.8; hud.set_pause(false); hud.set_lefty(bool(Sim.g("game_hub").opts.get("lefty", false)))
 	hud.mode = int(Sim.g("game_hub").opts.get("mode", 0))
-	var qual: int = int(Sim.g("game_hub").opts.get("quality", 1)) if not "--low" in OS.get_cmdline_user_args() else 0
-	if "--high" in OS.get_cmdline_user_args(): qual = 2
-	if "--ultra" in OS.get_cmdline_user_args(): qual = 3
+	var qual: int = int(Sim.g("game_hub").opts.get("quality", 1)) if not "--low" in _user_args else 0
+	if "--high" in _user_args: qual = 2
+	if "--ultra" in _user_args: qual = 3
 	if OS.has_feature("arm32"): qual = 0; world.set_shadows(false)
 	world.set_quality(qual)
 	world.geo.trees_on = qual >= 1
 	world.bld.procedural_on = bool(Sim.g("game_hub").opts.get("fakebld", true))
-	if not "--noboot" in OS.get_cmdline_user_args(): world.bld.fast_load(7.0)
+	if not "--noboot" in _user_args: world.bld.fast_load(7.0)
 	_apply_poi(false)
 	world.tiles.set_enabled(bool(Sim.g("game_hub").opts.get("sat", true)) and qual >= 1)
 	var lo0 := 999.0; var lo1 := -999.0; var la0 := 999.0; var la1 := -999.0
@@ -239,7 +241,7 @@ func _start(to := "", drill := ""):
 	if dbg != "": Sim.vm.eval("sim_debug(%s)" % dbg, "dbg")
 	var thr0: float = float(r.get("thr", 0.0)) if air_start else 0.0
 	hud.thr = [thr0, thr0]; hud.pads.queue_redraw()
-	if "--cabin" in OS.get_cmdline_user_args(): _cabin.call_deferred()
+	if "--cabin" in _user_args: _cabin.call_deferred()
 
 var cabin: Node
 func _cabin() -> void:
@@ -259,7 +261,7 @@ func _view(id: String) -> void:
 	if not playing: viewer = false; Sim.g("game_view_end"); menu.open("hub"); return
 	board_left = 0.0; world.inspection_mode = true; world.cam_mode = 0; hud.viewer = true; hud.set_viewer(true); world.orbit = 35.0
 	world.svc_reset(); world.svc_manual = true; world.board_tick(true, 0.0)
-	for a in OS.get_cmdline_user_args():
+	for a in _user_args:
 		if a.begins_with("--oview="):
 			var q := a.substr(8).split(","); world.orbit = float(q[0]); world.orbit_up = float(q[1]); world.orbit_d = float(q[2])
 		if a.begins_with("--lamps="):
@@ -342,7 +344,7 @@ func _atc_voice(s: Dictionary) -> void:
 		elif line.begins_with("🎧"): cur = line.substr(2).strip_edges(); copilot_line = true
 	if cur == "" or cur == last_atc: return
 	last_atc = cur
-	if not bool(Sim.g("game_hub").opts.get("atcVoice", true)) or "--auto" in OS.get_cmdline_user_args(): return
+	if not bool(Sim.g("game_hub").opts.get("atcVoice", true)) or "--auto" in _user_args: return
 	var clip := ""
 	if copilot_line:
 		if cur.begins_with("Ротейт"): clip = "res://assets/audio/copilot_rotate.wav"
@@ -378,15 +380,15 @@ var rp_speed := 1.0
 var snd_opt := true
 var taps := []   # отладка: --tap=x,y,t (касание), --drag=x,y,x2,y2,t
 
-func _process(delta: float):
+func _process(delta: float) -> void:
 	if not ready_ok: return
 	t_all += delta
-	if t_all > 6.0 and "--report" in OS.get_cmdline_user_args():
+	if t_all > 6.0 and "--report" in _user_args:
 		print(get_node("Report").copy()); get_tree().quit()
 	if shot != "" and t_all > shot_t and (playing or screen_arg != ""):
 		get_viewport().get_texture().get_image().save_png(shot)
 		get_tree().quit()
-	if "--endtest" in OS.get_cmdline_user_args() and playing and t_all > endat: _end_flight(); screen_arg = "x"
+	if "--endtest" in _user_args and playing and t_all > endat: _end_flight(); screen_arg = "x"
 	for tp in taps:
 		if t_all > float(tp[2]) and tp.size() == 3:
 			tp.append("x")
@@ -395,7 +397,7 @@ func _process(delta: float):
 	if replaying: _replay_tick(delta)
 	if not playing:
 		snd.eng = 0.0; snd.warn = false; return
-	var dt := minf(delta, 0.1)
+	var dt: float = minf(delta, 0.1)
 	var w: float = 0.0
 	if hud.paused: pass
 	elif viewer: pass
