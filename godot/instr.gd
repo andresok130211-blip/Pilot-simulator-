@@ -154,43 +154,44 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 	var center := frame.get_center()
 	var pitch_deg := clampf(rad_to_deg(float(s.get("theta", 0.0))), -30.0, 30.0)
 	var roll := float(s.get("phi", 0.0))
-	var pitch_scale := frame.size.y / 55.0
-	var horizon_offset := pitch_deg * pitch_scale
+	var horizon_offset := pitch_deg * 3.2
+	var horizon_radius := minf(frame.size.y * 0.43, frame.size.x * 0.47)
 
-	# Sky/ground horizon clipped to the rectangular display.
-	draw_rect(frame, Color(0.10, 0.31, 0.53))
+	# Классический круглый авиагоризонт: движущаяся граница неба/земли
+	# обрезается круглой маской, а не прямоугольной рамкой.
+	var horizon_circle := PackedVector2Array()
+	for i in range(64):
+		horizon_circle.append(center + Vector2(horizon_radius, 0.0).rotated(TAU * float(i) / 64.0))
+	draw_colored_polygon(horizon_circle, Color(0.10, 0.31, 0.53))
 	var ground_local := PackedVector2Array([
-		Vector2(-frame.size.x * 2.0, horizon_offset),
-		Vector2(frame.size.x * 2.0, horizon_offset),
-		Vector2(frame.size.x * 2.0, frame.size.y * 2.0),
-		Vector2(-frame.size.x * 2.0, frame.size.y * 2.0)
+		Vector2(-horizon_radius * 3.0, horizon_offset),
+		Vector2(horizon_radius * 3.0, horizon_offset),
+		Vector2(horizon_radius * 3.0, horizon_radius * 3.0),
+		Vector2(-horizon_radius * 3.0, horizon_radius * 3.0)
 	])
 	var ground_world := PackedVector2Array()
 	for point in ground_local:
 		ground_world.append(center + point.rotated(-roll))
-	var frame_poly := PackedVector2Array([
-		frame.position,
-		Vector2(frame.end.x, frame.position.y),
-		frame.end,
-		Vector2(frame.position.x, frame.end.y)
-	])
-	for polygon in Geometry2D.intersect_polygons(frame_poly, ground_world):
+	for polygon in Geometry2D.intersect_polygons(horizon_circle, ground_world):
 		draw_colored_polygon(polygon, Color(0.43, 0.29, 0.17))
-	var horizon_left := center + Vector2(-frame.size.x, horizon_offset).rotated(-roll)
-	var horizon_right := center + Vector2(frame.size.x, horizon_offset).rotated(-roll)
+	var horizon_left := center + Vector2(-horizon_radius, horizon_offset).rotated(-roll)
+	var horizon_right := center + Vector2(horizon_radius, horizon_offset).rotated(-roll)
 	draw_line(horizon_left, horizon_right, Color(0.96, 0.93, 0.82), 1.6)
 
-	# Pitch ladder and fixed aircraft reference.
+	# Лестница тангажа остаётся внутри окружности при любом крене.
 	for degrees in [-20, -10, -5, 5, 10, 20]:
-		var y := horizon_offset - float(degrees) * pitch_scale
-		var half_width := frame.size.x * (0.11 if abs(degrees) == 5 else 0.075)
+		var y := horizon_offset - float(degrees) * 3.2
+		if absf(y) >= horizon_radius: continue
+		var half_limit := sqrt(maxf(horizon_radius * horizon_radius - y * y, 0.0))
+		var half_width := minf(half_limit, 18.0 if abs(degrees) == 5 else 30.0)
 		var p1 := center + Vector2(-half_width, y).rotated(-roll)
 		var p2 := center + Vector2(half_width, y).rotated(-roll)
-		draw_line(p1, p2, Color(0.95, 0.97, 1.0, 0.9), 1.2)
-		_t(Vector2(center.x - half_width - 20.0, center.y + y - 2.0), str(abs(degrees)), 8, Color(0.9, 0.94, 1.0))
-	draw_line(center + Vector2(-19, 0), center + Vector2(-6, 0), Color(1.0, 0.82, 0.12), 2.5)
-	draw_line(center + Vector2(6, 0), center + Vector2(19, 0), Color(1.0, 0.82, 0.12), 2.5)
-	draw_line(center + Vector2(0, -4), center + Vector2(0, 4), Color(1.0, 0.82, 0.12), 2.0)
+		draw_line(p1, p2, Color(0.95, 0.97, 1.0, 0.9), 1.4)
+	# Неподвижный жёлтый символ самолёта.
+	draw_line(center + Vector2(-34, 0), center + Vector2(-10, 0), Color(1.0, 0.82, 0.12), 3.0)
+	draw_line(center + Vector2(10, 0), center + Vector2(34, 0), Color(1.0, 0.82, 0.12), 3.0)
+	draw_circle(center, 3.0, Color(1.0, 0.82, 0.12))
+	draw_arc(center, horizon_radius, 0.0, TAU, 64, Color(0.9, 0.95, 1.0), 2.0)
 
 	# Speed tape (left) and altitude tape (right).
 	# Boeing flight instruments use knots and feet; the simulator core stores SI units.
