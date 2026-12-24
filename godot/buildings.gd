@@ -78,13 +78,15 @@ func update(lon: float, lat: float, alt: float, terrain_mat: ShaderMaterial, nig
 		var ay := int(floor(lat / STEP + uy * kk * 2000.0 / my))
 		for dx in range(-1, 2):
 			for dy in range(-1, 2): want["%d_%d" % [ax + dx, ay + dy]] = true
-	# вокруг ближайших аэропортов (до 30 км) всегда есть город: придуманная застройка, без сети
+	# Дальний фоновый пояс вокруг аэропорта: ближние 3D-здания по-прежнему
+	# покрываются локальным кольцом камеры и подгрузкой по курсу.
+	# 5x5 ячеек вместо 11x11 не создаёт большую очередь застройки до финального захода.
 	for a in apts:
 		var adx := (float(a[0]) - lon) * 111320.0 * cos(deg_to_rad(lat)); var ady := (float(a[1]) - lat) * 110574.0
 		if adx * adx + ady * ady > 30000.0 * 30000.0: continue
 		var ax0 := int(floor(float(a[0]) / STEP)); var ay0 := int(floor(float(a[1]) / STEP))
-		for dx in range(-5, 6):
-			for dy in range(-5, 6):
+		for dx in range(-2, 3):
+			for dy in range(-2, 3):
 				var kp := "%d_%d" % [ax0 + dx, ay0 + dy]
 				if not want.has(kp): want[kp] = false
 	for k in want.keys():
