@@ -161,7 +161,7 @@ const REFUEL_PRICE_PER_KG = 10;
 const REFUEL_HANDLING_FEE = 750;
 const SERVICE_COSTS = { boarding: 900, baggage: 650, cat: 550, gpu: 350, jet: 700, stairs: 450, tug: 900 };
 const SERVICE_LABELS = { boarding: 'Посадка пассажиров', baggage: 'Загрузка багажа', cat: 'Кейтеринг', gpu: 'Наземное питание', jet: 'Телетрап', stairs: 'Автотрап', tug: 'Буксировщик' };
-const STARTER_SERVICES = { fuel: true, boarding: true, baggage: true, cat: true, gpu: true, jet: true, stairs: false, tug: true };
+const STARTER_SERVICES = { fuel: false, boarding: true, baggage: true, cat: true, gpu: true, jet: true, stairs: false, tug: true };
 function tankOf(id) {
   const p = PL_BY[id];
   if (!p) return 0;
