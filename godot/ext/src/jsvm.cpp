@@ -97,7 +97,7 @@ String JSVM::call_json(const String &fn, const String &json_args) {
 		JS_FreeValue(ctx, function);
 		JS_FreeValue(ctx, global);
 		for (JSValue &arg : argv) JS_FreeValue(ctx, arg);
-		return "ERR: function not found: " + fn;
+		return String("ERR: function not found: ") + fn;
 	}
 	JSValue result = JS_Call(ctx, function, JS_UNDEFINED, static_cast<int>(argc), argv.data());
 	for (JSValue &arg : argv) JS_FreeValue(ctx, arg);
