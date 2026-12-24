@@ -78,6 +78,7 @@ void fragment(){
   if (apt_n > 0) land = max(land, 1.0 - apt_k(v_ll));
   float b = texture(bio, uvm).r * 255.0;
   vec3 col;
+  float ground_roughness = 0.96;
   float dist = length(VERTEX);
   float fh = smoothstep(2500.0, 14000.0, dist);   // с расстоянием гасим мелкий шум (против муара)
   float fm = smoothstep(9000.0, 40000.0, dist);
@@ -160,9 +161,9 @@ void fragment(){
       float grain_a = fbm(v_ll * 5200.0 + vec2(23.0, 7.0));
       float grain_b = fbm(v_ll * 11800.0 + vec2(41.0, 19.0));
       float soil_patch = smoothstep(0.42, 0.68, fbm(v_ll * 680.0 + vec2(5.0, 29.0)));
-      float grain = (grain_a - 0.5) * 0.075 + (grain_b - 0.5) * 0.035;
+      float grain = (grain_a - 0.5) * 0.09 + (grain_b - 0.5) * 0.045;
       col *= 1.0 + grain * near_detail;
-      col = mix(col, col * vec3(0.88, 0.83, 0.72), soil_patch * near_detail * 0.10);
+      col = mix(col, col * vec3(0.88, 0.83, 0.72), soil_patch * near_detail * 0.12);
     }
     // Мягкое затенение крутых склонов подчёркивает настоящий рельеф.
     float ground_slope = 1.0 - clamp(v_nrm.y, 0.0, 1.0);
@@ -171,7 +172,9 @@ void fragment(){
     // После дождя земля слегка темнее и менее матовая; ВПП обрабатывается отдельно ниже.
     float soil_wet = wet * (1.0 - smoothstep(1200.0, 14000.0, dist));
     col *= 1.0 - soil_wet * 0.09;
-    ROUGHNESS = mix(0.95, 0.68, soil_wet);
+    # Roughness is carried through the city pass below; do not let the
+    # generic terrain default overwrite the wet soil response.
+    ground_roughness = mix(0.98, 0.72, soil_wet);
     // города: серая застройка, кварталы, ночью — огни
     for (int i = 0; i < 8; i++) {
       if (i >= cty_n) break;
@@ -194,7 +197,7 @@ void fragment(){
       lit = mix(lit, 0.3, fh);
       emis += vec3(1.0, 0.78, 0.45) * lit * urb * night * mix(1.0, 0.7, fm);
     }
-    ROUGHNESS = 0.95; SPECULAR = 0.05;
+    ROUGHNESS = ground_roughness; SPECULAR = 0.025;
   }
 
   // ВПП, рулёжные дорожки и перрон (рисуются прямо на земле)
@@ -255,6 +258,10 @@ void fragment(){
   if (land > 0.5) NORMAL = normalize((VIEW_MATRIX * vec4(normalize(v_nrm), 0.0)).xyz);
   col *= 1.0 - 0.38 * wet * pv;
   ALBEDO = col;
-  if (pv > 0.0) { ROUGHNESS = mix(0.95, 0.08, wet); SPECULAR = mix(0.05, 0.9, wet); }
+  if (pv > 0.0) {
+    # Damp tarmac remains slightly reflective but avoids a mirror-like mobile highlight.
+    ROUGHNESS = mix(0.92, 0.42, wet);
+    SPECULAR = mix(0.04, 0.22, wet);
+  }
   EMISSION = emis * 1.4;
 }
