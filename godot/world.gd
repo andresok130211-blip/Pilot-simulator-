@@ -1,6 +1,8 @@
 extends Node3D
 # 3D-мир: рельеф, небо, самолёт, аэродромы, камеры. Позиции берутся из состояния JS-симулятора.
 const R_E := 6371000.0
+var _user_args: PackedStringArray = []
+var _airport_data_dirty: bool = true
 var terrain: MeshInstance3D
 var mat: ShaderMaterial
 var plane: Node3D
@@ -51,6 +53,9 @@ var _proximity_clock := 0.0
 var _proximity_refresh := true
 
 func _ready():
+	# Cache command-line arguments once; reading them in per-frame world updates
+	# repeatedly allocates/returns a PackedStringArray on the CPU.
+	_user_args = OS.get_cmdline_user_args()
 	_build_env(0)
 	_build_terrain()
 	_build_clouds()
@@ -658,7 +663,7 @@ func _polish_plane(root: Node, liv := "") -> void:
 	if liv != "" and root is Node3D and root.get_parent() is Node3D: lmv = _liv_metrics(root as Node3D)
 	else: ld = []
 	liv_m = lmv
-	if OS.get_cmdline_user_args().has("--livdbg"): print("LIVDBG ", lmv, " parent ", root.get_parent().name)
+	if _user_args.has("--livdbg"): print("LIVDBG ", lmv, " parent ", root.get_parent().name)
 	# металлический лак обшивки, блестящее остекление
 	var stk: Array = [root]
 	while not stk.is_empty():
@@ -798,7 +803,7 @@ func build_plane(pid: String, color: Color):
 	plane.add_child(inst)
 	if pid == "a3st": _beluga_prepare(inst)
 	var liv := liv_get(pid)
-	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--liv="): liv = ua.substr(6)
+	for ua in _user_args: if ua.begins_with("--liv="): liv = ua.substr(6)
 	_polish_plane(inst, liv)
 	if liv != "": _liv_text(plane, liv_m, liv)
 	# уровень земли: низ самой нижней детали модели (двигатели) минус дорожный просвет
@@ -816,7 +821,7 @@ func build_plane(pid: String, color: Color):
 	_build_gear(L)
 	_build_surfaces(inst, L)
 	_build_airframe_details(inst, L)
-	if OS.get_cmdline_user_args().has("--surfdbg"): _surf_dbg()
+	if _user_args.has("--surfdbg"): _surf_dbg()
 	_build_lights(L)
 	_lights_ready()
 	_build_boarding(L)
@@ -1365,7 +1370,7 @@ func _fx2_tick(s: Dictionary, thr: Array) -> void:
 	for h in hazes: (h as MeshInstance3D).visible = ultra_on and tmax > 0.4 and _eng_on(s)
 
 func _plumes_tick(thr0: Array) -> void:
-	var thr: Array = [0.9, 0.9] if "--thr" in OS.get_cmdline_user_args() else thr0
+	var thr: Array = [0.9, 0.9] if "--thr" in _user_args else thr0
 	for i in range(plumes.size()):
 		var mi: MeshInstance3D = plumes[i]
 		var k := float(thr[mini(i, thr.size() - 1)]) if thr.size() > 0 else 0.0
@@ -2333,6 +2338,7 @@ func set_airports(aps: Array, route_brg: float):
 	for a in airports: a.node.queue_free()
 	light_mats.clear(); pools.clear()
 	airports.clear(); traffic.clear(); airport_ops.clear(); movers.clear(); _ai_clock = 0.0; _movers_last_time = -1.0; brg = route_brg
+	_airport_data_dirty = true
 	var seen_airport_ids: Dictionary = {}
 	for a in aps:
 		var airport_id := str(a.get("id", ""))
@@ -2997,7 +3003,7 @@ func _weather_fx(s: Dictionary) -> void:
 	fl = maxf(fl, clampf(float(fxd.get("flash", 0.0)), 0.0, 1.0))
 	env.ambient_light_energy = base_amb + fl * 2.2
 
-	var snowing := ("--snow" in OS.get_cmdline_user_args()) or (bool(wx.get("snow", false)) and rain > 0.08 and float(wx.get("temp", 14.0)) <= 0.0)
+	var snowing := ("--snow" in _user_args) or (bool(wx.get("snow", false)) and rain > 0.08 and float(wx.get("temp", 14.0)) <= 0.0)
 	var snow_cover := 0.30 if snowing else (0.06 if current_season == 2 else 0.0)
 	var ground_wetness := clampf(rain * 1.5, 0.0, 1.0)
 	if absf(ground_wetness - _last_ground_wetness) > 0.002 or absf(snow_cover - _last_weather_snow) > 0.001:
@@ -3022,7 +3028,7 @@ var tcas_ac: Node3D
 # встречный борт (событие TCAS): летит навстречу по курсу на заданной дистанции/превышении
 func _tcas_tick(s: Dictionary) -> void:
 	var t: Variant = s.get("tcas", null)
-	if t == null and "--tcas" in OS.get_cmdline_user_args(): t = {"d": 450.0, "dh": 25.0}
+	if t == null and "--tcas" in _user_args: t = {"d": 450.0, "dh": 25.0}
 	if t == null:
 		if tcas_ac: tcas_ac.visible = false
 		return
@@ -3078,7 +3084,7 @@ func _fighters_tick(s: Dictionary, delta: float) -> void:
 	var a := float((ic as Dictionary).get("a", 0.0)); var lv := float((ic as Dictionary).get("lv", -1.0))
 	var k := clampf(a / 9.0, 0.0, 1.0); var tt := Time.get_ticks_msec() / 1000.0
 	var sp := clampf(board_L / 37.0, 1.0, 1.8)
-	if OS.get_cmdline_user_args().has("--fjtest"): sp = 0.55   # тест: истребители ближе к камере
+	if _user_args.has("--fjtest"): sp = 0.55   # тест: истребители ближе к камере
 	for i in range(2):
 		var sd := -1.0 if i == 0 else 1.0
 		var fn: Node3D = fighters[i]
@@ -3138,7 +3144,7 @@ func _dmg_tick(s: Dictionary) -> void:
 	var fxd: Dictionary = s.get("fx", {})
 	var g1 := float(fxd.get("g1", 0.0)); var tire := float(fxd.get("tire", 0.0)); var slide := float(fxd.get("slide", 0.0))
 	var on_g := bool(s.get("onGround", false)); var v := float(s.get("v", 0.0))
-	if OS.get_cmdline_user_args().has("--dmgtest"): g1 = -1.0; tire = 1.6; slide = 0.5; on_g = true; v = 20.0   # тест: показать повреждения шасси
+	if _user_args.has("--dmgtest"): g1 = -1.0; tire = 1.6; slide = 0.5; on_g = true; v = 20.0   # тест: показать повреждения шасси
 	for i in range(2):
 		var sd := -1.0 if i == 0 else 1.0
 		var leg := legs[1 + i] as Node3D
@@ -3321,10 +3327,11 @@ func update_state(s: Dictionary, delta: float):
 		if float(s.h) < 400.0: rf = bld.roof_at(lon, lat)
 		Sim.g("sim_terrain", JSON.stringify({"t": tt, "b": (tt[0] + rf) if rf > 0.0 else 0.0}))
 	bld.cities = cities
-	var akey := ""
-	for a in airports: akey += "%s:%s;" % [a.id, a.hd]
-	if bld.apts_key != akey:
-		bld.apts_key = akey; bld.reset_cells()
+	# Airport layout changes only when set_airports() runs. Avoid rebuilding
+	# the same string key and scanning every airport on every rendered frame.
+	if _airport_data_dirty:
+		_airport_data_dirty = false
+		bld.reset_cells()
 		bld.apts = []
 		for a in airports:
 			if str(a.id) == "XIA": bld.apts.append([a.lon, a.lat, float(a.hd), float(a.len), -420.0, 1750.0])
@@ -3356,7 +3363,7 @@ func update_state(s: Dictionary, delta: float):
 	plane.visible = cam_mode != 1
 	_tcas_tick(s)
 	var gp: float = clampf(float(s.get("gear", 1.0)), 0.0, 1.0)
-	for ua in OS.get_cmdline_user_args():
+	for ua in _user_args:
 		if ua.begins_with("--gp="): gp = float(ua.substr(5))
 	_surf_tick(s, delta)
 	if gear:
@@ -3404,9 +3411,9 @@ func _bo() -> float:
 func _camera(s: Dictionary, hdg: float, alt: float):
 	# Keep the world viewport attached to the camera whose transform is updated below.
 	if not cam.current: cam.make_current()
-	if OS.get_cmdline_user_args().has("--sky"):
+	if _user_args.has("--sky"):
 		cam.position = Vector3(0, 1700, 0); cam.look_at(Vector3(0, 1750, -6000), Vector3.UP); cam.far = 60000; cam.fov = 70.0; return
-	for ua in OS.get_cmdline_user_args():
+	for ua in _user_args:
 		if ua.begins_with("--aviewA="):   # то же, но в системе первого аэродрома (x вдоль полосы, z вправо)
 			var aa := ua.substr(9).split(",")
 			var nd: Node3D = airports[0].node
@@ -3414,7 +3421,7 @@ func _camera(s: Dictionary, hdg: float, alt: float):
 		if ua.begins_with("--aview="):   # отладка: камера в точке относительно самолёта (x,y,z, куда смотреть x,y,z) в системе самолёта
 			var av := ua.substr(8).split(",")
 			cam.position = plane.to_global(Vector3(float(av[0]), float(av[1]), float(av[2]))); cam.look_at(plane.to_global(Vector3(float(av[3]), float(av[4]), float(av[5]))), Vector3.UP); cam.far = 8000; return
-	if OS.get_cmdline_user_args().has("--top"):
+	if _user_args.has("--top"):
 		var pt: Vector3 = plane.global_position
 		cam.position = pt + Vector3(0, 90, 0.1); cam.look_at(pt, Vector3.UP); cam.far = 6000; return
 	if cam_mode != 1: cam.fov = 62.0
