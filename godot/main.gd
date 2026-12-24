@@ -428,7 +428,7 @@ func _process(delta: float):
 		if prof_t >= 5.0: prof_t = 0.0; prof.append(float(s.get("alt", 0.0)))
 	if s.get("done", false) and world.cam_mode == 0: world.orbit += delta * 16.0
 	if world.svc_manual: world.svc_tick(delta)
-	else: world.board_tick(board_left > 0.0 and world.cam_mode != 1, world.BOARD_T - board_left)
+	else: world.board_tick(board_left > 0.0, world.BOARD_T - board_left)
 	hud.boarding(board_left)
 	if s.get("done", false):
 		end_t += delta
