@@ -34,6 +34,8 @@ func _ready() -> void:
 		layer.add_child(label)
 	if benchmark_exit:
 		output = FileAccess.open("user://perf_metrics.csv", FileAccess.WRITE)
+	if not benchmark_exit and label == null:
+		set_process(false)
 		if output:
 			output.store_line("elapsed_s,fps,process_ms,physics_process_ms,nodes,physics_3d_active")
 			output.flush()
