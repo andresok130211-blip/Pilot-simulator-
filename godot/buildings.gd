@@ -126,7 +126,7 @@ func _process(dt: float) -> void:
 	if not procedural_q.is_empty():
 		var pending_cell: Array = procedural_q.pop_front()
 		var pending_key: String = str(pending_cell[0])
-		if cells.has(pending_key) and not bool(cells[pending_key].get("net", false)) and cells[pending_key].node == null:
+		if cells.has(pending_key) and not bool(cells[pending_key].get("real", false)) and cells[pending_key].node == null:
 			var generated: Array = _procedural(pending_key)
 			if not generated.is_empty(): _queue(pending_key, generated, false)
 	var build_started := Time.get_ticks_usec()
