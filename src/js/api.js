@@ -56,6 +56,15 @@ export function sim_ctl(o) {
   for (const k in o) c[k] = o[k];
   if (o.thr != null && !o.split) { c.t1 = c.t2 = o.thr; c.split = false; }
 }
+export function sim_bot_runway(o) {
+  if (!F) return false;
+  F.externalRunway = Object.assign({
+    depBusy: false, depLanding: false, depTakeoff: false,
+    arrBusy: false, arrLanding: false, arrTakeoff: false,
+    depCount: 0, arrCount: 0
+  }, o || {});
+  return true;
+}
 export function sim_act(a) {
   if (!F || F.done) return;
   const f = F, c = f.c;
@@ -109,7 +118,8 @@ export function sim_state() {
     push: f.push && !f.push.done ? 1 : 0, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
     onGround: f.onGround, air: f.airborneOnce, fuel: f.fuel, mass: f.mass, vr: f.vr, v1: f.v1, v2: f.v2,
     c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, atOn: c.atOn, apAlt: c.apAlt, hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
-    warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text), hint: f.assist.hints && !f.done ? f.hint() : '',
+    warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text),
+    radioMsgs: f.msgs.slice(-6).map(m => ({ t: m.t, text: m.text })), hint: f.assist.hints && !f.done ? f.hint() : '',
     tut: { cold: !!f.cold, clr: !!f.clrTo, lined: !!f.lined, gate: !!(f.gate && f.gate.done), td: !!f.td, tx: !!f.taxiOps, hold: !!f.hold, vec: !!f.vecLeg, tod: Math.round(f.todDist ? f.todDist() : 0) },
     fx: { turb: f.fx.turb || 0, flash: f.fx.flash || 0, g1: f.fx.gearOne || 0, tire: f.fx.tire || 0, slide: f.fx.slide || 0, icp: f.fx.icp ? { a: f.fx.icp.a, lv: f.fx.icp.lv, hj: f.fx.icp.hj || 0 } : null },
     ev: ev ? { title: ev.title, steps: ev.steps.map(s => ({ t: s.t, done: !!s.done })) } : null, evBtns: f.evBtns().map(b => ({ k: b.k, t: b.t })),
