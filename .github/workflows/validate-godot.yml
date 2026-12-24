@@ -267,6 +267,15 @@ jobs:
       - name: Smoke-test Boeing 787 cockpit resource
         run: ./godot-bin --headless --path godot --script res://tests/b787_cockpit_smoke.gd
 
+      - name: Run 38-second Godot 4.3 CPU baseline flight benchmark
+        run: |
+          set -o pipefail
+          timeout 90s xvfb-run -a ./godot-bin --path godot -- --auto --noboot --endtest --endat=22 --perf-exit 2>&1 | tee godot-perf-baseline.log
+          grep "PERF_SUMMARY" godot-perf-baseline.log
+          PERF_FILE="$(find "$HOME/.local/share/godot/app_userdata" -name perf_metrics.csv -print -quit)"
+          if [ -z "$PERF_FILE" ]; then echo "Performance CSV was not produced"; exit 1; fi
+          cp "$PERF_FILE" godot-perf-baseline.csv
+
       - name: Render visual smoke suite (23 screenshots)
         run: |
           mkdir -p "$GITHUB_WORKSPACE/qa-visual"
