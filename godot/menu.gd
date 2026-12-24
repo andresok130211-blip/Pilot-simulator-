@@ -269,12 +269,13 @@ func _hub():
 		var us := StyleBoxFlat.new(); us.bg_color = Color(0.1, 0.55, 0.25); us.set_corner_radius_all(14); ub.add_theme_stylebox_override("normal", us)
 		_at(ub, Vector2(640, 214), Vector2(vs.x - 680, 56))
 	# плитки
-	var items := [["✈", "Выбор самолёта", "hangar"], ["➤", "Маршруты", "select"], ["✎", "Обучение", "school"], ["◷", "История полётов", "hist"], ["✉", "Отзывы", "feedback"], ["♥", "Авторы", "credits"], ["•••", "Ещё", "more"]]
-	var gap := 10.0; var tw := (vs.x - 48.0 - gap * 6.0) / 7.0
+	var items := [["✈", "Выбор самолёта", "hangar"], ["➤", "Маршруты", "select"], ["⛽", "Обслуживание", "services"], ["✎", "Обучение", "school"], ["◷", "История полётов", "hist"], ["✉", "Отзывы", "feedback"], ["♥", "Авторы", "credits"], ["•••", "Ещё", "more"]]
+	var gap := 10.0; var tw := (vs.x - 48.0 - gap * 7.0) / 8.0
 	for i in range(items.size()):
 		var it: Array = items[i]; var sc_to: String = it[2]
 		var t := _tile(str(it[0]), str(it[1]), func():
 			if sc_to == "hist": rec_mode = sc_to; scr = "records"
+			elif sc_to == "services": services_back = "hub"; service_notice = ""; scr = "services"
 			else: scr = sc_to
 			_render())
 		_at(t, Vector2(24.0 + i * (tw + gap), vs.y - 150.0), Vector2(tw, 106))
