@@ -118,7 +118,7 @@ func _theme() -> Theme:
 
 func _btn(text: String, cb: Callable, fs := 24) -> Button:
 	var b := Button.new(); b.text = _tr(text); b.add_theme_font_size_override("font_size", fs); b.custom_minimum_size = Vector2(0, 58)
-	b.mouse_filter = Control.MOUSE_FILTER_PASS; b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS; b.pressed.connect(cb); return b
+	b.mouse_filter = Control.MOUSE_FILTER_PASS; b.pressed.connect(cb); return b
 
 func _lbl(text: String, fs := 22, col := Color(0.88, 0.93, 1.0)) -> Label:
 	var l := Label.new(); l.text = _tr(text); l.add_theme_font_size_override("font_size", fs); l.add_theme_color_override("font_color", col)
@@ -182,7 +182,7 @@ func _topbar(h) -> void:
 	root.add_child(pn); pn.position = Vector2(vs.x - 430, 20); pn.size = Vector2(340, 56)
 
 func _tile(glyph: String, text: String, cb: Callable, gfs := 38, lfs := 19) -> Button:
-	var b := Button.new(); b.text = ""; b.mouse_filter = Control.MOUSE_FILTER_PASS; b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS; b.pressed.connect(cb)
+	var b := Button.new(); b.text = ""; b.mouse_filter = Control.MOUSE_FILTER_PASS; b.pressed.connect(cb)
 	var st := UI.glass(Color(0.06, 0.12, 0.24, 0.72), 18); b.add_theme_stylebox_override("normal", st); b.add_theme_stylebox_override("hover", st); b.add_theme_stylebox_override("pressed", UI.glass(Color(0.2, 0.4, 0.75, 0.85), 18))
 	var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(v)
 	var g := Label.new(); g.text = glyph; g.add_theme_font_size_override("font_size", gfs); g.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; g.add_theme_color_override("font_color", Color(0.85, 0.93, 1.0)); g.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(g)
@@ -190,7 +190,7 @@ func _tile(glyph: String, text: String, cb: Callable, gfs := 38, lfs := 19) -> B
 	return b
 
 func _gold_btn(text: String, cb: Callable, fs := 32) -> Button:
-	var b := Button.new(); b.text = text; b.add_theme_font_size_override("font_size", fs); b.mouse_filter = Control.MOUSE_FILTER_PASS; b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS; b.pressed.connect(cb)
+	var b := Button.new(); b.text = text; b.add_theme_font_size_override("font_size", fs); b.mouse_filter = Control.MOUSE_FILTER_PASS; b.pressed.connect(cb)
 	var g := UI.gold(); for n in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(n, g)
 	b.add_theme_color_override("font_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_pressed_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_disabled_color", Color(0.1, 0.07, 0.0, 0.6))
 	return b
@@ -591,7 +591,6 @@ func _pre():
 		b.add_child(_lbl("ВНИМАНИЕ: топлива может не хватить до аэродрома назначения. Самолёт не будет автоматически дозаправлен.", 18, Color(1, 0.55, 0.35)))
 	b.add_child(_btn("ЗАПРАВКА И НАЗЕМНЫЕ СЛУЖБЫ", func(): services_back = "pre"; service_notice = ""; scr = "services"; _render(), 20))
 	_chips(b, "Центровка:", ["багаж вперёд %d%%" % int(float(pre.cgs[0]) * 100), "авто %d%%" % int(float(pre.cgs[1]) * 100), "багаж назад %d%%" % int(float(pre.cgs[2]) * 100)], "c")
-	var li = pre.loads[fi][ci]
 	b.add_child(_lbl("Взлётная масса %.1f т из %.1f т%s.   V1 / VR / V2: %d / %d / %d км/ч" % [float(li.mass) / 1000.0, float(pre.mtow) / 1000.0, "  ПЕРЕГРУЗ — уменьшите топливо" if li.over else "", int(li.v1), int(li.vr), int(li.v2)], 19, Color(1, 0.5, 0.4) if li.over else Color(0.88, 0.93, 1)))
 	if pre.flexOk:
 		var cb := CheckBox.new(); cb.text = "FLEX — пониженная тяга (−14%, меньше износ)"; cb.button_pressed = pf_i.flex; cb.add_theme_font_size_override("font_size", 20)
@@ -1049,6 +1048,7 @@ func _tap_fast(p: Vector2) -> bool:
 		if b is OptionButton: (b as OptionButton).show_popup()
 		elif b.toggle_mode: b.button_pressed = not b.button_pressed
 		else: b.pressed.emit()
+		get_viewport().set_input_as_handled()
 		return true
 	return false
 
