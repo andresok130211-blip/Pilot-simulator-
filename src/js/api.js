@@ -152,13 +152,52 @@ export function sim_debug(o) {
 // ======================= карьера (то же, что в main.js, без DOM) =======================
 const RANKS = [['Курсант', 0], ['Второй пилот', 500], ['Пилот', 1500], ['Командир', 3500], ['Капитан-инструктор', 7000], ['Легенда авиации', 15000]];
 function rankOf(xp) { let i = 0; for (let k = 0; k < RANKS.length; k++) if (xp >= RANKS[k][1]) i = k; const nx = RANKS[i + 1]; return { name: RANKS[i][0], i, next: nx ? nx[0] : null, from: RANKS[i][1], to: nx ? nx[1] : RANKS[i][1], pct: nx ? (xp - RANKS[i][1]) / (nx[1] - RANKS[i][1]) : 1 }; }
-const save = { money: 0, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
+const save = { money: 0, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fuel: {}, nextServices: {}, servicesIntroDone: false, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
 let contractCur = null, lastResult = null, applied = false;
 const wearOf = id => Math.round(save.wear[id] || 0);
 const fleetIds = () => [...save.owned, ...Object.keys(save.lease).filter(k => save.lease[k] > 0 && !save.owned.includes(k))];
+
+const REFUEL_PRICE_PER_KG = 10;
+const REFUEL_HANDLING_FEE = 750;
+const SERVICE_COSTS = { boarding: 900, baggage: 650, cat: 550, gpu: 350, jet: 700, stairs: 450, tug: 900 };
+const SERVICE_LABELS = { boarding: 'Посадка пассажиров', baggage: 'Загрузка багажа', cat: 'Кейтеринг', gpu: 'Наземное питание', jet: 'Телетрап', stairs: 'Автотрап', tug: 'Буксировщик' };
+const STARTER_SERVICES = { boarding: true, baggage: true, cat: true, gpu: true, jet: true, stairs: false, tug: true };
+function tankOf(id) {
+  const p = PL_BY[id];
+  if (!p) return 0;
+  if (!save.fuel || typeof save.fuel !== 'object') save.fuel = {};
+  // Миграция старых сохранений: первый запуск с новой системой начинается с полного бака.
+  if (save.fuel[id] == null || !Number.isFinite(+save.fuel[id])) save.fuel[id] = p.fuelCap;
+  save.fuel[id] = Math.max(0, Math.min(p.fuelCap, Math.round(+save.fuel[id])));
+  return save.fuel[id];
+}
+function pendingServicesOf(id) {
+  if (!save.nextServices || typeof save.nextServices !== 'object') save.nextServices = {};
+  if (!save.nextServices[id] || typeof save.nextServices[id] !== 'object') save.nextServices[id] = {};
+  return save.nextServices[id];
+}
+function serviceSnapshot(id) {
+  const p = PL_BY[id], current = tankOf(id), pending = pendingServicesOf(id);
+  const halfTarget = Math.round(p.fuelCap * 0.5), fullTarget = p.fuelCap;
+  const priceFor = target => {
+    const amount = Math.max(0, target - current);
+    return amount > 0 ? Math.round(amount * REFUEL_PRICE_PER_KG) + REFUEL_HANDLING_FEE : 0;
+  };
+  return {
+    plane: id, fuel: current, capacity: p.fuelCap, fuelPercent: Math.round(current / p.fuelCap * 100),
+    money: save.money, wear: wearOf(id), maintCost: Math.round(p.value * 0.00012 * wearOf(id)),
+    halfTarget, fullTarget, halfCost: priceFor(halfTarget), fullCost: priceFor(fullTarget),
+    pending: Object.assign({}, pending), costs: Object.assign({}, SERVICE_COSTS), labels: Object.assign({}, SERVICE_LABELS),
+    firstFree: !save.servicesIntroDone
+  };
+}
 const etaMin = km => Math.round(km / 760 * 60 + 22);
 export function game_load(json) {
   try { Object.assign(save, JSON.parse(json || '{}')); } catch (e) { }
+  save.fuel = save.fuel && typeof save.fuel === 'object' ? save.fuel : {};
+  save.nextServices = save.nextServices && typeof save.nextServices === 'object' ? save.nextServices : {};
+  save.servicesIntroDone = !!save.servicesIntroDone;
+  for (const id of fleetIds()) tankOf(id);
   save.stat = Object.assign({ maxKm: 0, streak: 0, best: 0, min: 0 }, save.stat || {});
   save.story = Object.assign({ done: {}, final: null }, save.story || {}); if (!save.story.done) save.story.done = {};
   if (!AP_BY[save.loc]) save.loc = 'SVO';
@@ -170,6 +209,7 @@ export function game_hub() {
   const ap = AP_BY[save.loc], p = PL_BY[save.plane];
   return { money: save.money, moneyText: fmtRub(save.money), loc: ap.id, city: ap.city, locName: ap.name, plane: p.id, planeName: p.name, short: p.short, flights: save.flights, landings: save.landings, pax: save.pax,
     bestSink: save.bestSink, rank: rankOf(save.xp), xp: save.xp, fatigue: Math.round(save.fatigue || 0), rep: Math.round(save.rep), crews: save.crews || 0, copilot: !!save.copilot, fuelMul: save.fuelMul || 1,
+    fuel: tankOf(p.id), fuelCap: p.fuelCap, fuelPercent: Math.round(tankOf(p.id) / p.fuelCap * 100),
     opts: { assistAuto: save.assistAuto, assistCfg: save.assistCfg, taxiOps: save.taxiOps, hints: save.hints, sat: save.sat !== false, sound: save.sound !== false, mode: save.mode || 0, quality: save.quality == null ? 1 : save.quality, driftIdx: save.driftIdx == null ? 1 : save.driftIdx, trackHold: save.trackHold !== false, lefty: !!save.lefty, fakebld: save.fakebld !== false, poi: save.poi || "", emerg: save.emerg, wxLvl: save.wxLvl, tod: save.tod, season: save.season, engVol: save.engVol == null ? 0.8 : save.engVol, atcVol: save.atcVol == null ? 0.8 : save.atcVol, emgVol: save.emgVol == null ? 0.8 : save.emgVol, routePlan: save.routePlan || [], assistTaxi: save.assistTaxi !== false },
     stat: save.stat, journal: (save.journal || []).slice(0, 40), top: (save.top || []).slice(0, 10), fleet: fleetIds().map(id => ({ id, short: PL_BY[id].short, name: PL_BY[id].name })) };
 }
@@ -217,14 +257,49 @@ export function game_preflight(to) {
   const w = wearOf(p.id), n = w >= 85 ? 2 : (w >= 60 && Math.random() < 0.6) || (w >= 40 && Math.random() < 0.25) ? 1 : 0, defects = [];
   while (defects.length < n) { const d = DEFECTS[Math.floor(Math.random() * DEFECTS.length)]; if (!defects.includes(d)) defects.push(d); }
   pend = { to, wx, defects, c };
-  const base = Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230)), fuels = [base, base + p.burnHr * 0.5, base + p.burnHr].map(v => Math.min(p.fuelCap, Math.round(v)));
+  const tank = tankOf(p.id);
+  const required = Math.min(p.fuelCap, Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230) + p.burnHr * 0.25));
+  const fuels = [tank, tank, tank];
   const cgAuto = 0.22 + ((c.km * 7) % 7) / 100, wc = windComp(wx, brg);
   return { metarDep: wx.level ? metarText(from, wx, 'dep') : '', metarDst: wx.level ? metarText(AP_BY[to], wx, 'dst') : '', head: Math.round(wc.head), cross: Math.round(Math.abs(wc.cross)), vis: Math.min(wx.vis, wx.visD || wx.vis),
     icao: [ICAO[from.id] || '', ICAO[to] || ''],
-    fuels, cgs: [0.19, cgAuto, 0.31], flexOk: from.rwy >= p.minRwy * 1.6 && from.elev < 1200, wear: Math.round(w), mtow: p.mtow, defects: defects.map(d => d.t), mtCost: Math.round(p.value * 0.00012 * w),
+    fuels, fuelCurrent: tank, fuelCap: p.fuelCap, fuelRequired: required, fuelEnough: tank >= required,
+    cgs: [0.19, cgAuto, 0.31], flexOk: from.rwy >= p.minRwy * 1.6 && from.elev < 1200, wear: Math.round(w), mtow: p.mtow, defects: defects.map(d => d.t), mtCost: Math.round(p.value * 0.00012 * w),
     loads: fuels.map(f => [0.19, cgAuto, 0.31].map(g => { const li = loadInfo(p, c, f, g); return { mass: li.mass, over: li.over, v1: Math.round(li.v1), vr: Math.round(li.vr), v2: Math.round(li.v2) }; })) };
 }
 export function game_maint() { const p = PL_BY[save.plane], cst = Math.round(p.value * 0.00012 * wearOf(p.id)); if (save.money < cst) return false; save.money -= cst; save.wear[p.id] = Math.max(0, (save.wear[p.id] || 0) - 30); if (pend) pend.defects = []; return true; }
+
+// Экран наземного обслуживания: заказы применяются к следующему обычному рейсу.
+export function game_service_info() { return serviceSnapshot(save.plane); }
+export function game_service(action) {
+  const id = save.plane, p = PL_BY[id], pending = pendingServicesOf(id);
+  action = String(action || '');
+  if (action === 'fuel_half' || action === 'fuel_full') {
+    const target = action === 'fuel_half' ? Math.round(p.fuelCap * 0.5) : p.fuelCap;
+    const amount = Math.max(0, target - tankOf(id));
+    if (amount <= 0) return { ok: false, message: 'В баке уже достаточно топлива.', ...serviceSnapshot(id) };
+    const cost = Math.round(amount * REFUEL_PRICE_PER_KG) + REFUEL_HANDLING_FEE;
+    if (save.money < cost) return { ok: false, message: 'Недостаточно денег для заправки.', ...serviceSnapshot(id) };
+    save.money -= cost; save.fuel[id] = target;
+    return { ok: true, message: 'Заправка выполнена: +' + amount.toLocaleString('ru-RU') + ' кг.', cost, ...serviceSnapshot(id) };
+  }
+  if (action === 'maintenance') {
+    const cost = Math.round(p.value * 0.00012 * wearOf(id));
+    if (wearOf(id) <= 0) return { ok: false, message: 'Техническое обслуживание сейчас не требуется.', ...serviceSnapshot(id) };
+    if (save.money < cost) return { ok: false, message: 'Недостаточно денег для технического обслуживания.', ...serviceSnapshot(id) };
+    save.money -= cost; save.wear[id] = Math.max(0, wearOf(id) - 30);
+    if (pend) pend.defects = [];
+    return { ok: true, message: 'ТО выполнено: износ снижен на 30%.', cost, ...serviceSnapshot(id) };
+  }
+  if (!Object.prototype.hasOwnProperty.call(SERVICE_COSTS, action)) return { ok: false, message: 'Неизвестная услуга.', ...serviceSnapshot(id) };
+  if (pending[action]) return { ok: false, message: 'Эта услуга уже заказана на следующий рейс.', ...serviceSnapshot(id) };
+  if (action === 'jet' && pending.stairs || action === 'stairs' && pending.jet)
+    return { ok: false, message: 'Выберите либо телетрап, либо автотрап.', ...serviceSnapshot(id) };
+  const cost = SERVICE_COSTS[action];
+  if (save.money < cost) return { ok: false, message: 'Недостаточно денег для услуги «' + SERVICE_LABELS[action] + '».', ...serviceSnapshot(id) };
+  save.money -= cost; pending[action] = true;
+  return { ok: true, message: 'Заказано: ' + SERVICE_LABELS[action] + '.', cost, ...serviceSnapshot(id) };
+}
 export function game_tut() { return { done: !!save.school.t1 }; }
 export function game_lessons() { return LESSONS.map(l => ({ id: l.id, title: l.title, desc: l.desc, done: !!save.school[l.id] })); }
 export function game_daily_info() { const k = dailyInfo(); return { key: k.key, best: save.daily[k.key] == null ? null : save.daily[k.key], days: Object.keys(save.daily).sort().reverse().slice(0, 7).map(d => [d, save.daily[d]]) }; }
@@ -265,7 +340,16 @@ export function game_begin(to, drill, kind, id, pf) {
   } else {
     c = game_contracts_raw().find(x => x.to === to); if (!c) return null;
     wx = pend && pend.to === to ? pend.wx : makeWeather(Math.random, save.wxLvl, brgTo(c), save.season);
-    if (pf) o = { fuel: pf.fuel, cg: pf.cg, flex: !!pf.flex, extraEv: (pend ? pend.defects : []).map(d => d.ev) };
+    if (pf) o = { cg: pf.cg, flex: !!pf.flex, extraEv: (pend ? pend.defects : []).map(d => d.ev) };
+    // Обычный рейс использует реальный остаток топлива, а не расчётный полный бак.
+    o.fuel = tankOf(p.id);
+    const pending = pendingServicesOf(p.id);
+    const firstDeparture = !save.servicesIntroDone;
+    o.services = firstDeparture
+      ? Object.assign({}, STARTER_SERVICES)
+      : Object.assign({}, pending);
+    if (firstDeparture) save.servicesIntroDone = true;
+    save.nextServices[p.id] = {};
     pend = null;
   }
   const to2o = AP_BY[c.to], rf = (!drill && kind !== 'lesson' && kind !== 'daily') ? realFlight(from, to2o, wx.dir) : null;
@@ -276,6 +360,15 @@ export function game_begin(to, drill, kind, id, pf) {
   F = new Flight({ rudUse: true, rnd: o.rnd || Math.random, wx, plane: p, from: from2, to: to2, bearing: brg, distM: rf ? rf.distM : c.km * 1000, hd0: rf ? rf.hd0 : null, hd1: rf ? rf.hd1 : null, pax: c.pax, fuelKg: o.fuel != null ? o.fuel : Math.min(p.fuelCap, c.fuel + ((save.emerg || drill) ? p.burnHr * 0.25 : 0)),
     driftK: [1, 0.5, 0.15, 0][save.driftIdx == null ? 1 : save.driftIdx], trackHold: save.trackHold !== false, cold: !drill && !lessonCur && !o.air, flex: !!o.flex, cg: o.cg || 0.25, extraEv: o.extraEv, emerg, taxi: drill ? false : true, drill: !!drill, force: drill ? [drill] : undefined,
     copilot: save.copilot, fatigue: storyCur ? 0 : (save.fatigue || 0), assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tod, recAlt: recommendedCruise(c.km) });
+  const flightServices = o.services || Object.assign({}, STARTER_SERVICES);
+  F.serviceOrdersApplied = !drill && !lessonCur && !storyCur && kind !== 'daily' && !tut;
+  F.boardServices = Object.assign({}, flightServices);
+  if (F.serviceOrdersApplied) {
+    if (!flightServices.boarding) { F.pax = 0; F.payload = 0; c = Object.assign({}, c, { pax: 0, revenue: 0 }); contractCur = c; }
+    else if (!flightServices.baggage) F.payload = F.pax * 75;
+    F.updateMass();
+    if (!flightServices.cat) F.comfort = Math.min(F.comfort, 72);
+  }
   if (F.cold) { F.gate.done = true; F.gate.board = F.gate.fuel = F.gate.bags = 1; }
   if (lessonCur) { F.assist.auto = lessonCur.auto; F.assist.config = lessonCur.config; }
   if (storyCur && storyCur.id === FINAL_ID && !save.story.final) F.scamOn = true;
@@ -290,7 +383,9 @@ export function game_begin(to, drill, kind, id, pf) {
   const g = F.world.geo, q = { lat: 0, lon: 0 };
   const aps = F.world.map((w, i) => { g.ll(w.wx, w.wz, q);
     return { id: w.id, lat: q.lat, lon: q.lon, len: w.len, hd: w.hd, elev: i < 2 || !w.gen ? w.ap.elev : Math.round(F.world.ref(w.wx)), gen: !!w.gen, name: w.ap.name || w.ap.city }; });
-  return { km: c.km, pax: c.pax, fuel: Math.round(F.fuel), brg, from: from.id, to: to2.id, aps, tod, air: !!(storyCur && storyCur.o.air), thr: storyCur && storyCur.o.air ? storyCur.o.air.thr : 0 };
+  return { km: c.km, pax: F.pax, fuel: Math.round(F.fuel), brg, from: from.id, to: to2.id, aps, tod,
+    services: Object.assign({}, F.boardServices || STARTER_SERVICES),
+    air: !!(storyCur && storyCur.o.air), thr: storyCur && storyCur.o.air ? storyCur.o.air.thr : 0 };
 }
 function game_contracts_raw() {
   const ap = AP_BY[save.loc], p = PL_BY[save.plane];
@@ -307,6 +402,12 @@ export function game_finish() {
   let storyOut = null;
   if (story) storyOut = storyResult(story, r, f);
   if (!drill && !story) {
+    if (save.fuel && f.serviceOrdersApplied) {
+      save.fuel[f.p.id] = Math.max(0, Math.min(f.p.fuelCap, Math.round(f.fuel)));
+      // Топливо оплачено при заправке на стоянке — не списываем стоимость расхода второй раз.
+      r.net += r.fuelCost;
+      r.fuelCost = 0;
+    }
     save.money = Math.max(0, save.money + r.net);
     if (r.kind !== 'abort') save.flights++;
     if (r.kind === 'ok' || r.kind === 'overrun') save.loc = f.locAfter;
