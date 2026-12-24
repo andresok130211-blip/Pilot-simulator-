@@ -1117,3 +1117,5 @@ func _save_file_dialog(exporting: bool) -> void:
 	)
 	dialog.canceled.connect(func(): dialog.queue_free())
 	dialog.popup_centered(Vector2i(760, 560))
+
+# [build] APK release requested by user after fixing menu type errors.
