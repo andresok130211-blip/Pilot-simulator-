@@ -79,6 +79,7 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 	if OS.get_cmdline_user_args().has("--wkdef"): defects = DEF_MAP.keys()   # тест: показать все неисправности
 	GS = w.gnd
 	w.cam_mode = 0; w.ckp.set_active(false)
+	w.cam.make_current()
 	layer = 6
 	var L: float = w.board_L
 	# Размещаем площадку внешнего осмотра у ангара действующего аэропорта,
@@ -101,7 +102,10 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 		else:
 			for ch in n.get_children(): if ch is Node3D: hid.append(ch)
 	for n in hid: n.visible = false
-	world.board.visible = true; world.board_tick(true, 6.0)
+	# Во время осмотра не запускаем посадку пассажиров и наземное обслуживание.
+	# board_tick обновляет десятки объектов каждый кадр и вызывал сильный фриз
+	# именно в момент перехода из меню на слабых Android-устройствах.
+	world.board_tick(false, 0.0)
 	world.plane.global_position = inspection_anchor
 	world.plane.global_rotation = Vector3(0.0, inspection_yaw, 0.0)
 	world.plane.visible = true
@@ -161,6 +165,12 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 		lb_guide = _lbl(22, Vector2(24, 82)); lb_guide.custom_minimum_size = Vector2(880, 0); lb_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lb_guide.add_theme_color_override("font_color", Color(1, 0.95, 0.6))
 		b_done.text = "К ПОЛЁТУ ›"; b_done.visible = false; lb_msg.position = Vector2(260, 290)
+	# Сразу выставляем камеру осмотра до первого кадра, чтобы не показать
+	# старый ракурс из меню/предыдущего режима.
+	world.cam.make_current()
+	world.cam.rotation_order = EULER_ORDER_YXZ
+	world.cam.global_position = root3.to_global(Vector3(pos.x, GS + EYE, pos.y))
+	world.cam.global_rotation = Vector3(pitch, root3.global_rotation.y + yaw, 0.0)
 	_refresh()
 
 func _build_site(L: float) -> void:
@@ -324,7 +334,6 @@ func _process(dt: float) -> void:
 	var L: float = world.board_L
 	t_walk += dt
 	for sk in fx_spark: (sk as Node3D).visible = int(t_walk * 9.0) % 3 != 0
-	world.board_tick(true, 4.5 + fmod(t_walk, 4.0))
 	if absf(pos.y) < L * 0.5 - 0.5 and absf(pos.x) < fus_r: pos.x = fus_r * signf(pos.x if pos.x != 0.0 else -1.0)
 	for o in obst:
 		var d: Vector2 = pos - o[0]
