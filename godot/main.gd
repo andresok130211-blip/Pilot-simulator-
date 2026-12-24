@@ -190,29 +190,80 @@ func _show_menu():
 	playing = false; hud.visible = false; world.visible = false
 	menu.open("hub")
 
+var flight_load_layer: CanvasLayer
+var flight_load_label: Label
+var flight_load_bar: ProgressBar
+
+func _flight_load_show(message: String, value: float) -> void:
+	if flight_load_layer == null or not is_instance_valid(flight_load_layer):
+		flight_load_layer = CanvasLayer.new()
+		flight_load_layer.layer = 90
+		add_child(flight_load_layer)
+		var bg := ColorRect.new()
+		bg.color = Color(0.015, 0.035, 0.075, 1.0)
+		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		flight_load_layer.add_child(bg)
+		var panel := PanelContainer.new()
+		panel.position = Vector2(40, 0)
+		panel.anchor_top = 0.5
+		panel.anchor_bottom = 0.5
+		panel.size = Vector2(get_viewport().get_visible_rect().size.x - 80.0, 190)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 18)
+		panel.add_child(box)
+		flight_load_label = Label.new()
+		flight_load_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		flight_load_label.add_theme_font_size_override("font_size", 25)
+		box.add_child(flight_load_label)
+		flight_load_bar = ProgressBar.new()
+		flight_load_bar.max_value = 100.0
+		flight_load_bar.show_percentage = true
+		box.add_child(flight_load_bar)
+		flight_load_layer.add_child(panel)
+	flight_load_label.text = message
+	flight_load_bar.value = value
+
+func _flight_load_hide() -> void:
+	if flight_load_layer != null and is_instance_valid(flight_load_layer):
+		flight_load_layer.queue_free()
+	flight_load_layer = null
+	flight_load_label = null
+	flight_load_bar = null
+
 func _start(to := "", drill := ""):
+	_flight_load_show("Подготавливаем рейс…", 3.0)
+	await get_tree().process_frame
 	var r := Sim.begin(to, drill)
-	if r.is_empty(): return
+	if r.is_empty():
+		_flight_load_hide()
+		_show_menu()
+		if menu != null and is_instance_valid(menu):
+			menu.open("hub")
+			menu.show_start_error("Не удалось начать рейс. Проверьте аэропорт и выбранный самолёт.")
+		return
 	var hub_state: Dictionary = Sim.g("game_hub")
 	_flight_opts = (hub_state.get("opts", {}) as Dictionary).duplicate()
-	menu.close()
 	hud.reset_checklist()
-	# Каждый новый рейс начинается с вида из кабины, а не с последнего внешнего ракурса.
+	world.visible = false
 	world.cam_mode = 1
-	# Явный CLI-ракурс имеет приоритет над стандартной камерой кабины (для QA и снимков).
 	for ua in _user_args:
 		if ua.begins_with("--cam="):
 			world.cam_mode = clampi(int(ua.substr(6)), 0, 7)
-	world.visible = true
 	var pid: String = str(hub_state.get("plane", "a320"))
-	for ua in _user_args: if ua.begins_with("--plane="): pid = ua.substr(8)
+	for ua in _user_args:
+		if ua.begins_with("--plane="): pid = ua.substr(8)
 	var col := Color.WHITE
-	for p in Sim.data.planes: if p.id == pid: col = Color(str(p.color))
+	for p in Sim.data.planes:
+		if p.id == pid: col = Color(str(p.color))
+	_flight_load_show("Загружаем самолёт и кабину…", 18.0)
+	await get_tree().process_frame
 	world.build_plane(pid, col)
+	await get_tree().process_frame
 	world.ckp.configure(pid)
-	# Enter the pilot camera immediately; do not show a ground/external fallback frame.
 	world.cam.make_current()
 	world.ckp.set_active(true)
+	_flight_load_show("Подготавливаем аэропорт…", 38.0)
+	await get_tree().process_frame
 	world.set_airports(r.aps, float(r.brg))
 	world.set_tod(int(r.tod) if tod < 0 else tod)
 	snd_opt = bool(_flight_opts.get("sound", true)); snd.on = snd_opt; snd.eng_vol = float(_flight_opts.get("engVol", 0.8)) / 0.8; snd.emg_vol = float(_flight_opts.get("emgVol", 0.8)) / 0.8; hud.set_pause(false); hud.set_lefty(bool(_flight_opts.get("lefty", false)))
@@ -224,9 +275,12 @@ func _start(to := "", drill := ""):
 	world.set_quality(qual)
 	world.geo.trees_on = qual >= 1
 	world.bld.procedural_on = bool(_flight_opts.get("fakebld", true))
+	_flight_load_show("Загружаем окружение…", 56.0)
+	await get_tree().process_frame
 	if not "--noboot" in _user_args: world.bld.fast_load(7.0)
 	_apply_poi(false)
 	world.tiles.set_enabled(bool(_flight_opts.get("sat", true)) and qual >= 1)
+	await get_tree().process_frame
 	var lo0 := 999.0; var lo1 := -999.0; var la0 := 999.0; var la1 := -999.0
 	for a in r.aps:
 		lo0 = minf(lo0, float(a.lon)); lo1 = maxf(lo1, float(a.lon)); la0 = minf(la0, float(a.lat)); la1 = maxf(la1, float(a.lat))
@@ -239,11 +293,17 @@ func _start(to := "", drill := ""):
 		if bool(service_enabled): has_selected_services = true; break
 	board_left = world.BOARD_T if has_selected_services and dbg == "" and not air_start else 0.0
 	rec.clear(); prof.clear(); rec_t = 0.0; prof_t = 0.0; replaying = false
-	hud.visible = true; playing = true; acc = 0.0; end_t = 0.0
 	if not air_start: Sim.ctl({"thr": 0.0, "brake": true})
 	if dbg != "": Sim.vm.eval("sim_debug(%s)" % dbg, "dbg")
 	var thr0: float = float(r.get("thr", 0.0)) if air_start else 0.0
-	hud.thr = [thr0, thr0]; hud.pads.queue_redraw()
+	hud.thr = [thr0, thr0]
+	hud.visible = true
+	playing = true; acc = 0.0; end_t = 0.0
+	world.visible = true
+	hud.pads.queue_redraw()
+	_flight_load_show("Рейс готов. Приятного полёта!", 100.0)
+	await get_tree().process_frame
+	_flight_load_hide()
 	if "--cabin" in _user_args: _cabin.call_deferred()
 
 var cabin: Node
