@@ -269,9 +269,11 @@ jobs:
 
       - name: Run 38-second Godot 4.3 CPU baseline flight benchmark
         run: |
-          set -o pipefail
-          timeout 90s xvfb-run -a ./godot-bin --path godot -- --auto --noboot --endtest --endat=22 --perf-exit 2>&1 | tee godot-perf-baseline.log
-          grep "PERF_SUMMARY" godot-perf-baseline.log
+          set -euo pipefail
+          # Let PerfMonitor own the benchmark lifetime. --endtest would end the
+          # flight at 22 seconds, before the 8 s warmup + 30 s sample window.
+          timeout 120s xvfb-run -a ./godot-bin --path godot -- --auto --noboot --perf-exit 2>&1 | tee godot-perf-baseline.log
+          grep -F "PERF_SUMMARY" godot-perf-baseline.log
           PERF_FILE="$(find "$HOME/.local/share/godot/app_userdata" -name perf_metrics.csv -print -quit)"
           if [ -z "$PERF_FILE" ]; then echo "Performance CSV was not produced"; exit 1; fi
           cp "$PERF_FILE" godot-perf-baseline.csv
