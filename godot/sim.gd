@@ -54,8 +54,8 @@ func act(a: String) -> void:
 	vm.eval("sim_act(%s)" % JSON.stringify(a), "a")
 
 func state() -> Dictionary:
-	var r = _json(vm.call_json("sim_state", "[]"))
-	return r if r != null else {}
+	var r: Variant = vm.call_variant("sim_state")
+	return r if r is Dictionary else {}
 
 func alts() -> Array:
 	var r = _json(vm.call("sim_alts", ""))
