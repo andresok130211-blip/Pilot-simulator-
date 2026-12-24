@@ -618,8 +618,7 @@ func _services() -> void:
 	var b := _frame("Наземные службы и заправка", services_back)
 	b.add_child(_lbl("Топливо: %s / %s кг (%d%%)" % [str(info.fuel), str(info.capacity), int(info.fuelPercent)], 24, Color(0.75, 0.9, 1)))
 	b.add_child(_lbl("Баланс: %s ₽. Оплата списывается сразу при заказе." % _rub(int(info.money)), 18, Color(1, 0.88, 0.45)))
-	if bool(info.firstFree):
-		b.add_child(_lbl("На первый вылет базовый пакет служб предоставляется один раз. Дальше каждый заказ платный.", 17, Color(0.65, 1, 0.75)))
+	b.add_child(_lbl("Каждая услуга оплачивается отдельно при заказе и действует для ближайшего вылета.", 17, Color(0.65, 0.85, 1.0)))
 	if service_notice != "":
 		var good := service_notice.contains("выполн") or service_notice.contains("Заказано")
 		b.add_child(_lbl(service_notice, 18, Color(0.65, 1, 0.75) if good else Color(1, 0.7, 0.5)))
@@ -644,7 +643,7 @@ func _services() -> void:
 		var missing_prerequisite := (action == "boarding" and not pending.get("jet", false) and not pending.get("stairs", false)) or ((action == "baggage" or action == "cat") and not pending.get("boarding", false))
 		var button := _btn(("✓ " if ordered else "+ ") + title + suffix, func(): _service_action(action), 20)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.disabled = ordered or conflict or missing_prerequisite or bool(info.firstFree) or int(info.money) < cost
+		button.disabled = ordered or conflict or missing_prerequisite or int(info.money) < cost
 		b.add_child(button)
 	b.add_child(_lbl("Телетрап и автотрап взаимоисключающие. Без посадки пассажиров и загрузки багажа самолёт вылетит с уменьшенной загрузкой и выручкой. Без заправки расходуется только остаток топлива.", 16, Color(0.65, 0.78, 0.92)))
 	var mt_cost := int(info.maintCost)
