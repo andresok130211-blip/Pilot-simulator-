@@ -279,7 +279,7 @@ export class Flight {
     if (k === 'taxi') { if (this.onGround && !this.airborneOnce) say(cs + ', руление разрешено, держите связь.'); else say(cs + ', отказ, вы в воздухе.'); }
     else if (k === 'to') {
       if (!this.onGround || this.airborneOnce) say(cs + ', отказ.');
-      else if (this.rwyBusy('land0')) say(cs + ', ожидайте, на посадке борт.');
+      else if (this.rwyBusy('land0') || (this.externalRunway && this.externalRunway.depBusy)) say(cs + ', ожидайте, полоса занята.');
       else { this.clrTo = true; say(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ', взлёт разрешён.'); }
     } else if (k === 'climb') {
       if (!this.airborneOnce || this.onGround || this.dist < 150000 || this.ev) say(cs + ', эшелон сейчас недоступен.');
@@ -287,7 +287,7 @@ export class Flight {
       else { this.c.apAlt = Math.min(this.ceilLim - 400, Math.round((this.c.apAlt + 1200) / 100) * 100); say(cs + ', набор разрешён до ' + this.c.apAlt + ' метров.'); }
     } else if (k === 'land') {
       if (this.dist > 25000 || this.onGround) say(cs + ', доложите на дальности двадцать.');
-      else if (this.rwyBusy('land1')) say(cs + ', ожидайте, полоса занята.');
+      else if (this.rwyBusy('land1') || (this.externalRunway && this.externalRunway.arrBusy)) say(cs + ', ожидайте, полоса занята другим бортом.');
       else say(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ' ' + Math.round((this.wx && this.wx.spd) || 0) + ' м/с, посадку разрешаю.');
     } else if (k === 'pan' || k === 'may') {
       if (this.ev && !this.declared) {
@@ -352,8 +352,20 @@ export class Flight {
     const w = this.wx || { dir: 0, spd: 0 }, c = this.c, dist = this.dist, cs = this.cs;
     const wind = Math.round(w.dir / 10) * 10 + '° ' + Math.round(w.spd) + ' м/с';
     const rw = String(Math.round(((((this.brg || 0) + this.tf.a / DEG) % 360 + 360) % 360) / 10) || 36).padStart(2, '0');
+    const externalRunway = this.externalRunway || {};
+    if (!this.airborneOnce && this.onGround && externalRunway.depBusy) {
+      this.clrTo = false;
+      this.atc('visualBotDepBusy', cs + ', полоса занята бортом, ожидайте освобождения.');
+    }
     if (this.holdTo && !this.atcDone.hto && this.onGround && !this.airborneOnce && this.guide && this.guide.label === 'Выезд на ВПП' && Math.abs(this.yPos) < 190) { this.atc('hto', cs + ', ' + this.fromAp.id + ' вышка, остановитесь перед полосой, на посадке борт.'); this.clrTo = false; this.addTraffic({ kind: 'land0', tLand: this.time + 55 }); }
-    if (!this.clrTo && !this.airborneOnce) { const lt = this.trf.find(t => t.kind === 'land0'); if (lt && this.time > lt.tLand + 38 && !this.rwyBusy('land0')) { this.clrTo = true; this.atc('rel', cs + ', полоса свободна, занимайте полосу и взлёт разрешаю.'); } }
+    if (!this.clrTo && !this.airborneOnce) {
+      const lt = this.trf.find(t => t.kind === 'land0');
+      const simulatedTrafficClear = !lt || (this.time > lt.tLand + 38 && !this.rwyBusy('land0'));
+      if (simulatedTrafficClear && !externalRunway.depBusy) {
+        this.clrTo = true;
+        this.atc('rel', cs + ', полоса свободна, занимайте полосу и взлёт разрешаю.');
+      }
+    }
     if (!this.airborneOnce && this.onGround && this.lined && !this.td) {
       if (this.clrTo) this.atc('to', cs + ', ' + this.fromAp.id + ' вышка, ветер ' + wind + ', полоса свободна, взлёт разрешён.');
     }
@@ -392,7 +404,10 @@ export class Flight {
     if (clsd && this.airborneOnce && dist < 20000 && dist > 3000) this.atc('cl3', cs + ', посадку не разрешаю! Аэропорт закрыт. Немедленно на запасной, иначе уход на второй круг.');
     if (this.airborneOnce && dist < 120000 && dist > 60000 && !this.diverted && !this.hold && !clsd) this.atc('desc', cs + ', ' + this.toAp.id + ' подход, снижайтесь, ожидайте заход.');
     if (this.airborneOnce && dist < 45000 && dist > 5000 && !this.diverted && !clsd) this.atc('app', cs + ', выход на посадочную прямую, ветер ' + wind + ', видимость ' + Math.round(((this.wx && this.wx.visD) || 10000) / 100) / 10 + ' км.');
-    if (this.airborneOnce && dist < 9000 && dist > 0 && this.h < 900 && !this.onGround && !this.diverted && !this.rwyBlocked && !clsd) this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
+    if (this.airborneOnce && dist < 9000 && dist > 0 && this.h < 900 && !this.onGround && !this.diverted && !this.rwyBlocked && !clsd) {
+      if (externalRunway.arrBusy) this.atc('visualBotArrBusy', cs + ', полоса занята другим бортом. Ожидайте разрешения.');
+      else this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
+    }
     if (this.copilot) { if (this.onGround && !this.airborneOnce && this.ias >= this.vr - 1 && this.ias > 40) this.atc('co1', 'Второй пилот: Ротейт.'); if (this.airborneOnce && !this.onGround && this.h > 5 && this.vs > 2 && this.h < 80) this.atc('co2', 'Второй пилот: Положительный набор.'); if (this.airborneOnce && !this.onGround && this.dist < 8000 && this.h < 130 && this.h > 40 && this.vs < 0) this.atc('co3', 'Второй пилот: Сто футов.'); }
     if (this.td && this.v < 60) this.atc('vac', cs + ', освободите полосу, на стоянку следуйте за машиной.');
     if (this.diverted) this.atc('div', cs + ', следуйте на запасной, заход разрешён.');
