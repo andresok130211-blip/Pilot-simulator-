@@ -2578,16 +2578,31 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		var c0 := n.get_child_count()
 		_terminal_style(n, tstyle, Color.html(str(pr.get("tc", "d1d6dc"))), tx0, tlen, dz)
 		_concretize(n, c0)
-	var acs: PackedScene = load("res://assets/planes/A320_nologo.glb")
+	# Разнообразный флот на стоянках: тип борта и ливрея выбираются
+	# детерминированно по аэропорту и гейту, чтобы сцены не мигали при перезагрузке.
+	var airport_plane_types: Array[String] = ["A320", "A321", "A330", "A350", "A380", "A3ST", "B737", "B748", "B767", "B77W", "B787", "CRJ200", "TU204"]
+	var airport_liveries: Array[String] = ["aeroflot", "s7", "turkish", "emirates", "ryanair", "lufthansa", "qatar", "delta", "united", "airfrance", "singapore", "ba", "redwings"]
 	var nac := int(clampf(tlen / 62.0, 2.0, 8.0))
 	for i in range(nac):
 		var gx := tx0 + 40.0 + i * 62.0
 		if absf(gx - len * 0.45) < 50.0: continue
 		if tstyle != "small": _jetway(n, Vector3(gx + 6.0, 0.0, 281.0 + dz), 252.0 + dz)
 		var ac_root := Node3D.new(); n.add_child(ac_root)
+		var pick := posmod(abs(hash(id)) + i * 7, airport_plane_types.size())
+		var model_id := airport_plane_types[pick]
+		var acs := load("res://assets/planes/%s_nologo.glb" % model_id) as PackedScene
+		if acs == null:
+			model_id = "A320"
+			acs = load("res://assets/planes/A320_nologo.glb") as PackedScene
+		if acs == null:
+			ac_root.queue_free()
+			continue
 		var ac: Node3D = acs.instantiate(); ac_root.add_child(ac)
-		var kk := 36.0 / float(MODEL_LEN["A320"])
-		ac.scale = Vector3.ONE * kk; ac.rotation_degrees = Vector3(0, -90.0, 0); ac.position = Vector3.ZERO
+		var model_scale := 1.0 if REAL_SIZE.has(model_id) else 36.0 / float(MODEL_LEN.get(model_id, 37.7))
+		ac.scale = Vector3.ONE * model_scale; ac.rotation_degrees = Vector3(0, -90.0, 0); ac.position = Vector3.ZERO
+		var livery := airport_liveries[posmod(abs(hash(id)) + i * 5, airport_liveries.size())]
+		_polish_plane(ac, livery)
+		_liv_text(ac_root, _liv_metrics(ac), livery)
 		ac_root.position = Vector3(gx, 3.0, 232.0 + dz)
 		# Наземное обслуживание у гейта: машины стоят сбоку от самолёта и не перекрывают телетрап.
 		var service_z := 232.0 + dz + 23.0
