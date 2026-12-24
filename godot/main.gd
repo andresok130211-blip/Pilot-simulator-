@@ -227,7 +227,12 @@ func _start(to := "", drill := ""):
 		lo0 = minf(lo0, float(a.lon)); lo1 = maxf(lo1, float(a.lon)); la0 = minf(la0, float(a.lat)); la1 = maxf(la1, float(a.lat))
 	world.set_cities(Sim.g("sim_cities", JSON.stringify({"lo0": lo0 - 4.0, "lo1": lo1 + 4.0, "la0": la0 - 3.0, "la1": la1 + 3.0})))
 	var air_start: bool = bool(r.get("air", false))
-	board_left = 0.0 if (dbg != "" or air_start) else world.BOARD_T
+	var selected_services: Dictionary = r.get("services", {})
+	world.configure_board_services(selected_services)
+	var has_selected_services := false
+	for service_enabled in selected_services.values():
+		if bool(service_enabled): has_selected_services = true; break
+	board_left = world.BOARD_T if has_selected_services and dbg == "" and not air_start else 0.0
 	rec.clear(); prof.clear(); rec_t = 0.0; prof_t = 0.0; replaying = false
 	hud.visible = true; playing = true; acc = 0.0; end_t = 0.0
 	if not air_start: Sim.ctl({"thr": 0.0, "brake": true})
