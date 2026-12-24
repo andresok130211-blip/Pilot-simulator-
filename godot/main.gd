@@ -237,8 +237,13 @@ func _start(to := "", drill := ""):
 	if r.is_empty():
 		_flight_load_hide()
 		_show_menu()
+		if menu != null and is_instance_valid(menu):
+			menu.show_start_error("Не удалось начать рейс. Проверьте выбранный самолёт и аэропорт.")
 		push_warning("Flight start aborted: Sim.begin returned an empty result.")
 		return
+	# Закрываем экран выбора рейса только после успешного ответа симулятора.
+	if menu != null and is_instance_valid(menu):
+		menu.close()
 	var hub_state: Dictionary = Sim.g("game_hub")
 	_flight_opts = (hub_state.get("opts", {}) as Dictionary).duplicate()
 	hud.reset_checklist()
