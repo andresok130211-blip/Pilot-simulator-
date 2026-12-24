@@ -287,6 +287,34 @@ func _traffic_tick(t: float) -> void:
 # Фоновый рейсовый борт: стоянка, пушбэк, руление, выравнивание, разбег,
 # набор высоты, заход, пробег и возврат на стоянку. Скорость задаётся длиной этапа,
 # а не резким перемещением модели между произвольными точками таймера.
+func _runway_state_for(airport_id: String) -> Dictionary:
+	var busy := false
+	var landing := false
+	var takeoff := false
+	var count := 0
+	if airport_id == "":
+		return {"busy": false, "landing": false, "takeoff": false, "count": 0}
+	for op in airport_ops:
+		if str(op.get("airport_id", "")) != airport_id: continue
+		var state := str(op.get("bot_state", "parked"))
+		var pos: Vector3 = op.get("runway_position", op.get("home", Vector3.ZERO))
+		var final_reserved := state == "final_approach" and absf(pos.x) < 1800.0
+		var bot_busy := state in ["line_up", "takeoff", "landing_roll", "runway_exit"] or final_reserved
+		busy = busy or bot_busy
+		landing = landing or state == "landing_roll" or final_reserved
+		takeoff = takeoff or state == "line_up" or state == "takeoff"
+		count += 1
+	return {"busy": busy, "landing": landing, "takeoff": takeoff, "count": count}
+
+func runway_ai_state(departure_id: String, arrival_id: String) -> Dictionary:
+	var dep := _runway_state_for(departure_id)
+	var arr := _runway_state_for(arrival_id)
+	return {
+		"depBusy": bool(dep.busy), "depLanding": bool(dep.landing), "depTakeoff": bool(dep.takeoff),
+		"arrBusy": bool(arr.busy), "arrLanding": bool(arr.landing), "arrTakeoff": bool(arr.takeoff),
+		"depCount": int(dep.count), "arrCount": int(arr.count)
+	}
+
 func _airport_ops_tick(t: float) -> void:
 	if quality < 1: return
 	for op in airport_ops:
@@ -302,18 +330,17 @@ func _airport_ops_tick(t: float) -> void:
 		# пока другой AI-борт занимает полосу. Задержка сдвигает только расписание ИИ.
 		var phase_delay := float(op.get("runway_delay", 0.0))
 		var phase := fposmod(t + float(op.get("offset", 0.0)) - phase_delay, AIRPORT_AI_CYCLE)
-		var own_takeoff := phase >= 105.0 and phase < 140.0
-		var own_landing := phase >= 280.0 and phase < 305.0
-		if own_takeoff or own_landing:
-			# Приоритет у борта, который раньше создан в расписании: не допускаем
-			# взаимной задержки двух самолётов в одном и том же временном окне.
+		var own_runway_window := (phase >= 105.0 and phase < 140.0) or (phase >= 280.0 and phase < 345.0)
+		if own_runway_window:
+			# Очерёдность действует только в пределах одного аэропорта.
+			# Посадочный пробег и освобождение полосы тоже считаются занятостью.
 			var op_index := airport_ops.find(op)
 			for other_index in range(op_index):
 				var other_op: Dictionary = airport_ops[other_index]
+				if str(other_op.get("airport_id", "")) != str(op.get("airport_id", "")): continue
 				var other_phase := fposmod(t + float(other_op.get("offset", 0.0)) - float(other_op.get("runway_delay", 0.0)), AIRPORT_AI_CYCLE)
-				var other_takeoff := other_phase >= 105.0 and other_phase < 140.0
-				var other_landing := other_phase >= 280.0 and other_phase < 305.0
-				if (own_takeoff and other_landing) or (own_landing and other_takeoff) or (own_takeoff and other_takeoff) or (own_landing and other_landing):
+				var other_runway_busy := (other_phase >= 105.0 and other_phase < 140.0) or (other_phase >= 280.0 and other_phase < 345.0)
+				if other_runway_busy:
 					phase_delay += AI_DECISION_STEP
 					op["runway_delay"] = phase_delay
 					phase = fposmod(t + float(op.get("offset", 0.0)) - phase_delay, AIRPORT_AI_CYCLE)
@@ -420,6 +447,8 @@ func _airport_ops_tick(t: float) -> void:
 		n.set_meta("ai_previous_path_position", p)
 		n.set_meta("ai_last_target_yaw", target_yaw)
 		n.set_meta("ai_state", bot_state)
+		op["bot_state"] = bot_state
+		op["runway_position"] = p
 		_ai_set_target(n, p, target_yaw, target_pitch, target_roll)
 		if is_instance_valid(service): service.visible = parked
 
@@ -2601,7 +2630,7 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 			_ground_model(service, "towbarless-pushback-tug-989602", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
 		if i == 0 or i == 2:
 			if airport_ops.size() < 6:
-				airport_ops.append({"n": ac_root, "service": service, "home": Vector3(gx, 3.0, 232.0 + dz), "len": len, "taxi_z": 196.0 if big else 106.0, "gate_z": 232.0 + dz, "offset": float(airport_ops.size()) * 120.0})
+				airport_ops.append({"n": ac_root, "service": service, "home": Vector3(gx, 3.0, 232.0 + dz), "len": len, "taxi_z": 196.0 if big else 106.0, "gate_z": 232.0 + dz, "airport_id": id, "offset": float(airport_ops.size()) * 120.0})
 	# Движение транспорта по отдельной служебной полосе позади стоянок.
 	# Маршруты ограничены перроном и не пересекают ВПП или места стоянки самолётов.
 	if tlen > 75.0:
