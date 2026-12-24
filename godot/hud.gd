@@ -420,9 +420,8 @@ func _ready():
 	dmgbox = _lbl(18); dmgbox.position = Vector2(10, 250); dmgbox.add_theme_color_override("font_color", Color(1, 0.35, 0.3)); add_child(dmgbox)
 	evbox = _lbl(20); evbox.set_anchors_preset(Control.PRESET_TOP_RIGHT); evbox.position = Vector2(-740, 74); evbox.size = Vector2(540, 200); evbox.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; add_child(evbox)
 	radio_caption_bg = Panel.new()
-	radio_caption_bg.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	radio_caption_bg.position = Vector2(-454, -82)
-	radio_caption_bg.size = Vector2(444, 72)
+	radio_caption_bg.position = Vector2(516, 560)   # по центру внизу, между кнопками и ползунком руля
+	radio_caption_bg.size = Vector2(464, 72)
 	radio_caption_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var caption_style := StyleBoxFlat.new()
 	caption_style.bg_color = Color(0.015, 0.025, 0.045, 0.82)
@@ -431,7 +430,7 @@ func _ready():
 	caption_style.set_corner_radius_all(10)
 	radio_caption_bg.add_theme_stylebox_override("panel", caption_style)
 	add_child(radio_caption_bg)
-	radio_caption = _lbl(15); radio_caption.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT); radio_caption.position = Vector2(-444, -77); radio_caption.size = Vector2(424, 62); radio_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; radio_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; add_child(radio_caption)
+	radio_caption = _lbl(15); radio_caption.position = Vector2(526, 565); radio_caption.size = Vector2(444, 62); radio_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; radio_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; add_child(radio_caption)
 	radio_caption_bg.visible = false
 	# рычаги газа и штурвал рисуются одним слоем, касания обрабатываются в _input (мультитач)
 	pads = Control.new(); pads.set_anchors_preset(Control.PRESET_FULL_RECT); pads.mouse_filter = Control.MOUSE_FILTER_IGNORE; pads.draw.connect(_draw_pads); add_child(pads)
@@ -442,7 +441,7 @@ func _ready():
 	# кнопки у краёв: слева блок 3×3 (правее рычагов газа), справа блок у штурвала, центр свободен
 	var blocks := [
 		[Vector2(272, 452), [[["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"]], [["ТОРМОЗ", "brake"], ["РЕВЕРС", "rev"], ["АВТОТОРМ", "abrk"]], [["ПОСАДКА", "appr"], ["АВТО\nРУЛ", "taxi"], ["×1", "warp"]]]],
-		[Vector2(745, 452), [[["ВИД", "view"], ["РАДИО", "radio"], ["MCDU", "mcdu"], ["ЧЕК", "checklist"], ["ЗАПАСН.", "altp"]], [["ПАУЗА", "pause"]]]]]
+		[Vector2(745, 452), [[["ВИД", "view"], ["РАДИО", "radio"], ["MCDU", "mcdu"]], [["ЧЕК", "checklist"], ["ЗАПАСН.", "altp"], ["ПАУЗА", "pause"]]]]]   # не шире 977 px: дальше штурвал
 	for bl in blocks:
 		var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 5); vb.position = bl[0]; rows.add_child(vb)
 		for rw in bl[1]:
@@ -785,7 +784,7 @@ func update_state(s: Dictionary):
 	if viewer:
 		for n in [hint, alert, log_l, evbox, radio_caption, radio_caption_bg]: n.visible = false
 	log_l.position = Vector2(130, -540) if cockpit else Vector2(300, -300)
-	evbox.position.y = 70.0 if cockpit else 10.0
+	evbox.position.y = 70.0   # ниже верхней плашки маршрута
 	info.text = "В/С %+d м/с   М %.2f   топливо %d кг" % [float(s.vs), float(s.mach), float(s.fuel)]
 	hint.text = str(s.hint)
 	var wt := []
@@ -806,6 +805,8 @@ func update_state(s: Dictionary):
 		elif line.begins_with("🎧"): captions.append("ВТОРОЙ ПИЛОТ: " + line.substr(2).strip_edges())
 		elif line.begins_with("🧑‍✈️"): captions.append("ПИЛОТ: " + line.substr(2).strip_edges())
 	radio_caption.text = "\n".join(captions.slice(maxi(0, captions.size() - 2)))
+	radio_caption_bg.position.y = 508.0 if cockpit else 560.0   # в кабине внизу ещё ряд кнопок
+	radio_caption.position.y = radio_caption_bg.position.y + 5.0
 	radio_caption.visible = not viewer and not paused and not captions.is_empty()
 	radio_caption_bg.visible = radio_caption.visible
 	var dl: Array = s.get("dmg", [])
@@ -832,7 +833,7 @@ func update_state(s: Dictionary):
 		var run: bool = float(s.eng[0]) > 0.5 or float(s.eng[1]) > 0.5
 		var stopped: bool = bool(s.onGround) and float(s.v) < 2.5 and float(s.thr) < 0.02
 		var free: bool = not viewer and not (bl != null and bl.visible) and not cockpit
-		st.visible = free and (stopped if run else (not s.air and float(s.thr) < 0.01))
+		st.visible = free and int((s.get("fx", {}) as Dictionary).get("evac", 0)) == 0 and (stopped if run else (not s.air and float(s.thr) < 0.01))
 		(st as Button).text = "ВЫКЛЮЧИТЬ ДВИГАТЕЛИ" if run else "ЗАПУСК ДВИГАТЕЛЕЙ"
 	if c.atOn and not fingers.values().has("t0") and not fingers.values().has("t1"): thr = [float(c.thr), float(c.thr)]; pads.queue_redraw()
 

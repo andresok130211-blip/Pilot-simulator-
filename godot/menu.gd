@@ -354,7 +354,7 @@ func _select():
 	var mb := _btn("Свой маршрут ✎", func(): scr = "routemap"; _render(), 21); mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(mb)
 	var go := _gold_btn("ЛЕТЕТЬ ✈", func():
 		if route_plan.is_empty() and not sel_chain.is_empty(): route_plan = sel_chain.duplicate(); _save_plan()
-		sel_to = target; pre = Sim.g("game_preflight", JSON.stringify(target)); pf_i = {"f": 1, "c": 1, "flex": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; scr = "pre"; _render(), 28)
+		sel_to = target; pre = Sim.g("game_preflight", JSON.stringify(target)); pf_i = {"f": 1, "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; scr = "pre"; _render(), 28)
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL; go.custom_minimum_size = Vector2(0, 62); go.disabled = target == ""; go.set_meta("touch_down_action", true); top.add_child(go)
 	b.add_child(_btn("НАЗЕМНЫЕ СЛУЖБЫ И ЗАПРАВКА", func(): services_back = "select"; service_notice = ""; scr = "services"; _render(), 20))
 	b.add_child(_lbl("%s: до %d пассажиров, дальность ≈ %d км, полоса от %d м. Топливо хранится в баках самолёта." % [c.plane, int(c.seats), int(c.range), int(c.minRwy)], 18, Color(0.7, 0.8, 0.95)))
@@ -480,6 +480,7 @@ func _hangar():
 	# действия
 	var ar := HBoxContainer.new(); ar.add_theme_constant_override("separation", 8)
 	var pid_v: String = str(p.id)
+	if int(p.broken) > 0: ar.add_child(_btn("РЕМОНТ %s" % _rub(p.broken), func(): _repair(pid_v), 18))
 	ar.add_child(_btn("◉ Осмотреть", func(): close(); view_plane.emit(pid_v), 18))
 	if world_ref != null: ar.add_child(_btn("Ливрея: %s" % str(world_ref.LIVERIES[world_ref.liv_get(pid_v)][0]), func(): world_ref.liv_cycle(pid_v); _render(), 18))
 	if (p.own or p.leased) and p.wear > 0: ar.add_child(_btn("ТО %s" % _rub(p.maint), func(): Sim.g("game_maint", JSON.stringify(pid_v)); Sim.persist(); _render(), 18))
@@ -505,6 +506,7 @@ func _hangar():
 		var a2 := Label.new(); a2.add_theme_font_size_override("font_size", 17); a2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if q.own or q.leased:
 			a2.text = ("● Готов" if q.wear < 60 else "● Нужно ТО") + ("  ✔" if q.cur else ""); a2.add_theme_color_override("font_color", Color(0.4, 0.9, 0.5) if q.wear < 60 else Color(1, 0.8, 0.3))
+			if int(q.broken) > 0: a2.text = "● ПОВРЕЖДЁН"; a2.add_theme_color_override("font_color", Color(1, 0.4, 0.3))
 		else:
 			a2.text = "🔒 " + _rub(q.price); a2.add_theme_color_override("font_color", Color(1, 0.85, 0.4))
 		v.add_child(a2)
@@ -567,6 +569,9 @@ func _preview(p, vs: Vector2) -> void:
 	var cam := Camera3D.new(); cam.fov = 36.0
 	cam.position = Vector3(half_x * 0.18, half_y * 0.16, dist)
 	svp.add_child(cam); cam.look_at(Vector3.ZERO)
+	if int(p.broken) > 0:   # показываем несделанный ремонт
+		var info = Sim.g("game_broken", JSON.stringify(str(p.id)))
+		if info is Dictionary: (load("res://breakup.gd") as GDScript).call("show_static", pv, svp, (info as Dictionary).parts, m == "CRJ200")
 
 func _num(n) -> String:
 	var s := str(int(n)); var out := ""; var c := 0
@@ -594,9 +599,17 @@ func _pre():
 	var b := _frame("Предполётная подготовка", "select")
 	var fi: int = 1; var ci: int = pf_i.c
 	var li = pre.loads[fi][ci]
+	if int(pre.broken) > 0:
+		b.add_child(_lbl("Самолёт повреждён после прошлого рейса. Без ремонта вылет запрещён. Если денег не хватит, остаток покроет страховка.", 21, Color(1, 0.55, 0.4)))
+		var rp := _gold_btn("РЕМОНТ %s" % _rub(pre.broken), func(): _repair(str(pre.plane)), 26); rp.custom_minimum_size = Vector2(0, 70); b.add_child(rp)
+	if bool(pre.get("frost", false)):   # зима: на крыле иней, обработку заказывает пилот
+		b.add_child(_lbl("❄ На крыле иней и лёд. Без обработки самолёт будет хуже взлетать и держаться в воздухе, за такой взлёт штраф.", 20, Color(0.6, 0.85, 1)))
+		var ice := CheckBox.new(); ice.text = "Заказать противообледенительную обработку (%s)" % _rub(pre.deiceCost); ice.button_pressed = bool(pf_i.get("deice", false)); ice.add_theme_font_size_override("font_size", 20); ice.custom_minimum_size = Vector2(0, 52)
+		ice.toggled.connect(func(v): pf_i.deice = v); b.add_child(ice)
 	var go := _btn("К ЗАПУСКУ ✈", func():
-		Sim.pf = JSON.stringify({"fuel": pre.fuels[fi], "cg": pre.cgs[ci], "flex": pf_i.flex}); close(); start_flight.emit(sel_to, ""), 30)
-	go.disabled = bool(li.over); go.custom_minimum_size = Vector2(0, 72); go.set_meta("touch_down_action", true); b.add_child(go)
+		Sim.pf = JSON.stringify({"fuel": pre.fuels[fi], "cg": pre.cgs[ci], "flex": pf_i.flex, "deice": pf_i.get("deice", false)}); close(); start_flight.emit(sel_to, ""), 30)
+	go.disabled = bool(li.over) or int(pre.broken) > 0   # повреждённый самолёт не выпускаем
+	go.custom_minimum_size = Vector2(0, 72); go.set_meta("touch_down_action", true); b.add_child(go)
 	b.add_child(_lbl("Чек-лист можно отмечать для себя — он не блокирует начало рейса.", 16, Color(0.65, 0.85, 1.0)))
 	if pre.metarDep != "": b.add_child(_lbl("Вылет: %s\nНазначение: %s" % [pre.metarDep, pre.metarDst], 17, Color(0.7, 0.8, 0.95)))
 	b.add_child(_lbl("Ветер по маршруту: %s %d м/с, боковой %d м/с. Видимость %d м." % ["встречный" if int(pre.head) >= 0 else "попутный", absi(int(pre.head)), int(pre.cross), int(pre.vis)], 19))
@@ -684,6 +697,11 @@ func _school():
 		b.add_child(_lbl(str(e.desc), 17, Color(0.6, 0.7, 0.85)))
 
 # ---------- сюжет ----------
+func _repair(pid: String) -> void:
+	Sim.g("game_repair", JSON.stringify(pid)); Sim.persist()
+	if pre != null and pre is Dictionary and str((pre as Dictionary).get("plane", "")) == pid: pre.broken = 0
+	_render()
+
 var story_id := 1
 var story_sc := 0
 var story_confirm := false

@@ -62,7 +62,70 @@ function settled(f, ev, dt, need) {
 const surgeLev = (f, i) => f.c.split ? (i ? f.c.t2 : f.c.t1) : f.c.thr;
 const pickSide = f => (f.rnd() < 0.5 ? 0 : 1);
 
+// ---------- эвакуация после аварийной посадки ----------
+export const needEvac = f => !!(f.collapsed || f.wreck.fire || Object.values(f.wreck.parts).some(v => v >= 1));
+function evacOrder(f, ev) {
+  if (ev.go) return;
+  ev.go = f.time;
+  // пострадавшие: ранняя команда при работающих двигателях, огонь и промедление
+  let k = 0;
+  if (!ev.eng) k += 0.05;
+  if (!ev.may) k += 0.01;
+  if (f.wreck.fire) { k += 0.02; if (!ev.ext) k += 0.06; k += Math.max(0, f.time - ev.t0 - 25) * 0.004; }
+  else k += Math.max(0, f.time - ev.t0 - 45) * 0.001;
+  ev.injured = Math.min(f.pax, Math.round(f.pax * Math.min(0.5, k)));
+  f.evacGo = true;
+  f.msg('ЭВАКУАЦИЯ! Трапы выпущены, пассажиры покидают самолёт');
+}
+export function startEvac(f) {
+  if (f.evacOn) return;
+  f.closeEvents('forced');
+  f.evacOn = true;
+  f.startEvent('evac');
+}
+
 export const EVENT_DEFS = {
+  evac: {
+    title: 'ЭВАКУАЦИЯ', short: 'Эвакуация пассажиров', phases: [], weight: 0, hidden: true,
+    desc: 'После аварийной посадки: выключить двигатели, применить пожарные ручки, вызвать спасателей и дать команду на выход.',
+    ok: () => false,
+    start(f, ev) { f.c.brake = true; f.msg('Самолёт остановился. Командир, эвакуируйте пассажиров!'); },
+    steps(f, ev) {
+      const t = Math.round(f.time - ev.t0);
+      if (ev.go) return [{ t: 'Пассажиры выходят по трапам… ' + Math.min(100, Math.round((f.time - ev.go) / 12 * 100)) + '%', done: false }];
+      const s = [{ t: 'ДВИГАТЕЛИ — выключить', done: !!ev.eng }];
+      if (f.wreck.fire) s.push({ t: 'ПОЖАРНЫЕ РУЧКИ — пожар! (прошло ' + t + ' с)', done: !!ev.ext });
+      s.push({ t: 'MAYDAY — вызвать спасателей', done: !!ev.may, opt: true });
+      s.push({ t: 'Дайте команду ЭВАКУАЦИЯ (бортпроводники сами начнут через ' + Math.max(0, 60 - t) + ' с)', done: false });
+      return s;
+    },
+    btns(f, ev) {
+      if (ev.go) return [];
+      const b = [];
+      if (!ev.eng) b.push({ k: 'eng', t: '⛔ ДВИГАТЕЛИ' });
+      if (f.wreck.fire && !ev.ext) b.push({ k: 'ext', t: '🧯 ПОЖ. РУЧКИ' });
+      if (!ev.may) b.push({ k: 'may', t: '📻 MAYDAY' });
+      b.push({ k: 'go', t: '🚨 ЭВАКУАЦИЯ' });
+      return b;
+    },
+    act(f, ev, k) {
+      if (ev.go) return;
+      if (k === 'eng' && !ev.eng) { ev.eng = true; f.eng = [0, 0]; f.c.thr = f.c.t1 = f.c.t2 = 0; f.c.atOn = false; f.c.apOn = false; f.msg('Двигатели выключены'); }
+      else if (k === 'ext' && !ev.ext) { ev.ext = true; f.fx.smoke *= 0.4; f.msg('Пожарные баллоны разряжены'); }
+      else if (k === 'may' && !ev.may) { ev.may = true; f.evacMay = true; f.msg('MAYDAY принят, пожарные и скорая выехали'); }
+      else if (k === 'go') evacOrder(f, ev);
+    },
+    tick(f, ev, dt) {
+      f.c.brake = true; f.c.thr = 0; f.v = 0;
+      if (!ev.go) { if (f.time - ev.t0 > 60) { ev.may = true; f.evacMay = true; evacOrder(f, ev); } return; }
+      if (f.time - ev.go < 12) return;
+      const inj = ev.injured, clean = inj === 0 && ev.eng && (!f.wreck.fire || ev.ext);
+      f.evacRes = { pax: f.pax, injured: inj, time: Math.round(ev.go - ev.t0), clean };
+      f.resolveEvent(ev, inj === 0 ? 'ok' : inj < f.pax * 0.05 ? 'late' : 'fail', '');
+      f.finish('forced', 'Эвакуация завершена: ' + (inj ? 'пострадавших ' + inj + ' из ' + f.pax + '.' : 'все ' + f.pax + ' пассажиров целы.'));
+    },
+    close(f, ev, kind, out) { return kind === 'crash' ? 'fail' : out; },
+  },
   engRoll: {
     title: 'ОТКАЗ ДВИГАТЕЛЯ НА РАЗБЕГЕ', short: 'Отказ двигателя на разбеге', phases: ['roll'], weight: 2, group: 'eng', spawn: 'roll',
     desc: 'На скорости, близкой к V1, отказывает двигатель. До V1 — прервать взлёт тормозом, после — взлетать, удерживая ось полосы.',

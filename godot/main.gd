@@ -89,9 +89,9 @@ func _ready():
 	ld.queue_free(); ready_ok = true
 	if not _args(): _show_menu()
 	if screen_arg == "walk":
-		menu.sel_to = "LED"; menu.pre = Sim.g("game_preflight", "\"LED\""); menu.pf_i = {"f": 1, "c": 1, "flex": false, "ck": [false, false, false, false, false]}; _walk(); return
+		menu.sel_to = "LED"; menu.pre = Sim.g("game_preflight", "\"LED\""); menu.pf_i = {"f": 1, "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}; _walk(); return
 	if screen_arg == "pre":
-		menu.sel_to = "LED"; menu.pre = Sim.g("game_preflight", "\"LED\""); menu.pf_i = {"f": 1, "c": 1, "flex": false, "ck": [true, true, false, false, false]}
+		menu.sel_to = "LED"; menu.pre = Sim.g("game_preflight", "\"LED\""); menu.pf_i = {"f": 1, "c": 1, "flex": false, "deice": false, "ck": [true, true, false, false, false]}
 	if screen_arg != "": menu.open(screen_arg)
 
 func _args() -> bool:
@@ -325,6 +325,7 @@ func _view(id: String) -> void:
 	viewer = true
 	_start("", "none")
 	if not playing: viewer = false; Sim.g("game_view_end"); menu.open("hub"); return
+	world.show_broken(id, Sim.g("game_broken", JSON.stringify(id)))
 	board_left = 0.0; world.inspection_mode = true; world.cam_mode = 0; hud.viewer = true; hud.set_viewer(true); world.orbit = 35.0
 	world.svc_reset(); world.svc_manual = true; world.board_tick(true, 0.0)
 	for a in _user_args:

@@ -1,7 +1,7 @@
 // Физика полёта: продольная модель материальной точки с аэродинамикой, тягой, топливом.
 // Вся логика без графики — её можно гонять в node (см. tools/bot.mjs).
 import { PAX_KG, FUEL_PRICE } from './data.js';
-import { EVENT_DEFS, planEvents, evWhen } from './events.js';
+import { EVENT_DEFS, planEvents, evWhen, needEvac, startEvac } from './events.js';
 import { initDamage, updateDamage, touchdownDamage, gearCollapse, damageList, smash, crash, roughGround, airStrike, groundHit, touchdownWreck } from './damage.js';
 import { buildWorld, terrainAt, toWorld, toLocal } from './terrain.js';
 
@@ -133,6 +133,7 @@ export class Flight {
     this.comfort = 100; this.comfortMsg = 0; this.declared = null; this.gate = { board: 0, fuel: 0, bags: 0, done: !(o.cold && o.taxi !== false) }; this.closedIds = new Set(); this.emDescent = false; this.rwyBlocked = false; this.ga = false; this.gaCount = 0; this.fade = 0; this.fadeText = ''; this.diverted = false;
     this.fx = { ice: 0, turb: 0, rollBias: 0, adc: false, iasErr: 0, altErr: 0, gps: false, fog: 0, smoke: 0, ws: 0, slick: 0, brakeFail: 0, ebrake: false, gearOne: 0, tire: 0, gearStuck: false, noRetract: false, flapJam: false, belts: false, anti: false, traffic: null, flash: 0, elec: false };
     initDamage(this);
+    this.frost = o.frost ? 1 : 0; this.deiced = !!o.deiced; this.frostFlew = false;
     // инерция: тяжёлые самолёты реагируют на штурвал медленнее (A380 ≈ 0.5, A320 ≈ 0.9, CRJ ≈ 1.1)
     this.agil = Math.max(0.42, Math.min(1.12, Math.pow(60000 / ((o.plane || {}).mtow || 60000), 0.32)));
     this.ev = null; this.evLog = []; this.alerts = new Set(); this.drill = !!o.drill;
@@ -255,6 +256,12 @@ export class Flight {
     g.board = Math.min(1, g.board + dt / 22); g.fuel = Math.min(1, g.fuel + dt / 16); g.bags = Math.min(1, g.bags + dt / 18);
     if (g.board >= 1 && g.fuel >= 1 && g.bags >= 1) { g.done = true; this.msg('Обслуживание завершено: пассажиры на борту, топливо и багаж загружены'); this.atc('gate', this.cs + ', ' + this.fromAp.id + ' земля, буксировка разрешена, запускайтесь по готовности.'); }
   }
+  // необработанный лёд мешает на взлёте и в наборе, за несколько минут полёта сходит
+  frostTick(dt) {
+    if (this.onGround || this.h < 15) return;
+    if (!this.frostFlew) { this.frostFlew = true; this.msg('❄ На крыле лёд! Самолёт хуже держится в воздухе: добавьте скорость и не задирайте нос'); }
+    this.frost = Math.max(0, this.frost - dt / 420);
+  }
   microTick(dt) {
     if (this.fatigue < 80 || !this.airborneOnce || this.onGround || this.c.apOn || this.done) return;
     this.microT -= dt;
@@ -263,6 +270,7 @@ export class Flight {
   }
   comfortTick(dt) {
     this.microTick(dt);
+    if (this.frost) this.frostTick(dt);
     if (!this.airborneOnce || this.onGround || this.done) return;
     const fx = this.fx || {}; let loss = 0;
     const dn = Math.abs((this.nz || 1) - 1); if (dn > 0.35) loss += (dn - 0.35) * 6;
@@ -411,7 +419,7 @@ export class Flight {
       } else this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
     }
     if (this.copilot) { if (this.onGround && !this.airborneOnce && this.ias >= this.vr - 1 && this.ias > 40) this.atc('co1', 'Второй пилот: Ротейт.'); if (this.airborneOnce && !this.onGround && this.h > 5 && this.vs > 2 && this.h < 80) this.atc('co2', 'Второй пилот: Положительный набор.'); if (this.airborneOnce && !this.onGround && this.dist < 8000 && this.h < 130 && this.h > 40 && this.vs < 0) this.atc('co3', 'Второй пилот: Сто футов.'); }
-    if (this.td && this.v < 60) this.atc('vac', cs + ', освободите полосу, на стоянку следуйте за машиной.');
+    if (this.td && this.v < 60 && !this.evacOn && !needEvac(this)) this.atc('vac', cs + ', освободите полосу, на стоянку следуйте за машиной.');
     if (this.diverted) this.atc('div', cs + ', следуйте на запасной, заход разрешён.');
   }
   msg(t) { this.msgs.push({ t: this.time, text: t }); if (this.msgs.length > 6) this.msgs.shift(); }
@@ -474,7 +482,7 @@ export class Flight {
     this.A = A;
     const q = 0.5 * A.rho * v * v;
     const M = v / A.a;
-    const dcl = lerpTab(FLAP_DCL, this.flapAct), cdf = lerpTab(FLAP_CD, this.flapAct), as = lerpTab(FLAP_AS, this.flapAct) * (1 - 0.1 * this.fx.ice);
+    const dcl = lerpTab(FLAP_DCL, this.flapAct), cdf = lerpTab(FLAP_CD, this.flapAct), as = lerpTab(FLAP_AS, this.flapAct) * (1 - 0.1 * this.fx.ice) - 0.04 * this.frost;
     const alpha = this.onGround ? this.theta : this.theta - this.gamma;
     let CL;
     if (alpha <= as) CL = CL0 + dcl + CLA * alpha;
@@ -485,6 +493,7 @@ export class Flight {
       + 0.02 * this.fx.ice + this.K * CL * CL * (1 - 0.5 * Math.exp(-Math.max(0, this.h) / (0.5 * Math.sqrt(p.S * p.ar)))) + (M > p.cruiseM - 0.01 ? 12 * (M - p.cruiseM + 0.01) ** 2 : 0);
     const wk = this.wreck.parts, lost = (wk.tipL || 0) + (wk.tipR || 0) + 2.5 * ((wk.wingL || 0) + (wk.wingR || 0)) + 0.5 * ((wk.nose || 0) + (wk.tail || 0));
     if (lost) { CL *= Math.max(0.6, 1 - 0.035 * lost); CD += 0.012 * lost; }
+    if (this.frost) { CL *= 1 - 0.16 * this.frost; CD += 0.012 * this.frost; }
     this.q = q; this.alpha = alpha; this.alphaS = as; this.CL = CL; this.CD = CD;
     this.L = q * p.S * CL; this.Dr = q * p.S * CD;
     this.Tavail = this.fuel > 0 ? p.T0 * Math.pow(A.sigma, 0.85) * (1 - 0.35 * M) * (this.eng[0] + this.eng[1]) / 2 * (1 - 0.08 * this.fx.ice) * (this.flex && this.eng[0] + this.eng[1] > 1.99 ? 1 - 0.14 * clamp((900 - this.h) / 300, 0, 1) : 1) : 0;
@@ -741,13 +750,7 @@ export class Flight {
         let psiC;
         const ff = -this.wl.z / Math.max(v, 50);
         if (dist > 30000) psiC = Math.atan2(-(this.yPos - this.starTgt(dist)), aim) + ff;
-        else {
-          // На финале задаём курс на точку касания за порогом полосы.
-          // Геометрическая поправка плавно уменьшается с дальностью и не раскачивает самолёт.
-          const lookAhead = Math.max(500, aim);
-          const localizer = Math.atan2(-this.yPos, lookAhead);
-          psiC = clamp(localizer, -25 * DEG, 25 * DEG) + ff;
-        }
+        else { const lim = (20 + 17 * clamp((Math.abs(this.yPos) - 1500) / 2500, 0, 1)) * DEG; psiC = clamp(-this.yPos * (0.0015 + 0.004 * clamp(1 - dist / 8000, 0, 1)), -lim, lim) + ff; }
         phiT = this.hold ? 25 * DEG : clamp(2.5 * wrapPi(psiC - this.psi), -25 * DEG, 25 * DEG);
       } else if (c.apOn && c.hdgM && c.hdgSel != null) {
         const psiT = (c.hdgSel - this.brg) * DEG - this.tf.a;
@@ -909,7 +912,8 @@ export class Flight {
     } else this.gearBounce = 0;
     // конец пробега
     if (this.v > this.maxV) this.maxV = this.v;
-    if (this.td && this.v < 0.6 && this.time - this.td.t > 2 && this.collapsed) { this.finish('forced', 'Самолёт остановился на фюзеляже/сломанных стойках. Эвакуация, рейс завершён с тяжёлыми повреждениями.'); return; }
+    // остановились с тяжёлыми повреждениями — сначала эвакуация, потом итоги рейса
+    if (this.v < 0.6 && (this.td ? this.time - this.td.t > 2 : this.rough > 0.5) && needEvac(this)) { startEvac(this); return; }
     if (this.td && this.v < 0.6 && this.time - this.td.t > 2) {
       const onDest = this.x >= this.rwy1.s - 20 && this.x <= this.rwy1.e + 20 && Math.abs(this.yPos) <= 35;
       if (this.x > this.rwy1.e && Math.abs(this.yPos) < 50) this.finish('overrun', 'Самолёт остановился за пределами полосы.');
@@ -1119,7 +1123,7 @@ export class Flight {
     if (this.atLock > 0) a.add('ОТКАЗ АВТОМАТА ТЯГИ');
     if (this.ev) { const al = EVENT_DEFS[this.ev.id].alert; if (al) { const x = al(this, this.ev); if (x) for (const y of [].concat(x)) a.add(y); } }
     if (this.imb > 600 && !this.xfeed) a.add('ДИСБАЛАНС ТОПЛИВА — ПЕРЕКАЧКА');
-    if (this.engCount < 2 && !this.cold && !(this.fire && !this.fire.ext)) a.add(this.engCount ? 'ДВИГАТЕЛЬ ' + (this.eng[0] < 0.01 ? 1 : 2) + ' — ОТКАЗ' : 'ОБА ДВИГАТЕЛЯ ОТКАЗАЛИ');
+    if (this.engCount < 2 && !this.cold && !this.evacOn && !(this.fire && !this.fire.ext)) a.add(this.engCount ? 'ДВИГАТЕЛЬ ' + (this.eng[0] < 0.01 ? 1 : 2) + ' — ОТКАЗ' : 'ОБА ДВИГАТЕЛЯ ОТКАЗАЛИ');
   }
   // ---------- запасные аэродромы ----------
   altList() {
@@ -1362,6 +1366,11 @@ export function loadInfo(p, c, fuel, cg) {
   const mass = p.oew + c.pax * PAX_KG + fuel, vs = stallIAS(mass, 2, p.S), k = 1 + (0.25 - cg) * 0.5;
   return { mass, over: mass > p.mtow, v1: Math.round(vs * 1.1 * k * 3.6), vr: Math.round(vs * 1.15 * k * 3.6), v2: Math.round(vs * 1.22 * k * 3.6) };
 }
+const PART_COST = { nose: 0.03, tail: 0.05, gear: 0.04, engL: 0.08, engR: 0.08, tipL: 0.01, tipR: 0.01, wingL: 0.12, wingR: 0.12 };
+export function structCost(p, parts) {
+  let k = 0; for (const key in parts) k += (PART_COST[key] || 0) * Math.min(1, parts[key]);
+  return Math.round(p.value * Math.min(0.4, k));
+}
 export function settle(f, contract, career) {
   career = career || {};
   const p = f.p, km = f.distM / 1000;
@@ -1411,10 +1420,19 @@ export function settle(f, contract, career) {
   out.xp = res.kind === 'ok' ? Math.round(20 + out.stars * 12 + 80 * evOkN + 25 * evLateN + (f.declared ? 25 : 0) + Math.min(60, km / 15)) : (res.kind === 'abort' && evOkN ? 60 : 0);
   if (f.dmgScore) repair += Math.round(p.value * 0.012 * f.dmgScore);
   out.dmg = damageList(f);
+  // сломанная конструкция не чинится сама: ремонт оплачивается в ангаре
+  const cost = structCost(p, f.wreck.parts);
+  if (cost > 0) { out.broken = { parts: Object.assign({}, f.wreck.parts), cost: Math.max(cost, repair) }; repair = 0; }
+  out.evac = f.evacRes || null;
   out.revenue = revenue; out.fuelCost = fuelCost; out.ops = ops; out.fee = fee; out.repair = repair;
   if (res.kind === 'abort') { out.fuelCost = 0; out.ops = 0; out.fee = 0; out.net = evOkN ? Math.round(contract.revenue * 0.08) : 0; out.evPrem = out.net; }
   else if (res.kind === 'crash') { out.ops = 0; out.fee = 0; out.fuelCost = 0; out.net = -repair; }
   else out.net = revenue - fuelCost - ops - fee - repair - (out.coFee || 0);
   out.crewInc = res.kind === 'ok' && career.crews ? Math.round(revenue * 0.05 * career.crews) : 0; out.net += out.crewInc;
+  if (f.evacRes) {
+    out.fine = f.evacRes.injured * 40000; out.net -= out.fine;
+    if (f.evacRes.clean) out.xp += 60;
+  }
+  if (f.frostFlew && !f.drill) { out.frostFine = 150000; out.net -= out.frostFine; }
   return out;
 }

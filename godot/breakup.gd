@@ -15,6 +15,16 @@ var sinking := false
 var noise := FastNoiseLite.new()
 var rear := false       # двигатели на хвосте (CRJ)
 
+# повреждения на стоящем самолёте (ангар, осмотр): меняем модель без летящих обломков
+static func show_static(pl: Node3D, holder: Node, parts: Dictionary, is_rear: bool) -> void:
+	if parts.is_empty() or pl == null: return
+	var br: Node3D = (load("res://breakup.gd") as GDScript).new()
+	holder.add_child(br)
+	br.call("start", pl)
+	br.set("rear", is_rear)
+	br.call("apply", parts, 0.0, false)
+	br.queue_free()
+
 func start(pl: Node3D) -> void:
 	plane = pl
 	inst = plane.get_child(0) as Node3D
@@ -188,8 +198,26 @@ func _process_mesh(mi: MeshInstance3D, cut: Dictionary, dent: Dictionary, tail_c
 		var idx := PackedInt32Array()
 		if ar[Mesh.ARRAY_INDEX] != null: idx = ar[Mesh.ARRAY_INDEX]
 		if idx.is_empty():
-			idx.resize(vs.size() - vs.size() % 3)
+			idx.resize(vs.size())
 			for i in range(idx.size()): idx[i] = i
+		var prim := Mesh.PRIMITIVE_TRIANGLES
+		if src is ArrayMesh: prim = (src as ArrayMesh).surface_get_primitive_type(si)
+		# в некоторых моделях (CRJ200) есть линии-кромки: как треугольники они дали бы белые «иглы»
+		if prim == Mesh.PRIMITIVE_LINES:
+			var lv3 := PackedVector3Array()
+			for t in range(0, idx.size() - 1, 2):
+				var a := xf * vs[idx[t]]
+				var b := xf * vs[idx[t + 1]]
+				if cut.has(_region((a + b) * 0.5, tail_cut, nose_cut)) or cut.has(_region(a, tail_cut, nose_cut)) or cut.has(_region(b, tail_cut, nose_cut)): continue
+				lv3.append(inv * _dented(a)); lv3.append(inv * _dented(b))
+			if not lv3.is_empty():
+				var la: Array = []
+				la.resize(Mesh.ARRAY_MAX)
+				la[Mesh.ARRAY_VERTEX] = lv3
+				keep.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, la)
+				mats.append(mat)
+			continue
+		if prim != Mesh.PRIMITIVE_TRIANGLES: continue
 		_p = PackedVector3Array(); _p.resize(vs.size())
 		for i in range(vs.size()): _p[i] = xf * vs[i]
 		_n = PackedVector3Array()

@@ -1780,6 +1780,32 @@ func board_phase(t: float) -> String:
 	if t < 10.5: return "Двери закрываются, телетрап отъезжает"
 	return "Подключён буксировщик — готовность к запуску"
 
+# деайсер подъезжает к крылу и поливает его жидкостью, пока идёт посадка
+func _deice_tick(t: float, gs: float) -> void:
+	var live := deice_rig != null and is_instance_valid(deice_rig) and deice_rig.get_parent() == board
+	if not deice_on:
+		if live: deice_rig.visible = false
+		return
+	if not live:
+		deice_rig = Node3D.new(); board.add_child(deice_rig)
+		if _ground_model(deice_rig, "de-icing-truck-36f09e", Vector3.ZERO, 0.0, 8.0) == null:
+			_box(deice_rig, Vector3(2.6, 2.4, 8.0), Color(0.85, 0.85, 0.2), Vector3(0, 1.6, 0))
+		var p := CPUParticles3D.new(); p.name = "spray"
+		p.amount = 160; p.lifetime = 1.0; p.local_coords = false
+		var q := QuadMesh.new(); q.size = Vector2(0.7, 0.7); p.mesh = q
+		var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_color = Color(0.75, 1.0, 0.8, 0.45); p.material_override = m
+		m.albedo_texture = _glow_tex()
+		p.spread = 14.0; p.initial_velocity_min = 7.0; p.initial_velocity_max = 10.0; p.gravity = Vector3(0, -7, 0)
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		deice_rig.add_child(p); p.position = Vector3(0, 6.0, 0)
+	var spot := Vector3(board_L * 0.40 + 5.0, gs, board_L * 0.12)
+	_service_vehicle_trip(deice_rig, t, 0.6, 5.0, 12.8, 5.0, spot + Vector3(34.0, 0.0, 22.0), spot, Vector3(8.0, 0.0, -6.0))
+	var spray := deice_rig.get_node("spray") as CPUParticles3D
+	spray.emitting = t > 5.8 and t < 12.6
+	# струя всегда в сторону фюзеляжа, как бы ни повернулась машина
+	spray.direction = deice_rig.global_basis.orthonormalized().inverse() * Vector3(-1.0, 0.3, 0.0)
+
 # ---------- ручное меню наземных служб (режим осмотра самолёта) ----------
 var svc_manual := false
 var board_services: Dictionary = {}
@@ -1787,6 +1813,8 @@ func configure_board_services(selected: Dictionary) -> void:
 	board_services = selected.duplicate(true)
 func _board_service_enabled(key: String, default_value := false) -> bool:
 	return bool(board_services.get(key, default_value))
+var deice_on := false   # заказана обработка от льда (из sim.js)
+var deice_rig: Node3D
 var push_tug: Node3D
 var svc := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0, "gpu": 0.0}
 var svc_goal := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0, "gpu": 0.0}
@@ -1952,6 +1980,7 @@ func board_tick(on: bool, bt: float):
 	if not on:
 		for key in ["gpu", "fuel", "cat", "stairs"]:
 			if bd.has(key): (bd[key] as Node3D).visible = false
+		if deice_rig != null and is_instance_valid(deice_rig): deice_rig.visible = false
 		return
 	var t := bt
 	var frame_delta := maxf(get_process_delta_time(), 1.0 / 240.0)
@@ -1980,6 +2009,7 @@ func board_tick(on: bool, bt: float):
 		var gpu_route_progress := minf(gpu_progress, gpu_departure)
 		_drive_ground_vehicle(gpu, Vector3(150.0, gs, 12.0), Vector3(-12.0, gs, -board_L * 0.18), gpu_route_progress, Vector3(-45.0, 0.0, -4.0), frame_delta)
 	else: gpu.visible = false
+	_deice_tick(t, gs)
 	var door_x := -2.55; var base_x := -8.5
 	# Телетрап показывается только если заказан. Автотрап — отдельная служба.
 	var br: Node3D = bd.bridge
@@ -2891,7 +2921,7 @@ func _process(delta: float) -> void:
 			var pick := posmod(terminal_board_cycle * 3 + row * 2, destinations.size())
 			var flight_no := 110 + posmod(terminal_board_cycle * 7 + row * 31, 870)
 			var gate := char(65 + posmod(row + terminal_board_cycle, 4)) + "%02d" % (1 + posmod(terminal_board_cycle + row * 3, 24))
-			var status := statuses[posmod(terminal_board_cycle + row, statuses.size())]
+			var status: String = statuses[posmod(terminal_board_cycle + row, statuses.size())]
 			rows.append("%s %03d  %-17s %-5s  %s" % [codes[pick], flight_no, destinations[pick], gate, status])
 		board.text = "\n".join(rows)
 
@@ -3700,7 +3730,31 @@ func _gear_failure_check(s: Dictionary) -> void:
 	crash_boom = true
 
 var breakup: Node3D = null
+
+# несделанный ремонт: самолёт на земле показываем с теми же повреждениями
+func show_broken(pid: String, info: Variant) -> void:
+	if not (info is Dictionary) or plane == null: return
+	var br: GDScript = load("res://breakup.gd")
+	br.call("show_static", plane, self, (info as Dictionary).get("parts", {}), str(MODELS.get(pid, "")) == "CRJ200")
 var _wreck_n := 0
+
+var evac_fx: Node3D = null
+
+func _evac_check(s: Dictionary) -> void:
+	var fxd: Dictionary = s.get("fx", {})
+	var stage := int(fxd.get("evac", 0))
+	if stage == 0 or plane == null:
+		if evac_fx != null and is_instance_valid(evac_fx): evac_fx.queue_free()
+		evac_fx = null
+		return
+	if evac_fx == null:
+		evac_fx = (load("res://evac_fx.gd") as GDScript).new(); add_child(evac_fx)
+		evac_fx.setup(board_L)
+		cam_mode = 0; orbit_d = 1.7; orbit_up = 0.7
+	evac_fx.position = Vector3(0, plane.position.y + gnd - 0.33, 0)
+	evac_fx.rotation.y = plane.rotation.y
+	if (stage & 2) != 0: evac_fx.deploy()
+	if (stage & 4) != 0: evac_fx.call_truck(self)
 
 func _wreck_check(s: Dictionary, delta: float) -> void:
 	var w = s.get("wreck", null)
@@ -3790,6 +3844,8 @@ func _refresh_proximity(lat: float, lon: float) -> void:
 func update_state(s: Dictionary, delta: float):
 	_wreck_check(s, delta)
 	_crash_check(s)
+	deice_on = int((s.get("fx", {}) as Dictionary).get("deice", 0)) == 1
+	_evac_check(s)
 	_gear_failure_check(s)
 	_fighters_tick(s, delta)
 	_weather_fx(s)
