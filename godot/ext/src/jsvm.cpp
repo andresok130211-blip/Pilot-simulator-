@@ -1,6 +1,9 @@
 #include "jsvm.h"
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
+#include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/variant.hpp>
 #include <cstring>
 #include <vector>
 using namespace godot;
@@ -27,6 +30,7 @@ void JSVM::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("call", "fn", "json_arg"), &JSVM::call, DEFVAL("null"));
 	ClassDB::bind_method(D_METHOD("call_json", "fn", "json_args"), &JSVM::call_json);
 	ClassDB::bind_method(D_METHOD("call_float", "fn", "arg"), &JSVM::call_float);
+	ClassDB::bind_method(D_METHOD("call_variant", "fn"), &JSVM::call_variant);
 }
 bool JSVM::init() {
 	if (rt) return true;
@@ -154,4 +158,78 @@ double JSVM::call_float(const String &fn, double arg) {
 	}
 	JS_FreeValue(ctx, result);
 	return value;
+}
+
+static Variant js_to_variant(JSContext *ctx, JSValueConst value, int depth = 0) {
+	if (depth > 24 || JS_IsUndefined(value) || JS_IsNull(value)) return Variant();
+	if (JS_IsBool(value)) return Variant(JS_ToBool(ctx, value) != 0);
+	if (JS_IsNumber(value)) {
+		double number = 0.0;
+		if (JS_ToFloat64(ctx, &number, value) < 0) { JS_GetException(ctx); return Variant(); }
+		return Variant(number);
+	}
+	if (JS_IsString(value)) {
+		const char *raw = JS_ToCString(ctx, value);
+		if (!raw) { JS_GetException(ctx); return Variant(); }
+		String out = String::utf8(raw);
+		JS_FreeCString(ctx, raw);
+		return Variant(out);
+	}
+	if (!JS_IsObject(value) || JS_IsFunction(ctx, value)) return Variant();
+	if (JS_IsArray(ctx, value)) {
+		JSValue length_value = JS_GetPropertyStr(ctx, value, "length");
+		uint32_t length = 0;
+		if (JS_ToUint32(ctx, &length, length_value) < 0) { JS_GetException(ctx); length = 0; }
+		JS_FreeValue(ctx, length_value);
+		length = length > 10000 ? 10000 : length;
+		Array out;
+		out.resize(length);
+		for (uint32_t i = 0; i < length; ++i) {
+			JSValue item = JS_GetPropertyUint32(ctx, value, i);
+			out[i] = js_to_variant(ctx, item, depth + 1);
+			JS_FreeValue(ctx, item);
+		}
+		return Variant(out);
+	}
+	JSPropertyEnum *properties = nullptr;
+	uint32_t count = 0;
+	if (JS_GetOwnPropertyNames(ctx, &properties, &count, value, JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) < 0) {
+		JS_GetException(ctx);
+		return Variant(Dictionary());
+	}
+	Dictionary out;
+	for (uint32_t i = 0; i < count; ++i) {
+		const char *key_raw = JS_AtomToCString(ctx, properties[i].atom);
+		if (!key_raw) { JS_GetException(ctx); continue; }
+		String key = String::utf8(key_raw);
+		JS_FreeCString(ctx, key_raw);
+		JSValue item = JS_GetProperty(ctx, value, properties[i].atom);
+		out[key] = js_to_variant(ctx, item, depth + 1);
+		JS_FreeValue(ctx, item);
+	}
+	js_free(ctx, properties);
+	return Variant(out);
+}
+
+Variant JSVM::call_variant(const String &fn) {
+	if (!ctx) return Variant();
+	CharString fn_text = fn.utf8();
+	JSValue global = JS_GetGlobalObject(ctx);
+	JSValue function = JS_GetPropertyStr(ctx, global, fn_text.get_data());
+	if (!JS_IsFunction(ctx, function)) {
+		JS_FreeValue(ctx, function);
+		JS_FreeValue(ctx, global);
+		UtilityFunctions::push_error(String("JSVM: function not found: ") + fn);
+		return Variant();
+	}
+	JSValue result = JS_Call(ctx, function, JS_UNDEFINED, 0, nullptr);
+	JS_FreeValue(ctx, function);
+	JS_FreeValue(ctx, global);
+	if (JS_IsException(result)) {
+		UtilityFunctions::push_error(exc_text(ctx));
+		return Variant();
+	}
+	Variant converted = js_to_variant(ctx, result);
+	JS_FreeValue(ctx, result);
+	return converted;
 }
