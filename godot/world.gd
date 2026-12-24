@@ -305,8 +305,11 @@ func _airport_ops_tick(t: float) -> void:
 		var own_takeoff := phase >= 105.0 and phase < 140.0
 		var own_landing := phase >= 280.0 and phase < 305.0
 		if own_takeoff or own_landing:
-			for other_op in airport_ops:
-				if other_op == op: continue
+			# Приоритет у борта, который раньше создан в расписании: не допускаем
+			# взаимной задержки двух самолётов в одном и том же временном окне.
+			var op_index := airport_ops.find(op)
+			for other_index in range(op_index):
+				var other_op: Dictionary = airport_ops[other_index]
 				var other_phase := fposmod(t + float(other_op.get("offset", 0.0)) - float(other_op.get("runway_delay", 0.0)), AIRPORT_AI_CYCLE)
 				var other_takeoff := other_phase >= 105.0 and other_phase < 140.0
 				var other_landing := other_phase >= 280.0 and other_phase < 305.0
