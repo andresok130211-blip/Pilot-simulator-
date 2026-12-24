@@ -22,6 +22,8 @@ var rep_lbl: Label
 var shb_ref: Array = []
 var pre = {}
 var pf_i = {}
+var services_back := "select"
+var service_notice := ""
 var sc: ScrollContainer
 var t_id := -1
 var t_org := Vector2.ZERO
@@ -136,6 +138,7 @@ func _render():
 		"story": _story()
 		"story_m": _story_m()
 		"pre": _pre()
+		"services": _services()
 		"records": _records()
 		"settings": _settings()
 		"feedback": _feedback()
@@ -332,9 +335,10 @@ func _select():
 	var mb := _btn("Свой маршрут ✎", func(): scr = "routemap"; _render(), 21); mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(mb)
 	var go := _gold_btn("ЛЕТЕТЬ ✈", func():
 		if route_plan.is_empty() and not sel_chain.is_empty(): route_plan = sel_chain.duplicate(); _save_plan()
-		sel_to = target; pre = Sim.g("game_preflight", JSON.stringify(target)); pf_i = {"f": 1, "c": 1, "flex": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; start_flight.emit(sel_to, ""), 28)
+		sel_to = target; pre = Sim.g("game_preflight", JSON.stringify(target)); pf_i = {"f": 1, "c": 1, "flex": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; scr = "pre"; _render(), 28)
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL; go.custom_minimum_size = Vector2(0, 62); go.disabled = target == ""; top.add_child(go)
-	b.add_child(_lbl("%s: до %d пассажиров, дальность ≈ %d км, полоса от %d м. Цена топлива ×%.2f. Сменить самолёт — вкладка «Выбор самолёта»." % [c.plane, int(c.seats), int(c.range), int(c.minRwy), float(h.fuelMul)], 18, Color(0.7, 0.8, 0.95)))
+	b.add_child(_btn("НАЗЕМНЫЕ СЛУЖБЫ И ЗАПРАВКА", func(): services_back = "select"; service_notice = ""; scr = "services"; _render(), 20))
+	b.add_child(_lbl("%s: до %d пассажиров, дальность ≈ %d км, полоса от %d м. Топливо хранится в баках самолёта." % [c.plane, int(c.seats), int(c.range), int(c.minRwy)], 18, Color(0.7, 0.8, 0.95)))
 	if not route_plan.is_empty():
 		var chain := str(h.loc)
 		for id in route_plan: chain += " → " + str(id)
@@ -574,8 +578,11 @@ func _pre():
 	if pre.icao[0] != "":
 		if real_metar != "": b.add_child(_lbl("Реальный METAR (справочно, на игру не влияет):\n" + real_metar, 16, Color(0.6, 1, 0.75)))
 		else: b.add_child(_btn("Показать реальный METAR (нужен интернет)", func(): _fetch_metar(), 18))
-	var fi: int = pf_i.f; var ci: int = pf_i.c
-	_chips(b, "Топливо:", ["минимум %d кг" % int(pre.fuels[0]), "+30 мин %d кг" % int(pre.fuels[1]), "+1 ч %d кг" % int(pre.fuels[2])], "f")
+	var fi: int = 1; var ci: int = pf_i.c
+	b.add_child(_lbl("Топливо в баках: %s / %s кг. Для маршрута ориентировочно требуется %s кг." % [str(pre.fuelCurrent), str(pre.fuelCap), str(pre.fuelRequired)], 20, Color(0.85, 0.93, 1)))
+	if not bool(pre.fuelEnough):
+		b.add_child(_lbl("ВНИМАНИЕ: топлива может не хватить до аэродрома назначения. Самолёт не будет автоматически дозаправлен.", 18, Color(1, 0.55, 0.35)))
+	b.add_child(_btn("ЗАПРАВКА И НАЗЕМНЫЕ СЛУЖБЫ", func(): services_back = "pre"; service_notice = ""; scr = "services"; _render(), 20))
 	_chips(b, "Центровка:", ["багаж вперёд %d%%" % int(float(pre.cgs[0]) * 100), "авто %d%%" % int(float(pre.cgs[1]) * 100), "багаж назад %d%%" % int(float(pre.cgs[2]) * 100)], "c")
 	var li = pre.loads[fi][ci]
 	b.add_child(_lbl("Взлётная масса %.1f т из %.1f т%s.   V1 / VR / V2: %d / %d / %d км/ч" % [float(li.mass) / 1000.0, float(pre.mtow) / 1000.0, "  ПЕРЕГРУЗ — уменьшите топливо" if li.over else "", int(li.v1), int(li.vr), int(li.v2)], 19, Color(1, 0.5, 0.4) if li.over else Color(0.88, 0.93, 1)))
@@ -595,6 +602,54 @@ func _pre():
 	var go := _btn("К ЗАПУСКУ", func():
 		Sim.pf = JSON.stringify({"fuel": pre.fuels[fi], "cg": pre.cgs[ci], "flex": pf_i.flex}); close(); start_flight.emit(sel_to, ""), 30)
 	go.disabled = not ready; go.custom_minimum_size = Vector2(0, 80); b.add_child(go)
+
+
+func _service_action(action: String) -> void:
+	var result = Sim.g("game_service", JSON.stringify(action))
+	service_notice = str(result.get("message", ""))
+	if bool(result.get("ok", false)):
+		Sim.persist()
+		if services_back == "pre" and sel_to != "":
+			pre = Sim.g("game_preflight", JSON.stringify(sel_to))
+
+func _services() -> void:
+	var info: Dictionary = Sim.g("game_service_info")
+	var b := _frame("Наземные службы и заправка", services_back)
+	b.add_child(_lbl("Топливо: %s / %s кг (%d%%)" % [str(info.fuel), str(info.capacity), int(info.fuelPercent)], 24, Color(0.75, 0.9, 1)))
+	b.add_child(_lbl("Баланс: %s ₽. Оплата списывается сразу при заказе." % _rub(int(info.money)), 18, Color(1, 0.88, 0.45)))
+	if bool(info.firstFree):
+		b.add_child(_lbl("На первый вылет базовый пакет служб предоставляется один раз. Дальше каждый заказ платный.", 17, Color(0.65, 1, 0.75)))
+	if service_notice != "":
+		var good := service_notice.contains("выполн") or service_notice.contains("Заказано")
+		b.add_child(_lbl(service_notice, 18, Color(0.65, 1, 0.75) if good else Color(1, 0.7, 0.5)))
+	b.add_child(_lbl("Заправка", 22))
+	var rf := _row(); b.add_child(rf)
+	var half_cost := int(info.halfCost); var full_cost := int(info.fullCost)
+	var half_btn := _btn("До 50% · %s ₽" % _rub(half_cost), func(): _service_action("fuel_half"), 20)
+	half_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; half_btn.disabled = half_cost <= 0 or int(info.money) < half_cost; rf.add_child(half_btn)
+	var full_btn := _gold_btn("Полный бак · %s ₽" % _rub(full_cost), func(): _service_action("fuel_full"), 20)
+	full_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; full_btn.disabled = full_cost <= 0 or int(info.money) < full_cost; rf.add_child(full_btn)
+	b.add_child(_lbl("Топливо: 10 ₽/кг + 750 ₽ за обслуживание. Остаток сохраняется после каждого рейса.", 16, Color(0.65, 0.78, 0.92)))
+	b.add_child(_lbl("Заказать службы на следующий вылет", 22))
+	var pending: Dictionary = info.get("pending", {})
+	var costs: Dictionary = info.get("costs", {})
+	var labels: Dictionary = info.get("labels", {})
+	for action in ["boarding", "baggage", "cat", "gpu", "jet", "stairs", "tug"]:
+		var cost := int(costs.get(action, 0))
+		var ordered := bool(pending.get(action, false))
+		var title := str(labels.get(action, action))
+		var suffix := " · ЗАКАЗАНО" if ordered else " · %s ₽" % _rub(cost)
+		var conflict := (action == "jet" and bool(pending.get("stairs", false))) or (action == "stairs" and bool(pending.get("jet", false)))
+		var button := _btn(("✓ " if ordered else "+ ") + title + suffix, func(): _service_action(action), 20)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.disabled = ordered or conflict or int(info.money) < cost
+		b.add_child(button)
+	b.add_child(_lbl("Телетрап и автотрап взаимоисключающие. Без посадки пассажиров и загрузки багажа самолёт вылетит с уменьшенной загрузкой и выручкой. Без заправки расходуется только остаток топлива.", 16, Color(0.65, 0.78, 0.92)))
+	var mt_cost := int(info.maintCost)
+	var mt := _btn("Техническое обслуживание −30% износа · %s ₽" % _rub(mt_cost), func(): _service_action("maintenance"), 19)
+	mt.disabled = int(info.wear) <= 0 or int(info.money) < mt_cost
+	b.add_child(mt)
+
 
 # ---------- школа ----------
 func _school():
