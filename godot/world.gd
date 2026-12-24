@@ -298,7 +298,23 @@ func _airport_ops_tick(t: float) -> void:
 		var taxi_z: float = float(op.get("taxi_z", 106.0))
 		var gate_z: float = float(op.get("gate_z", 205.0))
 		var cx: float = len * 0.45
-		var phase := fposmod(t + float(op.get("offset", 0.0)), AIRPORT_AI_CYCLE)
+		# Один аэродром — одна ВПП: бот не начинает разбег/посадочный пробег,
+		# пока другой AI-борт занимает полосу. Задержка сдвигает только расписание ИИ.
+		var phase_delay := float(op.get("runway_delay", 0.0))
+		var phase := fposmod(t + float(op.get("offset", 0.0)) - phase_delay, AIRPORT_AI_CYCLE)
+		var own_takeoff := phase >= 105.0 and phase < 140.0
+		var own_landing := phase >= 280.0 and phase < 305.0
+		if own_takeoff or own_landing:
+			for other_op in airport_ops:
+				if other_op == op: continue
+				var other_phase := fposmod(t + float(other_op.get("offset", 0.0)) - float(other_op.get("runway_delay", 0.0)), AIRPORT_AI_CYCLE)
+				var other_takeoff := other_phase >= 105.0 and other_phase < 140.0
+				var other_landing := other_phase >= 280.0 and other_phase < 305.0
+				if (own_takeoff and other_landing) or (own_landing and other_takeoff) or (own_takeoff and other_takeoff) or (own_landing and other_landing):
+					phase_delay += AI_DECISION_STEP
+					op["runway_delay"] = phase_delay
+					phase = fposmod(t + float(op.get("offset", 0.0)) - phase_delay, AIRPORT_AI_CYCLE)
+					break
 		var p := home
 		var motion_hint := Vector3.ZERO
 		var pushing_back := false
