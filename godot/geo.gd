@@ -5,6 +5,7 @@ const MAX_ALT := 1800.0
 const MAX_TREES := 900
 var mat: ShaderMaterial
 var cells := {}          # "x_y" -> Node3D
+var cell_coords: Dictionary = {} # cached integer coordinates; avoid split/parse in every frame
 var net_q: Array = []
 var net_busy := false
 var net_t := 0.0
@@ -52,19 +53,22 @@ func update(lon: float, lat: float, alt: float, terrain_mat: ShaderMaterial, nig
 			var k := "%d_%d" % [cx + dx, cy + dy]
 			if not cells.has(k): _want(cx + dx, cy + dy, k)
 	for k in cells.keys():
-		var p: PackedStringArray = (k as String).split("_")
-		if absi(int(p[0]) - cx) > 2 or absi(int(p[1]) - cy) > 2:
+		var coords: Vector2i = cell_coords.get(k, Vector2i.ZERO)
+		if absi(coords.x - cx) > 2 or absi(coords.y - cy) > 2:
 			if cells[k] != null: (cells[k] as Node3D).queue_free()
 			cells.erase(k)
+			cell_coords.erase(k)
 	for k in cells.keys():
-		var nd = cells[k]
+		var nd: Node3D = cells[k]
 		if nd != null:
-			var p2: PackedStringArray = (k as String).split("_")
-			var o_lon := float(p2[0]) * STEP; var o_lat := float(p2[1]) * STEP
-			(nd as Node3D).position = Vector3((o_lon - lon) * 111320.0 * cos(deg_to_rad(o_lat)), 0.0, (lat - o_lat) * 110574.0)
+			var coords: Vector2i = cell_coords.get(k, Vector2i.ZERO)
+			var o_lon: float = float(coords.x) * STEP
+			var o_lat: float = float(coords.y) * STEP
+			nd.position = Vector3((o_lon - lon) * 111320.0 * cos(deg_to_rad(o_lat)), 0.0, (lat - o_lat) * 110574.0)
 
 func _want(x: int, y: int, k: String) -> void:
 	cells[k] = null
+	cell_coords[k] = Vector2i(x, y)
 	var path := "user://geo/%d_%d.json" % [x, y]
 	if FileAccess.file_exists(path):
 		var f := FileAccess.open(path, FileAccess.READ)
