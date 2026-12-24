@@ -130,8 +130,10 @@ jobs:
           if any("a321" in p.name.lower() and "cockpit" in p.name.lower() for p in aircraft_dir.rglob("*")):
               raise SystemExit("An obsolete A321 cockpit asset is still present.")
 
-          if main.count("world.ckp.configure(pid)") < 3:
-              raise SystemExit("Cockpit selection is not refreshed in every flight-start path.")
+          # The walkaround was intentionally removed from the flight-start flow.
+          # The remaining direct flight-start path must configure the selected cockpit once.
+          if main.count("world.ckp.configure(pid)") < 1:
+              raise SystemExit("Cockpit selection is not configured in the direct flight-start path.")
 
           if not (aircraft_dir / "A321_nologo.glb").is_file():
               raise SystemExit("A321 exterior aircraft model must remain available.")
