@@ -187,7 +187,8 @@ func _ai_smooth01(value: float) -> float:
 
 func _traffic_build() -> void:
 	if not traffic.is_empty() or airports.is_empty(): return
-	var mods := ["A320", "B737", "B787", "A350"]
+	# Разнообразный трафик: узкофюзеляжные, региональные и широкофюзеляжные борта.
+	var mods := ["A320", "B737", "B787", "A350", "A321", "A330", "B767", "B77W", "B748", "A388", "CRJ200", "A3ST", "TU204"]
 	var k := 0
 	for a in airports:
 		if k >= 6: break
