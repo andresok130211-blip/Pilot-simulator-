@@ -338,7 +338,7 @@ func _select():
 	var go := _gold_btn("ЛЕТЕТЬ ✈", func():
 		if route_plan.is_empty() and not sel_chain.is_empty(): route_plan = sel_chain.duplicate(); _save_plan()
 		sel_to = target; pre = Sim.g("game_preflight", JSON.stringify(target)); pf_i = {"f": 1, "c": 1, "flex": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; scr = "pre"; _render(), 28)
-	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL; go.custom_minimum_size = Vector2(0, 62); go.disabled = target == ""; top.add_child(go)
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL; go.custom_minimum_size = Vector2(0, 62); go.disabled = target == ""; go.set_meta("touch_down_action", true); top.add_child(go)
 	b.add_child(_btn("НАЗЕМНЫЕ СЛУЖБЫ И ЗАПРАВКА", func(): services_back = "select"; service_notice = ""; scr = "services"; _render(), 20))
 	b.add_child(_lbl("%s: до %d пассажиров, дальность ≈ %d км, полоса от %d м. Топливо хранится в баках самолёта." % [c.plane, int(c.seats), int(c.range), int(c.minRwy)], 18, Color(0.7, 0.8, 0.95)))
 	if not route_plan.is_empty():
@@ -579,7 +579,7 @@ func _pre():
 	var li = pre.loads[fi][ci]
 	var go := _btn("К ЗАПУСКУ ✈", func():
 		Sim.pf = JSON.stringify({"fuel": pre.fuels[fi], "cg": pre.cgs[ci], "flex": pf_i.flex}); close(); start_flight.emit(sel_to, ""), 30)
-	go.disabled = bool(li.over); go.custom_minimum_size = Vector2(0, 72); b.add_child(go)
+	go.disabled = bool(li.over); go.custom_minimum_size = Vector2(0, 72); go.set_meta("touch_down_action", true); b.add_child(go)
 	b.add_child(_lbl("Чек-лист можно отмечать для себя — он не блокирует начало рейса.", 16, Color(0.65, 0.85, 1.0)))
 	if pre.metarDep != "": b.add_child(_lbl("Вылет: %s\nНазначение: %s" % [pre.metarDep, pre.metarDst], 17, Color(0.7, 0.8, 0.95)))
 	b.add_child(_lbl("Ветер по маршруту: %s %d м/с, боковой %d м/с. Видимость %d м." % ["встречный" if int(pre.head) >= 0 else "попутный", absi(int(pre.head)), int(pre.cross), int(pre.vis)], 19))
@@ -1043,8 +1043,9 @@ func _tap_fast(p: Vector2) -> bool:
 		var b: BaseButton = bs[i]
 		if not b.get_global_rect().has_point(p): continue
 		# Controls inside scroll views activate on release so a swipe never becomes an accidental click.
-		if sc and is_instance_valid(sc) and sc.is_ancestor_of(b): continue
-		if hsc and is_instance_valid(hsc) and hsc.is_ancestor_of(b): continue
+		var touch_down_action := bool(b.get_meta("touch_down_action", false))
+		if sc and is_instance_valid(sc) and sc.is_ancestor_of(b) and not touch_down_action: continue
+		if hsc and is_instance_valid(hsc) and hsc.is_ancestor_of(b) and not touch_down_action: continue
 		if b is OptionButton: (b as OptionButton).show_popup()
 		elif b.toggle_mode: b.button_pressed = not b.button_pressed
 		else: b.pressed.emit()
