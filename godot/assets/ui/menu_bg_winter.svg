@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#07172f"/><stop offset=".48" stop-color="#31577d"/><stop offset="1" stop-color="#d5e6ef"/></linearGradient>
+ <linearGradient id="snow" x2="0" y2="1"><stop stop-color="#eef7fb"/><stop offset="1" stop-color="#9fb9ca"/></linearGradient>
+ <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#173b5b"/><stop offset="1" stop-color="#071b32"/></linearGradient>
+ <linearGradient id="plane" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#b9c9d6"/></linearGradient>
+ <linearGradient id="leftShade" x2="1" y2="0"><stop stop-color="#061326" stop-opacity=".82"/><stop offset=".48" stop-color="#061326" stop-opacity=".36"/><stop offset="1" stop-color="#061326" stop-opacity="0"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#f8dca0" stop-opacity=".55"/><stop offset="1" stop-color="#f8dca0" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1920" height="1080" fill="url(#sky)"/>
+<circle cx="1490" cy="210" r="290" fill="url(#glow)"/>
+<path d="M0 520 Q260 450 470 510 T930 490 T1450 470 T1920 510 V1080 H0Z" fill="#d9e8ef" opacity=".8"/>
+<path d="M0 610 L260 500 430 600 650 470 840 610 1080 470 1280 600 1510 480 1720 590 1920 470 V1080 H0Z" fill="#9db8c8" opacity=".52"/>
+<!-- terminal -->
+<path d="M790 430 L1920 365 V740 L790 790Z" fill="#122d48"/>
+<path d="M790 430 L1920 365 V445 L790 510Z" fill="#e7f1f5"/>
+<path d="M820 510 L1920 450 V695 L820 742Z" fill="url(#glass)"/>
+<g opacity=".9" fill="#9ec9dd">
+ <path d="M860 526 L1005 518 V711 L860 719Z"/><path d="M1030 516 L1175 508 V704 L1030 711Z"/>
+ <path d="M1200 507 L1345 499 V697 L1200 703Z"/><path d="M1370 498 L1515 490 V689 L1370 695Z"/>
+ <path d="M1540 489 L1685 481 V681 L1540 687Z"/><path d="M1710 480 L1855 472 V673 L1710 679Z"/>
+</g>
+<g fill="#f7d78d" opacity=".75"><path d="M850 550h7v4h-7zM1020 541h7v4h-7zM1190 532h7v4h-7zM1360 523h7v4h-7zM1530 514h7v4h-7zM1700 505h7v4h-7z"/></g>
+<path d="M760 770 L1920 720 V805 L760 860Z" fill="#edf5f8"/>
+<path d="M0 820 Q450 760 900 820 T1920 780 V1080 H0Z" fill="url(#snow)"/>
+<!-- apron and runway -->
+<path d="M0 890 Q700 820 1300 870 T1920 830 V1080 H0Z" fill="#71899b"/>
+<path d="M0 960 Q620 885 1220 945 T1920 905" fill="none" stroke="#dce8ee" stroke-width="9" stroke-dasharray="55 38" opacity=".65"/>
+<path d="M0 1018 Q550 940 1100 990 T1920 952" fill="none" stroke="#edf4f6" stroke-width="4" opacity=".55"/>
+<!-- aircraft, broad side profile on apron -->
+<g transform="translate(690 635)">
+ <path d="M80 120 Q170 88 340 90 L600 100 Q665 103 708 124 Q676 145 600 146 L340 153 Q175 160 80 136Z" fill="url(#plane)" stroke="#73899a" stroke-width="4"/>
+ <path d="M350 102 L490 8 Q515 -2 531 8 L475 112Z" fill="#c6d6e0" stroke="#8298a7" stroke-width="4"/>
+ <path d="M350 145 L492 250 Q510 260 530 245 L472 139Z" fill="#c6d6e0" stroke="#8298a7" stroke-width="4"/>
+ <path d="M104 116 L18 50 Q5 43 0 57 L50 125Z" fill="#c6d6e0" stroke="#8298a7" stroke-width="4"/>
+ <path d="M105 140 L18 202 Q5 211 0 196 L50 132Z" fill="#c6d6e0" stroke="#8298a7" stroke-width="4"/>
+ <path d="M650 111 Q682 115 708 124 Q682 136 650 140Z" fill="#e9f1f5"/>
+ <path d="M250 104 Q280 70 312 103 L298 116Z" fill="#526f86"/><path d="M250 145 Q280 177 312 145 L298 133Z" fill="#526f86"/>
+ <path d="M90 128 L610 123" stroke="#1682bd" stroke-width="8" opacity=".9"/>
+ <path d="M130 126 L210 126 M225 126 L240 126" stroke="#fff" stroke-width="5"/>
+ <g fill="#40566a"><circle cx="220" cy="155" r="10"/><circle cx="535" cy="150" r="10"/><circle cx="220" cy="86" r="10"/><circle cx="535" cy="96" r="10"/></g>
+ <path d="M210 155v22 M525 150v22" stroke="#53697b" stroke-width="6"/>
+ <path d="M202 177h25 M517 172h25" stroke="#273d50" stroke-width="8" stroke-linecap="round"/>
+</g>
+<!-- festive tree -->
+<g transform="translate(1580 460)">
+ <path d="M58 365 V430" stroke="#65452e" stroke-width="28"/>
+ <path d="M70 0 L0 120 H42 L-10 205 H38 L-34 295 H174 L108 205 H150 L98 120 H140Z" fill="#0c573f" stroke="#d6e7dc" stroke-width="5"/>
+ <path d="M70 0 L70 295" stroke="#2b8a60" stroke-width="8" opacity=".7"/>
+ <g fill="#f5c85f" stroke="#fff0b6" stroke-width="3"><circle cx="68" cy="78" r="12"/><circle cx="24" cy="150" r="11"/><circle cx="110" cy="172" r="12"/><circle cx="42" cy="238" r="12"/><circle cx="104" cy="270" r="11"/></g>
+ <g fill="#d94b52"><circle cx="94" cy="120" r="10"/><circle cx="10" cy="205" r="10"/><circle cx="130" cy="230" r="10"/></g>
+ <path d="M70 -20 L80 0 L102 3 L86 18 L90 40 L70 29 L50 40 L54 18 L38 3 L60 0Z" fill="#ffd66e" stroke="#fff0b6" stroke-width="3"/>
+ <g fill="#fff" opacity=".85"><circle cx="-8" cy="125" r="5"/><circle cx="145" cy="198" r="5"/><circle cx="5" cy="270" r="5"/></g>
+</g>
+<!-- snowman and gifts -->
+<g transform="translate(1770 770)">
+ <circle cx="45" cy="170" r="58" fill="#f8fcff" stroke="#c5d7e2" stroke-width="5"/>
+ <circle cx="45" cy="90" r="43" fill="#f8fcff" stroke="#c5d7e2" stroke-width="5"/>
+ <circle cx="45" cy="30" r="31" fill="#f8fcff" stroke="#c5d7e2" stroke-width="5"/>
+ <path d="M43 32 L90 44 L44 50Z" fill="#e78b39"/>
+ <circle cx="34" cy="22" r="4" fill="#1b3147"/><circle cx="56" cy="22" r="4" fill="#1b3147"/>
+ <path d="M14 0 H78 L68 -22 H25Z" fill="#182c46"/><path d="M10 0 H82" stroke="#e1b54f" stroke-width="8"/>
+ <path d="M5 86 Q45 115 84 85 L76 116 Q45 140 14 114Z" fill="#b3263c"/>
+ <g fill="#283b4b"><circle cx="45" cy="150" r="5"/><circle cx="45" cy="177" r="5"/></g>
+ <path d="M4 115 L-50 85 M86 115 L140 82" stroke="#72553e" stroke-width="8" stroke-linecap="round"/>
+ <g transform="translate(-85 190)"><rect x="0" y="0" width="74" height="56" rx="5" fill="#b62e43"/><path d="M31 0v56 M0 22h74" stroke="#f4d36c" stroke-width="9"/><path d="M37 0 C5 -28 2 10 37 10 C72 10 70 -28 37 0" fill="none" stroke="#f4d36c" stroke-width="8"/></g>
+ <g transform="translate(60 200)"><rect x="0" y="0" width="65" height="48" rx="5" fill="#176a57"/><path d="M28 0v48 M0 20h65" stroke="#f4d36c" stroke-width="8"/></g>
+</g>
+<!-- left-side cinematic shade keeps the existing UI readable -->
+<rect width="1920" height="1080" fill="url(#leftShade)"/>
+<g fill="#fff" opacity=".7">
+ <circle cx="130" cy="370" r="3"/><circle cx="360" cy="250" r="4"/><circle cx="570" cy="410" r="3"/><circle cx="720" cy="190" r="3"/><circle cx="1030" cy="290" r="4"/><circle cx="1250" cy="150" r="3"/><circle cx="1460" cy="360" r="3"/><circle cx="1850" cy="300" r="4"/><circle cx="900" cy="80" r="3"/>
+</g>
+</svg>
