@@ -790,9 +790,9 @@ func update_state(s: Dictionary):
 	log_l.text = "\n".join(s.msgs)
 	var captions: Array = []
 	var sim_time := float(s.get("t", 0.0))
-	for raw in s.get("msgs", []):
-		# Радиосообщения держим на экране ограниченное время; старые записи
-		# остаются в журнале, но больше не накапливаются в субтитрах.
+	for raw in s.get("radioMsgs", []):
+		# JS передаёт отдельный журнал с временем каждой реплики; лог истории
+		# msgs остаётся простым списком строк и не используется как таймер.
 		if not raw is Dictionary: continue
 		var age := sim_time - float(raw.get("t", sim_time))
 		if age < 0.0 or age > 8.0: continue
