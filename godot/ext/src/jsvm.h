@@ -19,5 +19,7 @@ public:
 	String eval(const String &code, const String &name);
 	// JSON.stringify(fn(JSON-аргумент))
 	String call(const String &fn, const String &json_arg);
+	// Прямой вызов JS-функции с JSON-массивом аргументов без JS_Eval на каждом кадре.
+	String call_json(const String &fn, const String &json_args);
 };
 }
