@@ -28,6 +28,7 @@ var sc: ScrollContainer
 var t_id := -1
 var t_org := Vector2.ZERO
 var t_moved := false
+var t_action_fired := false
 var t_sc := 0
 var hsc: ScrollContainer
 var t_h0 := 0
@@ -117,7 +118,7 @@ func _theme() -> Theme:
 
 func _btn(text: String, cb: Callable, fs := 24) -> Button:
 	var b := Button.new(); b.text = _tr(text); b.add_theme_font_size_override("font_size", fs); b.custom_minimum_size = Vector2(0, 58)
-	b.mouse_filter = Control.MOUSE_FILTER_PASS; b.pressed.connect(cb); return b
+	b.mouse_filter = Control.MOUSE_FILTER_PASS; b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS; b.pressed.connect(cb); return b
 
 func _lbl(text: String, fs := 22, col := Color(0.88, 0.93, 1.0)) -> Label:
 	var l := Label.new(); l.text = _tr(text); l.add_theme_font_size_override("font_size", fs); l.add_theme_color_override("font_color", col)
@@ -181,7 +182,7 @@ func _topbar(h) -> void:
 	root.add_child(pn); pn.position = Vector2(vs.x - 430, 20); pn.size = Vector2(340, 56)
 
 func _tile(glyph: String, text: String, cb: Callable, gfs := 38, lfs := 19) -> Button:
-	var b := Button.new(); b.text = ""; b.mouse_filter = Control.MOUSE_FILTER_PASS; b.pressed.connect(cb)
+	var b := Button.new(); b.text = ""; b.mouse_filter = Control.MOUSE_FILTER_PASS; b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS; b.pressed.connect(cb)
 	var st := UI.glass(Color(0.06, 0.12, 0.24, 0.72), 18); b.add_theme_stylebox_override("normal", st); b.add_theme_stylebox_override("hover", st); b.add_theme_stylebox_override("pressed", UI.glass(Color(0.2, 0.4, 0.75, 0.85), 18))
 	var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(v)
 	var g := Label.new(); g.text = glyph; g.add_theme_font_size_override("font_size", gfs); g.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; g.add_theme_color_override("font_color", Color(0.85, 0.93, 1.0)); g.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(g)
@@ -189,7 +190,7 @@ func _tile(glyph: String, text: String, cb: Callable, gfs := 38, lfs := 19) -> B
 	return b
 
 func _gold_btn(text: String, cb: Callable, fs := 32) -> Button:
-	var b := Button.new(); b.text = text; b.add_theme_font_size_override("font_size", fs); b.mouse_filter = Control.MOUSE_FILTER_PASS; b.pressed.connect(cb)
+	var b := Button.new(); b.text = text; b.add_theme_font_size_override("font_size", fs); b.mouse_filter = Control.MOUSE_FILTER_PASS; b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS; b.pressed.connect(cb)
 	var g := UI.gold(); for n in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(n, g)
 	b.add_theme_color_override("font_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_pressed_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_disabled_color", Color(0.1, 0.07, 0.0, 0.6))
 	return b
@@ -574,12 +575,17 @@ func _chips(b: VBoxContainer, title: String, names: Array, key: String):
 
 func _pre():
 	var b := _frame("Предполётная подготовка", "select")
+	var fi: int = 1; var ci: int = pf_i.c
+	var li = pre.loads[fi][ci]
+	var go := _btn("К ЗАПУСКУ ✈", func():
+		Sim.pf = JSON.stringify({"fuel": pre.fuels[fi], "cg": pre.cgs[ci], "flex": pf_i.flex}); close(); start_flight.emit(sel_to, ""), 30)
+	go.disabled = bool(li.over); go.custom_minimum_size = Vector2(0, 72); b.add_child(go)
+	b.add_child(_lbl("Чек-лист можно отмечать для себя — он не блокирует начало рейса.", 16, Color(0.65, 0.85, 1.0)))
 	if pre.metarDep != "": b.add_child(_lbl("Вылет: %s\nНазначение: %s" % [pre.metarDep, pre.metarDst], 17, Color(0.7, 0.8, 0.95)))
 	b.add_child(_lbl("Ветер по маршруту: %s %d м/с, боковой %d м/с. Видимость %d м." % ["встречный" if int(pre.head) >= 0 else "попутный", absi(int(pre.head)), int(pre.cross), int(pre.vis)], 19))
 	if pre.icao[0] != "":
 		if real_metar != "": b.add_child(_lbl("Реальный METAR (справочно, на игру не влияет):\n" + real_metar, 16, Color(0.6, 1, 0.75)))
 		else: b.add_child(_btn("Показать реальный METAR (нужен интернет)", func(): _fetch_metar(), 18))
-	var fi: int = 1; var ci: int = pf_i.c
 	b.add_child(_lbl("Топливо в баках: %s / %s кг. Для маршрута ориентировочно требуется %s кг." % [str(pre.fuelCurrent), str(pre.fuelCap), str(pre.fuelRequired)], 20, Color(0.85, 0.93, 1)))
 	if not bool(pre.fuelEnough):
 		b.add_child(_lbl("ВНИМАНИЕ: топлива может не хватить до аэродрома назначения. Самолёт не будет автоматически дозаправлен.", 18, Color(1, 0.55, 0.35)))
@@ -597,12 +603,7 @@ func _pre():
 	b.add_child(_lbl("Чек-лист:", 20))
 	for i in range(CKL.size()):
 		var cc := CheckBox.new(); cc.text = CKL[i]; cc.button_pressed = pf_i.ck[i]; cc.add_theme_font_size_override("font_size", 20); cc.custom_minimum_size = Vector2(0, 44)
-		cc.toggled.connect(func(v): pf_i.ck[i] = v; _render()); b.add_child(cc)
-	var ready: bool = not bool(li.over)
-	for v in pf_i.ck: ready = ready and v
-	var go := _btn("К ЗАПУСКУ", func():
-		Sim.pf = JSON.stringify({"fuel": pre.fuels[fi], "cg": pre.cgs[ci], "flex": pf_i.flex}); close(); start_flight.emit(sel_to, ""), 30)
-	go.disabled = not ready; go.custom_minimum_size = Vector2(0, 80); b.add_child(go)
+		cc.toggled.connect(func(v): pf_i.ck[i] = v); b.add_child(cc)
 
 
 func _service_action(action: String) -> void:
@@ -1037,6 +1038,20 @@ func _tap(p: Vector2) -> void:
 		else: b.pressed.emit()
 		return
 
+func _tap_fast(p: Vector2) -> bool:
+	var bs := []; _btns(root, bs)
+	for i in range(bs.size() - 1, -1, -1):
+		var b: BaseButton = bs[i]
+		if not b.get_global_rect().has_point(p): continue
+		# Controls inside scroll views activate on release so a swipe never becomes an accidental click.
+		if sc and is_instance_valid(sc) and sc.is_ancestor_of(b): continue
+		if hsc and is_instance_valid(hsc) and hsc.is_ancestor_of(b): continue
+		if b is OptionButton: (b as OptionButton).show_popup()
+		elif b.toggle_mode: b.button_pressed = not b.button_pressed
+		else: b.pressed.emit()
+		return true
+	return false
+
 func _input(e: InputEvent) -> void:
 	if root == null or not is_instance_valid(root): return
 	if scr == "routemap" and rmap != null and is_instance_valid(rmap):
@@ -1057,14 +1072,18 @@ func _input(e: InputEvent) -> void:
 			sl_cur = null; return
 	if e is InputEventScreenTouch:
 		if e.pressed and t_id < 0:
-			t_id = e.index; t_org = e.position; t_moved = false; t_sc = sc.scroll_vertical if sc else 0; t_h0 = hsc.scroll_horizontal if hsc and is_instance_valid(hsc) else 0
+			t_id = e.index; t_org = e.position; t_moved = false; t_action_fired = false; t_sc = sc.scroll_vertical if sc else 0; t_h0 = hsc.scroll_horizontal if hsc and is_instance_valid(hsc) else 0
+			# Non-scrolling menu buttons respond on finger-down instead of waiting for finger-up.
+			t_action_fired = _tap_fast(e.position)
 		elif not e.pressed and e.index == t_id:
 			t_id = -1
-			if not t_moved: _tap(e.position)
+			if not t_moved and not t_action_fired: _tap(e.position)
+			t_action_fired = false
 	elif e is InputEventScreenDrag and e.index == t_id:
-		if (e.position - t_org).length() > 16.0: t_moved = true
-		if t_moved and sc: sc.scroll_vertical = t_sc - int(e.position.y - t_org.y)
-		if t_moved and hsc and is_instance_valid(hsc) and hsc.get_global_rect().has_point(t_org): hsc.scroll_horizontal = t_h0 - int(e.position.x - t_org.x)
+		if not t_action_fired:
+			if (e.position - t_org).length() > 16.0: t_moved = true
+			if t_moved and sc: sc.scroll_vertical = t_sc - int(e.position.y - t_org.y)
+			if t_moved and hsc and is_instance_valid(hsc) and hsc.get_global_rect().has_point(t_org): hsc.scroll_horizontal = t_h0 - int(e.position.x - t_org.x)
 
 var real_metar := ""
 func _fetch_metar() -> void:
