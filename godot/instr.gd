@@ -174,9 +174,11 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 		ground_world.append(center + point.rotated(-roll))
 	for polygon in Geometry2D.intersect_polygons(horizon_circle, ground_world):
 		draw_colored_polygon(polygon, Color(0.43, 0.29, 0.17))
-	var horizon_left := center + Vector2(-horizon_radius, horizon_offset).rotated(-roll)
-	var horizon_right := center + Vector2(horizon_radius, horizon_offset).rotated(-roll)
-	draw_line(horizon_left, horizon_right, Color(0.96, 0.93, 0.82), 1.6)
+	if absf(horizon_offset) < horizon_radius:
+		var horizon_half := sqrt(maxf(horizon_radius * horizon_radius - horizon_offset * horizon_offset, 0.0))
+		var horizon_left := center + Vector2(-horizon_half, horizon_offset).rotated(-roll)
+		var horizon_right := center + Vector2(horizon_half, horizon_offset).rotated(-roll)
+		draw_line(horizon_left, horizon_right, Color(0.96, 0.93, 0.82), 1.6)
 
 	# Лестница тангажа остаётся внутри окружности при любом крене.
 	for degrees in [-20, -10, -5, 5, 10, 20]:
