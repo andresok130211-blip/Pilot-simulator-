@@ -421,7 +421,9 @@ func _airport_ops_tick(t: float) -> void:
 		var horizontal := Vector2(movement.x, movement.z).length()
 		var target_yaw := n.rotation.y
 		if Vector2(forward.x, forward.z).length_squared() > 0.001:
-			target_yaw = atan2(forward.x, forward.z)
+			# У GLB нос после MODEL_YAW=90 направлен вдоль -Z относительно корня.
+			# Компенсируем базовый разворот, иначе борт визуально летит боком/назад.
+			target_yaw = atan2(forward.x, forward.z) + PI
 		elif bot_state == "parked":
 			target_yaw = 0.0
 		var target_pitch := 0.0
