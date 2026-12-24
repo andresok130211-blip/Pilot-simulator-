@@ -160,12 +160,17 @@ double JSVM::call_float(const String &fn, double arg) {
 	return value;
 }
 
+static void clear_js_exception(JSContext *ctx) {
+	JSValue error = JS_GetException(ctx);
+	JS_FreeValue(ctx, error);
+}
+
 static Variant js_to_variant(JSContext *ctx, JSValueConst value, int depth = 0) {
 	if (depth > 24 || JS_IsUndefined(value) || JS_IsNull(value)) return Variant();
 	if (JS_IsBool(value)) return Variant(JS_ToBool(ctx, value) != 0);
 	if (JS_IsNumber(value)) {
 		double number = 0.0;
-		if (JS_ToFloat64(ctx, &number, value) < 0) { JS_GetException(ctx); return Variant(); }
+		if (JS_ToFloat64(ctx, &number, value) < 0) { clear_js_exception(ctx); return Variant(); }
 		return Variant(number);
 	}
 	if (JS_IsString(value)) {
@@ -179,7 +184,7 @@ static Variant js_to_variant(JSContext *ctx, JSValueConst value, int depth = 0) 
 	if (JS_IsArray(ctx, value)) {
 		JSValue length_value = JS_GetPropertyStr(ctx, value, "length");
 		uint32_t length = 0;
-		if (JS_ToUint32(ctx, &length, length_value) < 0) { JS_GetException(ctx); length = 0; }
+		if (JS_ToUint32(ctx, &length, length_value) < 0) { clear_js_exception(ctx); length = 0; }
 		JS_FreeValue(ctx, length_value);
 		length = length > 10000 ? 10000 : length;
 		Array out;
@@ -200,14 +205,14 @@ static Variant js_to_variant(JSContext *ctx, JSValueConst value, int depth = 0) 
 	Dictionary out;
 	for (uint32_t i = 0; i < count; ++i) {
 		const char *key_raw = JS_AtomToCString(ctx, properties[i].atom);
-		if (!key_raw) { JS_GetException(ctx); continue; }
+		if (!key_raw) { clear_js_exception(ctx); continue; }
 		String key = String::utf8(key_raw);
 		JS_FreeCString(ctx, key_raw);
 		JSValue item = JS_GetProperty(ctx, value, properties[i].atom);
 		out[key] = js_to_variant(ctx, item, depth + 1);
 		JS_FreeValue(ctx, item);
 	}
-	js_free(ctx, properties);
+	JS_FreePropertyEnum(ctx, properties, count);
 	return Variant(out);
 }
 
