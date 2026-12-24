@@ -332,7 +332,7 @@ func _select():
 	var mb := _btn("Свой маршрут ✎", func(): scr = "routemap"; _render(), 21); mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(mb)
 	var go := _gold_btn("ЛЕТЕТЬ ✈", func():
 		if route_plan.is_empty() and not sel_chain.is_empty(): route_plan = sel_chain.duplicate(); _save_plan()
-		sel_to = target; pre = Sim.g("game_preflight", JSON.stringify(target)); pf_i = {"f": 1, "c": 1, "flex": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; walk_request.emit(), 28)
+		sel_to = target; pre = Sim.g("game_preflight", JSON.stringify(target)); pf_i = {"f": 1, "c": 1, "flex": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; start_flight.emit(sel_to, ""), 28)
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL; go.custom_minimum_size = Vector2(0, 62); go.disabled = target == ""; top.add_child(go)
 	b.add_child(_lbl("%s: до %d пассажиров, дальность ≈ %d км, полоса от %d м. Цена топлива ×%.2f. Сменить самолёт — вкладка «Выбор самолёта»." % [c.plane, int(c.seats), int(c.range), int(c.minRwy), float(h.fuelMul)], 18, Color(0.7, 0.8, 0.95)))
 	if not route_plan.is_empty():
@@ -582,7 +582,7 @@ func _pre():
 	if pre.flexOk:
 		var cb := CheckBox.new(); cb.text = "FLEX — пониженная тяга (−14%, меньше износ)"; cb.button_pressed = pf_i.flex; cb.add_theme_font_size_override("font_size", 20)
 		cb.toggled.connect(func(v): pf_i.flex = v); b.add_child(cb)
-	var seen: Array = pre.defects if int(Sim.g("game_hub").opts.get("mode", 0)) == 0 else walk_found
+	var seen: Array = pre.defects
 	if seen.size() > 0:
 		b.add_child(_lbl("Замечания по технике (износ %d%%): %s. В полёте это может отказать." % [int(pre.wear), "; ".join(seen)], 18, Color(1, 0.7, 0.4)))
 		b.add_child(_btn("Вызвать ТО (%d ₽, −30%% износа)" % int(pre.mtCost), func(): if Sim.g("game_maint"): Sim.persist(); pre.defects = []; walk_found = []; _render(), 20))
@@ -602,7 +602,7 @@ func _school():
 	var b := _frame("Обучение", "hub")
 	b.add_child(_lbl("Первый полёт проведёт вас за руку: от осмотра самолёта на стоянке до посадки. Что нажать и куда идти — подсказывает стрелка и подсвеченная кнопка. Деньги не начисляются, за первое прохождение +100 XP.", 20, Color(0.7, 0.8, 0.95)))
 	var go := _gold_btn(("✔ " if tdone else "") + "1 ПОЛЁТ — С САМОГО НАЧАЛА  ›", func(): close(); tutorial_request.emit(), 30); go.custom_minimum_size = Vector2(0, 90); b.add_child(go)
-	b.add_child(_lbl("Что будет: 1) осмотр самолёта по кругу (10 узлов) · 2) посадка пассажиров и запуск двигателей · 3) выталкивание со стоянки (pushback) · 4) руление на полосу · 5) взлёт · 6) набор высоты, автопилот · 7) заход и посадка · 8) руление к гейту.", 18, Color(0.6, 0.7, 0.85)))
+	b.add_child(_lbl("Что будет: 1) предполётная подготовка · 2) посадка пассажиров и запуск двигателей · 3) выталкивание со стоянки (pushback) · 4) руление на полосу · 5) взлёт · 6) набор высоты, автопилот · 7) заход и посадка · 8) руление к гейту.", 18, Color(0.6, 0.7, 0.85)))
 	b.add_child(_lbl("Отдельные упражнения", 26, Color(1, 1, 1)))
 	for e in l:
 		if str(e.id) == "l1": continue
