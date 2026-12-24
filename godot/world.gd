@@ -1292,14 +1292,14 @@ func build_stands(parent: Node3D, x0: float, zs: float) -> void:
 	_veh_catering(parent, Vector3(x0 + 96.0, gs, zs + 34.0), 0.0)
 	# Автобус и багажные тягачи идут по отдельным овальным маршрутам с широкими разворотами.
 	movers.clear()
-	var bus_pos := Vector3(x0 + 10.0, 0.0, zs + 52.0)
+	var bus_pos := Vector3(x0 + 10.0, gs, zs + 52.0)
 	var bus: Node3D = _ground_model(parent, "apron-passenger-bus-c46aef", bus_pos, 0.0, 11.0)
 	if bus == null:
 		bus = _veh_bus(parent, Vector3(bus_pos.x, gs, bus_pos.z), 0.0)
 	movers.append({"n": bus, "x0": x0 + 10.0, "x1": x0 + 180.0, "z": zs + 52.0, "v": 2.4, "ph": 0.0, "r": 7.0, "side": -1.0})
 	for k in range(2):
 		var lane := zs + 68.0 + k * 10.0
-		var tug_pos := Vector3(x0 + 20.0, 0.0, lane)
+		var tug_pos := Vector3(x0 + 20.0, gs, lane)
 		var tr: Node3D = _ground_model(parent, "baggage-tug-fb69f7", tug_pos, 0.0, 3.2)
 		if tr == null:
 			tr = _veh_tractor(parent, Vector3(tug_pos.x, gs, tug_pos.z), 0.0, 3)
