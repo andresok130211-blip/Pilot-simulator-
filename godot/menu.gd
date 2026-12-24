@@ -644,7 +644,7 @@ func _services() -> void:
 		var missing_prerequisite := (action == "boarding" and not pending.get("jet", false) and not pending.get("stairs", false)) or ((action == "baggage" or action == "cat") and not pending.get("boarding", false))
 		var button := _btn(("✓ " if ordered else "+ ") + title + suffix, func(): _service_action(action), 20)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.disabled = ordered or conflict or missing_prerequisite or int(info.money) < cost
+		button.disabled = ordered or conflict or missing_prerequisite or bool(info.firstFree) or int(info.money) < cost
 		b.add_child(button)
 	b.add_child(_lbl("Телетрап и автотрап взаимоисключающие. Без посадки пассажиров и загрузки багажа самолёт вылетит с уменьшенной загрузкой и выручкой. Без заправки расходуется только остаток топлива.", 16, Color(0.65, 0.78, 0.92)))
 	var mt_cost := int(info.maintCost)
