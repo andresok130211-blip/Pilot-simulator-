@@ -340,27 +340,38 @@ var atc_voice_id := ""
 func _atc_voice(s: Dictionary) -> void:
 	var ms: Array = s.get("msgs", [])
 	var cur := ""
-	var copilot_line := false
+	var speaker := ""
 	for m in ms:
 		var line := str(m)
-		if line.begins_with("📻"): cur = line.substr(2).strip_edges(); copilot_line = false
-		elif line.begins_with("🎧"): cur = line.substr(2).strip_edges(); copilot_line = true
+		if line.begins_with("📻"):
+			cur = line.substr(2).strip_edges(); speaker = "atc"
+		elif line.begins_with("🧑‍✈️"):
+			cur = line.substr(2).strip_edges(); speaker = "pilot"
+		elif line.begins_with("🎧"):
+			cur = line.substr(2).strip_edges(); speaker = "copilot"
 	if cur == "" or cur == last_atc: return
 	last_atc = cur
 	if not bool(_flight_opts.get("atcVoice", true)) or "--auto" in _user_args: return
+	# Не озвучиваем второго пилота: его короткие callout-реплики остаются только субтитрами.
+	if speaker == "copilot": return
 	var clip := ""
-	if copilot_line:
-		if cur.begins_with("Ротейт"): clip = "res://assets/audio/copilot_rotate.wav"
-		elif cur.begins_with("Положительный набор"): clip = "res://assets/audio/copilot_positive_climb.wav"
-		elif cur.begins_with("Сто футов"): clip = "res://assets/audio/copilot_one_hundred.wav"
-	elif cur.to_lower().contains("остановитесь. впереди другой самолёт"):
-		clip = "res://assets/audio/atc_stop.wav"
-	if clip != "":
-		if speko_voice:
-			speko_voice.stop(); speko_voice.stream = load(clip)
+	var lower := cur.to_lower()
+	if speaker == "pilot":
+		if lower.contains("руление"): clip = "res://assets/audio/pilot_taxi.wav"
+		elif lower.contains("взлёт"): clip = "res://assets/audio/pilot_takeoff.wav"
+		elif lower.contains("посадку"): clip = "res://assets/audio/pilot_landing.wav"
+	elif speaker == "atc":
+		if lower.contains("полоса занята") or lower.contains("ожидайте"): clip = "res://assets/audio/atc_wait_runway.wav"
+		elif lower.contains("взлёт разреш") or lower.contains("взлёт разрешаю"): clip = "res://assets/audio/atc_takeoff.wav"
+		elif lower.contains("посадку разрешаю"): clip = "res://assets/audio/atc_landing.wav"
+		elif lower.contains("остановитесь. впереди другой самолёт"): clip = "res://assets/audio/atc_stop.wav"
+	if clip != "" and speko_voice:
+		var stream := load(clip) as AudioStream
+		if stream:
+			speko_voice.stop(); speko_voice.stream = stream
 			speko_voice.volume_db = linear_to_db(clampf(float(_flight_opts.get("atcVol", 0.8)), 0.0, 1.0))
 			speko_voice.play()
-		return
+			return
 	if atc_voice_id == "":
 		var vs := DisplayServer.tts_get_voices_for_language("ru")
 		atc_voice_id = str(vs[0]) if vs.size() > 0 else "-"
@@ -412,6 +423,10 @@ func _process(delta: float) -> void:
 	if s.is_empty(): return
 	if is_instance_valid(coach): coach.tick(s, board_left)
 	world.update_state(s, dt)
+	# Передаём JS-ATC состояние тех же аэропортных ботов, которых видит игрок.
+	var dep_rwy: Dictionary = s.get("rw0", {})
+	var arr_rwy: Dictionary = s.get("rw1", {})
+	Sim.g("sim_bot_runway", JSON.stringify(world.runway_ai_state(str(dep_rwy.get("id", "")), str(arr_rwy.get("id", "")))))
 	if is_instance_valid(ultra):
 		ultra.visible = bool(_flight_opts.get("ultra", true)) and hud.visible
 		var hh := float(s.get("hdg", 0.0)); var dh := wrapf(hh - _uh, -180.0, 180.0); _uh = hh
