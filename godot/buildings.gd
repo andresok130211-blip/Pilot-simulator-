@@ -78,12 +78,12 @@ func update(lon: float, lat: float, alt: float, terrain_mat: ShaderMaterial, nig
 		var ay := int(floor(lat / STEP + uy * kk * 2000.0 / my))
 		for dx in range(-1, 2):
 			for dy in range(-1, 2): want["%d_%d" % [ax + dx, ay + dy]] = true
-	# Дальний фоновый пояс вокруг аэропорта: ближние 3D-здания по-прежнему
-	# покрываются локальным кольцом камеры и подгрузкой по курсу.
-	# 5x5 ячеек вместо 11x11 не создаёт большую очередь застройки до финального захода.
+	# Дальний фоновый пояс включается только вблизи аэропорта: до этого момента
+	# здания подгружаются по локальному кольцу и вдоль курса, без ранней массовой генерации.
+	# 5x5 ячеек вместо 11x11 сохраняют детали рядом с полосой и снижают очередь CPU.
 	for a in apts:
 		var adx := (float(a[0]) - lon) * 111320.0 * cos(deg_to_rad(lat)); var ady := (float(a[1]) - lat) * 110574.0
-		if adx * adx + ady * ady > 30000.0 * 30000.0: continue
+		if adx * adx + ady * ady > 12000.0 * 12000.0: continue
 		var ax0 := int(floor(float(a[0]) / STEP)); var ay0 := int(floor(float(a[1]) / STEP))
 		for dx in range(-2, 3):
 			for dy in range(-2, 3):
