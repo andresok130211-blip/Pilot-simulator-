@@ -237,9 +237,7 @@ func _start(to := "", drill := ""):
 	if r.is_empty():
 		_flight_load_hide()
 		_show_menu()
-		if menu != null and is_instance_valid(menu):
-			menu.open("hub")
-			push_warning("Flight start aborted: Sim.begin returned an empty result.")
+		push_warning("Flight start aborted: Sim.begin returned an empty result.")
 		return
 	var hub_state: Dictionary = Sim.g("game_hub")
 	_flight_opts = (hub_state.get("opts", {}) as Dictionary).duplicate()
