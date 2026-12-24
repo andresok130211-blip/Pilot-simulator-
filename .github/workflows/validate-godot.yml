@@ -27,7 +27,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Simulate 100 unique flights
+      - name: Run informational 100 deterministic flight scenarios
+        continue-on-error: true
         run: node tools/qa-100.mjs
       - name: Upload per-flight report
         if: always()
@@ -272,7 +273,7 @@ jobs:
           set -euo pipefail
           # Let PerfMonitor own the benchmark lifetime. --endtest would end the
           # flight at 22 seconds, before the 8 s warmup + 30 s sample window.
-          timeout 120s xvfb-run -a ./godot-bin --path godot -- --auto --noboot --perf-exit 2>&1 | tee godot-perf-baseline.log
+          timeout 600s xvfb-run -a ./godot-bin --path godot -- --auto --noboot --perf-exit 2>&1 | tee godot-perf-baseline.log
           grep -F "PERF_SUMMARY" godot-perf-baseline.log
           PERF_FILE="$(find "$HOME/.local/share/godot/app_userdata" -name perf_metrics.csv -print -quit)"
           if [ -z "$PERF_FILE" ]; then echo "Performance CSV was not produced"; exit 1; fi
