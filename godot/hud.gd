@@ -789,8 +789,14 @@ func update_state(s: Dictionary):
 	alert.text = "  ".join(s.alerts) if s.alerts.size() > 0 else "  ".join(wt.slice(0, 2))
 	log_l.text = "\n".join(s.msgs)
 	var captions: Array = []
+	var sim_time := float(s.get("time", 0.0))
 	for raw in s.get("msgs", []):
-		var line := str(raw)
+		# Радиосообщения держим на экране ограниченное время; старые записи
+		# остаются в журнале, но больше не накапливаются в субтитрах.
+		if not raw is Dictionary: continue
+		var age := sim_time - float(raw.get("t", sim_time))
+		if age < 0.0 or age > 8.0: continue
+		var line := str(raw.get("text", ""))
 		if line.begins_with("📻"): captions.append("ДИСПЕТЧЕР: " + line.substr(2).strip_edges())
 		elif line.begins_with("🎧"): captions.append("ВТОРОЙ ПИЛОТ: " + line.substr(2).strip_edges())
 		elif line.begins_with("🧑‍✈️"): captions.append("ПИЛОТ: " + line.substr(2).strip_edges())
