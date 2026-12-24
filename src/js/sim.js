@@ -405,8 +405,10 @@ export class Flight {
     if (this.airborneOnce && dist < 120000 && dist > 60000 && !this.diverted && !this.hold && !clsd) this.atc('desc', cs + ', ' + this.toAp.id + ' подход, снижайтесь, ожидайте заход.');
     if (this.airborneOnce && dist < 45000 && dist > 5000 && !this.diverted && !clsd) this.atc('app', cs + ', выход на посадочную прямую, ветер ' + wind + ', видимость ' + Math.round(((this.wx && this.wx.visD) || 10000) / 100) / 10 + ' км.');
     if (this.airborneOnce && dist < 9000 && dist > 0 && this.h < 900 && !this.onGround && !this.diverted && !this.rwyBlocked && !clsd) {
-      if (externalRunway.arrBusy) this.atc('visualBotArrBusy', cs + ', полоса занята другим бортом. Ожидайте разрешения.');
-      else this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
+      if (externalRunway.arrBusy) {
+        this.atc('visualBotArrBusy', cs + ', полоса занята другим бортом. Выполняйте уход на второй круг.');
+        if (!this.ga) this.goAround();
+      } else this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
     }
     if (this.copilot) { if (this.onGround && !this.airborneOnce && this.ias >= this.vr - 1 && this.ias > 40) this.atc('co1', 'Второй пилот: Ротейт.'); if (this.airborneOnce && !this.onGround && this.h > 5 && this.vs > 2 && this.h < 80) this.atc('co2', 'Второй пилот: Положительный набор.'); if (this.airborneOnce && !this.onGround && this.dist < 8000 && this.h < 130 && this.h > 40 && this.vs < 0) this.atc('co3', 'Второй пилот: Сто футов.'); }
     if (this.td && this.v < 60) this.atc('vac', cs + ', освободите полосу, на стоянку следуйте за машиной.');
