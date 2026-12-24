@@ -161,7 +161,7 @@ const REFUEL_PRICE_PER_KG = 10;
 const REFUEL_HANDLING_FEE = 750;
 const SERVICE_COSTS = { boarding: 900, baggage: 650, cat: 550, gpu: 350, jet: 700, stairs: 450, tug: 900 };
 const SERVICE_LABELS = { boarding: 'Посадка пассажиров', baggage: 'Загрузка багажа', cat: 'Кейтеринг', gpu: 'Наземное питание', jet: 'Телетрап', stairs: 'Автотрап', tug: 'Буксировщик' };
-const STARTER_SERVICES = { boarding: true, baggage: true, cat: true, gpu: true, jet: true, stairs: false, tug: true };
+const STARTER_SERVICES = { fuel: true, boarding: true, baggage: true, cat: true, gpu: true, jet: true, stairs: false, tug: true };
 function tankOf(id) {
   const p = PL_BY[id];
   if (!p) return 0;
@@ -280,7 +280,7 @@ export function game_service(action) {
     if (amount <= 0) return { ok: false, message: 'В баке уже достаточно топлива.', ...serviceSnapshot(id) };
     const cost = Math.round(amount * REFUEL_PRICE_PER_KG) + REFUEL_HANDLING_FEE;
     if (save.money < cost) return { ok: false, message: 'Недостаточно денег для заправки.', ...serviceSnapshot(id) };
-    save.money -= cost; save.fuel[id] = target;
+    save.money -= cost; save.fuel[id] = target; pending.fuel = true;
     return { ok: true, message: 'Заправка выполнена: +' + amount.toLocaleString('ru-RU') + ' кг.', cost, ...serviceSnapshot(id) };
   }
   if (action === 'maintenance') {
@@ -346,7 +346,7 @@ export function game_begin(to, drill, kind, id, pf) {
     const pending = pendingServicesOf(p.id);
     const firstDeparture = !save.servicesIntroDone;
     o.services = firstDeparture
-      ? Object.assign({}, STARTER_SERVICES)
+      ? Object.assign({}, STARTER_SERVICES, pending)
       : Object.assign({}, pending);
     if (firstDeparture) save.servicesIntroDone = true;
     save.nextServices[p.id] = {};
