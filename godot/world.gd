@@ -193,7 +193,7 @@ func _traffic_build() -> void:
 	for a in airports:
 		if k >= 6: break
 		for j in range(2):
-			var n := parked_plane(a.node, mods[(k + j) % 4], Vector3(0, 1400.0 + j * 500.0, 0), 0.0)
+			var n := parked_plane(a.node, mods[(k + j) % mods.size()], Vector3(0, 1400.0 + j * 500.0, 0), 0.0)
 			n.add_to_group("traffic")
 			traffic.append({"n": n, "r": 5500.0 + j * 1500.0, "v": 105.0 + j * 15.0, "ph": float(k * 2 + j) * 1.7, "cx": float(a.len) * 0.5, "cz": 0.0, "dir": 1.0 if j == 0 else -1.0})
 		k += 1
@@ -328,23 +328,9 @@ func _airport_ops_tick(t: float) -> void:
 		var cx: float = len * 0.45
 		# Один аэродром — одна ВПП: бот не начинает разбег/посадочный пробег,
 		# пока другой AI-борт занимает полосу. Задержка сдвигает только расписание ИИ.
-		var phase_delay := float(op.get("runway_delay", 0.0))
-		var phase := fposmod(t + float(op.get("offset", 0.0)) - phase_delay, AIRPORT_AI_CYCLE)
-		var own_runway_window := (phase >= 105.0 and phase < 140.0) or (phase >= 280.0 and phase < 345.0)
-		if own_runway_window:
-			# Очерёдность действует только в пределах одного аэропорта.
-			# Посадочный пробег и освобождение полосы тоже считаются занятостью.
-			var op_index := airport_ops.find(op)
-			for other_index in range(op_index):
-				var other_op: Dictionary = airport_ops[other_index]
-				if str(other_op.get("airport_id", "")) != str(op.get("airport_id", "")): continue
-				var other_phase := fposmod(t + float(other_op.get("offset", 0.0)) - float(other_op.get("runway_delay", 0.0)), AIRPORT_AI_CYCLE)
-				var other_runway_busy := (other_phase >= 105.0 and other_phase < 140.0) or (other_phase >= 280.0 and other_phase < 345.0)
-				if other_runway_busy:
-					phase_delay += AI_DECISION_STEP
-					op["runway_delay"] = phase_delay
-					phase = fposmod(t + float(op.get("offset", 0.0)) - phase_delay, AIRPORT_AI_CYCLE)
-					break
+		# Каждый борт получает отдельный временной слот при создании сцены.
+		# Не меняем задержку каждый кадр: это могло бы заморозить фазу на месте.
+		var phase := fposmod(t + float(op.get("offset", 0.0)), AIRPORT_AI_CYCLE)
 		var p := home
 		var motion_hint := Vector3.ZERO
 		var pushing_back := false
@@ -2630,7 +2616,10 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 			_ground_model(service, "towbarless-pushback-tug-989602", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
 		if i == 0 or i == 2:
 			if airport_ops.size() < 6:
-				airport_ops.append({"n": ac_root, "service": service, "home": Vector3(gx, 3.0, 232.0 + dz), "len": len, "taxi_z": 196.0 if big else 106.0, "gate_z": 232.0 + dz, "airport_id": id, "offset": float(airport_ops.size()) * 120.0})
+				var airport_slot := 0
+				for existing_op in airport_ops:
+					if str(existing_op.get("airport_id", "")) == id: airport_slot += 1
+				airport_ops.append({"n": ac_root, "service": service, "home": Vector3(gx, 3.0, 232.0 + dz), "len": len, "taxi_z": 196.0 if big else 106.0, "gate_z": 232.0 + dz, "airport_id": id, "offset": float(airport_slot) * 120.0})
 	# Движение транспорта по отдельной служебной полосе позади стоянок.
 	# Маршруты ограничены перроном и не пересекают ВПП или места стоянки самолётов.
 	if tlen > 75.0:
