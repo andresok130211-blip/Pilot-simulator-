@@ -97,8 +97,12 @@ void fragment(){
     float fo = 0.3 * smoothstep(0.3, 0.7, fbm(v_ll * 60.0 + 3.0));
     if (fh < 1.0) fo = mix(smoothstep(0.55, 0.65, fbm(v_ll * 1300.0 + 7.0)), fo, fh);
     float forest = fo * (1.0 - smoothstep(1200.0, 2000.0, h));
-    // крупные пятна: поля/леса/луга видны и издали
-    col = mix(col, col * (0.82 + 0.36 * fbm(v_ll * 40.0)), fm);
+    // Крупный шум нужен только на дальнем LOD. Вблизи fm == 0,
+    // поэтому не запускаем лишний четырёхоктавный FBM на каждом пикселе.
+    if (fm > 0.001) {
+      float broad_noise = fbm(v_ll * 40.0);
+      col = mix(col, col * (0.82 + 0.36 * broad_noise), fm);
+    }
     col = mix(col, vec3(0.15, 0.31, 0.17), forest);
     if (b > 0.5 && b < 1.5) col = mix(col, vec3(0.84, 0.73, 0.52) * (0.9 + 0.2 * n1), 0.9);
     else if (b < 2.5 && b > 1.5) col = mix(col, vec3(0.50, 0.53, 0.41), 0.75);
@@ -116,9 +120,13 @@ void fragment(){
     col = mix(col, vec3(0.92, 0.94, 0.96), polar * 0.7);
     // пляж
     col = mix(col, vec3(0.78, 0.72, 0.52), (1.0 - smoothstep(2.0, 14.0, h)) * 0.7);
-    vec4 sat = sat_sample(v_ll) * sat_on;
-    sat_a = sat.a;
-    col = mix(col, sat.rgb * 1.05, sat.a * 0.94 * step(0.5, land));
+    // Не читаем спутниковые текстуры, если спутниковый слой отключён
+    // (например, на минимальной графике или в офлайн-режиме).
+    if (sat_on > 0.5) {
+      vec4 sat = sat_sample(v_ll);
+      sat_a = sat.a;
+      col = mix(col, sat.rgb * 1.05, sat.a * 0.94 * step(0.5, land));
+    }
     // реальные текстуры травы и камня: мелкая детализация вблизи
     float dk = 1.0 - smoothstep(1500.0, 16000.0, dist);
     if (dk > 0.0) {
@@ -129,8 +137,8 @@ void fragment(){
       col *= mix(1.0, td, 0.75 * dk * step(0.5, land));
     }
     // Сезонная окраска ландшафта поверх спутниковой подложки и процедурных текстур.
-    float season_noise = fbm(v_ll * 1850.0 + vec2(17.0, 31.0));
     if (season == 1) {
+      float season_noise = fbm(v_ll * 1850.0 + vec2(17.0, 31.0));
       float autumn_patch = smoothstep(0.30, 0.72, season_noise) * (1.0 - smoothstep(0.72, 0.92, season_noise));
       col = mix(col, col * vec3(1.20, 0.91, 0.68), 0.24 * autumn_patch * step(0.5, land));
       col = mix(col, col * vec3(1.06, 0.97, 0.84), 0.08 * step(0.5, land));
