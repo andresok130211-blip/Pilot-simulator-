@@ -769,15 +769,17 @@ func _records():
 # ---------- настройки ----------
 func _credits():
 	var b := _frame("Авторы и благодарности", "hub")
-	for t in ["Кабина Airbus A320 — «A320-200 with cockpit» by TonyWony (CC BY 4.0)",
-			"Кабина Boeing 787 — «Boeing 787 Dreamliner Cockpit» by ElijahPD7000 (CC BY 4.0)",
-			"Модели самолётов — amvlab/aircraft-models (CC BY 4.0)",
-			"Снимки Земли — Sentinel-2 cloudless 2020 by EOX (CC BY-NC 4.0), содержит изменённые данные Copernicus Sentinel",
-			"Рельеф, здания и водоёмы — данные OpenStreetMap contributors (ODbL)",
-			"Текстуры травы — «grasslight-big» (three.js / OpenGameArt «dark-grass», CC BY 3.0); текстуры камня и шерсти — godot-demo-projects (MIT)",
-			"Персонажи — Mixamo и Ready Player Me (по условиям использования сервисов)",
-			"Рельеф — Terrain Tiles (AWS Open Data: SRTM, GMTED, ETOPO1 и др.); метеоданные METAR — aviationweather.gov (NOAA); игра на движке Godot (MIT) и QuickJS (MIT)",
-			"Лицензия CC BY 4.0: https://creativecommons.org/licenses/by/4.0/"]:
+	for t in ["Общая кабина Airbus A320neo (A320/A321/A220/A330/A350/A380/Beluga): модель и текстуры основаны на FlightGear A320 family; Josh Davidson, Jonathan Redpath, merspieler, Matthew Maring, Thorsten Herrmann и другие авторы FlightGear. GPL-2.0. Источник: https://github.com/radebit/flight-simulator",
+			"Резервная кабина A320-200 для остальных типов самолётов — «A320-200 with cockpit» by TonyWony (CC BY 4.0).",
+			"Кабина Boeing 787 — «Boeing 787 Dreamliner Cockpit» by ElijahPD7000 (CC BY 4.0).",
+			"Модели самолётов — amvlab/aircraft-models (CC BY 4.0).",
+			"12 моделей наземной техники (лестницы, топливозаправщик, багажный тягач, ленточный погрузчик, кейтеринг, буксировщики, пожарная машина, GPU, автобус, de-icing и Follow-Me) — Polyfork, CC BY 4.0: https://polyfork.dev/licensing",
+			"Снимки Земли — Sentinel-2 cloudless 2020 by EOX (CC BY-NC 4.0), содержит изменённые данные Copernicus Sentinel.",
+			"Рельеф, здания и водоёмы — данные OpenStreetMap contributors (ODbL).",
+			"Текстуры травы — «grasslight-big» (three.js / OpenGameArt «dark-grass», CC BY 3.0); текстуры камня и шерсти — godot-demo-projects (MIT).",
+			"Персонажи — Mixamo и Ready Player Me (по условиям использования сервисов).",
+			"Рельеф — Terrain Tiles (AWS Open Data: SRTM, GMTED, ETOPO1 и др.); метеоданные METAR — aviationweather.gov (NOAA); игра на движке Godot (MIT) и QuickJS (MIT).",
+			"GPL-2.0: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html · CC BY 4.0: https://creativecommons.org/licenses/by/4.0/"]:
 		var l := _lbl(t, 20, Color(0.85, 0.92, 1)); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; b.add_child(l)
 
 func _feedback():
