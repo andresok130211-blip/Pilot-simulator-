@@ -258,7 +258,7 @@ export function game_preflight(to) {
   while (defects.length < n) { const d = DEFECTS[Math.floor(Math.random() * DEFECTS.length)]; if (!defects.includes(d)) defects.push(d); }
   pend = { to, wx, defects, c };
   const tank = tankOf(p.id);
-  const required = Math.min(p.fuelCap, Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230) + p.burnHr * 0.25));
+  const required = Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230) + p.burnHr * 0.25);
   const fuels = [tank, tank, tank];
   const cgAuto = 0.22 + ((c.km * 7) % 7) / 100, wc = windComp(wx, brg);
   return { metarDep: wx.level ? metarText(from, wx, 'dep') : '', metarDst: wx.level ? metarText(AP_BY[to], wx, 'dst') : '', head: Math.round(wc.head), cross: Math.round(Math.abs(wc.cross)), vis: Math.min(wx.vis, wx.visD || wx.vis),
