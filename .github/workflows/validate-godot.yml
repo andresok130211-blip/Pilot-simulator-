@@ -289,5 +289,7 @@ jobs:
           path: |
             godot-import.log
             godot-parse.log
+            godot-perf-baseline.log
+            godot-perf-baseline.csv
             qa-visual/**
           if-no-files-found: ignore
