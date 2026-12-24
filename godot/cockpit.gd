@@ -1015,9 +1015,11 @@ func _cockpit_surface_finish(top: Node) -> void:
 			if not metal and not rubber and not soft: continue
 			var mat := original.duplicate() as StandardMaterial3D
 			if metal:
-				mat.metallic = maxf(mat.metallic, 0.48)
-				mat.roughness = minf(maxf(mat.roughness, 0.24), 0.48)
-				mat.metallic_specular = 0.7
+				# Матовый алюминий и окрашенные панели B787: убираем чрезмерный
+				# металлический блеск, из-за которого интерьер визуально мерцал.
+				mat.metallic = minf(mat.metallic, 0.18)
+				mat.roughness = maxf(mat.roughness, 0.68)
+				mat.metallic_specular = 0.32
 			elif rubber:
 				mat.metallic = 0.0
 				mat.roughness = maxf(mat.roughness, 0.82)
