@@ -2,6 +2,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 #include <cstring>
+#include <vector>
 using namespace godot;
 
 static JSValue js_print(JSContext *c, JSValueConst, int argc, JSValueConst *argv) {
@@ -24,6 +25,7 @@ void JSVM::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("init"), &JSVM::init);
 	ClassDB::bind_method(D_METHOD("eval", "code", "name"), &JSVM::eval, DEFVAL("eval"));
 	ClassDB::bind_method(D_METHOD("call", "fn", "json_arg"), &JSVM::call, DEFVAL("null"));
+	ClassDB::bind_method(D_METHOD("call_json", "fn", "json_args"), &JSVM::call_json);
 }
 bool JSVM::init() {
 	if (rt) return true;
@@ -66,4 +68,57 @@ String JSVM::eval(const String &code, const String &name) {
 }
 String JSVM::call(const String &fn, const String &json_arg) {
 	return eval(String("JSON.stringify(") + fn + "(" + json_arg + "))", fn);
+}
+String JSVM::call_json(const String &fn, const String &json_args) {
+	if (!ctx) return "ERR: not initialised";
+	CharString args_text = json_args.utf8();
+	CharString fn_text = fn.utf8();
+	JSValue args = JS_ParseJSON(ctx, args_text.get_data(), args_text.length(), "<call_json>");
+	if (JS_IsException(args)) return exc_text(ctx);
+	if (!JS_IsArray(ctx, args)) {
+		JS_FreeValue(ctx, args);
+		return "ERR: call_json expects a JSON array";
+	}
+	JSValue length_value = JS_GetPropertyStr(ctx, args, "length");
+	uint32_t argc = 0;
+	if (JS_ToUint32(ctx, &argc, length_value) < 0) {
+		JS_FreeValue(ctx, length_value);
+		JS_FreeValue(ctx, args);
+		return exc_text(ctx);
+	}
+	JS_FreeValue(ctx, length_value);
+	std::vector<JSValue> argv(argc);
+	for (uint32_t i = 0; i < argc; ++i) argv[i] = JS_GetPropertyUint32(ctx, args, i);
+	JS_FreeValue(ctx, args);
+
+	JSValue global = JS_GetGlobalObject(ctx);
+	JSValue function = JS_GetPropertyStr(ctx, global, fn_text.get_data());
+	if (!JS_IsFunction(ctx, function)) {
+		JS_FreeValue(ctx, function);
+		JS_FreeValue(ctx, global);
+		for (JSValue &arg : argv) JS_FreeValue(ctx, arg);
+		return "ERR: function not found: " + fn;
+	}
+	JSValue result = JS_Call(ctx, function, JS_UNDEFINED, static_cast<int>(argc), argv.data());
+	for (JSValue &arg : argv) JS_FreeValue(ctx, arg);
+	JS_FreeValue(ctx, function);
+	JS_FreeValue(ctx, global);
+	if (JS_IsException(result)) return exc_text(ctx);
+
+	global = JS_GetGlobalObject(ctx);
+	JSValue json = JS_GetPropertyStr(ctx, global, "JSON");
+	JSValue stringify = JS_GetPropertyStr(ctx, json, "stringify");
+	JSValue encoded = JS_Call(ctx, stringify, json, 1, &result);
+	JS_FreeValue(ctx, result);
+	JS_FreeValue(ctx, stringify);
+	JS_FreeValue(ctx, json);
+	JS_FreeValue(ctx, global);
+	if (JS_IsException(encoded)) return exc_text(ctx);
+	String out;
+	if (!JS_IsUndefined(encoded)) {
+		const char *value = JS_ToCString(ctx, encoded);
+		if (value) { out = String::utf8(value); JS_FreeCString(ctx, value); }
+	}
+	JS_FreeValue(ctx, encoded);
+	return out;
 }
