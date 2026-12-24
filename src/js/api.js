@@ -292,6 +292,10 @@ export function game_service(action) {
     return { ok: true, message: 'ТО выполнено: износ снижен на 30%.', cost, ...serviceSnapshot(id) };
   }
   if (!Object.prototype.hasOwnProperty.call(SERVICE_COSTS, action)) return { ok: false, message: 'Неизвестная услуга.', ...serviceSnapshot(id) };
+  if (action === 'boarding' && !pending.jet && !pending.stairs)
+    return { ok: false, message: 'Сначала закажите телетрап или автотрап для посадки пассажиров.', ...serviceSnapshot(id) };
+  if ((action === 'baggage' || action === 'cat') && !pending.boarding)
+    return { ok: false, message: 'Сначала закажите посадку пассажиров.', ...serviceSnapshot(id) };
   if (pending[action]) return { ok: false, message: 'Эта услуга уже заказана на следующий рейс.', ...serviceSnapshot(id) };
   if (action === 'jet' && pending.stairs || action === 'stairs' && pending.jet)
     return { ok: false, message: 'Выберите либо телетрап, либо автотрап.', ...serviceSnapshot(id) };
