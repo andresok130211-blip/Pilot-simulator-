@@ -16,6 +16,7 @@ var sel := {"plane": "a320", "from": "SVO", "to": "LED"}
 
 var ready_ok := false
 var _user_args: PackedStringArray = []
+var _flight_opts: Dictionary = {}
 func _ready():
 	_user_args = OS.get_cmdline_user_args()
 	# сначала рисуем экран загрузки и отдаём системе кадры между тяжёлыми шагами (слабые телефоны: иначе «приложение не отвечает»)
@@ -192,6 +193,8 @@ func _show_menu():
 func _start(to := "", drill := ""):
 	var r := Sim.begin(to, drill)
 	if r.is_empty(): return
+	var hub_state: Dictionary = Sim.g("game_hub")
+	_flight_opts = (hub_state.get("opts", {}) as Dictionary).duplicate()
 	menu.close()
 	hud.reset_checklist()
 	# Каждый новый рейс начинается с вида из кабины, а не с последнего внешнего ракурса.
@@ -201,7 +204,7 @@ func _start(to := "", drill := ""):
 		if ua.begins_with("--cam="):
 			world.cam_mode = clampi(int(ua.substr(6)), 0, 7)
 	world.visible = true
-	var pid: String = Sim.g("game_hub").plane
+	var pid: String = str(hub_state.get("plane", "a320"))
 	for ua in _user_args: if ua.begins_with("--plane="): pid = ua.substr(8)
 	var col := Color.WHITE
 	for p in Sim.data.planes: if p.id == pid: col = Color(str(p.color))
@@ -212,18 +215,18 @@ func _start(to := "", drill := ""):
 	world.ckp.set_active(true)
 	world.set_airports(r.aps, float(r.brg))
 	world.set_tod(int(r.tod) if tod < 0 else tod)
-	snd_opt = bool(Sim.g("game_hub").opts.get("sound", true)); snd.on = snd_opt; snd.eng_vol = float(Sim.g("game_hub").opts.get("engVol", 0.8)) / 0.8; snd.emg_vol = float(Sim.g("game_hub").opts.get("emgVol", 0.8)) / 0.8; hud.set_pause(false); hud.set_lefty(bool(Sim.g("game_hub").opts.get("lefty", false)))
-	hud.mode = int(Sim.g("game_hub").opts.get("mode", 0))
-	var qual: int = int(Sim.g("game_hub").opts.get("quality", 1)) if not "--low" in _user_args else 0
+	snd_opt = bool(_flight_opts.get("sound", true)); snd.on = snd_opt; snd.eng_vol = float(_flight_opts.get("engVol", 0.8)) / 0.8; snd.emg_vol = float(_flight_opts.get("emgVol", 0.8)) / 0.8; hud.set_pause(false); hud.set_lefty(bool(_flight_opts.get("lefty", false)))
+	hud.mode = int(_flight_opts.get("mode", 0))
+	var qual: int = int(_flight_opts.get("quality", 1)) if not "--low" in _user_args else 0
 	if "--high" in _user_args: qual = 2
 	if "--ultra" in _user_args: qual = 3
 	if OS.has_feature("arm32"): qual = 0; world.set_shadows(false)
 	world.set_quality(qual)
 	world.geo.trees_on = qual >= 1
-	world.bld.procedural_on = bool(Sim.g("game_hub").opts.get("fakebld", true))
+	world.bld.procedural_on = bool(_flight_opts.get("fakebld", true))
 	if not "--noboot" in _user_args: world.bld.fast_load(7.0)
 	_apply_poi(false)
-	world.tiles.set_enabled(bool(Sim.g("game_hub").opts.get("sat", true)) and qual >= 1)
+	world.tiles.set_enabled(bool(_flight_opts.get("sat", true)) and qual >= 1)
 	var lo0 := 999.0; var lo1 := -999.0; var la0 := 999.0; var la1 := -999.0
 	for a in r.aps:
 		lo0 = minf(lo0, float(a.lon)); lo1 = maxf(lo1, float(a.lon)); la0 = minf(la0, float(a.lat)); la1 = maxf(la1, float(a.lat))
@@ -344,7 +347,7 @@ func _atc_voice(s: Dictionary) -> void:
 		elif line.begins_with("🎧"): cur = line.substr(2).strip_edges(); copilot_line = true
 	if cur == "" or cur == last_atc: return
 	last_atc = cur
-	if not bool(Sim.g("game_hub").opts.get("atcVoice", true)) or "--auto" in _user_args: return
+	if not bool(_flight_opts.get("atcVoice", true)) or "--auto" in _user_args: return
 	var clip := ""
 	if copilot_line:
 		if cur.begins_with("Ротейт"): clip = "res://assets/audio/copilot_rotate.wav"
@@ -355,7 +358,7 @@ func _atc_voice(s: Dictionary) -> void:
 	if clip != "":
 		if speko_voice:
 			speko_voice.stop(); speko_voice.stream = load(clip)
-			speko_voice.volume_db = linear_to_db(clampf(float(Sim.g("game_hub").opts.get("atcVol", 0.8)), 0.0, 1.0))
+			speko_voice.volume_db = linear_to_db(clampf(float(_flight_opts.get("atcVol", 0.8)), 0.0, 1.0))
 			speko_voice.play()
 		return
 	if atc_voice_id == "":
@@ -363,7 +366,7 @@ func _atc_voice(s: Dictionary) -> void:
 		atc_voice_id = str(vs[0]) if vs.size() > 0 else "-"
 	if atc_voice_id != "-":
 		DisplayServer.tts_stop()
-		DisplayServer.tts_speak(cur, atc_voice_id, int(clampf(float(Sim.g("game_hub").opts.get("atcVol", 0.8)), 0.0, 1.0) * 100.0), 1.0, 1.0)
+		DisplayServer.tts_speak(cur, atc_voice_id, int(clampf(float(_flight_opts.get("atcVol", 0.8)), 0.0, 1.0) * 100.0), 1.0, 1.0)
 var board_left := 0.0
 var snd
 var speko_voice: AudioStreamPlayer
@@ -410,7 +413,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(coach): coach.tick(s, board_left)
 	world.update_state(s, dt)
 	if is_instance_valid(ultra):
-		ultra.visible = bool(Sim.g("game_hub").opts.get("ultra", true)) and hud.visible
+		ultra.visible = bool(_flight_opts.get("ultra", true)) and hud.visible
 		var hh := float(s.get("hdg", 0.0)); var dh := wrapf(hh - _uh, -180.0, 180.0); _uh = hh
 		ultra.tick(world.cam_mode, dh / maxf(dt, 0.001), dt)
 	hud.cockpit = world.cam_mode == 1
