@@ -438,3 +438,5 @@ func _apply_poi(fetch: bool) -> void:
 	var la := p[0].strip_edges().to_float(); var lo := p[1].strip_edges().to_float()
 	world.bld.set_poi(lo, la)
 	if fetch: world.bld.prefetch(lo, la)
+
+# [build] Build after removing aircraft inspection
