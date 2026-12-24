@@ -162,7 +162,7 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 	var horizon_circle := PackedVector2Array()
 	for i in range(64):
 		horizon_circle.append(center + Vector2(horizon_radius, 0.0).rotated(TAU * float(i) / 64.0))
-	draw_colored_polygon(horizon_circle, Color(0.10, 0.31, 0.53))
+	draw_colored_polygon(horizon_circle, Color(0.25, 0.5, 0.85))
 	var ground_local := PackedVector2Array([
 		Vector2(-horizon_radius * 3.0, horizon_offset),
 		Vector2(horizon_radius * 3.0, horizon_offset),
@@ -173,26 +173,20 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 	for point in ground_local:
 		ground_world.append(center + point.rotated(-roll))
 	for polygon in Geometry2D.intersect_polygons(horizon_circle, ground_world):
-		draw_colored_polygon(polygon, Color(0.43, 0.29, 0.17))
-	if absf(horizon_offset) < horizon_radius:
-		var horizon_half := sqrt(maxf(horizon_radius * horizon_radius - horizon_offset * horizon_offset, 0.0))
-		var horizon_left := center + Vector2(-horizon_half, horizon_offset).rotated(-roll)
-		var horizon_right := center + Vector2(horizon_half, horizon_offset).rotated(-roll)
-		draw_line(horizon_left, horizon_right, Color(0.96, 0.93, 0.82), 1.6)
-
+		draw_colored_polygon(polygon, Color(0.45, 0.32, 0.18))
 	# Лестница тангажа остаётся внутри окружности при любом крене.
-	for degrees in [-20, -10, -5, 5, 10, 20]:
+	for degrees in [-10, -5, 5, 10]:
 		var y := horizon_offset - float(degrees) * 3.2
 		if absf(y) >= horizon_radius: continue
 		var half_limit := sqrt(maxf(horizon_radius * horizon_radius - y * y, 0.0))
 		var half_width := minf(half_limit, 18.0 if abs(degrees) == 5 else 30.0)
 		var p1 := center + Vector2(-half_width, y).rotated(-roll)
 		var p2 := center + Vector2(half_width, y).rotated(-roll)
-		draw_line(p1, p2, Color(0.95, 0.97, 1.0, 0.9), 1.4)
+		draw_line(p1, p2, Color(1, 1, 1, 0.8), 2.0)
 	# Неподвижный жёлтый символ самолёта.
-	draw_line(center + Vector2(-34, 0), center + Vector2(-10, 0), Color(1.0, 0.82, 0.12), 3.0)
+	draw_line(center + Vector2(-34, 0), center + Vector2(-10, 0), Color(1, 0.85, 0.1), 4.0)
 	draw_line(center + Vector2(10, 0), center + Vector2(34, 0), Color(1.0, 0.82, 0.12), 3.0)
-	draw_circle(center, 3.0, Color(1.0, 0.82, 0.12))
+	draw_circle(center, 3.0, Color(1, 0.85, 0.1))
 	draw_arc(center, horizon_radius, 0.0, TAU, 64, Color(0.9, 0.95, 1.0), 2.0)
 
 	# Speed tape (left) and altitude tape (right).
