@@ -117,7 +117,10 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 		if a.begins_with("--wkpos="): var q := a.substr(8).split(","); pos = Vector2(float(q[0]), float(q[1])); yaw = deg_to_rad(float(q[2]))
 	_build_site(L)
 	root3.global_position = inspection_anchor
-	root3.global_rotation = Vector3(0.0, inspection_yaw, 0.0)
+	# Площадка и камера должны совпадать с фактической ориентацией GLB,
+	# включая MODEL_YAW конкретной модели, а не только с курсом аэропорта.
+	var aircraft_model := world.plane.get_child(0) as Node3D
+	root3.global_rotation = aircraft_model.global_rotation
 	var ws := L * 0.46
 	var defs_: Array = [
 		["nose", "Носовая часть", 0.0, -L * 0.5 - 1.5, "Обтекатель целый, трубки Пито чистые."],
@@ -138,7 +141,8 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 		var lb := Label3D.new(); lb.text = "?"; lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED; lb.fixed_size = true; lb.pixel_size = 0.0016; lb.font_size = 64
 		lb.no_depth_test = true; lb.outline_size = 14; lb.modulate = Color(1, 0.85, 0.2); lb.position = Vector3(s.p.x, GS + 2.6, s.p.y); root3.add_child(lb)
 		s["mk"] = lb; spots.append(s)
-	_defect_fx(L)
+	# Не сканируем всю геометрию GLB, если в рейсе нет неисправностей.
+	if not defects.is_empty(): _defect_fx(L)
 	fus_r = clampf(L * 0.075, 2.2, 3.6) + 0.5
 	var zd := -L * 0.30; var bdd := 50.0 + zd
 	var wsg := L * 0.46
