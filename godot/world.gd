@@ -1710,6 +1710,11 @@ func board_phase(t: float) -> String:
 
 # ---------- ручное меню наземных служб (режим осмотра самолёта) ----------
 var svc_manual := false
+var board_services: Dictionary = {}
+func configure_board_services(selected: Dictionary) -> void:
+	board_services = selected.duplicate(true)
+func _board_service_enabled(key: String, default_value := false) -> bool:
+	return bool(board_services.get(key, default_value))
 var push_tug: Node3D
 var svc := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0, "gpu": 0.0}
 var svc_goal := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0, "gpu": 0.0}
@@ -1881,29 +1886,44 @@ func board_tick(on: bool, bt: float):
 	var L := board_L; var gs := gnd; var zd := -L * 0.30; var fl := -0.05
 	# Все машины въезжают с обозначенной служебной полосы.
 	var fuel_vehicle: Node3D = bd.fuel
-	_service_vehicle_trip(fuel_vehicle, t, 0.4, 8.0, 14.0, 7.0,
-		Vector3(133.0, gs, 42.0), Vector3(0.0, gs, -board_L * 0.03), Vector3(-45.0, 0.0, -8.0))
+	if _board_service_enabled("fuel"):
+		_service_vehicle_trip(fuel_vehicle, t, 0.4, 8.0, 14.0, 7.0,
+			Vector3(133.0, gs, 42.0), Vector3(0.0, gs, -board_L * 0.03), Vector3(-45.0, 0.0, -8.0))
+	else: fuel_vehicle.visible = false
 	var catering_vehicle: Node3D = bd.cat
-	_service_vehicle_trip(catering_vehicle, t, 2.1, 8.5, 14.5, 7.0,
-		Vector3(159.5, gs, 27.0), Vector3(0.0, gs, board_L * 0.30), Vector3(-45.0, 0.0, -6.0))
+	if _board_service_enabled("cat"):
+		_service_vehicle_trip(catering_vehicle, t, 2.1, 8.5, 14.5, 7.0,
+			Vector3(159.5, gs, 27.0), Vector3(0.0, gs, board_L * 0.30), Vector3(-45.0, 0.0, -6.0))
+	else: catering_vehicle.visible = false
 	var stairs_vehicle: Node3D = bd.stairs
-	_service_vehicle_trip(stairs_vehicle, t, 0.8, 7.5, 14.5, 7.0,
-		Vector3(150.0, gs, -3.0), Vector3(-8.5, gs, -board_L * 0.30), Vector3(4.0, 0.0, -7.0))
+	if _board_service_enabled("stairs"):
+		_service_vehicle_trip(stairs_vehicle, t, 0.8, 7.5, 14.5, 7.0,
+			Vector3(150.0, gs, -3.0), Vector3(-8.5, gs, -board_L * 0.30), Vector3(4.0, 0.0, -7.0))
+	else: stairs_vehicle.visible = false
 	var gpu: Node3D = bd.gpu
-	var gpu_progress := _ai_smooth01((t - 1.0) / 7.0)
-	var gpu_departure := 1.0 - _ai_smooth01((t - 14.0) / 7.0)
-	gpu.visible = t < 9.5
-	var gpu_route_progress := minf(gpu_progress, gpu_departure)
-	_drive_ground_vehicle(gpu, Vector3(150.0, gs, 12.0), Vector3(-12.0, gs, -board_L * 0.18), gpu_route_progress, Vector3(-45.0, 0.0, -4.0), frame_delta)
+	if _board_service_enabled("gpu"):
+		var gpu_progress := _ai_smooth01((t - 1.0) / 7.0)
+		var gpu_departure := 1.0 - _ai_smooth01((t - 14.0) / 7.0)
+		gpu.visible = t < 9.5
+		var gpu_route_progress := minf(gpu_progress, gpu_departure)
+		_drive_ground_vehicle(gpu, Vector3(150.0, gs, 12.0), Vector3(-12.0, gs, -board_L * 0.18), gpu_route_progress, Vector3(-45.0, 0.0, -4.0), frame_delta)
+	else: gpu.visible = false
 	var door_x := -2.55; var base_x := -8.5
-	# телетрап: тоннель между терминалом и дверью, отъезжает после посадки
-	var ex := door_x - clampf((t - 9.0) / 1.2, 0.0, 1.0) * 5.0
-	var br: Node3D = bd.bridge; br.position = Vector3((base_x + ex) * 0.5, gs + 0.07, zd)
-	for ch in br.get_children():
-		if ch is MeshInstance3D and ch.mesh is BoxMesh:
-			(ch.mesh as BoxMesh).size.x = ex - base_x
+	# Телетрап показывается только если заказан. Автотрап — отдельная служба.
+	var br: Node3D = bd.bridge
+	if _board_service_enabled("jet"):
+		var ex := door_x - clampf((t - 9.0) / 1.2, 0.0, 1.0) * 5.0
+		br.visible = true
+		br.position = Vector3((base_x + ex) * 0.5, gs + 0.07, zd)
+		for ch in br.get_children():
+			if ch is MeshInstance3D and ch.mesh is BoxMesh:
+				(ch.mesh as BoxMesh).size.x = ex - base_x
+	else: br.visible = false
 	# люди идут по телетрапу к двери
 	for p in bd.pax:
+		if not _board_service_enabled("boarding"):
+			p.root.visible = false
+			continue
 		var u := (t - float(p.t0)) / 4.2
 		var vis: bool = u >= 0.0 and u < 1.0
 		p.root.visible = vis
@@ -1920,18 +1940,25 @@ func board_tick(on: bool, bt: float):
 	# чемоданы ползут по ленте, потом исчезают в люке
 	var i := 0
 	for bg in bd.bags:
+		if not _board_service_enabled("baggage"):
+			bg.visible = false
+			i += 1
+			continue
 		var u := fposmod(t * 0.45 + i / 6.0, 1.0)
 		bg.position = Vector3(lerpf(7.6, 2.8, u), gs + lerpf(0.9, 2.0, u), L * 0.12)
 		bg.rotation_degrees = Vector3(0, 0, 24); bg.visible = t < 9.0; i += 1
 	# платформа кейтеринга поднимается к двери и опускается
 	var plat: MeshInstance3D = bd.plat
-	plat.position.y = lerpf(1.4, 3.1, clampf(t / 2.5, 0.0, 1.0)) - clampf((t - 8.0) / 1.5, 0.0, 1.0) * 1.7
+	plat.visible = _board_service_enabled("cat")
+	if plat.visible: plat.position.y = lerpf(1.4, 3.1, clampf(t / 2.5, 0.0, 1.0)) - clampf((t - 8.0) / 1.5, 0.0, 1.0) * 1.7
 	# буксировщик подъезжает к носу
 	var tug: Node3D = bd.tug
-	var k := clampf((t - 10.4) / 7.0, 0.0, 1.0)
-	_drive_ground_vehicle(tug, Vector3(150.0, gs, -20.0), Vector3(0.0, gs, -L * 0.5 - 5.2), _ai_smooth01(minf(k * 1.3, 1.0)), Vector3(-45.0, 0.0, -5.0), frame_delta)
-	# маяк мигает после закрытия дверей
-	(bd.beacon as MeshInstance3D).visible = t > 9.5 and fmod(t * 3.0, 1.0) < 0.5
+	if _board_service_enabled("tug"):
+		var k := clampf((t - 10.4) / 7.0, 0.0, 1.0)
+		_drive_ground_vehicle(tug, Vector3(150.0, gs, -20.0), Vector3(0.0, gs, -L * 0.5 - 5.2), _ai_smooth01(minf(k * 1.3, 1.0)), Vector3(-45.0, 0.0, -5.0), frame_delta)
+	else: tug.visible = false
+	# маяк мигает только у заказанного буксировщика
+	(bd.beacon as MeshInstance3D).visible = _board_service_enabled("tug") and t > 9.5 and fmod(t * 3.0, 1.0) < 0.5
 
 # ---------- аэродромы ----------
 func _quad(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y: float, col: Color):
