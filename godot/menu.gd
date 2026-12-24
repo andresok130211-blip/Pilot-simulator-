@@ -1054,7 +1054,10 @@ func _tap_fast(p: Vector2) -> bool:
 	return false
 
 func _input(e: InputEvent) -> void:
-	if root == null or not is_instance_valid(root): return
+	if root == null or not is_instance_valid(root):
+		if e is InputEventScreenTouch and not e.pressed and e.index == t_id:
+			t_id = -1; t_moved = false; t_action_fired = false
+		return
 	if scr == "routemap" and rmap != null and is_instance_valid(rmap):
 		var pe := Vector2(-1, -1)
 		if e is InputEventScreenTouch or e is InputEventScreenDrag: pe = e.position
