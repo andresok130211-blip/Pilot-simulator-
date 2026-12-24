@@ -2580,7 +2580,7 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		_concretize(n, c0)
 	# Разнообразный флот на стоянках: тип борта и ливрея выбираются
 	# детерминированно по аэропорту и гейту, чтобы сцены не мигали при перезагрузке.
-	var airport_plane_types: Array[String] = ["A320", "A321", "A330", "A350", "A380", "A3ST", "B737", "B748", "B767", "B77W", "B787", "CRJ200", "TU204"]
+	var airport_plane_types: Array[String] = ["A320", "A321", "A330", "A350", "A388", "A3ST", "B737", "B748", "B767", "B77W", "B787", "CRJ200", "TU204"]
 	var airport_liveries: Array[String] = ["aeroflot", "s7", "turkish", "emirates", "ryanair", "lufthansa", "qatar", "delta", "united", "airfrance", "singapore", "ba", "redwings"]
 	var nac := int(clampf(tlen / 62.0, 2.0, 8.0))
 	for i in range(nac):
