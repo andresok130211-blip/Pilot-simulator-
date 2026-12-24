@@ -291,6 +291,7 @@ export function game_service(action) {
     if (pend) pend.defects = [];
     return { ok: true, message: 'ТО выполнено: износ снижен на 30%.', cost, ...serviceSnapshot(id) };
   }
+  if (!save.servicesIntroDone) return { ok: false, message: 'Базовый пакет наземных служб уже включён в первый рейс бесплатно.', ...serviceSnapshot(id) };
   if (!Object.prototype.hasOwnProperty.call(SERVICE_COSTS, action)) return { ok: false, message: 'Неизвестная услуга.', ...serviceSnapshot(id) };
   if (action === 'boarding' && !pending.jet && !pending.stairs)
     return { ok: false, message: 'Сначала закажите телетрап или автотрап для посадки пассажиров.', ...serviceSnapshot(id) };
