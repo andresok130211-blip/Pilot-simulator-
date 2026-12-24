@@ -23,5 +23,7 @@ public:
 	String call_json(const String &fn, const String &json_args);
 	// Числовой вызов без JSON-сериализации аргумента и результата.
 	double call_float(const String &fn, double arg);
+	// Возвращает JS-объект сразу как Godot Variant, без JSON.stringify/JSON.parse.
+	Variant call_variant(const String &fn);
 };
 }
