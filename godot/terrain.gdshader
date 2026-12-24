@@ -172,8 +172,8 @@ void fragment(){
     // После дождя земля слегка темнее и менее матовая; ВПП обрабатывается отдельно ниже.
     float soil_wet = wet * (1.0 - smoothstep(1200.0, 14000.0, dist));
     col *= 1.0 - soil_wet * 0.09;
-    # Roughness is carried through the city pass below; do not let the
-    # generic terrain default overwrite the wet soil response.
+    // Roughness is carried through the city pass below; do not let the
+    // generic terrain default overwrite the wet soil response.
     ground_roughness = mix(0.98, 0.72, soil_wet);
     // города: серая застройка, кварталы, ночью — огни
     for (int i = 0; i < 8; i++) {
@@ -259,7 +259,7 @@ void fragment(){
   col *= 1.0 - 0.38 * wet * pv;
   ALBEDO = col;
   if (pv > 0.0) {
-    # Damp tarmac remains slightly reflective but avoids a mirror-like mobile highlight.
+    // Damp tarmac remains slightly reflective but avoids a mirror-like mobile highlight.
     ROUGHNESS = mix(0.92, 0.42, wet);
     SPECULAR = mix(0.04, 0.22, wet);
   }
