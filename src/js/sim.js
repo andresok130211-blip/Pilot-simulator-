@@ -637,7 +637,9 @@ export class Flight {
     // захват глиссады
     if (c.appr && c.apOn && !this.apprCap && !this.onGround) {
       const dd = this.D + AIM_OFFSET - this.x;
-      if (dist < 46000 && dist > 1500 && Math.abs(this.h - glideH(dd)) < 40 && this.h < 3200 && Math.abs(this.yPos) < 150 && Math.abs(this.psi) < 12 * DEG) { this.apprCap = true; this.msg('Глиссада захвачена'); }
+      // Не теряем возможность захвата на коротком финале: небольшое смещение
+      // допускается, но самолёт всё ещё должен быть рядом с осью ВПП и её курсом.
+      if (dist < 46000 && dist > 450 && Math.abs(this.h - glideH(dd)) < 55 && this.h < 3200 && Math.abs(this.yPos) < 200 && Math.abs(this.psi) < 15 * DEG) { this.apprCap = true; this.msg('Глиссада захвачена'); }
     }
     if (!c.apOn || !c.appr) { if (this.apprCap && !c.apOn) this.apprCap = false; }
     if (this.apprCap && !this.assist.auto && this.h < 45 && c.apOn) { c.apOn = false; this.apprCap = false; this.msg('Автопилот отключён — выравнивайте вручную!'); }
