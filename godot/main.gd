@@ -138,36 +138,13 @@ func _args() -> bool:
 	return false
 
 func _walk():
-	menu.close()
-	world.visible = true
-	var pid: String = Sim.g("game_hub").plane
-	var rp = get_node_or_null("Report"); if rp: rp.plane = pid; rp.where = "полёт"; rp.note("старт полёта " + pid)
-	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--plane="): pid = ua.substr(8)
-	var col := Color.WHITE
-	for p in Sim.data.planes: if p.id == pid: col = Color(str(p.color))
-	world.build_plane(pid, col)
-	world.ckp.configure(pid)
-	world.set_tod(0 if tod < 0 else tod)
-	var wk = load("res://walk.gd").new(); add_child(wk)
-	wk.finished.connect(func(found: Array):
-		world.visible = false; menu.walk_found = found; menu.open("pre"))
-	wk.start(world, menu.pre.defects, false)
+	# Осмотр самолёта удалён: сразу переходим к обычному запуску рейса.
+	_start(menu.sel_to, "")
 
 var coach: Node
 func _tutorial() -> void:
-	# обучающий полёт: осмотр самолёта по шагам, затем полёт с подсказчиком от гейта
-	menu.close()
-	world.visible = true
-	var pid: String = Sim.g("game_hub").plane
-	for ua in OS.get_cmdline_user_args(): if ua.begins_with("--plane="): pid = ua.substr(8)
-	var col := Color.WHITE
-	for p in Sim.data.planes: if p.id == pid: col = Color(str(p.color))
-	world.build_plane(pid, col)
-	world.ckp.configure(pid)
-	world.set_tod(1 if tod < 0 else tod)
-	var wk = load("res://walk.gd").new(); add_child(wk)
-	wk.finished.connect(func(_found: Array): world.visible = false; _tutorial_flight())
-	wk.start(world, [], false, true)
+	# Обучение начинается сразу с подготовки и полёта, без обхода самолёта.
+	_tutorial_flight()
 
 func _tutorial_flight() -> void:
 	_start("", "T:")
