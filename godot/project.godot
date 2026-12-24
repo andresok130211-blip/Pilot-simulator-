@@ -38,3 +38,5 @@ file_logging/enable_file_logging=true
 file_logging/enable_file_logging.pc=true
 
 ; Build trigger: user approved APK release for latest aircraft-separation changes.
+
+; CPU optimization validation batch approved for Android APK export.
