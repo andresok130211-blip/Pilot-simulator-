@@ -445,3 +445,5 @@ func _apply_poi(fetch: bool) -> void:
 	if fetch: world.bld.prefetch(lo, la)
 
 # [build] Build after removing aircraft inspection
+
+# [build] APK release requested by user after fixing the obsolete validation gate.
