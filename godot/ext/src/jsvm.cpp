@@ -26,6 +26,7 @@ void JSVM::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("eval", "code", "name"), &JSVM::eval, DEFVAL("eval"));
 	ClassDB::bind_method(D_METHOD("call", "fn", "json_arg"), &JSVM::call, DEFVAL("null"));
 	ClassDB::bind_method(D_METHOD("call_json", "fn", "json_args"), &JSVM::call_json);
+	ClassDB::bind_method(D_METHOD("call_float", "fn", "arg"), &JSVM::call_float);
 }
 bool JSVM::init() {
 	if (rt) return true;
@@ -121,4 +122,36 @@ String JSVM::call_json(const String &fn, const String &json_args) {
 	}
 	JS_FreeValue(ctx, encoded);
 	return out;
+}
+
+double JSVM::call_float(const String &fn, double arg) {
+	if (!ctx) return 0.0;
+	CharString fn_text = fn.utf8();
+	JSValue global = JS_GetGlobalObject(ctx);
+	JSValue function = JS_GetPropertyStr(ctx, global, fn_text.get_data());
+	if (!JS_IsFunction(ctx, function)) {
+		JS_FreeValue(ctx, function);
+		JS_FreeValue(ctx, global);
+		UtilityFunctions::push_error(String("JSVM: function not found: ") + fn);
+		return 0.0;
+	}
+	JSValue argument = JS_NewFloat64(ctx, arg);
+	JSValue result = JS_Call(ctx, function, JS_UNDEFINED, 1, &argument);
+	JS_FreeValue(ctx, argument);
+	JS_FreeValue(ctx, function);
+	JS_FreeValue(ctx, global);
+	if (JS_IsException(result)) {
+		String error = exc_text(ctx);
+		UtilityFunctions::push_error(error);
+		return 0.0;
+	}
+	double value = 0.0;
+	if (JS_ToFloat64(ctx, &value, result) < 0) {
+		JS_FreeValue(ctx, result);
+		String error = exc_text(ctx);
+		UtilityFunctions::push_error(error);
+		return 0.0;
+	}
+	JS_FreeValue(ctx, result);
+	return value;
 }
