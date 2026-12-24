@@ -2,6 +2,9 @@ extends Node3D
 # 3D-мир: рельеф, небо, самолёт, аэродромы, камеры. Позиции берутся из состояния JS-симулятора.
 const R_E := 6371000.0
 var _user_args: PackedStringArray = []
+var _debug_gp_override: float = -1.0
+var _debug_aview_a: PackedFloat32Array = PackedFloat32Array()
+var _debug_aview: PackedFloat32Array = PackedFloat32Array()
 var _airport_data_dirty: bool = true
 var terrain: MeshInstance3D
 var mat: ShaderMaterial
@@ -56,6 +59,20 @@ func _ready():
 	# Cache command-line arguments once; reading them in per-frame world updates
 	# repeatedly allocates/returns a PackedStringArray on the CPU.
 	_user_args = OS.get_cmdline_user_args()
+	# Parse camera/debug overrides once, not inside per-frame world/camera loops.
+	for arg: String in _user_args:
+		if arg.begins_with("--gp="):
+			_debug_gp_override = float(arg.substr(5))
+		elif arg.begins_with("--aviewA="):
+			var values: PackedStringArray = arg.substr(9).split(",")
+			if values.size() == 6:
+				_debug_aview_a.resize(6)
+				for i: int in range(6): _debug_aview_a[i] = float(values[i])
+		elif arg.begins_with("--aview="):
+			var values: PackedStringArray = arg.substr(8).split(",")
+			if values.size() == 6:
+				_debug_aview.resize(6)
+				for i: int in range(6): _debug_aview[i] = float(values[i])
 	_build_env(0)
 	_build_terrain()
 	_build_clouds()
@@ -3363,8 +3380,7 @@ func update_state(s: Dictionary, delta: float):
 	plane.visible = cam_mode != 1
 	_tcas_tick(s)
 	var gp: float = clampf(float(s.get("gear", 1.0)), 0.0, 1.0)
-	for ua in _user_args:
-		if ua.begins_with("--gp="): gp = float(ua.substr(5))
+	if _debug_gp_override >= 0.0: gp = _debug_gp_override
 	_surf_tick(s, delta)
 	if gear:
 		gear.visible = gp > 0.03
@@ -3413,14 +3429,17 @@ func _camera(s: Dictionary, hdg: float, alt: float):
 	if not cam.current: cam.make_current()
 	if _user_args.has("--sky"):
 		cam.position = Vector3(0, 1700, 0); cam.look_at(Vector3(0, 1750, -6000), Vector3.UP); cam.far = 60000; cam.fov = 70.0; return
-	for ua in _user_args:
-		if ua.begins_with("--aviewA="):   # то же, но в системе первого аэродрома (x вдоль полосы, z вправо)
-			var aa := ua.substr(9).split(",")
-			var nd: Node3D = airports[0].node
-			cam.position = nd.to_global(Vector3(float(aa[0]), float(aa[1]), float(aa[2]))); cam.look_at(nd.to_global(Vector3(float(aa[3]), float(aa[4]), float(aa[5]))), Vector3.UP); cam.far = 8000; return
-		if ua.begins_with("--aview="):   # отладка: камера в точке относительно самолёта (x,y,z, куда смотреть x,y,z) в системе самолёта
-			var av := ua.substr(8).split(",")
-			cam.position = plane.to_global(Vector3(float(av[0]), float(av[1]), float(av[2]))); cam.look_at(plane.to_global(Vector3(float(av[3]), float(av[4]), float(av[5]))), Vector3.UP); cam.far = 8000; return
+	if _debug_aview_a.size() == 6 and not airports.is_empty():
+		var nd: Node3D = airports[0].node
+		cam.position = nd.to_global(Vector3(_debug_aview_a[0], _debug_aview_a[1], _debug_aview_a[2]))
+		cam.look_at(nd.to_global(Vector3(_debug_aview_a[3], _debug_aview_a[4], _debug_aview_a[5])), Vector3.UP)
+		cam.far = 8000
+		return
+	if _debug_aview.size() == 6:
+		cam.position = plane.to_global(Vector3(_debug_aview[0], _debug_aview[1], _debug_aview[2]))
+		cam.look_at(plane.to_global(Vector3(_debug_aview[3], _debug_aview[4], _debug_aview[5])), Vector3.UP)
+		cam.far = 8000
+		return
 	if _user_args.has("--top"):
 		var pt: Vector3 = plane.global_position
 		cam.position = pt + Vector3(0, 90, 0.1); cam.look_at(pt, Vector3.UP); cam.far = 6000; return
