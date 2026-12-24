@@ -352,7 +352,7 @@ func _atc_voice(s: Dictionary) -> void:
 	if cur == "" or cur == last_atc: return
 	last_atc = cur
 	if not bool(_flight_opts.get("atcVoice", true)) or "--auto" in _user_args: return
-	# Не озвучиваем второго пилота: его короткие callout-реплики остаются только субтитрами.
+	# Второй пилот остаётся в субтитрах, чтобы не перегружать радиоэфир.
 	if speaker == "copilot": return
 	var clip := ""
 	var lower := cur.to_lower()
@@ -361,10 +361,13 @@ func _atc_voice(s: Dictionary) -> void:
 		elif lower.contains("взлёт"): clip = "res://assets/audio/pilot_takeoff.wav"
 		elif lower.contains("посадку"): clip = "res://assets/audio/pilot_landing.wav"
 	elif speaker == "atc":
-		if lower.contains("полоса занята") or lower.contains("ожидайте"): clip = "res://assets/audio/atc_wait_runway.wav"
-		elif lower.contains("взлёт разреш") or lower.contains("взлёт разрешаю"): clip = "res://assets/audio/atc_takeoff.wav"
+		if lower.contains("остановитесь. впереди другой самолёт"): clip = "res://assets/audio/atc_stop.wav"
+		elif lower.contains("полоса занята") or lower.contains("ожидайте"): clip = "res://assets/audio/atc_wait_runway.wav"
+		elif lower.contains("взлёт разреш"): clip = "res://assets/audio/atc_takeoff.wav"
 		elif lower.contains("посадку разрешаю"): clip = "res://assets/audio/atc_landing.wav"
-		elif lower.contains("остановитесь. впереди другой самолёт"): clip = "res://assets/audio/atc_stop.wav"
+		elif lower.contains("руление разрешаю"): clip = "res://assets/audio/atc_taxi.wav"
+		elif lower.contains("снижайтесь") or lower.contains("посадочную прямую"): clip = "res://assets/audio/atc_approach.wav"
+		elif lower.contains("уход на второй круг"): clip = "res://assets/audio/atc_go_around.wav"
 	if clip != "" and speko_voice:
 		var stream := load(clip) as AudioStream
 		if stream:
