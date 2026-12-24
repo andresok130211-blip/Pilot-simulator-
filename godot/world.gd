@@ -3399,10 +3399,13 @@ func update_state(s: Dictionary, delta: float):
 		var ahd: float = float(a.hd)
 		var dirv := Vector2(sin(deg_to_rad(ahd)), -cos(deg_to_rad(ahd)))
 		var runway_center := l + dirv * (float(a.len) * 0.5)
-		var d := runway_center.length()
-		var y := float(a.elev) - d * d / (2.0 * R_E)
+		var runway_distance := runway_center.length()
+		# Сцена привязана к координате аэропорта (l), поэтому кривизну Земли
+		# для её высоты считаем от этой же точки, а не от смещённого центра ВПП.
+		var airport_distance := l.length()
+		var y := float(a.elev) - airport_distance * airport_distance / (2.0 * R_E)
 		a.node.position = Vector3(l.x, y, l.y)
-		a.node.visible = d < 120000.0
+		a.node.visible = runway_distance < 120000.0
 	_proximity_clock += maxf(delta, 0.0)
 	if _proximity_refresh or _proximity_clock >= 0.35:
 		_proximity_clock = 0.0
