@@ -166,8 +166,13 @@ static void clear_js_exception(JSContext *ctx) {
 }
 
 static Variant js_to_variant(JSContext *ctx, JSValueConst value, int depth = 0) {
+	if (JS_IsException(value)) { clear_js_exception(ctx); return Variant(); }
 	if (depth > 24 || JS_IsUndefined(value) || JS_IsNull(value)) return Variant();
-	if (JS_IsBool(value)) return Variant(JS_ToBool(ctx, value) != 0);
+	if (JS_IsBool(value)) {
+		int boolean = JS_ToBool(ctx, value);
+		if (boolean < 0) { clear_js_exception(ctx); return Variant(); }
+		return Variant(boolean != 0);
+	}
 	if (JS_IsNumber(value)) {
 		double number = 0.0;
 		if (JS_ToFloat64(ctx, &number, value) < 0) { clear_js_exception(ctx); return Variant(); }
@@ -175,7 +180,7 @@ static Variant js_to_variant(JSContext *ctx, JSValueConst value, int depth = 0) 
 	}
 	if (JS_IsString(value)) {
 		const char *raw = JS_ToCString(ctx, value);
-		if (!raw) { JS_GetException(ctx); return Variant(); }
+		if (!raw) { clear_js_exception(ctx); return Variant(); }
 		String out = String::utf8(raw);
 		JS_FreeCString(ctx, raw);
 		return Variant(out);
@@ -199,7 +204,7 @@ static Variant js_to_variant(JSContext *ctx, JSValueConst value, int depth = 0) 
 	JSPropertyEnum *properties = nullptr;
 	uint32_t count = 0;
 	if (JS_GetOwnPropertyNames(ctx, &properties, &count, value, JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) < 0) {
-		JS_GetException(ctx);
+		clear_js_exception(ctx);
 		return Variant(Dictionary());
 	}
 	Dictionary out;
