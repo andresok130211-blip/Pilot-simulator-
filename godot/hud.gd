@@ -789,7 +789,7 @@ func update_state(s: Dictionary):
 	alert.text = "  ".join(s.alerts) if s.alerts.size() > 0 else "  ".join(wt.slice(0, 2))
 	log_l.text = "\n".join(s.msgs)
 	var captions: Array = []
-	var sim_time := float(s.get("time", 0.0))
+	var sim_time := float(s.get("t", 0.0))
 	for raw in s.get("msgs", []):
 		# Радиосообщения держим на экране ограниченное время; старые записи
 		# остаются в журнале, но больше не накапливаются в субтитрах.
