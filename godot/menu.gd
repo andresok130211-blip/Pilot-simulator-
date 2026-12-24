@@ -79,6 +79,23 @@ func open(screen := "hub"):
 func close():
 	if root: root.queue_free(); root = null
 
+func show_start_error(message: String) -> void:
+	if root == null or not is_instance_valid(root):
+		open("hub")
+	var note := Label.new()
+	note.text = message
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	note.add_theme_font_size_override("font_size", 22)
+	note.add_theme_color_override("font_color", Color(1.0, 0.78, 0.68))
+	note.add_theme_color_override("font_outline_color", Color(0.08, 0.02, 0.02, 0.95))
+	note.add_theme_constant_override("outline_size", 5)
+	note.position = Vector2(40, _vs().y - 100)
+	note.size = Vector2(_vs().x - 80, 76)
+	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(note)
+
 # ---------- каркас ----------
 func _frame(title: String, back := "", nav := "") -> VBoxContainer:
 	var h = Sim.g("game_hub")
