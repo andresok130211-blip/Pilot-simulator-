@@ -5,6 +5,7 @@ const MAX_ALT := 2600.0
 var mat: ShaderMaterial
 var cells := {}          # "x_y" -> {node, real}
 var jobs: Array = []     # очередь сборки мешей
+var procedural_q: Array = [] # генерация процедурных контуров — не в кадре запроса клетки
 var net_q: Array = []
 var net_n := 0               # запросов в полёте
 var hdg := 0.0               # курс самолёта, для подгрузки вперёд по полёту
@@ -21,7 +22,7 @@ var apts_key := ""
 # новый рейс/другие аэродромы: застройка пересобирается с новыми запретными зонами
 func reset_cells() -> void:
 	for k in cells: if cells[k].node: cells[k].node.queue_free()
-	cells.clear(); fails.clear(); jobs.clear(); growing.clear(); net_q.clear()
+	cells.clear(); fails.clear(); jobs.clear(); procedural_q.clear(); growing.clear(); net_q.clear()
 var procedural_on := false
 var poi := Vector2(999, 999)
 var poi_node: MeshInstance3D
@@ -119,6 +120,15 @@ func _process(dt: float) -> void:
 		budget = 14
 		time_budget_usec = 2000
 	_grow(dt)
+	# Процедурная геометрия раньше генерировалась прямо внутри update() при
+	# пересечении границы клетки. Несколько новых клеток могли заблокировать кадр.
+	# Теперь за кадр начинаем не более одной клетки; сборка мешей остаётся в своём time budget.
+	if not procedural_q.is_empty():
+		var pending_cell: Array = procedural_q.pop_front()
+		var pending_key: String = str(pending_cell[0])
+		if cells.has(pending_key) and not bool(cells[pending_key].get("net", false)) and cells[pending_key].node == null:
+			var generated: Array = _procedural(pending_key)
+			if not generated.is_empty(): _queue(pending_key, generated, false)
 	var build_started := Time.get_ticks_usec()
 	while budget > 0 and not jobs.is_empty() and Time.get_ticks_usec() - build_started < time_budget_usec:
 		var j: Dictionary = jobs[0]
@@ -184,7 +194,7 @@ func _want(x: int, y: int, k: String, net := true) -> void:
 		var data = JSON.parse_string(f.get_as_text())
 		if data is Array and data.size() > 0: _queue(k, _from_real(k, data), true); return
 		if data is Array: return   # кеш: в клетке зданий нет
-	if procedural_on: _queue(k, _procedural(k), false)
+	if procedural_on: procedural_q.append([k, x, y])
 	if online and net: net_q.append(k)
 
 func _queue(k: String, list: Array, real: bool) -> void:
