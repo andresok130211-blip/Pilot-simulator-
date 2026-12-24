@@ -45,7 +45,7 @@ func start(o: Dictionary) -> Dictionary:
 	return _json(vm.call("sim_start", JSON.stringify(o)))
 
 func step(dt: float) -> float:
-	var r: String = str(vm.eval("sim_step(%f)" % dt, "s"))
+	var r: String = str(vm.call_json("sim_step", JSON.stringify([dt])))
 	return float(r) if r != "" else 1.0
 
 func ctl(o: Dictionary) -> void:
@@ -55,7 +55,7 @@ func act(a: String) -> void:
 	vm.eval("sim_act(%s)" % JSON.stringify(a), "a")
 
 func state() -> Dictionary:
-	var r = _json(vm.call("sim_state", ""))
+	var r = _json(vm.call_json("sim_state", "[]"))
 	return r if r != null else {}
 
 func alts() -> Array:
