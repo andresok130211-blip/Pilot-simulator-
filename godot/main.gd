@@ -403,7 +403,7 @@ func _process(delta: float):
 	else: w = Sim.step(dt)
 	var s := Sim.state()
 	_atc_voice(s)
-	if is_instance_valid(world.push_tug): world.push_tug.visible = int(s.get("push", 0)) == 1
+	if is_instance_valid(world.push_tug): world.push_tug.visible = int(s.get("push", 0)) == 1 and bool(world.board_services.get("tug", false))
 	if s.is_empty(): return
 	if is_instance_valid(coach): coach.tick(s, board_left)
 	world.update_state(s, dt)
