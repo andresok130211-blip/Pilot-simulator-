@@ -128,6 +128,7 @@ export class Flight {
     // аварийные ситуации
     this.dISA = o.wx && o.wx.level ? Math.max(-25, Math.min(25, o.wx.temp - (15 - 0.0065 * o.from.elev))) : 0; this.m0 = 0; this.scN = 0;
     this.cold = !!o.cold; this.startReq = false; this.startT = 0; this.apu = false; this.flex = !!o.flex; this.cg = o.cg || 0.25;
+    this.tugService = o.tugService !== false;
     this.eng = o.cold ? [0, 0] : [1, 1]; this.fire = null; this.hyd = false; this.altGear = false; this.apLock = 0; this.atLock = 0;
     this.comfort = 100; this.comfortMsg = 0; this.declared = null; this.gate = { board: 0, fuel: 0, bags: 0, done: !(o.cold && o.taxi !== false) }; this.closedIds = new Set(); this.emDescent = false; this.rwyBlocked = false; this.ga = false; this.gaCount = 0; this.fade = 0; this.fadeText = ''; this.diverted = false;
     this.fx = { ice: 0, turb: 0, rollBias: 0, adc: false, iasErr: 0, altErr: 0, gps: false, fog: 0, smoke: 0, ws: 0, slick: 0, brakeFail: 0, ebrake: false, gearOne: 0, tire: 0, gearStuck: false, noRetract: false, flapJam: false, belts: false, anti: false, traffic: null, flash: 0, elec: false };
@@ -303,7 +304,8 @@ export class Flight {
     if (t > 5 && t <= 17) this.eng[1] = Math.min(1, (t - 5) / 12);
     if (t > 17 && t <= 29) { this.eng[1] = 1; this.eng[0] = Math.min(1, (t - 17) / 12); }
     // пушбэк: спецмашина толкает самолёт хвостом вперёд с гейта на рулёжку и разворачивает вдоль неё
-    if (this.taxiOps && !this.push) { const f = this.fr0; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: f.conn[0] < this.x ? Math.PI : 0 }; this.msg('Буксировка: тягач толкает самолёт назад'); }
+    if (this.taxiOps && this.tugService && !this.push) { const f = this.fr0; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: f.conn[0] < this.x ? Math.PI : 0 }; this.msg('Буксировка: тягач толкает самолёт назад'); }
+    if (this.taxiOps && !this.tugService && !this.push) this.msg('Буксировщик не заказан — начинайте руление от стоянки без pushback.');
     const pb = this.push;
     if (pb && !pb.done) {
       if (this.yPos > pb.y1 + 0.01) this.yPos = Math.max(pb.y1, this.yPos - Math.min(3, 0.6 + t * 0.5) * dt);
