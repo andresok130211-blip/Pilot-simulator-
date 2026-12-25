@@ -280,7 +280,7 @@ func _traffic_tick(t: float) -> void:
 	_traffic_build()
 	for tr in traffic:
 		var n: Node3D = tr.get("n")
-		if not is_instance_valid(n): continue
+		if not is_instance_valid(n) or not n.is_visible_in_tree(): continue
 		var dir := float(tr.dir)
 		var u: float = float(tr.ph) + t * float(tr.v) / float(tr.r) * dir
 		var target_pos := Vector3(float(tr.cx) + cos(u) * float(tr.r), n.position.y, float(tr.cz) + sin(u) * float(tr.r))
@@ -355,7 +355,7 @@ func _airport_ops_tick(t: float) -> void:
 	for op in airport_ops:
 		var n: Node3D = op.get("n")
 		var service: Node3D = op.get("service")
-		if not is_instance_valid(n): continue
+		if not is_instance_valid(n) or not n.is_visible_in_tree(): continue
 		var home: Vector3 = op.get("home")
 		var len: float = float(op.get("len", 2800.0))
 		var taxi_z: float = float(op.get("taxi_z", 135.0))
@@ -437,6 +437,7 @@ func _airport_ops_tick(t: float) -> void:
 				motion_hint = Vector3.ZERO
 				pushing_back = false
 				bot_state = "holding"
+				op["start_time"] = float(op.get("start_time", t)) + AI_DECISION_STEP
 
 		# Пушбэк — единственный этап, когда самолёт движется хвостом вперёд.
 		var previous_path: Vector3 = n.get_meta("ai_previous_path_position", p)
@@ -3531,9 +3532,9 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 	# детерминированно по аэропорту и гейту, чтобы сцены не мигали при перезагрузке.
 	var airport_plane_types: Array[String] = ["A320", "A321", "A330", "A350", "A388", "A3ST", "B737", "B748", "B767", "B77W", "B787", "CRJ200", "TU204"]
 	var airport_liveries: Array[String] = ["aeroflot", "s7", "turkish", "emirates", "ryanair", "lufthansa", "qatar", "delta", "united", "airfrance", "singapore", "ba", "redwings"]
-	var nac := int(clampf(tlen / 62.0, 2.0, 8.0))
+	var nac := int(clampf(tlen / 92.0, 2.0, 6.0))
 	for i in range(nac):
-		var gx := tx0 + 40.0 + i * 62.0
+		var gx := tx0 + 46.0 + i * 92.0
 		if absf(gx - len * 0.45) < 50.0: continue
 		if tstyle != "small": _jetway(n, Vector3(gx + 6.0, 0.0, 281.0 + dz), 252.0 + dz)
 		var pick := posmod(abs(hash(id)) + i * 7, airport_plane_types.size())
