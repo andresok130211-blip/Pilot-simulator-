@@ -1149,31 +1149,45 @@ func _plane_verts(inst: Node3D) -> PackedVector3Array:
 	return out
 
 func _surf_plate(name_: String, kind: String, pos: Vector3, size: Vector3, side: float) -> void:
-	# Подвижная секция с отдельными шарнирами: видна только при отклонении руля.
+	# Отдельная подвижная панель. У руля направления размер Y — это высота,
+	# у остальных рулей Y остаётся толщиной панели.
+	var vertical := kind == "rud"
 	var piv := Node3D.new()
 	piv.position = pos
 	plane.add_child(piv)
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(size.x, minf(size.y, 0.038), size.z)
+	bm.size = Vector3(size.x, size.y if vertical else minf(size.y, 0.038), size.z)
 	mi.mesh = bm
 	var mt := StandardMaterial3D.new()
 	mt.albedo_color = Color(0.72, 0.75, 0.79) if kind != "spl" else Color(0.62, 0.65, 0.69)
 	mt.metallic = 0.22
 	mt.roughness = 0.38
 	mi.material_override = mt
-	mi.position = Vector3(0, 0, size.z * 0.5)
+	mi.position = Vector3(0, size.y * 0.5 if vertical else 0.0, size.z * 0.5)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	piv.add_child(mi)
-	# Тонкая тёмная линия задней кромки помогает визуально отделить подвижную панель.
-	var edge := _box(piv, Vector3(size.x * 0.96, 0.018, 0.045), Color(0.28, 0.31, 0.35), Vector3(0, -0.004, size.z * 0.94))
-	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Три коротких металлических шарнира вдоль передней кромки.
-	var hinge_r := clampf(size.y * 0.72, 0.022, 0.045)
-	var hinge_len := maxf(0.16, size.x * 0.105)
-	for hx in [-0.34, 0.0, 0.34]:
-		_cyl(piv, hinge_r, hinge_len, Color(0.42, 0.45, 0.49),
-			Vector3(size.x * hx, 0.012, 0.025), Vector3(0, 0, 90))
+	if vertical:
+		# Вертикальная полоса по задней кромке киля и три вертикальных шарнира.
+		var edge := _box(piv, Vector3(size.x * 0.42, size.y * 0.96, 0.045),
+			Color(0.28, 0.31, 0.35), Vector3(0, size.y * 0.5, size.z * 0.96))
+		edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var hinge_r := clampf(size.x * 0.62, 0.022, 0.05)
+		var hinge_len := maxf(0.18, size.y * 0.105)
+		for hy in [0.18, 0.50, 0.82]:
+			_cyl(piv, hinge_r, hinge_len, Color(0.42, 0.45, 0.49),
+				Vector3(-size.x * 0.28, size.y * hy, 0.025))
+	else:
+		# Тонкая тёмная линия задней кромки помогает отделить панель на крыле/стабилизаторе.
+		var edge := _box(piv, Vector3(size.x * 0.96, 0.018, 0.045),
+			Color(0.28, 0.31, 0.35), Vector3(0, -0.004, size.z * 0.94))
+		edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Три коротких металлических шарнира вдоль передней кромки.
+		var hinge_r := clampf(size.y * 0.72, 0.022, 0.045)
+		var hinge_len := maxf(0.16, size.x * 0.105)
+		for hx in [-0.34, 0.0, 0.34]:
+			_cyl(piv, hinge_r, hinge_len, Color(0.42, 0.45, 0.49),
+				Vector3(size.x * hx, 0.012, 0.025), Vector3(0, 0, 90))
 	piv.visible = false
 	surf[name_] = {"n": piv, "kind": kind, "side": side, "base": pos, "d": size.z}
 
@@ -1185,6 +1199,7 @@ func _build_surfaces(inst: Node3D, L: float) -> void:
 	var hs := 0.0; var ymax := -1e9; var zmax := -1e9
 	for v in vs:
 		hs = maxf(hs, absf(v.x)); ymax = maxf(ymax, v.y); zmax = maxf(zmax, v.z)
+	_build_tail_surfaces(vs, L, hs, ymax)
 	# задняя кромка крыла: максимум z по корзинам |x|, затем прямая (в крыле мало вершин)
 	var nb := 14
 	var bz := PackedFloat32Array(); var by := PackedFloat32Array()
@@ -1255,26 +1270,54 @@ func _build_surfaces(inst: Node3D, L: float) -> void:
 			# Передняя кромка имеет меньший z; панель отходит вперёд от крыла.
 			_surf_plate("sl%d%s" % [int(sfm * 10.0), sn], "sl",
 				Vector3(sl_edge.x, sl_edge.y + 0.035, sl_edge.z), sl_size, sx)
-	# горизонтальное оперение: самые дальние назад вершины
+func _build_tail_surfaces(vs: PackedVector3Array, L: float, hs: float, ymax: float) -> void:
+	# Хвостовые рули строятся независимо от поиска задней кромки крыла:
+	# у разных GLB крылья имеют разную топологию, но это не должно скрывать хвост.
 	var hx := 0.0
 	for v in vs:
-		if v.z > L * 0.28 and v.y < ymax * 0.97: hx = maxf(hx, absf(v.x))
+		if v.z > L * 0.28 and v.y < ymax - maxf(0.08, L * 0.004):
+			hx = maxf(hx, absf(v.x))
 	hx = minf(hx, hs * 0.6)
-	for sx in [-1.0, 1.0]:
-		var sn := "L" if sx < 0 else "R"
-		var best := Vector3(sx * hx * 0.55, 0, -1e9)
-		for v in vs:
-			if v.z > L * 0.25 and absf(v.x - sx * hx * 0.55) < hx * 0.06 and v.y < ymax * 0.93 and v.z > best.z: best = v
-		if best.z > -1e8:
-			var cd := maxf(1.0, hx * 0.3)
-			_surf_plate("el" + sn, "el", Vector3(best.x, best.y - 0.02, best.z - cd * 0.4), Vector3(hx * 0.6, 0.05, cd), sx)
-	# руль направления
-	var fin := Vector3(0, 0, -1e9)
+	if hx > 1.2:
+		for sx in [-1.0, 1.0]:
+			var sn := "L" if sx < 0.0 else "R"
+			var target_x := sx * hx * 0.55
+			var best := Vector3(target_x, 0.0, -1e9)
+			for v in vs:
+				if v.z > L * 0.25 and v.z < L * 0.56 and absf(v.x - target_x) < maxf(hx * 0.07, 0.15) and v.y < ymax - maxf(0.06, L * 0.003):
+					if v.z > best.z: best = v
+			if best.z > -1e8:
+				var cd := clampf(hx * 0.22, 0.75, L * 0.07)
+				var panel_width := maxf(hx * 0.52, 0.7)
+				# Панель доходит до задней кромки стабилизатора, не выступая за неё.
+				_surf_plate("el" + sn, "el", Vector3(best.x, best.y - 0.02, best.z - cd), Vector3(panel_width, 0.05, cd), sx)
+	# Руль направления: высота и хорда определяются по центральной части киля.
+	var center_limit := maxf(0.55, hs * 0.035)
+	var fin_top := -1e9
 	for v in vs:
-		if v.z > L * 0.25 and absf(v.x) < 0.6 and v.y > ymax * 0.72 and v.y < ymax * 0.9 and v.z > fin.z: fin = v
-	if fin.z > -1e8:
-		var fh := ymax * 0.3; var cd := maxf(1.2, L * 0.04)
-		_surf_plate("rud", "rud", Vector3(0, fin.y - fh * 0.2, fin.z - cd * 0.4), Vector3(0.05, fh, cd), 0.0)
+		if v.z > L * 0.22 and absf(v.x) < center_limit:
+			fin_top = maxf(fin_top, v.y)
+	if fin_top > -1e8:
+		var fin_bottom := 1e9
+		var fin_front := 1e9
+		var fin_back := -1e9
+		var fin_y_window := maxf(1.1, L * 0.16)
+		for v in vs:
+			if v.z > L * 0.22 and absf(v.x) < center_limit and v.y >= fin_top - fin_y_window:
+				fin_bottom = minf(fin_bottom, v.y)
+				fin_front = minf(fin_front, v.z)
+				fin_back = maxf(fin_back, v.z)
+		var fin_height := fin_top - fin_bottom
+		if fin_height > 0.65 and fin_back > fin_front:
+			var panel_height := clampf(fin_height * 0.72, maxf(0.8, L * 0.02), L * 0.13)
+			var panel_top := fin_top - maxf(0.06, L * 0.003)
+			var panel_chord := clampf((fin_back - fin_front) * 0.34, 0.8, L * 0.06)
+			var panel_x := clampf(hs * 0.004, 0.045, 0.12)
+			# Панель занимает заднюю часть киля; её шарниры стоят у передней кромки.
+			_surf_plate("rud", "rud", Vector3(0.0, panel_top - panel_height, fin_back - panel_chord),
+				Vector3(panel_x, panel_height, panel_chord), 0.0)
+
+func _build_surfaces(inst: Node3D, L: float) -> void:
 
 func _surf_dbg() -> void:
 	for k in surf: print("SURF ", k, " ", surf[k].base, " ", surf[k].d)
