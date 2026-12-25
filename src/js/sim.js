@@ -20,11 +20,11 @@ const IDLE = 0.06;
 const wrapPi = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const FLARE_H = 14;
 
-// Схема аэродрома в системе «ось X вдоль полосы, Z вправо от оси»: рулёжная дорожка z=106,
+// Схема аэродрома в системе «ось X вдоль полосы, Z вправо от оси»: рулёжная дорожка z=135,
 // три съезда, перрон и стоянка (гейт) перед терминалом.
-export const TAXI_Z = 106, GATE_Z = 205;
+export const TAXI_Z = 135, GATE_Z = 205;
 // большие аэропорты (длинная полоса): 5 съездов, вторая рулёжка «Браво», связки и большой перрон с дальним гейтом
-export const BIG_LEN = 3600, TAXI_Z2 = 196, GATE_Z_BIG = 305;
+export const BIG_LEN = 3600, TAXI_Z2 = 225, GATE_Z_BIG = 305;
 // вымышленный аэропорт XIA целиком из 3D-модели: рулёжки, съезды и гейт взяты из самой модели
 // (система: X вдоль полосы от торца, Z вправо; модель сдвинута на +1500 по X и +640 по Z)
 const XIA_RECTS = (() => {
@@ -194,15 +194,15 @@ export class Flight {
         continue;
       }
       if (ax >= -60 && ax <= f.len + 60 && Math.abs(y) <= 40) return true;
-      if (ax >= -40 && ax <= f.len + 40 && y >= 86 && y <= 126) return true;
-      if (y >= 30 && y <= 100) for (const c of f.conn) if (Math.abs(x - c) <= 22) return true;
+      if (ax >= -40 && ax <= f.len + 40 && y >= 115 && y <= 155) return true;
+      if (y >= 30 && y <= 150) for (const c of f.conn) if (Math.abs(x - c) <= 22) return true;
       if (f.big) {
         if (ax >= f.len * 0.2 - 11 && ax <= f.len * 0.7 + 11 && y >= f.tz2 - 18 && y <= f.tz2 + 18) return true;
         for (const l of f.links) if (Math.abs(x - l) <= 18 && y >= f.tz && y <= f.tz2) return true;
         if (ax >= f.len * 0.2 && ax <= f.len * 0.7 && y >= f.tz2 && y <= 345) return true;
         continue;
       }
-      if (ax >= f.len * 0.28 && ax <= f.len * 0.62 && y >= 116 && y <= 235) return true;
+      if (ax >= f.len * 0.28 && ax <= f.len * 0.62 && y >= 145 && y <= 235) return true;
     }
     return false;
   }
