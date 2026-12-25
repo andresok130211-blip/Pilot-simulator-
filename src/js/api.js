@@ -123,8 +123,9 @@ export function sim_state() {
     tut: { cold: !!f.cold, clr: !!f.clrTo, lined: !!f.lined, gate: !!(f.gate && f.gate.done), td: !!f.td, tx: !!f.taxiOps, hold: !!f.hold, vec: !!f.vecLeg, tod: Math.round(f.todDist ? f.todDist() : 0) },
     fx: { turb: f.fx.turb || 0, flash: f.fx.flash || 0, g1: f.fx.gearOne || 0, tire: f.fx.tire || 0, slide: f.fx.slide || 0, deice: f.deiced ? 1 : 0, evac: f.evacOn ? 1 + (f.evacGo ? 2 : 0) + (f.evacMay ? 4 : 0) : 0, icp: f.fx.icp ? { a: f.fx.icp.a, lv: f.fx.icp.lv, hj: f.fx.icp.hj || 0 } : null },
     ev: ev ? { title: ev.title, steps: ev.steps.map(s => ({ t: s.t, done: !!s.done })) } : null, evBtns: f.evBtns().map(b => ({ k: b.k, t: b.t })),
-    wx: { dir: f.wx.dir, spd: f.wx.spd, gust: f.wx.gust || 0, vis: f.wx.vis, rain: f.wx.rain, temp: f.wx.temp, qnh: f.wx.qnh,
-      cloud: f.wx.cloud == null ? 0.35 : f.wx.cloud, storm: !!f.wx.storm, fog: !!f.wx.fog, snow: !!f.wx.snow,
+    wx: { dir: f.wx.dir, spd: f.wx.spd, gust: f.wx.gust || 0,
+      vis: f.wxNow.vis, rain: f.wxNow.rain, temp: f.wxNow.temp, qnh: f.wx.qnh,
+      cloud: f.wxNow.cloud, storm: f.wxNow.storm, fog: f.wxNow.fog, snow: f.wxNow.snow,
       snowG: !!f.wx.snowG, season: f.wx.season == null ? (f.wx.winter ? 2 : 0) : f.wx.season },
     rw0: { lat: rw0[0], lon: rw0[1], len: f.fromAp.rwy, id: f.fromAp.id }, rw1: { lat: rw1[0], lon: rw1[1], len: f.toAp.rwy, id: f.toAp.id },
     tod: f.tod, cs: f.cs, plane: f.p.id, fade: f.fade, fadeText: f.fadeText,
@@ -304,6 +305,42 @@ function applyWeatherSettings(wx, brg) {
     wx.snowG = wx.snow; wx.winter = wx.snow;
     wx.storm = wx.rain > 0.84 && wx.cloud > 0.82;
   }
+  // Destination weather is deliberately independent, so the atmosphere can
+  // evolve gradually during the second half of the route.
+  const rnd = Math.random;
+  const clamp01 = value => Math.max(0, Math.min(1, value));
+  const vary = (value, spread, min, max) => Math.max(min, Math.min(max, value + (rnd() - 0.5) * spread));
+  if (mode === 1) {
+    wx.cloudD = vary(wx.cloud, 0.18, 0.02, 0.30); wx.rainD = 0; wx.visD = 10000;
+    wx.stormD = false; wx.fogD = false; wx.snowD = false; wx.tempD = wx.temp;
+  } else if (mode === 2) {
+    wx.cloudD = vary(wx.cloud, 0.56, 0.25, 1.0); wx.rainD = rnd() < 0.22 ? 0.2 + rnd() * 0.3 : 0;
+    wx.visD = 5000 + rnd() * 5000; wx.stormD = false; wx.fogD = wx.visD < 1200; wx.snowD = false; wx.tempD = wx.temp + (rnd() - 0.5) * 5;
+  } else if (mode === 3) {
+    wx.cloudD = vary(wx.cloud, 0.34, 0.58, 1.0); wx.rainD = vary(wx.rain, 0.74, 0.08, 1.0);
+    wx.visD = 1100 + rnd() * 7800; wx.stormD = wx.rainD > 0.9 && rnd() < 0.16; wx.fogD = wx.visD < 950; wx.snowD = false; wx.tempD = wx.temp + (rnd() - 0.5) * 4;
+  } else if (mode === 4) {
+    wx.cloudD = vary(wx.cloud, 0.42, 0.72, 1.0); wx.rainD = vary(wx.rain, 0.62, 0.34, 1.0);
+    wx.visD = 650 + rnd() * 5200; wx.stormD = rnd() < 0.72; wx.fogD = wx.visD < 950; wx.snowD = false; wx.tempD = wx.temp + (rnd() - 0.5) * 5;
+  } else if (mode === 5) {
+    wx.cloudD = vary(wx.cloud, 0.46, 0.68, 1.0); wx.rainD = vary(wx.rain, 0.54, 0.24, 0.98);
+    wx.visD = 700 + rnd() * 5700; wx.stormD = false; wx.fogD = wx.visD < 950; wx.snowD = true; wx.tempD = Math.min(-2, wx.temp + (rnd() - 0.5) * 6);
+  } else if (mode === 6) {
+    wx.cloudD = vary(wx.cloud, 0.48, 0.35, 0.96); wx.rainD = 0;
+    wx.visD = 450 + rnd() * 5000; wx.stormD = false; wx.fogD = rnd() < 0.58; if (!wx.fogD) wx.visD = Math.max(wx.visD, 2400);
+    wx.snowD = false; wx.tempD = wx.temp + (rnd() - 0.5) * 4;
+  } else if (mode === 7) {
+    wx.cloudD = vary(wx.cloud, 0.38, 0.02, 1.0); wx.rainD = vary(wx.rain, 0.42, 0, 1);
+    wx.visD = vary(wx.vis, Math.max(900, wx.vis * 0.75), 300, 10000);
+    wx.stormD = wx.rainD > 0.84 && wx.cloudD > 0.82; wx.fogD = wx.visD < 950;
+    wx.snowD = wx.tempD <= 0 && wx.rainD > 0.08; wx.tempD = wx.temp + (rnd() - 0.5) * 10;
+    wx.snowD = wx.tempD <= 0 && wx.rainD > 0.08;
+  }
+  wx.cloudD = wx.cloudD == null ? wx.cloud : clamp01(wx.cloudD);
+  wx.stormD = wx.stormD == null ? !!wx.storm : !!wx.stormD;
+  wx.fogD = wx.fogD == null ? !!wx.fog : !!wx.fogD;
+  wx.snowD = wx.snowD == null ? !!wx.snow : !!wx.snowD;
+  wx.tempD = wx.tempD == null ? wx.temp : wx.tempD;
   wx.level = Math.max(1, Number(wx.level) || 1);
   wx.season = wx.winter ? 2 : (wx.season == null ? 0 : wx.season);
   return wx;
