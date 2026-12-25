@@ -2213,12 +2213,13 @@ func _airport_mesh(len: float) -> ArrayMesh:
 		_quad(st, len * 0.45 - 12, len * 0.45 + 12, tz + 12, gz, 0.33, tw)
 		_quad(st, len * 0.45 - 0.4, len * 0.45 + 0.4, tz + 12, gz, 0.36, Color(0.96, 0.76, 0.12))
 	var m := st.commit()
-	if ultra_on:
-		var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/airport_ground.gdshader"); gm.set_shader_parameter("detail", load("res://assets/tex/asphalt.jpg"))
-		m.surface_set_material(0, gm); ground_mats.append(gm)
-	else:
-		var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 1.0; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.surface_set_material(0, mt)
+	# Один лёгкий tiled-слой асфальта применяется на всех пресетах; tire-mark decals
+	# остаются только на Ultra. Это сохраняет разрешение исходных текстур и детализацию покрытия.
+	var gm := ShaderMaterial.new()
+	gm.shader = load("res://shaders/airport_ground.gdshader")
+	gm.set_shader_parameter("detail", load("res://assets/tex/asphalt.jpg"))
+	m.surface_set_material(0, gm)
+	ground_mats.append(gm)
 	# терминал
 	var tb := BoxMesh.new(); tb.size = Vector3(len * 0.16, 14, 40)
 	var tmi := MeshInstance3D.new(); tmi.mesh = tb
