@@ -85,7 +85,24 @@ export function sim_act(a) {
     case 'hdg+': case 'hdg-': if (!c.apOn) { f.msg('Включите автопилот'); break; } if (c.hdgSel == null) c.hdgSel = Math.round(f.heading / 5) * 5 % 360; c.hdgSel = (c.hdgSel + (a === 'hdg+' ? 5 : -5) + 360) % 360; c.hdgM = true; c.nav = false; break;
     case 'spd+': case 'spd-': if (c.spdSel == null) c.spdSel = Math.round(f.ias / 5) * 5; c.spdSel = Math.max(60, Math.min(300, c.spdSel + (a === 'spd+' ? 5 : -5))); c.atOn = f.atLock > 0 ? c.atOn : true; break;
     case 'spda': c.spdSel = c.spdSel == null ? Math.round(f.ias / 5) * 5 : null; break;
-    case 'taxi': if (f.onGround && f.taxiOps) c.taxiAuto = !c.taxiAuto; break;
+    case 'taxi': c.taxiAuto = false; if (f.onGround && f.taxiOps) f.msg('Автоматическое руление отключено. Следуйте по подсказке маршрута самостоятельно.'); break;
+    case 'pushback':
+      if (!f.onGround || !f.taxiOps || !f.cold || f.startReq || !f.gate.done || f.pushbackDone) { f.msg('Pushback доступен на стоянке до запуска двигателей.'); break; }
+      f.pushbackRequested = true; f.tugService = true; f.msg('Буксировщик вызван. Запустите двигатели — машина начнёт толкать самолёт назад.'); break;
+    case 'refuel': case 'refuel_full': {
+      const stopped = f.onGround && f.v < 0.5 && f.eng.every(x => x < 0.05) && c.thr < 0.02;
+      if (!stopped) { f.msg('Заправка доступна только на стоянке при выключенных двигателях.'); break; }
+      const capacity = Number(f.p.fuelCap) || f.fuel;
+      const amount = Math.max(0, Math.min(a === 'refuel' ? 1000 : capacity, capacity - f.fuel));
+      if (amount < 1) { f.msg('Топливные баки уже заполнены.'); break; }
+      f.fuel += amount; f.tk[0] += amount * 0.5; f.tk[1] += amount * 0.5; f.updateMass(); f.computeSpeeds();
+      f.msg('Заправка завершена: +' + Math.round(amount).toLocaleString('ru-RU') + ' кг.'); break;
+    }
+    case 'deice': {
+      const stopped = f.onGround && f.v < 0.5 && f.eng.every(x => x < 0.05);
+      if (!stopped) { f.msg('Противообледенительная обработка доступна только на стоянке с выключенными двигателями.'); break; }
+      f.deiced = true; f.frost = 0; f.fx.ice = 0; f.msg('Противообледенительная обработка завершена. Крылья очищены от льда.'); break;
+    }
     case 'start':
       if (f.cold) { if (f.startReq) break; if (f.gate.done) f.startReq = true; else f.msg('Дождитесь окончания обслуживания'); }
       else if (f.onGround && f.v < 2.5 && c.thr < 0.02) { f.eng = [0, 0]; f.cold = true; f.startReq = false; f.startT = 0; f.apu = false; f.c.apOn = false; f.c.atOn = false; f.msg('Двигатели выключены'); }
