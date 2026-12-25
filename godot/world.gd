@@ -534,11 +534,20 @@ func _uc_update(gx: float, gz: float) -> void:
 	uc.position = Vector3(uc_anchor.x - gx, 0, uc_anchor.y - gz)
 
 func _build_clouds():
+	# Три независимых высотных слоя: кучевые, средние облака и тонкие перистые.
+	# Один общий PlaneMesh и общий шейдер сохраняют умеренное число draw calls.
 	var pm := PlaneMesh.new(); pm.size = Vector2(320000, 320000); pm.subdivide_width = 24; pm.subdivide_depth = 24
-	var defs := [[2300.0, 0.50, 5200.0], [7200.0, 0.34, 9000.0]]
+	var defs := [
+		[1800.0, 0.50, 4300.0, 0.0, 1.0, 140000.0],
+		[5200.0, 0.34, 8500.0, 0.22, 0.78, 150000.0],
+		[9800.0, 0.24, 13800.0, 1.0, 0.46, 165000.0]
+	]
 	for d in defs:
 		var m := ShaderMaterial.new(); m.shader = load("res://cloud.gdshader")
 		m.set_shader_parameter("cover", d[1]); m.set_shader_parameter("scale", d[2])
+		m.set_shader_parameter("wispy", d[3]); m.set_shader_parameter("density", d[4])
+		m.set_shader_parameter("fade_range", d[5])
+		m.set_shader_parameter("detail_octaves", 4 if float(d[3]) < 0.8 else 3)
 		var mi := MeshInstance3D.new(); mi.mesh = pm; mi.material_override = m
 		mi.set_meta("alt", d[0]); mi.custom_aabb = AABB(Vector3(-200000, -5000, -200000), Vector3(400000, 10000, 400000))
 		mi.extra_cull_margin = 100000.0
@@ -550,13 +559,13 @@ func set_cities(arr: Array):
 
 func set_cloud_cover(c: float):
 	var next := clampf(c, 0.05, 1.0)
-	# Погодные данные приходят каждый кадр, но облачный слой не нужно
-	# повторно отправлять в GPU, пока покрытие визуально не изменилось.
+	# Не отправляем одинаковые параметры в GPU каждый кадр.
 	if _cloud_cover_ready and absf(next - cloud_cover) < 0.001: return
 	_cloud_cover_ready = true
 	cloud_cover = next
 	if clouds.size() > 0: clouds[0].set_shader_parameter("cover", next)
-	if clouds.size() > 1: clouds[1].set_shader_parameter("cover", next * 0.7)
+	if clouds.size() > 1: clouds[1].set_shader_parameter("cover", clampf(next * 0.82, 0.05, 0.92))
+	if clouds.size() > 2: clouds[2].set_shader_parameter("cover", clampf(0.12 + next * 0.52, 0.12, 0.72))
 
 # ---------- самолёт ----------
 func _mk(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
@@ -4043,11 +4052,21 @@ func _weather_fx(s: Dictionary) -> void:
 	var vis := float(wx.get("vis", 10000.0)); var rain := float(wx.get("rain", 0.0))
 	set_cloud_cover(clampf(float(wx.get("cloud", 0.35)), 0.05, 1.0))
 	if bool(wx.get("fog", false)): vis = minf(vis, 1400.0)
+	var wind_speed := maxf(0.0, float(wx.get("spd", 0.0)) + float(wx.get("gust", 0.0)) * 0.25)
+	var wind_from := deg_to_rad(float(wx.get("dir", 0.0)))
+	var wind_to := Vector2(sin(wind_from + PI), -cos(wind_from + PI))
+	var storminess := 1.0 if bool(wx.get("storm", false)) else clampf((rain - 0.76) / 0.24, 0.0, 1.0)
+	var cloud_drift := clampf(wind_speed * 0.00018, 0.00015, 0.007)
+	for cloud_material in clouds:
+		(cloud_material as ShaderMaterial).set_shader_parameter("wind_dir", wind_to)
+		(cloud_material as ShaderMaterial).set_shader_parameter("drift_speed", cloud_drift)
+		(cloud_material as ShaderMaterial).set_shader_parameter("storm", storminess)
 	var fxd: Dictionary = s.get("fx", {})
 	var tb := float(fxd.get("turb", 0.0))
 	if tb > 0.3: rain = maxf(rain, clampf(tb / 1.6, 0.0, 1.0)); vis = minf(vis, 3500.0 / maxf(tb, 0.6))
 	var fog_density := maxf(0.00003, 2.6 / vis if vis < 9000.0 else 0.00003)
 	var fog_color := base_fog.lerp(Color(0.62, 0.66, 0.7), 0.5) if vis < 9000.0 else base_fog
+	fog_color = fog_color.lerp(Color(0.42, 0.48, 0.58), storminess * 0.48)
 	if absf(fog_density - _last_weather_fog) > 0.000001:
 		env.fog_density = fog_density
 		_last_weather_fog = fog_density
@@ -4063,18 +4082,25 @@ func _weather_fx(s: Dictionary) -> void:
 		var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.8, 0.85, 0.95, 0.35); rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; rm.cull_mode = BaseMaterial3D.CULL_DISABLED
 		qm.material = rm; rain_fx.mesh = qm; rain_fx.position = Vector3(0, 14, -8); rain_fx.local_coords = false; rain_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cam.add_child(rain_fx)
+	# Капли наклоняются по фактическому направлению ветра, а скорость усиливается порывами.
+	var rain_wind := clampf(wind_speed * 0.22, 0.0, 8.0)
+	rain_fx.direction = Vector3(wind_to.x * 0.30, -1.0, wind_to.y * 0.30).normalized()
+	rain_fx.initial_velocity_min = 36.0 + rain_wind * 0.75
+	rain_fx.initial_velocity_max = 44.0 + rain_wind
+	rain_fx.spread = lerpf(2.0, 8.0, clampf(wind_speed / 28.0, 0.0, 1.0))
 	var wetness := clampf(rain * 1.4, 0.0, 1.0)
 	if absf(wetness - _last_weather_wet) > 0.002:
 		mat.set_shader_parameter("wet", wetness)
 		_last_weather_wet = wetness
 
-	# Грозовые вспышки при сильном дожде остаются покадровыми.
+	# Грозовые вспышки чаще возникают при выраженной грозовой облачности.
 	flash_t -= get_process_delta_time()
-	if (bool(wx.get("storm", false)) or rain > 0.82) and flash_t < -4.0 and randf() < 0.035:
-		flash_t = 0.14 + randf() * 0.1
+	if storminess > 0.42 and flash_t < -3.2 and randf() < 0.018 + storminess * 0.018:
+		flash_t = 0.11 + randf() * 0.13
 	var fl := clampf(flash_t / 0.12, 0.0, 1.0) if flash_t > 0.0 else 0.0
 	fl = maxf(fl, clampf(float(fxd.get("flash", 0.0)), 0.0, 1.0))
-	env.ambient_light_energy = base_amb + fl * 2.2
+	# Перед грозовой вспышкой не меняем яркость солнца: затемняется только рассеянный свет.
+	env.ambient_light_energy = base_amb * lerpf(1.0, 0.74, storminess) + fl * 2.2
 
 	var snowing := ("--snow" in _user_args) or (bool(wx.get("snow", false)) and rain > 0.08 and float(wx.get("temp", 14.0)) <= 0.0)
 	var snow_cover := 0.30 if snowing else (0.06 if current_season == 2 else 0.0)
@@ -4097,6 +4123,11 @@ func _weather_fx(s: Dictionary) -> void:
 	elif snow_fx.amount != snow_particle_count:
 		snow_fx.amount = snow_particle_count
 	if snowing != _last_snow_active: snow_fx.emitting = snowing; _last_snow_active = snowing
+	var snow_material := snow_fx.process_material as ShaderMaterial
+	if snow_material != null:
+		snow_material.set_shader_parameter("wind_direction", Vector3(wind_to.x, 0.0, wind_to.y))
+		snow_material.set_shader_parameter("wind_strength", clampf(wind_speed * 0.12, 0.0, 5.0))
+		snow_material.set_shader_parameter("fall_speed", clampf(1.35 + wind_speed * 0.025, 1.35, 2.8))
 	if ultra_on:
 		if dust_fx == null: dust_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/windblown_dust_particles.gdshader", 250, 6.0, 0.25, Color(0.72, 0.64, 0.5, 0.25))
 		var dust_active := float(wx.get("spd", 0.0)) > 12.0 and rain < 0.1 and not snowing
