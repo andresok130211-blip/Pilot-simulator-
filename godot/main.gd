@@ -17,6 +17,8 @@ var sel := {"plane": "a320", "from": "SVO", "to": "LED"}
 var ready_ok := false
 var _user_args: PackedStringArray = []
 var _flight_opts: Dictionary = {}
+var _flight_starting := false
+var _flight_stage := "idle"
 func _ready():
 	_user_args = OS.get_cmdline_user_args()
 	# сначала рисуем экран загрузки и отдаём системе кадры между тяжёлыми шагами (слабые телефоны: иначе «приложение не отвечает»)
@@ -231,17 +233,29 @@ func _flight_load_hide() -> void:
 	flight_load_bar = null
 
 func _start(to := "", drill := ""):
+	if _flight_starting:
+		push_warning("Flight start ignored: another start is already running.")
+		return
+	_flight_starting = true
+	_flight_stage = "sim_begin"
+	var report_node := get_node_or_null("Report")
+	if report_node != null: report_node.note("Запуск рейса: начало; пункт назначения=%s, режим=%s" % [str(to), str(drill)])
 	_flight_load_show("Подготавливаем рейс…", 3.0)
 	await get_tree().process_frame
 	var r := Sim.begin(to, drill)
 	if r.is_empty():
+		_flight_stage = "sim_begin_failed"
+		if report_node != null: report_node.note("ОШИБКА запуска: Sim.begin вернул пустой результат; маршрут=%s, режим=%s" % [str(to), str(drill)])
+		_flight_starting = false
 		_flight_load_hide()
 		_show_menu()
 		if menu != null and is_instance_valid(menu):
 			menu.show_start_error("Не удалось начать рейс. Проверьте выбранный самолёт и аэропорт.")
 		push_warning("Flight start aborted: Sim.begin returned an empty result.")
 		return
-	# Закрываем экран выбора рейса только после успешного ответа симулятора.
+	_flight_stage = "world_setup"
+	if report_node != null: report_node.note("Симулятор создал рейс; аэропортов=%d" % int(r.get("aps", []).size()))
+	# Меню закрываем только после успешного ответа симулятора.
 	if menu != null and is_instance_valid(menu):
 		menu.close()
 	var hub_state: Dictionary = Sim.g("game_hub")
@@ -260,6 +274,8 @@ func _start(to := "", drill := ""):
 		if p.id == pid: col = Color(str(p.color))
 	_flight_load_show("Загружаем самолёт и кабину…", 18.0)
 	await get_tree().process_frame
+	_flight_stage = "build_plane"
+	if report_node != null: report_node.note("Загрузка модели самолёта: %s" % pid)
 	world.build_plane(pid, col)
 	await get_tree().process_frame
 	world.ckp.configure(pid)
@@ -267,7 +283,10 @@ func _start(to := "", drill := ""):
 	world.ckp.set_active(true)
 	_flight_load_show("Подготавливаем аэропорт…", 38.0)
 	await get_tree().process_frame
+	_flight_stage = "build_airports"
+	if report_node != null: report_node.note("Построение аэропортов: %d" % int(r.aps.size()))
 	world.set_airports(r.aps, float(r.brg))
+	await get_tree().process_frame
 	world.set_tod(int(r.tod) if tod < 0 else tod)
 	snd_opt = bool(_flight_opts.get("sound", true)); snd.on = snd_opt; snd.eng_vol = float(_flight_opts.get("engVol", 0.8)) / 0.8; snd.emg_vol = float(_flight_opts.get("emgVol", 0.8)) / 0.8; snd.amb_vol = float(_flight_opts.get("ambVol", 0.8)) / 0.8; snd.sys_vol = float(_flight_opts.get("sysVol", 0.8)) / 0.8; hud.set_pause(false); hud.set_lefty(bool(_flight_opts.get("lefty", false)))
 	hud.mode = int(_flight_opts.get("mode", 0))
@@ -280,6 +299,8 @@ func _start(to := "", drill := ""):
 	world.bld.procedural_on = bool(_flight_opts.get("fakebld", true))
 	_flight_load_show("Загружаем окружение…", 56.0)
 	await get_tree().process_frame
+	_flight_stage = "load_environment"
+	if report_node != null: report_node.note("Загрузка окружения и зданий")
 	if not "--noboot" in _user_args: world.bld.fast_load(7.0)
 	_apply_poi(false)
 	world.tiles.set_enabled(bool(_flight_opts.get("sat", true)) and qual >= 1)
@@ -302,6 +323,9 @@ func _start(to := "", drill := ""):
 	hud.thr = [thr0, thr0]
 	hud.visible = true
 	playing = true; acc = 0.0; end_t = 0.0
+	_flight_stage = "ready"
+	_flight_starting = false
+	if report_node != null: report_node.note("Рейс запущен успешно; камера=%d" % world.cam_mode)
 	world.visible = true
 	hud.pads.queue_redraw()
 	_flight_load_show("Рейс готов. Приятного полёта!", 100.0)
