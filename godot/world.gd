@@ -1682,7 +1682,7 @@ func _build_boarding(L: float):
 	var cleaning_cart := Node3D.new(); cleaning_cart.name = "CabinCleaningCart"; board.add_child(cleaning_cart)
 	_box(cleaning_cart, Vector3(0.85, 0.72, 0.62), Color(0.9, 0.92, 0.94), Vector3.ZERO)
 	_box(cleaning_cart, Vector3(0.9, 0.12, 0.68), Color(0.12, 0.38, 0.72), Vector3(0, 0.42, 0))
-	_wheels(cleaning_cart, [-0.38, 0.38], [-0.22, 0.22], 0.13, 0.0)
+	_wheels(cleaning_cart, [-0.38, 0.38], [-0.22, 0.22], 0.13, -0.55)
 	bd["clean_cart"] = cleaning_cart
 	var plat := _box(cat, Vector3(2.4, 0.2, 2.2), Color(0.7, 0.72, 0.78), Vector3(-5.0, 1.4, L * 0.30)); bd["plat"] = plat
 	# Автотрап подъезжает к передней двери с борта; поворот разворачивает лестницу к фюзеляжу.
