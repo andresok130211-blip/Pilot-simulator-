@@ -1208,10 +1208,68 @@ func _gear_into(par: Node3D, L: float, pl: Dictionary) -> Node3D:
 	var nose := _gear_part(gear, "nose_l" if big else "nose_s", 0.0, float(pl.nz), bot, kn)
 	var ml := _gear_part(gear, "main_l_l" if big else "main_s_l", -float(pl.mx), float(pl.mz), bot, k)
 	var mr := _gear_part(gear, "main_l_r" if big else "main_s_r", float(pl.mx), float(pl.mz), bot, k)
-	gear.set_meta("legs", [nose, ml, mr])
+	var legs: Array = [nose, ml, mr]
+	gear.set_meta("legs", legs)
+
+	# Створки ниш находятся отдельно от стойки: при убранном шасси они
+	# остаются на фюзеляже и закрывают проёмы, а при выпуске раскрываются.
+	var bay_root := Node3D.new()
+	bay_root.name = "GearBayDoors"
+	bay_root.position = gear.position
+	par.add_child(bay_root)
+	gear.set_meta("door_root", bay_root)
+	gear.set_meta("doors", _build_gear_bay_doors(bay_root, legs, L))
 	return gear
 
-# убор/выпуск как в модели: стойка уходит вверх в фюзеляж, основные ещё и внутрь; колёса крутятся, носовая поворачивается
+var _gear_bay_material: StandardMaterial3D
+
+func _gear_bay_door_pair(parent: Node3D, center: Vector3, full_width: float, door_length: float, prefix: String) -> Array:
+	var out: Array = []
+	var leaf_width: float = full_width * 0.5
+	if _gear_bay_material == null:
+		_gear_bay_material = StandardMaterial3D.new()
+		_gear_bay_material.albedo_color = Color(0.57, 0.60, 0.64)
+		_gear_bay_material.metallic = 0.32
+		_gear_bay_material.roughness = 0.48
+		_gear_bay_material.metallic_specular = 0.72
+	for side_value in [-1.0, 1.0]:
+		var side: float = float(side_value)
+		var hinge := Node3D.new()
+		hinge.name = "%s_Door_%s" % [prefix, "L" if side < 0.0 else "R"]
+		hinge.position = Vector3(center.x + side * full_width * 0.5, center.y, center.z)
+		var open_angle: float = -side * deg_to_rad(72.0)
+		hinge.set_meta("open_angle", open_angle)
+		hinge.rotation.z = open_angle
+		parent.add_child(hinge)
+
+		var panel := MeshInstance3D.new()
+		var panel_mesh := BoxMesh.new()
+		panel_mesh.size = Vector3(leaf_width, 0.055, door_length)
+		panel.mesh = panel_mesh
+		panel.material_override = _gear_bay_material
+		panel.position = Vector3(-side * leaf_width * 0.5, 0.0, 0.0)
+		hinge.add_child(panel)
+		out.append(hinge)
+	return out
+
+func _build_gear_bay_doors(parent: Node3D, legs: Array, L: float) -> Array:
+	var doors: Array = []
+	for i in range(legs.size()):
+		var leg := legs[i] as Node3D
+		var holder := leg.get_parent() as Node3D
+		if holder == null: continue
+		# Основная стойка убирается к центру самолёта; створки ставим
+		# вокруг её конечного положения, а не вокруг колёс на земле.
+		var center_x: float = holder.position.x + float(leg.get_meta("in", 0.0))
+		var center := Vector3(center_x, -0.075, holder.position.z)
+		var nose: bool = i == 0
+		var full_width: float = clampf(L * (0.036 if nose else 0.050), 0.9 if nose else 1.45, 1.65 if nose else 3.25)
+		var door_length: float = clampf(L * (0.066 if nose else 0.098), 1.5 if nose else 2.4, 3.1 if nose else 5.4)
+		var pair: Array = _gear_bay_door_pair(parent, center, full_width, door_length, "Nose" if nose else "Main%d" % i)
+		doors.append_array(pair)
+	return doors
+
+# Убор/выпуск: стойки и колёса двигаются как прежде; створки ниш анимируются отдельно.
 func _gear_anim(g: Node3D, gp: float, steer: float, spin: float) -> void:
 	var legs: Array = g.get_meta("legs", [])
 	if legs.size() < 3: return
@@ -1221,6 +1279,11 @@ func _gear_anim(g: Node3D, gp: float, steer: float, spin: float) -> void:
 		lg.position = Vector3(float(lg.get_meta("in")) * t, 0.0, float(lg.get_meta("up")) * t)
 		for w in lg.get_meta("wheels"): (w as Node3D).rotation.x = -spin
 	(legs[0] as Node3D).rotation = Vector3(0, 0, deg_to_rad(steer) * gp)
+	var door_open: float = sin(clampf(gp, 0.0, 1.0) * PI * 0.5)
+	for door_value in g.get_meta("doors", []):
+		var door := door_value as Node3D
+		if is_instance_valid(door):
+			door.rotation.z = float(door.get_meta("open_angle", 0.0)) * door_open
 
 # стоящие на стоянке самолёты (для осмотра и погрузки): модель + шасси, земля на уровне gnd текущего самолёта
 func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> Node3D:
