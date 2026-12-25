@@ -867,7 +867,9 @@ func _settings():
 		1:
 			_sec(b, "Громкость", "Тяните ползунок пальцем: вправо — громче, влево — тише")
 			_toggle(b, "Звук включён", "sound", o.get("sound", true))
-			_slider(b, "Шум двигателей и ветра", "engVol", float(o.get("engVol", 0.8)))
+			_slider(b, "Двигатели и турбины", "engVol", float(o.get("engVol", 0.8)))
+			_slider(b, "Ветер, дождь и шум аэропорта", "ambVol", float(o.get("ambVol", 0.8)))
+			_slider(b, "Шасси, закрылки и наземные звуки", "sysVol", float(o.get("sysVol", 0.8)))
 			_slider(b, "Диспетчер (радио)", "atcVol", float(o.get("atcVol", 0.8)))
 			_slider(b, "ЧП: сигналы тревоги и удары", "emgVol", float(o.get("emgVol", 0.8)))
 			_sec(b, "Голос", "")
