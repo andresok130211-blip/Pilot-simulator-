@@ -2088,7 +2088,7 @@ func board_tick(on: bool, bt: float):
 		var belt_pos := Vector3(lerpf(7.6, 2.8, belt_u), gs + lerpf(0.9, 2.0, belt_u), L * 0.12)
 		var cart_slot := bag_i % 2
 		var cart_row := int(bag_i / 2)
-		var cart_local := Vector3(-0.28 + float(cart_slot) * 0.56, 1.30 + float(cart_row) * 0.34, -2.0 - float(cart_slot) * 2.7)
+		var cart_local := Vector3(-0.28 + float(cart_slot) * 0.56, 0.98, -2.0 - float(cart_slot) * 2.7 - 0.95 + float(cart_row) * 0.9)
 		if t < 8.5:
 			bg.position = belt_pos
 			bg.rotation_degrees = Vector3(0, 0, 24)
