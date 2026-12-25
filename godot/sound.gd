@@ -50,6 +50,9 @@ var apu_ph := 0.0
 var electric_ph := 0.0
 var radio_envelope := 0.0
 var radio_freq := 1450.0
+# Негромкий двухтональный сигнал системы объявлений аэропорта.
+var pa_clock := 0.0
+var pa_envelope := 0.0
 
 func boom_now() -> void:
 	boom = 1.0
@@ -128,6 +131,14 @@ func _process(d: float) -> void:
 	shutdown_level = maxf(0.0, shutdown_level - d * 1.8)
 	apu_mix = move_toward(apu_mix, apu_target, d * 0.8)
 	radio_envelope = maxf(0.0, radio_envelope - d * 5.0)
+	if on and ground_ambience > 0.5 and airport_mix > 0.72:
+		pa_clock += d
+		if pa_clock >= 48.0:
+			pa_clock = 0.0
+			pa_envelope = 0.72
+	else:
+		pa_clock = minf(pa_clock, 32.0)
+	pa_envelope = maxf(0.0, pa_envelope - d * 2.5) if on else 0.0
 
 	var frames := pb.get_frames_available()
 	var engine_hz := 34.0 + 74.0 * thr
@@ -204,6 +215,10 @@ func _process(d: float) -> void:
 			v += (nz * 0.45 + sin(fmod(t * click_f, 1.0) * TAU) * 0.65) * click_e * 0.12 * sys_vol
 		if radio_envelope > 0.001:
 			v += ((nz - wind_lp) * 0.62 + sin(fmod(t * radio_freq, 1.0) * TAU) * 0.38) * radio_envelope * 0.085 * sys_vol
+		# Два мягких коротких тона на фоне терминальной атмосферы.
+		if pa_envelope > 0.001:
+			var pa_hz := 880.0 if pa_envelope > 0.36 else 660.0
+			v += sin(fmod(t * pa_hz, 1.0) * TAU) * pa_envelope * 0.012 * amb_vol
 
 		if boom > 0.001:
 			boom *= 0.99992
