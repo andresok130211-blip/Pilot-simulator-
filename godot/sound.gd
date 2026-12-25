@@ -60,15 +60,15 @@ func _ready() -> void:
 
 func put(s: Dictionary) -> void:
 	thr = clampf(float(s.get("thr", 0.0)), 0.0, 1.0)
-	var engines: Array = s.get("eng", [1.0, 1.0])
+	var engines = s.get("eng", [1.0, 1.0])
 	if engines.size() >= 2:
 		eng = clampf((float(engines[0]) + float(engines[1])) * 0.5, 0.0, 1.5)
 	elif engines.size() == 1:
 		eng = clampf(float(engines[0]), 0.0, 1.5)
 	spd = maxf(0.0, float(s.get("ias", 0.0)))
 
-	var alerts: Array = s.get("alerts", [])
-	var warnings: Array = s.get("warnings", [])
+	var alerts = s.get("alerts", [])
+	var warnings = s.get("warnings", [])
 	warn = not alerts.is_empty() or not warnings.is_empty()
 
 	var wx: Dictionary = s.get("wx", {})
