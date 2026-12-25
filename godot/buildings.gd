@@ -393,12 +393,16 @@ func _add_building(j: Dictionary, e: Array) -> void:
 		# Терминалы получают более широкое панорамное остекление, остальные здания — обычные окна.
 		if h > 5.0 and ln > 4.0:
 			var terminal_glass := airport_kind == "terminal"
-			var count := clampi(int(ln / (3.6 if terminal_glass else 5.5)), 1, 18 if terminal_glass else 12)
-			var glass := Color(0.10, 0.24, 0.32).lerp(Color(0.30, 0.48, 0.57), r * 0.22) if terminal_glass else Color(0.13, 0.22, 0.29).lerp(Color(0.42, 0.37, 0.28), r * 0.16)
+			var tower_glass := airport_kind == "tower"
+			var panoramic := terminal_glass or tower_glass
+			var count := clampi(int(ln / (2.8 if tower_glass else (3.6 if terminal_glass else 5.5))), 1, 20 if tower_glass else (18 if terminal_glass else 12))
+			var glass := Color(0.08, 0.22, 0.31).lerp(Color(0.28, 0.50, 0.62), r * 0.18) if tower_glass else (Color(0.10, 0.24, 0.32).lerp(Color(0.30, 0.48, 0.57), r * 0.22) if terminal_glass else Color(0.13, 0.22, 0.29).lerp(Color(0.42, 0.37, 0.28), r * 0.16))
 			var floor_step := 3.8 if terminal_glass else 3.0
-			var window_height := 2.45 if terminal_glass else 1.45
-			var first_window := 0.65 if terminal_glass else 1.0
+			var window_height := 2.45 if terminal_glass else (2.1 if tower_glass else 1.45)
+			var first_window := 0.65 if terminal_glass else (0.45 if tower_glass else 1.0)
 			for fl in range(mini(floors, int(h / floor_step))):
+				# Кабина диспетчерской башни остеклена по периметру на верхнем уровне.
+				if tower_glass and fl < mini(floors, int(h / floor_step)) - 1: continue
 				var y0 := base_h + first_window + float(fl) * floor_step
 				if y0 + window_height >= wall_top: continue
 				for wi in range(count):
