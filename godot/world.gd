@@ -3539,7 +3539,7 @@ func _airport_surround(n: Node3D, len: float, tx0: float, tlen: float, dz: float
 		stop_label.modulate = Color(0.82, 0.94, 1.0)
 		stop_label.outline_size = 4
 		stop_label.position = Vector3(sx, 2.35, sz - 1.56)
-		stop_label.rotation.y = PI
+		# Надпись обращена к подъездной дороге со стороны -Z.
 		n.add_child(stop_label)
 	var lots: Array = []
 	_box(n, Vector3(tlen * 0.8, 0.25, 70.0), Color(0.27, 0.28, 0.3), Vector3(tx0 + tlen * 0.5, 0.18, zc + 92.0))
