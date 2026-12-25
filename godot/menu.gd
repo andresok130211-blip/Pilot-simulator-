@@ -331,7 +331,7 @@ func _select():
 	var mb := _btn("Свой маршрут ✎", func(): scr = "routemap"; _render(), 21); mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(mb)
 	var go := _gold_btn("ЛЕТЕТЬ ✈", func():
 		if route_plan.is_empty() and not sel_chain.is_empty(): route_plan = sel_chain.duplicate(); _save_plan()
-		sel_to = target; pre = Sim.g("game_preflight", JSON.stringify(target)); pf_i = {"f": 2, "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; scr = "pre"; _render(), 28)
+		sel_to = target; pre = Sim.g("game_preflight", JSON.stringify(target)); pf_i = {"f": 2, "fuel": int(pre.get("maxLoadFuel", pre.get("fuelCurrent", 0))), "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; scr = "pre"; _render(), 28)
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL; go.custom_minimum_size = Vector2(0, 62); go.disabled = target == ""; go.set_meta("touch_down_action", true); top.add_child(go)
 	b.add_child(_btn("НАЗЕМНЫЕ СЛУЖБЫ И ЗАПРАВКА", func(): services_back = "select"; service_notice = ""; scr = "services"; _render(), 20))
 	b.add_child(_lbl("%s: до %d пассажиров, дальность ≈ %d км, полоса от %d м. Топливо хранится в баках самолёта." % [c.plane, int(c.seats), int(c.range), int(c.minRwy)], 18, Color(0.7, 0.8, 0.95)))
@@ -600,7 +600,7 @@ func _pre():
 		_preflight_recover(b, "Не удалось получить брифинг выбранного рейса. Можно повторить расчёт или начать доступный участок без брифинга.")
 		return
 	if not (pf_i is Dictionary) or not (pf_i.get("ck", []) is Array) or pf_i.get("ck", []).size() != CKL.size():
-		pf_i = {"f": 2, "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}
+		pf_i = {"f": 2, "fuel": int(pre.get("maxLoadFuel", pre.get("fuelCurrent", 0))), "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}
 	var raw_loads: Variant = pre.get("loads", null)
 	var raw_fuels: Variant = pre.get("fuels", null)
 	var raw_cgs: Variant = pre.get("cgs", null)
@@ -617,8 +617,11 @@ func _pre():
 	if not (row_loads[ci] is Dictionary):
 		_preflight_recover(b, "Не удалось прочитать расчёт загрузки рейса.")
 		return
-	var li: Dictionary = row_loads[ci]
-	var chosen_fuel: int = int(raw_fuels[fi])
+	var max_load_fuel: int = int(pre.get("maxLoadFuel", pre.fuelCurrent))
+	var chosen_fuel: int = clampi(int(pf_i.get("fuel", int(raw_fuels[fi]))), 0, max_load_fuel)
+	pf_i.fuel = chosen_fuel
+	var load_result: Variant = Sim.g("game_preflight_load", "%d,%.4f" % [chosen_fuel, float(pre.cgs[ci])])
+	var selected_li: Dictionary = load_result if load_result is Dictionary else row_loads[ci]
 	if int(pre.broken) > 0:
 		b.add_child(_lbl("Самолёт повреждён после прошлого рейса. Без ремонта вылет запрещён. Если денег не хватит, остаток покроет страховка.", 21, Color(1, 0.55, 0.4)))
 		var rp := _gold_btn("РЕМОНТ %s" % _rub(pre.broken), func(): _repair(str(pre.plane)), 26); rp.custom_minimum_size = Vector2(0, 70); b.add_child(rp)
@@ -626,10 +629,6 @@ func _pre():
 		b.add_child(_lbl("❄ На крыле иней и лёд. Без обработки самолёт будет хуже взлетать и держаться в воздухе, за такой взлёт штраф.", 20, Color(0.6, 0.85, 1)))
 		var ice := CheckBox.new(); ice.text = "Заказать противообледенительную обработку (%s)" % _rub(pre.deiceCost); ice.button_pressed = bool(pf_i.get("deice", false)); ice.add_theme_font_size_override("font_size", 20); ice.custom_minimum_size = Vector2(0, 52)
 		ice.toggled.connect(func(v): pf_i.deice = v); b.add_child(ice)
-	var go := _btn("К ЗАПУСКУ ✈", func():
-		Sim.pf = JSON.stringify({"fuel": pre.fuels[fi], "cg": pre.cgs[ci], "flex": pf_i.flex, "deice": pf_i.get("deice", false)}); start_flight.emit(sel_to, ""), 30)
-	go.disabled = bool(li.over) or chosen_fuel < int(pre.fuelRequired) or int(pre.broken) > 0   # без безопасной массы и достаточного топлива не выпускаем
-	go.custom_minimum_size = Vector2(0, 72); go.set_meta("touch_down_action", true); b.add_child(go)
 	b.add_child(_lbl("Чек-лист можно отмечать для себя — он не блокирует начало рейса.", 16, Color(0.65, 0.85, 1.0)))
 	if pre.metarDep != "": b.add_child(_lbl("Вылет: %s\nНазначение: %s" % [pre.metarDep, pre.metarDst], 17, Color(0.7, 0.8, 0.95)))
 	b.add_child(_lbl("Ветер по маршруту: %s %d м/с, боковой %d м/с. Видимость %d м." % ["встречный" if int(pre.head) >= 0 else "попутный", absi(int(pre.head)), int(pre.cross), int(pre.vis)], 19))
@@ -637,17 +636,54 @@ func _pre():
 		if real_metar != "": b.add_child(_lbl("Реальный METAR (справочно, на игру не влияет):\n" + real_metar, 16, Color(0.6, 1, 0.75)))
 		else: b.add_child(_btn("Показать реальный METAR (нужен интернет)", func(): _fetch_metar(), 18))
 	b.add_child(_lbl("Топливо в баке: %s / %s кг. Для маршрута с резервом требуется %s кг." % [_num(pre.fuelCurrent), _num(pre.fuelCap), _num(pre.fuelRequired)], 20, Color(0.85, 0.93, 1)))
-	_chips(b, "Загрузить на рейс:", [
+	_chips(b, "Быстрый выбор:", [
 		"По маршруту · %s кг" % _num(pre.fuels[0]),
 		"Запас +30 мин · %s кг" % _num(pre.fuels[1]),
 		"Максимум · %s кг" % _num(pre.fuels[2])
 	], "f", 16)
-	var not_loaded_fuel: int = maxi(0, int(pre.fuelCurrent) - chosen_fuel)
-	b.add_child(_lbl("На рейс загрузится %s кг; %s кг останется в баке и сохранится после полёта." % [_num(chosen_fuel), _num(not_loaded_fuel)], 17, Color(0.65, 0.9, 0.75)))
-	if chosen_fuel < int(pre.fuelRequired):
-		b.add_child(_lbl("Недостаточно топлива для выбранного маршрута даже при безопасной массе. Выберите более короткий участок или уменьшите пассажирскую загрузку.", 18, Color(1, 0.55, 0.35)))
-	if int(pre.fuelUnload) > 0:
-		b.add_child(_lbl("Для соблюдения MTOW снято с загрузки: %s кг. Это топливо не теряется." % _num(pre.fuelUnload), 17, Color(0.65, 0.9, 0.75)))
+	var fuel_value_label := _lbl("Количество топлива: %s кг" % _num(chosen_fuel), 20, Color(0.85, 0.93, 1))
+	b.add_child(fuel_value_label)
+	var fuel_slider := HSlider.new()
+	fuel_slider.min_value = 0.0
+	fuel_slider.max_value = float(max_load_fuel)
+	fuel_slider.step = 10.0
+	fuel_slider.value = float(chosen_fuel)
+	fuel_slider.custom_minimum_size = Vector2(0, 56)
+	fuel_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fuel_slider.focus_mode = Control.FOCUS_ALL
+	b.add_child(fuel_slider)
+	var fuel_help := _lbl("0 кг — ползунок допускает пустые баки. Шаг выбора: 10 кг.", 16, Color(0.65, 0.78, 0.92))
+	b.add_child(fuel_help)
+	var mass_label := _lbl("Взлётная масса %.1f т из %.1f т.   V1 / VR / V2: %d / %d / %d км/ч" % [float(selected_li.mass) / 1000.0, float(pre.mtow) / 1000.0, int(selected_li.v1), int(selected_li.vr), int(selected_li.v2)], 19, Color(1, 0.5, 0.4) if bool(selected_li.over) else Color(0.88, 0.93, 1))
+	b.add_child(mass_label)
+	var fuel_status := _lbl("", 17, Color(0.65, 0.9, 0.75))
+	b.add_child(fuel_status)
+	var go := _gold_btn("К ЗАПУСКУ ✈", func():
+		var launch_fuel := clampi(int(pf_i.get("fuel", chosen_fuel)), 0, max_load_fuel)
+		Sim.pf = JSON.stringify({"fuel": launch_fuel, "cg": pre.cgs[ci], "flex": pf_i.flex, "deice": pf_i.get("deice", false)}); start_flight.emit(sel_to, ""), 30)
+	go.custom_minimum_size = Vector2(0, 72); go.set_meta("touch_down_action", true); b.add_child(go)
+	var update_fuel := func(value: float) -> void:
+		var amount := clampi(int(round(value / 10.0) * 10.0), 0, max_load_fuel)
+		pf_i.fuel = amount
+		pf_i.f = -1
+		fuel_value_label.text = "Количество топлива: %s кг" % _num(amount)
+		var next_load: Variant = Sim.g("game_preflight_load", "%d,%.4f" % [amount, float(pre.cgs[ci])])
+		if next_load is Dictionary:
+			selected_li.clear()
+			selected_li.merge(next_load, true)
+		mass_label.text = "Взлётная масса %.1f т из %.1f т.   V1 / VR / V2: %d / %d / %d км/ч" % [float(selected_li.get("mass", 0.0)) / 1000.0, float(pre.mtow) / 1000.0, int(selected_li.get("v1", 0)), int(selected_li.get("vr", 0)), int(selected_li.get("v2", 0))]
+		mass_label.add_theme_color_override("font_color", Color(1, 0.5, 0.4) if bool(selected_li.get("over", true)) else Color(0.88, 0.93, 1))
+		var not_loaded := maxi(0, int(pre.fuelCurrent) - amount)
+		fuel_status.text = "На рейс: %s кг · останется в баке: %s кг" % [_num(amount), _num(not_loaded)]
+		if amount < int(pre.fuelRequired):
+			fuel_status.text += " · НЕ ХВАТИТ ДЛЯ МАРШРУТА"
+			fuel_status.add_theme_color_override("font_color", Color(1, 0.55, 0.35))
+		else:
+			fuel_status.add_theme_color_override("font_color", Color(0.65, 0.9, 0.75))
+		go.disabled = bool(selected_li.get("over", true)) or amount < int(pre.fuelRequired) or int(pre.broken) > 0
+	fuel_slider.value_changed.connect(update_fuel)
+	fuel_slider.drag_ended.connect(func(changed: bool): if changed: _render())
+	update_fuel.call(float(chosen_fuel))
 	b.add_child(_btn("ЗАПРАВКА И НАЗЕМНЫЕ СЛУЖБЫ", func(): services_back = "pre"; service_notice = ""; scr = "services"; _render(), 20))
 	_chips(b, "Центровка:", ["багаж вперёд %d%%" % int(float(pre.cgs[0]) * 100), "авто %d%%" % int(float(pre.cgs[1]) * 100), "багаж назад %d%%" % int(float(pre.cgs[2]) * 100)], "c")
 	b.add_child(_lbl("Взлётная масса %.1f т из %.1f т%s.   V1 / VR / V2: %d / %d / %d км/ч" % [float(li.mass) / 1000.0, float(pre.mtow) / 1000.0, "  ПЕРЕГРУЗ — уменьшите топливо" if li.over else "", int(li.v1), int(li.vr), int(li.v2)], 19, Color(1, 0.5, 0.4) if li.over else Color(0.88, 0.93, 1)))
