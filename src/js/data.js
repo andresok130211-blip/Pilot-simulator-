@@ -240,12 +240,25 @@ export function makeWeather(rnd, level, brg, season) {
   const w = makeWeather0(rnd, level, brg);
   if (!L) return w;
   const winter = season === 2 || (!season && rnd() < 0.3);
-  if (winter) { w.winter = true; w.snow = true; w.snowG = true; w.cloud = Math.max(Number(w.cloud || 0), 0.58); w.temp = Math.round(-26 + rnd() * 28); if (w.temp > 1) w.temp = 1; }
+  if (winter) {
+    w.winter = true; w.snow = true; w.snowD = true; w.snowG = true;
+    w.cloud = Math.max(Number(w.cloud || 0), 0.58);
+    w.cloudD = Math.max(Number(w.cloudD || 0), 0.58);
+    w.temp = Math.round(-26 + rnd() * 28); if (w.temp > 1) w.temp = 1;
+    w.tempD = Math.min(1, Math.round(w.temp + (rnd() - 0.5) * 10));
+  }
+  w.cloudD = w.cloudD == null ? w.cloud : w.cloudD;
+  w.stormD = w.stormD == null ? !!w.storm : w.stormD;
+  w.fogD = w.fogD == null ? !!w.fog : w.fogD;
+  w.snowD = w.snowD == null ? !!w.snow : w.snowD;
+  w.tempD = w.tempD == null ? w.temp : w.tempD;
   return w;
 }
 function makeWeather0(rnd, level, brg) {
   const L = level | 0;
-  if (L <= 0) return { dir: brg || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0, cloud: 0.08, storm: false, fog: false, snow: false, temp: 14, qnh: 1013, level: 0 };
+  if (L <= 0) return { dir: brg || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0,
+    cloud: 0.08, cloudD: 0.08, storm: false, stormD: false, fog: false, fogD: false,
+    snow: false, snowD: false, temp: 14, tempD: 14, qnh: 1013, level: 0 };
   const cfg = L === 1 ? { s: [2, 8], g: [0, 4], bad: 0.15, rain: 0.2 } : { s: [6, 13], g: [3, 8], bad: 0.45, rain: 0.5 };
   let spd = cfg.s[0] + rnd() * (cfg.s[1] - cfg.s[0]), gust = cfg.g[0] + rnd() * (cfg.g[1] - cfg.g[0]);
   const rel = (rnd() * 2 - 1) * 100;
@@ -254,11 +267,16 @@ function makeWeather0(rnd, level, brg) {
   const vis = () => (rnd() < cfg.bad ? 700 + rnd() * 3300 : 6000 + rnd() * 4000);
   const rn = () => (rnd() < cfg.rain ? 0.3 + rnd() * 0.7 : 0);
   const vis0 = vis(), vis1 = vis(), rain0 = rn(), rain1 = rn();
-  const cloud = L === 1 ? 0.16 + rnd() * 0.62 : 0.34 + rnd() * 0.64;
-  const storm = L > 1 && Math.max(rain0, rain1) > 0.82 && rnd() < 0.16;
+  const cloud0 = L === 1 ? 0.16 + rnd() * 0.62 : 0.34 + rnd() * 0.64;
+  const cloud1 = Math.max(0.04, Math.min(1.0, cloud0 + (rnd() - 0.5) * 0.52));
+  const storm = L > 1 && rain0 > 0.82 && rnd() < 0.16;
+  const stormD = L > 1 && rain1 > 0.82 && rnd() < 0.16;
+  const temp = Math.round(-12 + rnd() * 47);
+  const tempD = Math.max(-30, Math.min(45, temp + Math.round((rnd() - 0.5) * 12)));
   return { dir: ((brg || 0) + rel + 360) % 360, spd, gust, vis: vis0, visD: vis1, rain: rain0, rainD: rain1,
-    cloud, storm, fog: vis0 < 1200 || vis1 < 1200, snow: false, temp: Math.round(-12 + rnd() * 47),
-    qnh: Math.round(1000 + rnd() * 25), level: L, jet: Math.round((rnd() < 0.5 ? -1 : 1) * (6 + rnd() * (L > 1 ? 18 : 10))) };
+    cloud: cloud0, cloudD: cloud1, storm, stormD, fog: vis0 < 1200, fogD: vis1 < 1200, snow: false, snowD: false,
+    temp, tempD, qnh: Math.round(1000 + rnd() * 25), level: L,
+    jet: Math.round((rnd() < 0.5 ? -1 : 1) * (6 + rnd() * (L > 1 ? 18 : 10))) };
 }
 // текст метеосводки для брифинга; headwind > 0 — встречный, cross > 0 — ветер справа
 export function metarText(ap, wx, which) {
