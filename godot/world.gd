@@ -3124,6 +3124,7 @@ func _tcas_tick(s: Dictionary) -> void:
 	tcas_ac.position = plane.position + Vector3(sin(hr), 0, -cos(hr)) * d + Vector3(0, float((t as Dictionary).dh), 0)
 	tcas_ac.rotation = Vector3(0, -(hr + PI), 0)
 
+# [build] User-approved APK release trigger; no gameplay change.
 # ---- истребители-перехватчики (событие «ПЕРЕХВАТ»): два самолёта идут строем у крыльев
 var fighters: Array = []
 var tracers: Array = []
