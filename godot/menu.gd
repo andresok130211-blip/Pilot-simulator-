@@ -655,13 +655,13 @@ func _pre():
 	var fuel_slider := HSlider.new()
 	fuel_slider.min_value = 0.0
 	fuel_slider.max_value = float(max_load_fuel)
-	fuel_slider.step = 10.0
+	fuel_slider.step = 1.0
 	fuel_slider.value = float(chosen_fuel)
 	fuel_slider.custom_minimum_size = Vector2(0, 56)
 	fuel_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fuel_slider.focus_mode = Control.FOCUS_ALL
 	b.add_child(fuel_slider)
-	var fuel_help := _lbl("0 кг — ползунок допускает пустые баки. Шаг выбора: 10 кг.", 16, Color(0.65, 0.78, 0.92))
+	var fuel_help := _lbl("Можно выбрать от 0 кг до максимума. Точность ползунка — 1 кг.", 16, Color(0.65, 0.78, 0.92))
 	b.add_child(fuel_help)
 	var mass_label := _lbl("Взлётная масса %.1f т из %.1f т.   V1 / VR / V2: %d / %d / %d км/ч" % [float(selected_li.mass) / 1000.0, float(pre.mtow) / 1000.0, int(selected_li.v1), int(selected_li.vr), int(selected_li.v2)], 19, Color(1, 0.5, 0.4) if bool(selected_li.over) else Color(0.88, 0.93, 1))
 	b.add_child(mass_label)
@@ -672,9 +672,12 @@ func _pre():
 		Sim.pf = JSON.stringify({"fuel": launch_fuel, "cg": pre.cgs[ci], "flex": pf_i.flex, "deice": pf_i.get("deice", false)}); start_flight.emit(sel_to, ""), 30)
 	go.custom_minimum_size = Vector2(0, 72); go.set_meta("touch_down_action", true); b.add_child(go)
 	var update_fuel := func(value: float) -> void:
-		var amount := clampi(int(round(value / 10.0) * 10.0), 0, max_load_fuel)
+		var amount := clampi(int(round(value)), 0, max_load_fuel)
 		pf_i.fuel = amount
 		pf_i.f = -1
+		for preset_index in range(pre.fuels.size()):
+			if int(pre.fuels[preset_index]) == amount:
+				pf_i.f = preset_index
 		fuel_value_label.text = "Количество топлива: %s кг" % _num(amount)
 		var next_load: Variant = Sim.g("game_preflight_load", "%d,%.4f" % [amount, float(pre.cgs[ci])])
 		if next_load is Dictionary:
