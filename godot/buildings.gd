@@ -352,8 +352,19 @@ func _add_building(j: Dictionary, e: Array) -> void:
 	var style: Dictionary = e[2] if e.size() > 2 and e[2] is Dictionary else {}
 	var v: PackedVector3Array = j.v; var n: PackedVector3Array = j.n; var c: PackedColorArray = j.c; var idx: PackedInt32Array = j.idx
 	var r := _hash(int(poly[0].x * 7.0), int(poly[0].y * 5.0))
+	var airport_kind := str(style.get("aeroway", ""))
 	var col := _color(h, r, style)
+	if airport_kind == "terminal":
+		col = Color(0.48, 0.59, 0.66).lerp(col, 0.22)
+	elif airport_kind == "hangar":
+		col = Color(0.58, 0.62, 0.64).lerp(col, 0.28)
+	elif airport_kind == "tower":
+		col = Color(0.66, 0.72, 0.76).lerp(col, 0.35)
 	var roof := Color.from_string(str(style.get("roof_colour", "")), Color(0.25, 0.28, 0.31).lerp(col, 0.58))
+	if airport_kind == "terminal":
+		roof = Color(0.30, 0.37, 0.42).lerp(col, 0.25)
+	elif airport_kind == "hangar":
+		roof = Color(0.34, 0.39, 0.42).lerp(col, 0.30)
 	var roof_mat := str(style.get("roof_material", ""))
 	if roof_mat in ["metal", "tin", "zinc"]: roof = Color(0.36, 0.40, 0.43).lerp(col, 0.3)
 	elif roof_mat in ["tiles", "tile", "terracotta"]: roof = Color(0.48, 0.25, 0.18).lerp(col, 0.35)
@@ -379,24 +390,42 @@ func _add_building(j: Dictionary, e: Array) -> void:
 		v.append(Vector3(p.x, base_h, p.y)); v.append(Vector3(q.x, base_h, q.y)); v.append(Vector3(q.x, wall_top, q.y)); v.append(Vector3(p.x, wall_top, p.y))
 		for t in range(4): n.append(nm); c.append(col)
 		idx.append_array(PackedInt32Array([base, base + 2, base + 1, base, base + 3, base + 2]))
-		# Фасадные окна: повторяющиеся ряды с учётом длины стены и числа этажей OSM.
+		# Терминалы получают более широкое панорамное остекление, остальные здания — обычные окна.
 		if h > 5.0 and ln > 4.0:
-			var count := clampi(int(ln / 5.5), 1, 12)
-			var glass := Color(0.13, 0.22, 0.29).lerp(Color(0.42, 0.37, 0.28), r * 0.16)
-			for fl in range(mini(floors, int(h / 3.0))):
-				var y0 := base_h + 1.0 + float(fl) * 3.0
-				if y0 + 1.45 >= wall_top: continue
+			var terminal_glass := airport_kind == "terminal"
+			var count := clampi(int(ln / (3.6 if terminal_glass else 5.5)), 1, 18 if terminal_glass else 12)
+			var glass := Color(0.10, 0.24, 0.32).lerp(Color(0.30, 0.48, 0.57), r * 0.22) if terminal_glass else Color(0.13, 0.22, 0.29).lerp(Color(0.42, 0.37, 0.28), r * 0.16)
+			var floor_step := 3.8 if terminal_glass else 3.0
+			var window_height := 2.45 if terminal_glass else 1.45
+			var first_window := 0.65 if terminal_glass else 1.0
+			for fl in range(mini(floors, int(h / floor_step))):
+				var y0 := base_h + first_window + float(fl) * floor_step
+				if y0 + window_height >= wall_top: continue
 				for wi in range(count):
 					var center := (float(wi) + 0.5) / float(count)
-					var halfw := minf(0.62, ln / float(count) * 0.22)
+					var halfw := minf(0.78 if terminal_glass else 0.62, ln / float(count) * (0.38 if terminal_glass else 0.22))
 					var a := p.lerp(q, center - halfw / ln)
 					var b := p.lerp(q, center + halfw / ln)
-					var off := Vector3(nm.x * 0.035, 0.0, nm.z * 0.035)
+					var off := Vector3(nm.x * 0.045, 0.0, nm.z * 0.045)
 					var wb := v.size()
 					v.append(Vector3(a.x, y0, a.y) + off); v.append(Vector3(b.x, y0, b.y) + off)
-					v.append(Vector3(b.x, y0 + 1.45, b.y) + off); v.append(Vector3(a.x, y0 + 1.45, a.y) + off)
+					v.append(Vector3(b.x, y0 + window_height, b.y) + off); v.append(Vector3(a.x, y0 + window_height, a.y) + off)
 					for z in range(4): n.append(nm); c.append(glass)
 					idx.append_array(PackedInt32Array([wb, wb + 2, wb + 1, wb, wb + 3, wb + 2]))
+		# У ангаров — крупные секционные ворота вместо окон на главном фасаде.
+		if airport_kind == "hangar" and ln > 12.0 and i == 0:
+			var door_half := minf(ln * 0.34, 15.0)
+			var da := p.lerp(q, 0.5 - door_half / ln)
+			var db := p.lerp(q, 0.5 + door_half / ln)
+			var door_off := Vector3(nm.x * 0.07, 0.0, nm.z * 0.07)
+			var door_base := v.size()
+			var door_col := Color(0.17, 0.22, 0.26)
+			v.append(Vector3(da.x, base_h + 0.15, da.y) + door_off)
+			v.append(Vector3(db.x, base_h + 0.15, db.y) + door_off)
+			v.append(Vector3(db.x, minf(base_h + 7.0, wall_top - 0.25), db.y) + door_off)
+			v.append(Vector3(da.x, minf(base_h + 7.0, wall_top - 0.25), da.y) + door_off)
+			for z in range(4): n.append(nm); c.append(door_col)
+			idx.append_array(PackedInt32Array([door_base, door_base + 2, door_base + 1, door_base, door_base + 3, door_base + 2]))
 	var tri := Geometry2D.triangulate_polygon(poly)
 	if tri.size() >= 3:
 		var rb := v.size()
