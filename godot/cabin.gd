@@ -53,7 +53,9 @@ func start(w: Node3D, h: Node) -> void:
 	pad = Control.new(); pad.set_anchors_preset(Control.PRESET_FULL_RECT); pad.mouse_filter = Control.MOUSE_FILTER_IGNORE; pad.draw.connect(_draw_pad); ui.add_child(pad)
 	lb = Label.new(); lb.position = Vector2(24, 14); lb.add_theme_font_size_override("font_size", 22)
 	lb.add_theme_color_override("font_outline_color", Color.BLACK); lb.add_theme_constant_override("outline_size", 7); ui.add_child(lb)
-	b_exit = Button.new(); b_exit.text = "В КРЕСЛО ПИЛОТА ›"; b_exit.position = Vector2(930, 14); b_exit.size = Vector2(330, 58); b_exit.mouse_filter = Control.MOUSE_FILTER_STOP
+	b_exit = Button.new(); b_exit.text = "В КРЕСЛО ПИЛОТА ›"; b_exit.size = Vector2(330, 58); b_exit.mouse_filter = Control.MOUSE_FILTER_STOP
+	b_exit.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	b_exit.offset_left = -350.0; b_exit.offset_top = 14.0; b_exit.offset_right = -20.0; b_exit.offset_bottom = 72.0
 	b_exit.add_theme_font_size_override("font_size", 24)
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.12, 0.2, 0.34); sb.set_corner_radius_all(14); sb.border_color = Color(1, 1, 1, 0.4); sb.set_border_width_all(2)
 	for n in ["normal", "hover", "pressed", "disabled"]: b_exit.add_theme_stylebox_override(n, sb)
@@ -252,7 +254,8 @@ func _build() -> void:
 		var o2 := OmniLight3D.new(); o2.position = Vector3(0, 2.0, z); o2.omni_range = 12.0; o2.light_energy = 0.9; root3.add_child(o2)
 
 func _draw_pad() -> void:
-	var c := Vector2(150, 500)
+	var vp := pad.get_viewport_rect().size
+	var c := Vector2(150.0, vp.y - 150.0)
 	pad.draw_arc(c, 70.0, 0.0, TAU, 40, Color(1, 1, 1, 0.35), 3.0)
 	pad.draw_circle(c + st_v * 55.0, 28.0, Color(1, 1, 1, 0.5))
 
@@ -261,7 +264,8 @@ func _input(e: InputEvent) -> void:
 		var idx: int = e.index
 		if e.pressed:
 			if b_exit.get_global_rect().has_point(e.position): _close(); return
-			if e.position.x < 520.0 and e.position.y > 230.0 and st_id < 0: st_id = idx; st_org = e.position; pad.queue_redraw()
+			var vp := get_viewport().get_visible_rect().size
+			if e.position.x < minf(520.0, vp.x * 0.42) and e.position.y > vp.y * 0.35 and st_id < 0: st_id = idx; st_org = e.position; pad.queue_redraw()
 			elif look_id < 0: look_id = idx
 		else:
 			if idx == st_id: st_id = -1; st_v = Vector2.ZERO; pad.queue_redraw()
