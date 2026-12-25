@@ -1581,6 +1581,70 @@ func _add_wheel_hubs(parent: Node3D, wheel_size: Vector3) -> void:
 			bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			parent.add_child(bolt)
 
+func _gear_hose_segment(parent: Node3D, start: Vector3, finish: Vector3, radius: float, material_color: Color) -> void:
+	var segment: Vector3 = finish - start
+	var length: float = segment.length()
+	if length < 0.02:
+		return
+	var hose := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = length
+	hose.mesh = mesh
+	hose.material_override = _m(material_color)
+	hose.position = (start + finish) * 0.5
+	hose.quaternion = Quaternion(Vector3.UP, segment / length)
+	hose.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(hose)
+
+func _gear_hydraulic_details(leg: Node3D, is_large: bool) -> void:
+	# Гибкая гидролиния идёт вдоль боковой стороны амортизатора и остаётся
+	# дочерней частью стойки, поэтому движется вместе с ней при уборке шасси.
+	var side_offset: float = 0.205 if is_large else 0.165
+	var depth_offset: float = 0.19 if is_large else 0.145
+	var hose_radius: float = 0.022 if is_large else 0.018
+	var hose_color := Color(0.075, 0.085, 0.095)
+	var hose_points: Array[Vector3] = [
+		Vector3(side_offset * 0.82, depth_offset * 0.82, 1.18 if is_large else 1.08),
+		Vector3(side_offset, depth_offset, 0.96),
+		Vector3(side_offset * 1.04, depth_offset * 1.05, 0.72),
+		Vector3(side_offset, depth_offset * 1.08, 0.47),
+		Vector3(side_offset * 0.82, depth_offset * 0.92, 0.23)
+	]
+	for i in range(hose_points.size() - 1):
+		_gear_hose_segment(leg, hose_points[i], hose_points[i + 1], hose_radius, hose_color)
+	# Хомуты и фитинги фиксируют линию к внешней трубе стойки.
+	var clamp_color := Color(0.52, 0.56, 0.61)
+	for clamp_z in [0.94, 0.66, 0.38]:
+		var clamp_mesh := SphereMesh.new()
+		clamp_mesh.radius = 0.035 if is_large else 0.029
+		clamp_mesh.height = clamp_mesh.radius * 1.5
+		var clamp_node := MeshInstance3D.new()
+		clamp_node.mesh = clamp_mesh
+		clamp_node.material_override = _m(clamp_color)
+		clamp_node.position = Vector3(side_offset, depth_offset, clamp_z)
+		clamp_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		leg.add_child(clamp_node)
+	# Поперечный палец соединяет две стороны torque-link; координаты
+	# берутся из центров самих GLB-деталей, а не из положения самолёта.
+	var link_a := leg.find_child("*torque_link_1", true, false) as MeshInstance3D
+	var link_b := leg.find_child("*torque_link_2", true, false) as MeshInstance3D
+	if link_a != null and link_b != null:
+		var center_a: Vector3 = leg.to_local(link_a.global_transform * link_a.get_aabb().get_center())
+		var center_b: Vector3 = leg.to_local(link_b.global_transform * link_b.get_aabb().get_center())
+		var pivot_center := (center_a + center_b) * 0.5
+		var pivot_length: float = maxf(0.24, absf(center_a.x - center_b.x) + 0.12)
+		var pivot := _cyl(leg, 0.042 if is_large else 0.034, pivot_length,
+			Color(0.63, 0.67, 0.72), pivot_center, Vector3(0, 0, 90))
+		pivot.name = "GearTorquePivot"
+		pivot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for pivot_x in [center_a.x, center_b.x]:
+			var cap := _cyl(leg, 0.052 if is_large else 0.043, 0.026,
+				Color(0.75, 0.78, 0.82), Vector3(pivot_x, pivot_center.y, pivot_center.z),
+				Vector3(0, 0, 90))
+			cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, k: float) -> Node3D:
 	var d: Array = GEAR_T[kind]
 	var holder := Node3D.new(); holder.position = Vector3(x, bot_y + float(d[2]) * k, z); holder.rotation_degrees = Vector3(-90, 0, 0); holder.scale = Vector3.ONE * k
@@ -1621,6 +1685,7 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 				leg.remove_child(mi); pv.add_child(mi); mi.position = -c
 				_add_wheel_hubs(pv, wheel_size)
 				wheels.append(pv)
+	_gear_hydraulic_details(leg, kind == "nose_l" or kind.begins_with("main_l_"))
 	leg.set_meta("wheels", wheels); leg.set_meta("up", float(d[3])); leg.set_meta("in", float(d[4]))
 	return leg
 
