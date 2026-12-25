@@ -1,7 +1,7 @@
 import { damageList, smash } from './damage.js';
 // Программный интерфейс для Godot: вся логика (sim.js, events.js, data.js) остаётся прежней,
 // Godot вызывает эти функции через встроенный JS-движок и рисует результат.
-import { AIRPORTS, AP_BY, PLANES, PL_BY, bearing, distKm, contractsFor, makeContract, makeWeather, metarText, windComp, tripFuel, maxRangeKm, recommendedCruise, fmtRub, frostOn } from './data.js';
+import { AIRPORTS, AP_BY, PLANES, PL_BY, PAX_KG, bearing, distKm, contractsFor, makeContract, makeWeather, metarText, windComp, tripFuel, maxRangeKm, recommendedCruise, fmtRub, frostOn } from './data.js';
 import { Flight, DEG, FLAP_NAMES, settle, loadInfo } from './sim.js';
 import { EVENT_DEFS, EVENT_IDS } from './events.js';
 import { toWorld } from './terrain.js';
@@ -361,12 +361,19 @@ export function game_preflight(to) {
   pend = { to, wx, defects, c };
   const tank = tankOf(p.id);
   const required = Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230) + p.burnHr * 0.25);
-  const fuels = [tank, tank, tank];
+  // Топливо, которое можно загрузить с полной расчётной пассажирской загрузкой,
+  // ограничиваем MTOW. Не загруженное в этот рейс топливо остаётся в баке.
+  const maxFuelByMass = Math.max(0, Math.floor(p.mtow - p.oew - c.pax * PAX_KG));
+  const maxLoadFuel = Math.min(tank, maxFuelByMass);
+  const routeFuel = Math.min(maxLoadFuel, required);
+  const reserveFuel = Math.min(maxLoadFuel, required + Math.ceil(p.burnHr * 0.5));
+  const fuels = [routeFuel, reserveFuel, maxLoadFuel];
   const cgAuto = 0.22 + ((c.km * 7) % 7) / 100, wc = windComp(wx, brg);
   const bk = game_broken(p.id);
   return { broken: bk ? bk.cost : 0, plane: p.id, frost: frostOn(wx), deiceCost: deiceCostOf(p), metarDep: wx.level ? metarText(from, wx, 'dep') : '', metarDst: wx.level ? metarText(AP_BY[to], wx, 'dst') : '', head: Math.round(wc.head), cross: Math.round(Math.abs(wc.cross)), vis: Math.min(wx.vis, wx.visD || wx.vis),
     icao: [ICAO[from.id] || '', ICAO[to] || ''],
-    fuels, fuelCurrent: tank, fuelCap: p.fuelCap, fuelRequired: required, fuelEnough: tank >= required,
+    fuels, fuelCurrent: tank, fuelCap: p.fuelCap, fuelRequired: required,
+    maxLoadFuel, fuelUnload: Math.max(0, tank - maxLoadFuel), fuelEnough: maxLoadFuel >= required,
     cgs: [0.19, cgAuto, 0.31], flexOk: from.rwy >= p.minRwy * 1.6 && from.elev < 1200, wear: Math.round(w), mtow: p.mtow, defects: defects.map(d => d.t), mtCost: Math.round(p.value * 0.00012 * w),
     loads: fuels.map(f => [0.19, cgAuto, 0.31].map(g => { const li = loadInfo(p, c, f, g); return { mass: li.mass, over: li.over, v1: Math.round(li.v1), vr: Math.round(li.vr), v2: Math.round(li.v2) }; })) };
 }
@@ -462,8 +469,12 @@ export function game_begin(to, drill, kind, id, pf) {
     if (!c) return null;
     wx = pend && pend.to === to ? pend.wx : makeWeather(Math.random, save.wxLvl, brgTo(c), save.season);
     if (pf) o = { cg: pf.cg, flex: !!pf.flex, extraEv: (pend ? pend.defects : []).map(d => d.ev) };
-    // Обычный рейс использует реальный остаток топлива, а не расчётный полный бак.
-    o.fuel = tankOf(p.id);
+    // На рейс можно загрузить меньше, чем лежит в баке: не загруженный остаток
+    // остаётся в баке и возвращается в сохранение после завершения или отмены рейса.
+    const tank = tankOf(p.id);
+    const requestedFuel = pf && Number.isFinite(+pf.fuel) ? Math.round(+pf.fuel) : tank;
+    o.fuel = Math.max(0, Math.min(tank, requestedFuel));
+    o.unloadedFuel = Math.max(0, tank - o.fuel);
     const pending = pendingServicesOf(p.id);
     o.services = Object.assign({}, STARTER_SERVICES, pending);
     save.nextServices[p.id] = {};
@@ -481,6 +492,7 @@ export function game_begin(to, drill, kind, id, pf) {
   F = new Flight({ rudUse: true, rnd: o.rnd || Math.random, wx, plane: p, from: from2, to: to2, bearing: brg, distM: rf ? rf.distM : c.km * 1000, hd0: rf ? rf.hd0 : null, hd1: rf ? rf.hd1 : null, pax: c.pax, fuelKg: o.fuel != null ? o.fuel : Math.min(p.fuelCap, c.fuel + ((save.emerg || drill) ? p.burnHr * 0.25 : 0)),
     driftK: [1, 0.5, 0.15, 0][save.driftIdx == null ? 1 : save.driftIdx], trackHold: save.trackHold !== false, cold: !drill && !lessonCur && !o.air, flex: !!o.flex, cg: o.cg || 0.25, extraEv: o.extraEv, frost: !!o.frost, deiced: !!o.deiced, emerg, taxi: drill ? false : true, drill: !!drill, force: drill ? [drill] : undefined,
     copilot: save.copilot, fatigue: storyCur ? 0 : (save.fatigue || 0), assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tugService: !(!drill && !lessonCur && !storyCur && kind !== 'daily' && !tut) || !!(o.services && o.services.tug), tod, recAlt: recommendedCruise(c.km) });
+  F.unloadedFuel = Math.max(0, Number(o.unloadedFuel) || 0);
   const flightServices = o.services || Object.assign({}, STARTER_SERVICES);
   F.serviceOrdersApplied = !drill && !lessonCur && !storyCur && kind !== 'daily' && !tut;
   F.boardServices = Object.assign({}, flightServices);
@@ -524,7 +536,7 @@ export function game_finish() {
   if (story) storyOut = storyResult(story, r, f);
   if (!drill && !story) {
     if (save.fuel && f.serviceOrdersApplied) {
-      save.fuel[f.p.id] = Math.max(0, Math.min(f.p.fuelCap, Math.round(f.fuel)));
+      save.fuel[f.p.id] = Math.max(0, Math.min(f.p.fuelCap, Math.round(f.fuel + (f.unloadedFuel || 0))));
       // Топливо оплачено при заправке на стоянке — не списываем стоимость расхода второй раз.
       r.net += r.fuelCost;
       r.fuelCost = 0;
