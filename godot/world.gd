@@ -4048,6 +4048,8 @@ var _last_rain_amount := -1
 var _last_rain_active := false
 var _last_snow_active := false
 var _last_dust_active := false
+var water_spray_fx: Array[CPUParticles3D] = []
+var water_spray_owner: Node3D
 
 func _lightning_add_segment(mesh: ImmediateMesh, a: Vector3, b: Vector3, width: float) -> void:
 	var delta := Vector2(b.x - a.x, b.y - a.y)
@@ -4195,6 +4197,65 @@ func _weather_fx(s: Dictionary) -> void:
 	elif dust_fx != null and dust_fx.emitting:
 		dust_fx.emitting = false
 		_last_dust_active = false
+
+func _water_spray_tick(s: Dictionary) -> void:
+	if plane == null or plc.is_empty(): return
+	if water_spray_owner != plane or water_spray_fx.size() != 2:
+		water_spray_fx.clear()
+		water_spray_owner = plane
+		for side in [-1.0, 1.0]:
+			var spray := CPUParticles3D.new()
+			spray.name = "MainWheelWaterSpray_%s" % ("L" if side < 0.0 else "R")
+			spray.amount = 76
+			spray.lifetime = 0.62
+			spray.preprocess = 0.18
+			spray.local_coords = true
+			spray.emitting = false
+			spray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			spray.emission_box_extents = Vector3(0.28, 0.07, 0.22)
+			spray.direction = Vector3(0.0, 0.42, 1.0).normalized()
+			spray.spread = 19.0
+			spray.initial_velocity_min = 3.0
+			spray.initial_velocity_max = 7.0
+			spray.gravity = Vector3(0.0, -3.2, 0.0)
+			spray.damping_min = 1.0
+			spray.damping_max = 2.2
+			spray.scale_amount_min = 0.45
+			spray.scale_amount_max = 1.35
+			var quad := QuadMesh.new()
+			quad.size = Vector2(0.38, 0.24)
+			var water_mat := StandardMaterial3D.new()
+			water_mat.albedo_color = Color(0.68, 0.82, 0.92, 0.38)
+			water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			water_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			water_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			water_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			quad.material = water_mat
+			spray.mesh = quad
+			var ramp := Gradient.new()
+			ramp.colors = PackedColorArray([Color(0.76, 0.88, 0.98, 0.0), Color(0.65, 0.79, 0.91, 0.38), Color(0.86, 0.93, 1.0, 0.0)])
+			ramp.offsets = PackedFloat32Array([0.0, 0.28, 1.0])
+			spray.color_ramp = ramp
+			spray.position = Vector3(side * float(plc.mx), float(plc.gnd) + 0.25, float(plc.mz))
+			plane.add_child(spray)
+			water_spray_fx.append(spray)
+	var wx: Dictionary = s.get("wx", {})
+	var rain := clampf(float(wx.get("rain", 0.0)), 0.0, 1.0)
+	var snow := clampf(float(wx.get("snow", 0.0)), 0.0, 1.0)
+	var snowing := snow > 0.08 and float(wx.get("temp", 14.0)) <= 0.0
+	var on_ground := bool(s.get("onGround", false))
+	var speed := maxf(0.0, float(s.get("v", 0.0)))
+	var gear_down := float(s.get("gear", 1.0)) > 0.45
+	var active := on_ground and gear_down and speed > 6.0 and rain > 0.14 and not snowing
+	for spray in water_spray_fx:
+		if not is_instance_valid(spray): continue
+		spray.emitting = active
+		if active:
+			spray.initial_velocity_min = 2.5 + speed * 0.10
+			spray.initial_velocity_max = 4.5 + speed * 0.17
+			spray.spread = lerpf(14.0, 27.0, clampf(speed / 75.0, 0.0, 1.0))
+			spray.amount = int(48.0 + rain * 36.0)
 
 var tcas_ac: Node3D
 # встречный борт (событие TCAS): летит навстречу по курсу на заданной дистанции/превышении
@@ -4605,6 +4666,7 @@ func update_state(s: Dictionary, delta: float):
 		gear_spin = fmod(gear_spin + float(s.v) * delta / 0.6, TAU)
 		_gear_anim(gear, gp, steer_vis, gear_spin)
 		_dmg_tick(s)
+	_water_spray_tick(s)
 	if lland: lland.visible = gp > 0.5 and light_k > 0.5 and lights_on and bool(lg["land"])
 	if ltaxi: ltaxi.visible = gp > 0.5 and light_k > 0.5 and bool(lg["taxi"])
 	if llogo: llogo.visible = bool(lg["logo"]) and light_k > 0.2; logo_m.visible = llogo.visible
