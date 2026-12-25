@@ -1775,7 +1775,9 @@ func tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> vo
 	cam.fov = fov_now
 	var ex := -SEAT_X if seat == 0 else SEAT_X
 	cam.transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0), EULER_ORDER_YXZ), Vector3(ex, EYE_Y, 0) + head_off() + view_offset)
-	pilots[0].visible = seat == 1; pilots[1].visible = seat == 0
+	for pilot_index in range(mini(pilots.size(), 2)):
+		var pilot_node := pilots[pilot_index] as Node3D
+		if is_instance_valid(pilot_node): pilot_node.visible = (seat == 1) if pilot_index == 0 else (seat == 0)
 	# освещение по времени суток
 	var nk := clampf((world.light_k - 0.3) / 0.7, 0.0, 1.0)
 	env.ambient_light_energy = lerpf(0.95, 0.32, nk); light.light_energy = lerpf(0.7, 0.05, nk)
