@@ -819,7 +819,11 @@ func _build_airframe_details(inst: Node3D, L: float) -> void:
 		half_span = maxf(half_span, absf(v.x))
 		z0 = minf(z0, v.z)
 		z1 = maxf(z1, v.z)
-		if absf(v.x) < maxf(0.8, L * 0.018) and v.z > z0 + L * 0.34 and v.z < z0 + L * 0.72:
+	# Сначала определяем полные границы модели, затем измеряем верх фюзеляжа.
+	# Это не зависит от порядка, в котором GLB хранит вершины мешей.
+	var center_band: float = maxf(0.8, L * 0.018)
+	for v in vs:
+		if absf(v.x) < center_band and v.z > z0 + L * 0.34 and v.z < z0 + L * 0.72:
 			top_y = maxf(top_y, v.y)
 			fuselage_r = maxf(fuselage_r, absf(v.x))
 	if z1 <= z0 or top_y < -1e8: return
@@ -1203,6 +1207,20 @@ func _surf_plate(name_: String, kind: String, pos: Vector3, size: Vector3, side:
 		for hx in [-0.34, 0.0, 0.34]:
 			_cyl(piv, hinge_r, hinge_len, Color(0.42, 0.45, 0.49),
 				Vector3(size.x * hx, 0.012, 0.025), Vector3(0, 0, 90))
+	if kind == "el":
+		# Небольшая триммерная пластина на задней части каждого руля высоты.
+		var trim_tab := _box(piv,
+			Vector3(maxf(0.18, size.x * 0.18), 0.022, maxf(0.08, size.z * 0.14)),
+			Color(0.52, 0.56, 0.61),
+			Vector3(size.x * 0.34, 0.026, size.z * 0.84))
+		trim_tab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif kind == "rud":
+		# Узкая триммерная пластина на задней кромке руля направления.
+		var trim_tab := _box(piv,
+			Vector3(size.x * 1.12, size.y * 0.20, 0.025),
+			Color(0.52, 0.56, 0.61),
+			Vector3(0.0, size.y * 0.64, size.z * 0.94))
+		trim_tab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	piv.visible = false
 	surf[name_] = {"n": piv, "kind": kind, "side": side, "base": pos, "d": size.z}
 
