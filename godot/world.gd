@@ -3078,6 +3078,32 @@ func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> v
 		security_label.position = Vector3(sx, 2.85, sz - 0.12)
 		parent.add_child(security_label)
 
+	# Два пункта сканирования посадочных талонов перед выходом на телетрап.
+	# Они находятся между регистрацией и досмотром, не перекрывая центральный проход.
+	for gi in range(2):
+		var gate_x := tx0 + tlen * (0.18 if gi == 0 else 0.82)
+		var gate_z := z_front + 31.0
+		_box(parent, Vector3(6.2, 0.08, 7.0), Color(0.24, 0.28, 0.31), Vector3(gate_x, 0.16, gate_z))
+		for side in [-1.0, 1.0]:
+			_box(parent, Vector3(0.20, 1.42, 0.20), Color(0.48, 0.53, 0.58), Vector3(gate_x + side * 2.25, 0.78, gate_z + 0.3))
+			_box(parent, Vector3(0.12, 0.12, 3.4), Color(0.12, 0.24, 0.32), Vector3(gate_x + side * 2.25, 0.95, gate_z + 2.05))
+		var reader := _box(parent, Vector3(0.72, 1.35, 0.78), Color(0.18, 0.23, 0.28), Vector3(gate_x, 0.82, gate_z - 0.25))
+		var reader_screen := _box(parent, Vector3(0.48, 0.42, 0.08), Color(0.02, 0.08, 0.11), Vector3(gate_x, 1.18, gate_z - 0.66))
+		var reader_glow := StandardMaterial3D.new()
+		reader_glow.albedo_color = Color(0.02, 0.12, 0.10)
+		reader_glow.emission_enabled = true
+		reader_glow.emission = Color(0.12, 0.95, 0.48)
+		reader_glow.emission_energy_multiplier = 0.75
+		reader_screen.material_override = reader_glow
+		var boarding_label := Label3D.new()
+		boarding_label.text = "GATE %s  •  BOARDING" % ("A01" if gi == 0 else "A02")
+		boarding_label.font_size = 26
+		boarding_label.pixel_size = 0.016
+		boarding_label.modulate = Color(0.88, 0.97, 1.0)
+		boarding_label.outline_size = 4
+		boarding_label.position = Vector3(gate_x, 3.1, gate_z - 2.8)
+		parent.add_child(boarding_label)
+
 	# Зона выдачи багажа с движущимися чемоданами — отдельный визуальный контур прилёта.
 	var claim_center := Vector3(x_center, 0.0, z_front + 58.0)
 	_box(parent, Vector3(23.0, 0.62, 6.4), Color(0.20, 0.24, 0.28), claim_center + Vector3(0, 0.55, 0))
