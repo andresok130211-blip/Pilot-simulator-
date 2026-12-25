@@ -502,7 +502,7 @@ func _ready():
 	rows = Control.new(); rows.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(rows)
 	# кнопки у краёв: слева блок 3×3 (правее рычагов газа), справа блок у штурвала, центр свободен
 	var blocks := [
-		[Vector2(272, 452), [[["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"]], [["ТОРМОЗ", "brake"], ["РЕВЕРС", "rev"], ["АВТОТОРМ", "abrk"]], [["ПОСАДКА", "appr"], ["АВТО\nРУЛ", "taxi"], ["×1", "warp"]]]],
+		[Vector2(272, 452), [[["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"]], [["ТОРМОЗ", "brake"], ["РЕВЕРС", "rev"], ["АВТОТОРМ", "abrk"]], [["ПОСАДКА", "appr"], ["СЛУЖБЫ", "services"], ["×1", "warp"]]]],
 		[Vector2(745, 452), [[["ВИД", "view"], ["РАДИО", "radio"], ["MCDU", "mcdu"]], [["ЧЕК", "checklist"], ["ЗАПАСН.", "altp"], ["ПАУЗА", "pause"]]]]]   # не шире 977 px: дальше штурвал
 	for bl in blocks:
 		var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 5); vb.position = bl[0]; rows.add_child(vb)
