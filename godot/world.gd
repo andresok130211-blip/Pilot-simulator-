@@ -180,6 +180,8 @@ var airport_ops: Array = []
 var terminal_board_labels: Array[Label3D] = []
 var terminal_board_clock := 0.0
 var terminal_board_cycle := 0
+var terminal_people_groups: Array[Dictionary] = []
+var terminal_people_clock := 0.0
 const AI_DECISION_STEP := 0.05
 const AIRPORT_AI_CYCLE := 480.0
 var _ai_clock := 0.0
@@ -2814,6 +2816,24 @@ func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> v
 	heads.material_override = head_mat
 	heads.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(heads)
+	terminal_people_groups.append({"body": body_mm, "head": head_mm, "origins": body_points, "phase": float(terminal_people_groups.size()) * 1.7})
+
+	# Стойки регистрации с мониторами и понятной нумерацией.
+	var checkin_count := mini(4, maxi(2, int(tlen / 95.0)))
+	for ci in range(checkin_count):
+		var cx := tx0 + tlen * (0.28 + float(ci) * (0.44 / maxf(1.0, float(checkin_count - 1))))
+		var counter_pos := Vector3(cx, 1.05, z_front + 23.0)
+		_box(parent, Vector3(8.0, 1.65, 2.2), Color(0.72, 0.76, 0.79), counter_pos)
+		_box(parent, Vector3(8.2, 0.16, 2.35), Color(0.10, 0.23, 0.32), counter_pos + Vector3(0, 0.90, 0))
+		_box(parent, Vector3(1.35, 1.05, 0.18), Color(0.025, 0.08, 0.12), counter_pos + Vector3(0, 2.05, -0.75))
+		var checkin_label := Label3D.new()
+		checkin_label.text = "CHECK-IN %02d" % (ci + 1)
+		checkin_label.font_size = 30
+		checkin_label.pixel_size = 0.018
+		checkin_label.modulate = Color(0.86, 0.96, 1.0)
+		checkin_label.outline_size = 4
+		checkin_label.position = counter_pos + Vector3(0, 2.9, -0.82)
+		parent.add_child(checkin_label)
 
 	# Экран табло с меняющимися рейсами. Текст обновляется редко, не каждый кадр.
 	var board_pos := Vector3(x_center, 10.0, z_front + 3.0)
@@ -2838,6 +2858,24 @@ func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> v
 	terminal_board_labels.append(board_label)
 
 func _process(delta: float) -> void:
+	# Пассажиры неспешно перемещаются по терминалу. Обновление ограничено ~8 Гц.
+	terminal_people_clock += maxf(delta, 0.0)
+	if terminal_people_clock >= 0.12:
+		terminal_people_clock = 0.0
+		var walk_time := float(Time.get_ticks_msec()) * 0.001
+		for group in terminal_people_groups:
+			var body_mm: MultiMesh = group["body"]
+			var head_mm: MultiMesh = group["head"]
+			var origins: Array = group["origins"]
+			for pi in range(origins.size()):
+				var base: Transform3D = origins[pi]
+				var angle := walk_time * 0.38 + float(pi) * 1.31 + float(group["phase"])
+				var bob := absf(sin(angle * 2.0)) * 0.045
+				var offset := Vector3(sin(angle) * 3.0, bob, cos(angle) * 1.35)
+				var yaw := atan2(-sin(angle) * 3.0, cos(angle) * 1.35)
+				var basis := Basis(Vector3.UP, yaw)
+				body_mm.set_instance_transform(pi, Transform3D(basis, base.origin + offset))
+				head_mm.set_instance_transform(pi, Transform3D(basis, base.origin + offset + Vector3(0, 0.95, 0)))
 	if terminal_board_labels.is_empty(): return
 	terminal_board_clock += maxf(delta, 0.0)
 	if terminal_board_clock < 18.0: return
