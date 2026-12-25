@@ -358,14 +358,15 @@ func _airport_ops_tick(t: float) -> void:
 		if not is_instance_valid(n): continue
 		var home: Vector3 = op.get("home")
 		var len: float = float(op.get("len", 2800.0))
-		var taxi_z: float = float(op.get("taxi_z", 106.0))
+		var taxi_z: float = float(op.get("taxi_z", 135.0))
 		var gate_z: float = float(op.get("gate_z", 205.0))
 		var cx: float = len * 0.45
 		# Один аэродром — одна ВПП: бот не начинает разбег/посадочный пробег,
 		# пока другой AI-борт занимает полосу. Задержка сдвигает только расписание ИИ.
 		# Каждый борт получает отдельный временной слот при создании сцены.
 		# Не меняем задержку каждый кадр: это могло бы заморозить фазу на месте.
-		var phase := fposmod(t + float(op.get("offset", 0.0)), AIRPORT_AI_CYCLE)
+		var phase := fposmod(t - float(op.get("start_time", t)), AIRPORT_AI_CYCLE)
+		var ground_y := home.y
 		var p := home
 		var motion_hint := Vector3.ZERO
 		var pushing_back := false
@@ -376,75 +377,66 @@ func _airport_ops_tick(t: float) -> void:
 			bot_state = "pushback"
 			pushing_back = true
 			var k := _ai_smooth01((phase - 35.0) / 30.0)
-			p = home.lerp(Vector3(home.x, 3.0, taxi_z + 18.0), k)
+			p = home.lerp(Vector3(home.x, ground_y, taxi_z + 18.0), k)
 			motion_hint = Vector3(0.0, 0.0, -1.0)
 		elif phase >= 65.0 and phase < 105.0:
 			bot_state = "taxi_out"
 			var k := _ai_smooth01((phase - 65.0) / 40.0)
-			p = Vector3(lerpf(home.x, cx, k), 3.0, taxi_z + 18.0 * (1.0 - k))
+			p = Vector3(lerpf(home.x, cx, k), ground_y, taxi_z + 18.0 * (1.0 - k))
 			motion_hint = Vector3(cx - home.x, 0.0, -18.0)
 		elif phase >= 105.0 and phase < 117.0:
 			bot_state = "line_up"
 			var k := _ai_smooth01((phase - 105.0) / 12.0)
-			p = Vector3(cx, 3.0, lerpf(taxi_z, 0.0, k))
+			p = Vector3(cx, ground_y, lerpf(taxi_z, 0.0, k))
 			motion_hint = Vector3(0.0, 0.0, -taxi_z)
 		elif phase >= 117.0 and phase < 140.0:
 			bot_state = "takeoff"
 			var k := _ai_smooth01((phase - 117.0) / 23.0)
-			p = Vector3(lerpf(cx, len + 140.0, k), 3.0 + 90.0 * k, 0.0)
+			p = Vector3(lerpf(cx, len + 140.0, k), ground_y + 90.0 * k, 0.0)
 			motion_hint = Vector3(len + 140.0 - cx, 90.0, 0.0)
 		elif phase >= 140.0 and phase < 215.0:
 			bot_state = "departure_circuit"
 			var u := clampf((phase - 140.0) / 75.0, 0.0, 1.0)
-			var p0 := Vector3(len + 140.0, 93.0, 0.0)
-			var p1 := Vector3(len + 140.0 + maxf(850.0, len * 0.62), 900.0, 1100.0)
-			var p2 := Vector3(-2700.0, 520.0, 800.0)
-			var p3 := Vector3(-4500.0, 250.0, 0.0)
+			var p0 := Vector3(len + 140.0, ground_y + 90.0, 0.0)
+			var p1 := Vector3(len + 140.0 + maxf(850.0, len * 0.62), ground_y + 900.0, 1100.0)
+			var p2 := Vector3(-2700.0, ground_y + 520.0, 800.0)
+			var p3 := Vector3(-4500.0, ground_y + 250.0, 0.0)
 			var omu := 1.0 - u
 			p = omu * omu * omu * p0 + 3.0 * omu * omu * u * p1 + 3.0 * omu * u * u * p2 + u * u * u * p3
 			motion_hint = 3.0 * omu * omu * (p1 - p0) + 6.0 * omu * u * (p2 - p1) + 3.0 * u * u * (p3 - p2)
 		elif phase >= 215.0 and phase < 280.0:
 			bot_state = "final_approach"
 			var k := _ai_smooth01((phase - 215.0) / 65.0)
-			p = Vector3(lerpf(-4500.0, 0.0, k), lerpf(250.0, 3.0, k), 0.0)
+			p = Vector3(lerpf(-4500.0, 0.0, k), lerpf(ground_y + 250.0, ground_y, k), 0.0)
 			motion_hint = Vector3(4500.0, -247.0, 0.0)
 		elif phase >= 280.0 and phase < 305.0:
 			bot_state = "landing_roll"
 			var u := clampf((phase - 280.0) / 25.0, 0.0, 1.0)
 			# Скорость постепенно падает после касания, без резкого торможения в конце.
 			var k := 1.0 - (1.0 - u) * (1.0 - u)
-			p = Vector3(lerpf(0.0, 900.0, k), 3.0, 0.0)
+			p = Vector3(lerpf(0.0, 900.0, k), ground_y, 0.0)
 			motion_hint = Vector3(900.0, 0.0, 0.0)
 		elif phase >= 305.0 and phase < 345.0:
 			bot_state = "runway_exit"
 			var k := _ai_smooth01((phase - 305.0) / 40.0)
-			p = Vector3(lerpf(900.0, cx, k), 3.0, lerpf(0.0, taxi_z, k))
+			p = Vector3(lerpf(900.0, cx, k), ground_y, lerpf(0.0, taxi_z, k))
 			motion_hint = Vector3(cx - 900.0, 0.0, taxi_z)
 		elif phase >= 345.0 and phase < 400.0:
 			bot_state = "taxi_in"
 			var k := _ai_smooth01((phase - 345.0) / 55.0)
-			p = Vector3(lerpf(cx, home.x, k), 3.0, lerpf(taxi_z, gate_z, k))
+			p = Vector3(lerpf(cx, home.x, k), ground_y, lerpf(taxi_z, gate_z, k))
 			motion_hint = Vector3(home.x - cx, 0.0, gate_z - taxi_z)
 
-		# Мягкое визуальное разведение с игроком и другими ботами на том же аэродроме.
+		# Не дёргаем траекторию боковыми смещениями: при сближении с самолётом игрока бот ждёт на месте.
 		var airport_node := n.get_parent() as Node3D
 		if is_instance_valid(plane) and is_instance_valid(airport_node):
 			var player_local := airport_node.to_local(plane.global_position)
 			var sep := Vector2(p.x - player_local.x, p.z - player_local.z)
-			var sep_len := sep.length()
-			if absf(p.y - player_local.y) < 18.0 and sep_len < 58.0:
-				var away := sep / sep_len if sep_len > 0.1 else Vector2(0.0, 1.0)
-				p.x += away.x * minf(58.0 - sep_len + 8.0, 42.0)
-				p.z += away.y * minf(58.0 - sep_len + 8.0, 42.0)
-		for other_op in airport_ops:
-			var other_n: Node3D = other_op.get("n")
-			if other_n == n or not is_instance_valid(other_n) or other_n.get_parent() != airport_node: continue
-			var other_pos: Vector3 = other_n.get_meta("ai_target_position", other_n.position)
-			var gap := Vector2(p.x - other_pos.x, p.z - other_pos.z)
-			var gap_len := gap.length()
-			if absf(p.y - other_pos.y) < 16.0 and gap_len < 62.0:
-				var side := 1.0 if float(op.get("offset", 0.0)) < float(other_op.get("offset", 0.0)) else -1.0
-				p.z += side * minf(62.0 - gap_len + 10.0, 42.0)
+			if absf(p.y - player_local.y) < 18.0 and sep.length() < 44.0:
+				p = n.position
+				motion_hint = Vector3.ZERO
+				pushing_back = false
+				bot_state = "holding"
 
 		# Пушбэк — единственный этап, когда самолёт движется хвостом вперёд.
 		var previous_path: Vector3 = n.get_meta("ai_previous_path_position", p)
@@ -1959,7 +1951,7 @@ func _movers_tick(t: float) -> void:
 	_movers_last_time = t
 	for m in movers:
 		var n: Node3D = m.n
-		if not is_instance_valid(n): continue
+		if not is_instance_valid(n) or not n.is_visible_in_tree(): continue
 		var x0 := float(m.x0)
 		var x1 := float(m.x1)
 		var lane_z := float(m.z)
@@ -2942,7 +2934,7 @@ func _line_strip(st: SurfaceTool, pts: Array, width: float, y: float, col: Color
 
 # перрон: светлый бетон, швы плит, красные линии безопасности по краю
 func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, stand_start := -1.0) -> void:
-	var conc := Color(0.30, 0.31, 0.32); var joint := Color(0.20, 0.21, 0.22)
+	var conc := Color(0.60, 0.62, 0.64); var joint := Color(0.20, 0.21, 0.22)
 	var yellow := Color(0.96, 0.76, 0.12); var white := Color(0.92, 0.93, 0.91)
 	_quad(st, x0, x1, z0, z1, 0.30, conc)
 	# Плиты перрона и деформационные швы.
@@ -3069,11 +3061,11 @@ func _airport_mesh(len: float) -> ArrayMesh:
 	_quad(st, -60, len + 60, -30, 30, 0.34, shoulder)
 	_quad(st, 0, len, -22.5, 22.5, 0.36, asph)
 	_runway_markings(st, len, 45.0)
-	var tz := 106.0; var gz := 205.0
+	var tz := 135.0; var gz := 205.0
 	var tw := asph.lightened(0.04)
 	if len >= 3600.0:
 		# Параллельные рулёжные дорожки шириной 30 м и соединительные съезды.
-		var tz2 := 196.0; var gzb := 305.0
+		var tz2 := 225.0; var gzb := 305.0
 		_quad(st, -40, len + 40, tz - 15, tz + 15, 0.30, tw)
 		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
@@ -3107,6 +3099,7 @@ func _airport_mesh(len: float) -> ArrayMesh:
 	var gm := ShaderMaterial.new()
 	gm.shader = load("res://shaders/airport_ground.gdshader")
 	gm.set_shader_parameter("detail", load("res://assets/tex/asphalt.jpg"))
+	gm.set_shader_parameter("concrete_detail", load("res://assets/tex/concrete.jpg"))
 	m.surface_set_material(0, gm)
 	ground_mats.append(gm)
 	# терминал
@@ -3467,6 +3460,7 @@ func _ground_baggage_carts(parent: Node3D, count := 2) -> void:
 
 func _airport_details(par: Node3D, len: float, id := "") -> void:
 	var n := Node3D.new(); n.add_to_group("det"); par.add_child(n)
+	par.set_meta("airport_detail_root", n)
 	var pr: Dictionary = AP.P.get(id, {})
 	var tstyle: String = str(pr.get("t", "lin"))
 	var dz := 73.0 if len >= 3600.0 else -27.0   # терминал в 50 м перед носом самолёта на гейте (гейт z=205 / 305)
