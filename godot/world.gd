@@ -2105,7 +2105,7 @@ func board_tick(on: bool, bt: float):
 		var phase := fposmod(t * 0.10 + float(cleaner.service_offset) * 0.5, 1.0)
 		cleaner.root.visible = t < 18.0
 		cleaner.root.position = Vector3(-13.0 + _ai_smooth01(phase) * 4.2, gs, L * (0.22 + float(cleaner.service_offset) * 0.035))
-		cleaner.root.rotation.y = phase < 0.5 and phase > 0.05 ? -PI * 0.5 : PI * 0.5
+		cleaner.root.rotation.y = -PI * 0.5 if phase < 0.5 and phase > 0.05 else PI * 0.5
 		_walk(cleaner, t, float(cleaner.service_offset) * 2.0, 0.35)
 	var cleaning_cart: Node3D = bd.clean_cart
 	cleaning_cart.visible = t < 18.0
