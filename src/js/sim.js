@@ -139,7 +139,10 @@ export class Flight {
     this.ev = null; this.evLog = []; this.alerts = new Set(); this.drill = !!o.drill;
     this.rnd = o.rnd || Math.random;
     this.wx = o.wx || { dir: o.bearing || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0, temp: 14, qnh: 1013 };
-    this.wl = { x: 0, z: 0 }; this.gustF = 0; this.wxNow = { vis: 10000, rain: 0 };
+    this.wl = { x: 0, z: 0 }; this.gustF = 0;
+    this.wxNow = { vis: this.wx.vis, rain: this.wx.rain, cloud: this.wx.cloud == null ? 0.35 : this.wx.cloud,
+      storm: this.wx.storm ? 1 : 0, fog: this.wx.fog ? 1 : 0, snow: this.wx.snow ? 1 : 0,
+      temp: this.wx.temp == null ? 14 : this.wx.temp };
     this.origTo = o.to; this.divTo = null; this.tfA = 0;
     this.tf = { a: 0, c: 1, s: 0, ox: 0, oz: 0 };
     this.hd0 = o.hd0 == null ? null : o.hd0; this.hd1 = o.hd1 == null ? null : o.hd1; this.real = this.hd0 != null && this.hd1 != null; this.rebased = false; this.arrDone = false;
@@ -801,7 +804,18 @@ export class Flight {
     const u = clamp(this.diverted ? 1 : this.x / Math.max(this.D, 1), 0, 1), k = u < 0.5 ? 0 : (u - 0.5) * 2;
     { const hh = Math.max(0, this.h), wm = 1 + 2 * clamp((hh - 300) / 6000, 0, 1); this.wl.x *= wm; this.wl.z *= 1 + 0.6 * clamp((hh - 300) / 6000, 0, 1); this.wl.z *= this.driftK;
       { const hands = !this.c.apOn && !this.onGround && this.h > 150 && Math.abs(this.c.roll || 0) < 0.04 && this.trackHold; this.thk += ((hands ? 1 : 0) - this.thk) * 0.02; this.wl.z *= 1 - 0.9 * this.thk; } if (wx.jet) this.wl.x += wx.jet * Math.exp(-(((hh - 10500) / 2800) ** 2)); }
-    this.wxNow.vis = wx.vis + (wx.visD - wx.vis) * k; this.wxNow.rain = wx.rain + (wx.rainD - wx.rain) * k;
+    const mixWx = (from, to, fallback) => {
+      const a = Number.isFinite(Number(from)) ? Number(from) : fallback;
+      const b = Number.isFinite(Number(to)) ? Number(to) : a;
+      return a + (b - a) * k;
+    };
+    this.wxNow.vis = mixWx(wx.vis, wx.visD, 10000);
+    this.wxNow.rain = mixWx(wx.rain, wx.rainD, 0);
+    this.wxNow.cloud = mixWx(wx.cloud, wx.cloudD, 0.35);
+    this.wxNow.storm = mixWx(wx.storm, wx.stormD, 0);
+    this.wxNow.fog = mixWx(wx.fog, wx.fogD, 0);
+    this.wxNow.snow = mixWx(wx.snow, wx.snowD, 0);
+    this.wxNow.temp = mixWx(wx.temp, wx.tempD, 14);
     this.fogBase = this.h < 4500 ? clamp((8000 - this.wxNow.vis) / 7000, 0, 1) * 0.85 * clamp((4500 - this.h) / 1500, 0, 1) : 0;
   }
   // эффекты ЧП: турбулентность, сдвиг ветра, снос, лопнувшая шина и т.п.
