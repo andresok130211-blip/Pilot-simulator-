@@ -839,14 +839,29 @@ func _build_airframe_details(inst: Node3D, L: float) -> void:
 		dome.material_override = _m(metal)
 		dome.position = Vector3(0, top_y + h, zz)
 		plane.add_child(dome)
-	# Два датчика воздушных параметров у носовой части.
-	var nose_z := z1 - L * 0.055
-	var nose_y := top_y - maxf(0.35, fuselage_r * 0.35)
-	for side in [-1.0, 1.0]:
-		var probe_len := 0.42 * span_k
-		_cyl(plane, 0.025 * span_k, probe_len, metal,
-			Vector3(side * maxf(0.42, fuselage_r * 0.8), nose_y, nose_z),
-			Vector3(0, 0, 90))
+	# Два датчика воздушных параметров на боках передней части фюзеляжа.
+	# Нос находится у минимального Z: привязываем их к реальному сечению GLB,
+	# а не к хвостовому конусу.
+	var nose_section_z: float = z0 + L * 0.14
+	var nose_band: float = maxf(0.22, L * 0.025)
+	var nose_x_radius: float = 0.0
+	var nose_y_min: float = 1e9
+	var nose_y_max: float = -1e9
+	var nose_hits: int = 0
+	for v in vs:
+		if absf(v.z - nose_section_z) > nose_band or absf(v.x) > L * 0.07:
+			continue
+		nose_x_radius = maxf(nose_x_radius, absf(v.x))
+		nose_y_min = minf(nose_y_min, v.y)
+		nose_y_max = maxf(nose_y_max, v.y)
+		nose_hits += 1
+	if nose_hits >= 4 and nose_x_radius > 0.25:
+		var nose_y: float = (nose_y_min + nose_y_max) * 0.5
+		var probe_len: float = 0.42 * span_k
+		for side in [-1.0, 1.0]:
+			_cyl(plane, 0.025 * span_k, probe_len, metal,
+				Vector3(float(side) * (nose_x_radius + probe_len * 0.22), nose_y, nose_section_z),
+				Vector3(0, 0, 90))
 	# Тонкие разрядники на задней кромке крыла.
 	for side in [-1.0, 1.0]:
 		for fraction in [0.48, 0.72, 0.9]:
