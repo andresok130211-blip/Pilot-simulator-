@@ -1622,7 +1622,8 @@ func _build_boarding(L: float):
 	bd["shuttle"] = shuttle
 	# Первая группа пассажиров выходит к трапу после прибытия автобуса.
 	for pi in range(mini(8, pax.size())):
-		pax[pi]["t0"] = float(pax[pi]["t0"]) + 4.0
+		# Пассажиры начинают путь только после того, как автобус подъехал к зоне высадки.
+		pax[pi]["t0"] = float(pax[pi]["t0"]) + 7.0
 	# наземный персонал: регулировщик у носа, заправщик, багаж
 	var mar := _person(Color(1.0, 0.5, 0.1), false); board.add_child(mar.root); mar.root.position = Vector3(-3.5, gs, -L * 0.5 - 7); mar.root.rotation.y = PI; bd["mar"] = mar
 	var rmp := _person(Color(1.0, 0.5, 0.1), false); board.add_child(rmp.root); rmp.root.position = Vector3(9.5, gs, -L * 0.06); rmp.root.rotation.y = PI * 0.5; bd["rmp"] = rmp
@@ -2023,14 +2024,15 @@ func board_tick(on: bool, bt: float):
 	# Автобус подъезжает к зоне высадки, ждёт пассажиров и уезжает по служебной полосе.
 	var shuttle: Node3D = bd.shuttle
 	if _board_service_enabled("boarding"):
-		var shuttle_phase := clampf(t / 18.0, 0.0, 1.0)
+		# Автобус прибывает, остаётся на остановке на время высадки и уезжает после пассажиров.
+		var shuttle_phase := clampf(t / 24.0, 0.0, 1.0)
 		var shuttle_progress := 0.0
-		if shuttle_phase < 0.38:
-			shuttle_progress = _ai_smooth01(shuttle_phase / 0.38) * 0.72
-		elif shuttle_phase < 0.62:
+		if shuttle_phase < 0.30:
+			shuttle_progress = _ai_smooth01(shuttle_phase / 0.30) * 0.72
+		elif shuttle_phase < 0.82:
 			shuttle_progress = 0.72
 		else:
-			shuttle_progress = lerpf(0.72, 1.0, _ai_smooth01((shuttle_phase - 0.62) / 0.38))
+			shuttle_progress = lerpf(0.72, 1.0, _ai_smooth01((shuttle_phase - 0.82) / 0.18))
 		_drive_ground_vehicle(shuttle, Vector3(150.0, gs, 48.0), Vector3(20.0, gs, 31.0), shuttle_progress, Vector3(-45.0, 0.0, -5.0), frame_delta)
 	else:
 		shuttle.visible = false
