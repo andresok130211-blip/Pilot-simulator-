@@ -214,7 +214,7 @@ func _gold_btn(text: String, cb: Callable, fs := 32) -> Button:
 
 func _hub():
 	var h = Sim.g("game_hub")
-	_scene(0.72, 0.0)
+	_scene(0.25, 0.0)
 	var vs := _vs()
 	# Лёгкий праздничный снег только на главном экране: не затрагивает сцену полёта.
 	var rng := RandomNumberGenerator.new()
@@ -229,37 +229,14 @@ func _hub():
 		root.add_child(flake)
 		festive_flakes.append({"node": flake, "speed": rng.randf_range(18.0, 42.0), "drift": rng.randf_range(-9.0, 9.0)})
 	var holiday := Label.new()
-	holiday.text = "✦  НОВОГОДНИЙ РЕЙС  ✦" if ui_locale != "en" else "✦  NEW YEAR FLIGHT  ✦"
+	holiday.text = "❄  С НОВЫМ ГОДОМ!  ❄" if ui_locale != "en" else "❄  HAPPY NEW YEAR!  ❄"
 	holiday.add_theme_font_size_override("font_size", 22)
 	holiday.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42, 0.98))
 	holiday.add_theme_color_override("font_outline_color", Color(0.03, 0.08, 0.17, 0.9))
 	holiday.add_theme_constant_override("outline_size", 4)
-	holiday.position = Vector2(650, 112)
+	holiday.position = Vector2(vs.x - 470, 105)
 	holiday.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(holiday)
-	# Двухцветный объёмный логотип: серебристый PILOT и ледяной синий SIMULATOR.
-	for i in range(2):
-		var t := Label.new()
-		t.text = "PILOT" if i == 0 else "SIMULATOR"
-		t.add_theme_font_override("font", UI.logo_font())
-		t.add_theme_font_size_override("font_size", 78)
-		t.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0) if i == 0 else Color(0.12, 0.68, 1.0))
-		t.add_theme_color_override("font_outline_color", Color(0.025, 0.09, 0.24, 0.98))
-		t.add_theme_constant_override("outline_size", 8)
-		t.add_theme_color_override("font_shadow_color", Color(0.0, 0.22, 0.7, 0.8))
-		t.add_theme_constant_override("shadow_offset_x", 4)
-		t.add_theme_constant_override("shadow_offset_y", 5)
-		t.position = Vector2(44, 6 + i * 78)
-		root.add_child(t)
-	var plane_mark := Label.new()
-	plane_mark.text = "✈"
-	plane_mark.add_theme_font_size_override("font_size", 56)
-	plane_mark.add_theme_color_override("font_color", Color(0.88, 0.95, 1.0))
-	plane_mark.add_theme_color_override("font_outline_color", Color(0.04, 0.16, 0.42))
-	plane_mark.add_theme_constant_override("outline_size", 5)
-	plane_mark.position = Vector2(420, 42)
-	root.add_child(plane_mark)
-	var tg := Label.new(); tg.text = "FLY  •  EXPLORE  •  ENJOY  •  WINTER"; tg.add_theme_font_size_override("font_size", 20); tg.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0, 0.9)); tg.position = Vector2(50, 184); root.add_child(tg)
 	_topbar(h)
 	var gear := Button.new(); gear.text = "⚙"; gear.add_theme_font_size_override("font_size", 36); gear.mouse_filter = Control.MOUSE_FILTER_PASS; gear.pressed.connect(func(): scr = "settings"; _render())
 	var gst := UI.glass(Color(0.04, 0.09, 0.18, 0.7), 18); for n in ["normal", "hover", "pressed"]: gear.add_theme_stylebox_override(n, gst)
@@ -272,15 +249,15 @@ func _hub():
 	w.add_theme_font_size_override("font_size", 34)
 	cv.add_child(w)
 	var sub := Label.new(); sub.text = "%s · %s (%s)  ·  рейсов %d, посадок %d  ·  ✦ зимний сезон ✦" % [h.rank.name, h.city, h.loc, int(h.flights), int(h.landings)]; sub.add_theme_font_size_override("font_size", 20); sub.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0)); cv.add_child(sub)
-	_at(card, Vector2(40, 214), Vector2(580, 104))
-	_at(_gold_btn("✈   НАЧАТЬ ПОЛЁТ   ›", func(): scr = "select"; _render(), 34), Vector2(40, 330), Vector2(580, 84))
+	_at(card, Vector2(40, 250), Vector2(580, 104))
+	_at(_gold_btn("✈   НАЧАТЬ ПОЛЁТ   ›", func(): scr = "select"; _render(), 34), Vector2(40, 366), Vector2(580, 84))
 	var sl = Sim.g("story_list")
 	var sb := _gold_btn("★  СЮЖЕТ  ·  %d из %d" % [int(sl.done), int(sl.count)], func(): story_sc = -1; scr = "story"; _render(), 30)
-	_at(sb, Vector2(640, 330), Vector2(vs.x - 680, 84))
-	var sn := _lbl("Необязательные миссии с призами: на каждую свой самолёт", 17, Color(0.8, 0.9, 1.0, 0.85)); _at(sn, Vector2(644, 424), Vector2(vs.x - 690, 46))
+	_at(sb, Vector2(640, 366), Vector2(vs.x - 680, 84))
+	var sn := _lbl("Необязательные миссии с призами: на каждую свой самолёт", 17, Color(0.8, 0.9, 1.0, 0.85)); _at(sn, Vector2(644, 460), Vector2(vs.x - 690, 46))
 	var di = Sim.g("game_daily_info")
 	var dl := _btn("Испытание дня  ·  %s" % ("лучшая посадка %.2f м/с" % float(di.best) if di.best != null else "ещё не пройдено"), func(): start_flight.emit("", "daily"), 20)
-	_at(dl, Vector2(40, 424), Vector2(580, 46))
+	_at(dl, Vector2(40, 460), Vector2(580, 46))
 	if upd_url != "":
 		var ub: Button = _btn("⬇ Вышло обновление (сборка %d). Нажмите — скачаю и предложу установить" % upd_num, func(): pass, 18)
 		ub.pressed.connect(func(): ub.text = str(upd_cb.call()))
