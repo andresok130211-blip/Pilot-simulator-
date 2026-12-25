@@ -123,7 +123,9 @@ export function sim_state() {
     tut: { cold: !!f.cold, clr: !!f.clrTo, lined: !!f.lined, gate: !!(f.gate && f.gate.done), td: !!f.td, tx: !!f.taxiOps, hold: !!f.hold, vec: !!f.vecLeg, tod: Math.round(f.todDist ? f.todDist() : 0) },
     fx: { turb: f.fx.turb || 0, flash: f.fx.flash || 0, g1: f.fx.gearOne || 0, tire: f.fx.tire || 0, slide: f.fx.slide || 0, deice: f.deiced ? 1 : 0, evac: f.evacOn ? 1 + (f.evacGo ? 2 : 0) + (f.evacMay ? 4 : 0) : 0, icp: f.fx.icp ? { a: f.fx.icp.a, lv: f.fx.icp.lv, hj: f.fx.icp.hj || 0 } : null },
     ev: ev ? { title: ev.title, steps: ev.steps.map(s => ({ t: s.t, done: !!s.done })) } : null, evBtns: f.evBtns().map(b => ({ k: b.k, t: b.t })),
-    wx: { dir: f.wx.dir, spd: f.wx.spd, vis: f.wx.vis, rain: f.wx.rain, temp: f.wx.temp, qnh: f.wx.qnh },
+    wx: { dir: f.wx.dir, spd: f.wx.spd, gust: f.wx.gust || 0, vis: f.wx.vis, rain: f.wx.rain, temp: f.wx.temp, qnh: f.wx.qnh,
+      cloud: f.wx.cloud == null ? 0.35 : f.wx.cloud, storm: !!f.wx.storm, fog: !!f.wx.fog, snow: !!f.wx.snow,
+      snowG: !!f.wx.snowG, season: f.wx.season == null ? (f.wx.winter ? 2 : 0) : f.wx.season },
     rw0: { lat: rw0[0], lon: rw0[1], len: f.fromAp.rwy, id: f.fromAp.id }, rw1: { lat: rw1[0], lon: rw1[1], len: f.toAp.rwy, id: f.toAp.id },
     tod: f.tod, cs: f.cs, plane: f.p.id, fade: f.fade, fadeText: f.fadeText,
     ground: { gx: f.fr0.gx, taxiZ: f.fr0.tz }, // схема аэродрома для отрисовки
@@ -167,7 +169,7 @@ export function sim_debug(o) {
 // ======================= карьера (то же, что в main.js, без DOM) =======================
 const RANKS = [['Курсант', 0], ['Второй пилот', 500], ['Пилот', 1500], ['Командир', 3500], ['Капитан-инструктор', 7000], ['Легенда авиации', 15000]];
 function rankOf(xp) { let i = 0; for (let k = 0; k < RANKS.length; k++) if (xp >= RANKS[k][1]) i = k; const nx = RANKS[i + 1]; return { name: RANKS[i][0], i, next: nx ? nx[0] : null, from: RANKS[i][1], to: nx ? nx[1] : RANKS[i][1], pct: nx ? (xp - RANKS[i][1]) / (nx[1] - RANKS[i][1]) : 1 }; }
-const save = { broken: {}, money: 12000, serviceStarterFund: false, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fuel: {}, nextServices: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
+const save = { broken: {}, money: 12000, serviceStarterFund: false, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, wxMode: 0, wxCloud: 0.48, wxRain: 0.25, wxWind: 0.32, wxGust: 0.2, wxVis: 0.88, wxTemp: 0.52, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fuel: {}, nextServices: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
 let contractCur = null, lastResult = null, applied = false;
 const wearOf = id => Math.round(save.wear[id] || 0);
 const fleetIds = () => [...save.owned, ...Object.keys(save.lease).filter(k => save.lease[k] > 0 && !save.owned.includes(k))];
@@ -233,7 +235,7 @@ export function game_hub() {
   return { money: save.money, moneyText: fmtRub(save.money), loc: ap.id, city: ap.city, locName: ap.name, plane: p.id, planeName: p.name, short: p.short, flights: save.flights, landings: save.landings, pax: save.pax,
     bestSink: save.bestSink, rank: rankOf(save.xp), xp: save.xp, fatigue: Math.round(save.fatigue || 0), rep: Math.round(save.rep), crews: save.crews || 0, copilot: !!save.copilot, fuelMul: save.fuelMul || 1,
     fuel: tankOf(p.id), fuelCap: p.fuelCap, fuelPercent: Math.round(tankOf(p.id) / p.fuelCap * 100),
-    opts: { assistAuto: save.assistAuto, assistCfg: save.assistCfg, taxiOps: save.taxiOps, hints: save.hints, sat: save.sat !== false, sound: save.sound !== false, mode: save.mode || 0, quality: save.quality == null ? 1 : save.quality, driftIdx: save.driftIdx == null ? 1 : save.driftIdx, trackHold: save.trackHold !== false, lefty: !!save.lefty, fakebld: save.fakebld !== false, poi: save.poi || "", emerg: save.emerg, wxLvl: save.wxLvl, tod: save.tod, season: save.season, engVol: save.engVol == null ? 0.8 : save.engVol, atcVol: save.atcVol == null ? 0.8 : save.atcVol, emgVol: save.emgVol == null ? 0.8 : save.emgVol, routePlan: save.routePlan || [], assistTaxi: save.assistTaxi !== false },
+    opts: { assistAuto: save.assistAuto, assistCfg: save.assistCfg, taxiOps: save.taxiOps, hints: save.hints, sat: save.sat !== false, sound: save.sound !== false, mode: save.mode || 0, quality: save.quality == null ? 1 : save.quality, driftIdx: save.driftIdx == null ? 1 : save.driftIdx, trackHold: save.trackHold !== false, lefty: !!save.lefty, fakebld: save.fakebld !== false, poi: save.poi || "", emerg: save.emerg, wxLvl: save.wxLvl, tod: save.tod, season: save.season, engVol: save.engVol == null ? 0.8 : save.engVol, atcVol: save.atcVol == null ? 0.8 : save.atcVol, emgVol: save.emgVol == null ? 0.8 : save.emgVol, routePlan: save.routePlan || [], assistTaxi: save.assistTaxi !== false, wxMode: save.wxMode == null ? 0 : save.wxMode, wxCloud: save.wxCloud == null ? 0.48 : save.wxCloud, wxRain: save.wxRain == null ? 0.25 : save.wxRain, wxWind: save.wxWind == null ? 0.32 : save.wxWind, wxGust: save.wxGust == null ? 0.2 : save.wxGust, wxVis: save.wxVis == null ? 0.88 : save.wxVis, wxTemp: save.wxTemp == null ? 0.52 : save.wxTemp },
     stat: save.stat, journal: (save.journal || []).slice(0, 40), top: (save.top || []).slice(0, 10), fleet: fleetIds().map(id => ({ id, short: PL_BY[id].short, name: PL_BY[id].name })) };
 }
 export function game_leg_ok(a, b) { const p = PL_BY[save.plane], A = AP_BY[a], B = AP_BY[b]; if (!A || !B || a === b) return false; const km = distKm(A, B); return km >= 250 && km <= maxRangeKm(p) && A.rwy >= p.minRwy && B.rwy >= p.minRwy; }
@@ -272,6 +274,41 @@ const LESSONS = [
 ];
 let lessonCur = null, dailyKey = null, pend = null, tut = false, storyCur = null, storyPrev = null;
 const DEFECTS = [{ t: 'нестабильна работа автопилота', ev: 'apFail' }, { t: 'замечание по генератору №2', ev: 'gen' }, { t: 'след утечки гидравлики', ev: 'hyd' }, { t: 'сомнительные датчики воздушных данных', ev: 'adc' }, { t: 'сбои индикации', ev: 'indic' }];
+
+// Применяет выбранную погодную схему к обычному рейсу, не меняя физику самолёта.
+function applyWeatherSettings(wx, brg) {
+  const mode = Math.max(0, Math.min(7, Number(save.wxMode) || 0));
+  if (mode === 0) return wx;
+  wx.dir = Number.isFinite(Number(wx.dir)) ? Number(wx.dir) : (brg || 0);
+  wx.storm = false; wx.fog = false; wx.snow = false; wx.snowG = false; wx.winter = false;
+  if (mode === 1) {
+    Object.assign(wx, { cloud: 0.04, rain: 0, rainD: 0, vis: 10000, visD: 10000, spd: 2.0, gust: 0.5 });
+  } else if (mode === 2) {
+    Object.assign(wx, { cloud: 0.76, rain: 0, rainD: 0, vis: 9500, visD: 9500, spd: 4.5, gust: 2.0 });
+  } else if (mode === 3) {
+    Object.assign(wx, { cloud: 0.93, rain: 0.62, rainD: 0.62, vis: 4600, visD: 4600, spd: 8.0, gust: 3.0 });
+  } else if (mode === 4) {
+    Object.assign(wx, { cloud: 1.0, rain: 0.96, rainD: 0.96, vis: 1350, visD: 1350, spd: 12.0, gust: 8.0, storm: true });
+  } else if (mode === 5) {
+    Object.assign(wx, { cloud: 0.96, rain: 0.88, rainD: 0.88, vis: 2600, visD: 2600, spd: 8.0, gust: 4.0, snow: true, snowG: true, winter: true, temp: Math.min(Number(wx.temp) || 0, -5) });
+  } else if (mode === 6) {
+    Object.assign(wx, { cloud: 0.82, rain: 0, rainD: 0, vis: 420, visD: 420, spd: 2.5, gust: 1.0, fog: true });
+  } else {
+    const val = (key, fallback) => Math.max(0, Math.min(1, Number.isFinite(Number(save[key])) ? Number(save[key]) : fallback));
+    wx.cloud = 0.05 + val('wxCloud', 0.48) * 0.95;
+    wx.rain = val('wxRain', 0.25); wx.rainD = wx.rain;
+    wx.spd = val('wxWind', 0.32) * 25.0; wx.gust = val('wxGust', 0.2) * 15.0;
+    wx.vis = 300 + val('wxVis', 0.88) * 9700; wx.visD = wx.vis;
+    wx.temp = -20 + val('wxTemp', 0.52) * 55.0;
+    wx.fog = wx.vis < 950; wx.snow = wx.temp <= 0 && wx.rain > 0.08;
+    wx.snowG = wx.snow; wx.winter = wx.snow;
+    wx.storm = wx.rain > 0.84 && wx.cloud > 0.82;
+  }
+  wx.level = Math.max(1, Number(wx.level) || 1);
+  wx.season = wx.winter ? 2 : (wx.season == null ? 0 : wx.season);
+  return wx;
+}
+
 // предполётная подготовка: опции топлива/центровки/FLEX, V-скорости, замечания по технике
 export function game_preflight(to) {
   const from = AP_BY[save.loc], p = PL_BY[save.plane], destination = AP_BY[to];
@@ -279,7 +316,7 @@ export function game_preflight(to) {
   // Помимо контрактов из списка разрешаем подготовку для любого выбранного
   // на карте аэропорта, если текущий самолёт может выполнить этот участок.
   const c = game_contracts_raw().find(x => x.to === to) || makeContract(p, from, destination, Math.random);
-  const brg = bearing(from, AP_BY[to]), wx = makeWeather(Math.random, save.wxLvl, brg, save.season);
+  const brg = bearing(from, AP_BY[to]), wx = applyWeatherSettings(makeWeather(Math.random, save.wxLvl, brg, save.season), brg);
   const w = wearOf(p.id), n = w >= 85 ? 2 : (w >= 60 && Math.random() < 0.6) || (w >= 40 && Math.random() < 0.25) ? 1 : 0, defects = [];
   while (defects.length < n) { const d = DEFECTS[Math.floor(Math.random() * DEFECTS.length)]; if (!defects.includes(d)) defects.push(d); }
   pend = { to, wx, defects, c };
