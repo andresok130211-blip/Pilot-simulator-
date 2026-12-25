@@ -1669,6 +1669,21 @@ func _build_boarding(L: float):
 	var cable_connector := _box(gpu_cable, Vector3(0.28, 0.22, 0.42), Color(0.92, 0.68, 0.12), Vector3(-3.2, gs + 0.28, -L * 0.18))
 	cable_connector.rotation.y = PI * 0.5
 	gpu_cable.visible = false
+	# Небольшая уборочная бригада обслуживает салон у задней двери.
+	var cleaners: Array = []
+	for ci in range(2):
+		var cleaner := _person(Color(0.12, 0.32, 0.72), false)
+		board.add_child(cleaner.root)
+		cleaner.root.position = Vector3(-13.0 - float(ci) * 1.1, gs, L * 0.22 + float(ci) * 2.0)
+		cleaner.root.rotation.y = PI * 0.5
+		cleaner["service_offset"] = float(ci)
+		cleaners.append(cleaner)
+	bd["cleaners"] = cleaners
+	var cleaning_cart := Node3D.new(); cleaning_cart.name = "CabinCleaningCart"; board.add_child(cleaning_cart)
+	_box(cleaning_cart, Vector3(0.85, 0.72, 0.62), Color(0.9, 0.92, 0.94), Vector3.ZERO)
+	_box(cleaning_cart, Vector3(0.9, 0.12, 0.68), Color(0.12, 0.38, 0.72), Vector3(0, 0.42, 0))
+	_wheels(cleaning_cart, [-0.38, 0.38], [-0.22, 0.22], 0.13, 0.0)
+	bd["clean_cart"] = cleaning_cart
 	var plat := _box(cat, Vector3(2.4, 0.2, 2.2), Color(0.7, 0.72, 0.78), Vector3(-5.0, 1.4, L * 0.30)); bd["plat"] = plat
 	# Автотрап подъезжает к передней двери с борта; поворот разворачивает лестницу к фюзеляжу.
 	var stairs := Node3D.new()
@@ -2083,6 +2098,18 @@ func board_tick(on: bool, bt: float):
 	# регулировщик с жезлами и рабочий у погрузчика
 	var m: Dictionary = bd.mar; m.al.rotation.z = -2.4 + sin(t * 5.0) * 0.5; m.ar.rotation.z = 2.4 - sin(t * 5.0) * 0.5
 	var rp: Dictionary = bd.rmp; rp.ar.rotation.x = -1.2 + sin(t * 4.0) * 0.4
+	# Уборщики перемещаются вдоль борта, тележка следует за бригадой.
+	var cleaners: Array = bd.cleaners
+	for ci in range(cleaners.size()):
+		var cleaner: Dictionary = cleaners[ci]
+		var phase := fposmod(t * 0.10 + float(cleaner.service_offset) * 0.5, 1.0)
+		cleaner.root.visible = t < 18.0
+		cleaner.root.position = Vector3(-13.0 + _ai_smooth01(phase) * 4.2, gs, L * (0.22 + float(cleaner.service_offset) * 0.035))
+		cleaner.root.rotation.y = phase < 0.5 and phase > 0.05 ? -PI * 0.5 : PI * 0.5
+		_walk(cleaner, t, float(cleaner.service_offset) * 2.0, 0.35)
+	var cleaning_cart: Node3D = bd.clean_cart
+	cleaning_cart.visible = t < 18.0
+	cleaning_cart.position = Vector3(-13.8 + _ai_smooth01(fposmod(t * 0.10, 1.0)) * 4.2, gs + 0.55, L * 0.29)
 	# Багажный тягач привозит тележки от служебной полосы к погрузчику и возвращается.
 	var baggage_tug: Node3D = bd.baggage_tug
 	if _board_service_enabled("baggage"):
