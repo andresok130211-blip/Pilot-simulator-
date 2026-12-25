@@ -9,7 +9,7 @@ func _run_smoke_test() -> void:
 		_fail("HUD script could not be loaded.")
 		return
 
-	var hud := hud_script.new()
+	var hud = hud_script.new()
 	root.add_child(hud)
 	await process_frame
 
@@ -31,10 +31,10 @@ func _run_smoke_test() -> void:
 		_fail("The passenger cabin button is hidden in the pilot cockpit.")
 		return
 
-	var cabin_signal_fired := false
-	hud.cabin_pressed.connect(func(): cabin_signal_fired = true)
+	var cabin_signal_state := [false]
+	hud.cabin_pressed.connect(func(): cabin_signal_state[0] = true)
 	cabin_button.pressed.emit()
-	if not cabin_signal_fired:
+	if not cabin_signal_state[0]:
 		_fail("Pressing the cabin button does not emit cabin_pressed.")
 		return
 
