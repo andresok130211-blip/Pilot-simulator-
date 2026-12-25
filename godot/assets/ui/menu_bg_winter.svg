@@ -4,7 +4,7 @@
  <linearGradient id="snow" x2="0" y2="1"><stop stop-color="#eef7fb"/><stop offset="1" stop-color="#9fb9ca"/></linearGradient>
  <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#173b5b"/><stop offset="1" stop-color="#071b32"/></linearGradient>
  <linearGradient id="plane" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#b9c9d6"/></linearGradient>
- <linearGradient id="leftShade" x2="1" y2="0"><stop stop-color="#061326" stop-opacity=".82"/><stop offset=".48" stop-color="#061326" stop-opacity=".36"/><stop offset="1" stop-color="#061326" stop-opacity="0"/></linearGradient>
+ <linearGradient id="leftShade" x2="1" y2="0"><stop stop-color="#061326" stop-opacity=".48"/><stop offset=".48" stop-color="#061326" stop-opacity=".18"/><stop offset="1" stop-color="#061326" stop-opacity="0"/></linearGradient>
  <radialGradient id="glow"><stop stop-color="#f8dca0" stop-opacity=".55"/><stop offset="1" stop-color="#f8dca0" stop-opacity="0"/></radialGradient>
 </defs>
 <rect width="1920" height="1080" fill="url(#sky)"/>
@@ -41,6 +41,16 @@
  <g fill="#40566a"><circle cx="220" cy="155" r="10"/><circle cx="535" cy="150" r="10"/><circle cx="220" cy="86" r="10"/><circle cx="535" cy="96" r="10"/></g>
  <path d="M210 155v22 M525 150v22" stroke="#53697b" stroke-width="6"/>
  <path d="M202 177h25 M517 172h25" stroke="#273d50" stroke-width="8" stroke-linecap="round"/>
+</g>
+<!-- Pilot Simulator winter logo -->
+<g transform="translate(88 72)">
+<text x="8" y="112" font-family="Arial,sans-serif" font-size="112" font-style="italic" font-weight="900" letter-spacing="-5" fill="#061a3c" stroke="#061a3c" stroke-width="22" paint-order="stroke">PILOT</text>
+<text x="0" y="102" font-family="Arial,sans-serif" font-size="112" font-style="italic" font-weight="900" letter-spacing="-5" fill="#f4f8ff" stroke="#7894b8" stroke-width="3" paint-order="stroke">PILOT</text>
+<text x="0" y="208" font-family="Arial,sans-serif" font-size="104" font-style="italic" font-weight="900" letter-spacing="-5" fill="#168ce0" stroke="#07346d" stroke-width="12" paint-order="stroke">SIMULATOR</text>
+<path d="M360 5 Q415 -22 476 8 L525 40 Q477 28 444 48 L398 37Z" fill="#eaf4ff" stroke="#9db6d1" stroke-width="5"/>
+<path d="M365 2 Q411 -38 475 0 L457 30 Q408 8 378 38Z" fill="#c51e36" stroke="#f3f6ff" stroke-width="5"/>
+<path d="M365 0 Q349 -20 333 -4 Q321 14 350 24 Q366 25 365 0Z" fill="#f7fbff" stroke="#dce8f4" stroke-width="5"/>
+<path d="M470 2 L492 -20 L510 3 L534 10 L514 26 L487 23Z" fill="#ffffff" stroke="#b8cce0" stroke-width="4"/>
 </g>
 <!-- festive tree -->
 <g transform="translate(1580 460)">
