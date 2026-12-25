@@ -169,11 +169,11 @@ func boarding(left: float):
 		info.visible = false
 	if (cockpit or viewer) and not on:
 		rows.visible = false
-	# Кнопка перехода в пассажирский салон должна оставаться доступной из кабины пилота.
-	# В режиме осмотра и во время посадки пассажиров она скрыта.
+	# Кнопка салона доступна из кабины и во время посадки пассажиров.
+	# Скрываем её только при внешнем осмотре или на паузе.
 	var cabin_button := get_node_or_null("cabin") as Control
 	if cabin_button != null:
-		cabin_button.visible = cockpit and not viewer and not on
+		cabin_button.visible = cockpit and not viewer and not paused
 	if viewer:
 		for n in [info, hint, log_l, get_node("link"), pads]: n.visible = false
 		instr.visible = cockpit
