@@ -2679,6 +2679,7 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 	_tower(n, str(pr.get("tw", "std")), Vector3(tx0 + tlen + 60.0, 0.0, 320 + dz))
 	_concretize(n, c1)
 	_airport_surround(n, len, tx0, tlen, dz)
+	_apron_micro_detail(n, len, tx0, tlen, dz)
 	_cyl(n, 0.12, 9.0, Color(0.85, 0.85, 0.88), Vector3(len * 0.12, 4.5, -70))   # ветроуказатель
 	var ws := CylinderMesh.new(); ws.top_radius = 0.2; ws.bottom_radius = 0.6; ws.height = 3.5
 	var wi := MeshInstance3D.new(); wi.mesh = ws; wi.material_override = _m(Color(1.0, 0.45, 0.1)); wi.position = Vector3(len * 0.12 + 1.8, 8.6, -70); wi.rotation_degrees = Vector3(0, 0, 90); n.add_child(wi)
@@ -2689,6 +2690,120 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		_cyl(n, 0.4, h * 0.4, Color(0.3, 0.2, 0.12), Vector3(tx, h * 0.2, tz))
 		var cone := CylinderMesh.new(); cone.top_radius = 0.1; cone.bottom_radius = 3.0 + rnd.randf() * 2.0; cone.height = h
 		var ci := MeshInstance3D.new(); ci.mesh = cone; ci.material_override = _m(Color(0.1, 0.3 + rnd.randf() * 0.1, 0.14)); ci.position = Vector3(tx, h * 0.55, tz); n.add_child(ci)
+
+# Небольшие объекты аэропорта собраны в MultiMesh: меньше draw calls на Android.
+# Это только декорации перрона/терминала — маршруты и физика самолётов не меняются.
+func _apron_micro_detail(parent: Node3D, len: float, tx0: float, tlen: float, dz: float) -> void:
+	if tlen < 40.0: return
+	var cones := MultiMesh.new()
+	cones.transform_format = MultiMesh.TRANSFORM_3D
+	cones.use_colors = true
+	var cone_mesh := CylinderMesh.new()
+	cone_mesh.top_radius = 0.045
+	cone_mesh.bottom_radius = 0.24
+	cone_mesh.height = 0.62
+	cone_mesh.radial_segments = 8
+	cone_mesh.rings = 1
+	cones.mesh = cone_mesh
+	var chocks := MultiMesh.new()
+	chocks.transform_format = MultiMesh.TRANSFORM_3D
+	chocks.use_colors = true
+	var chock_mesh := BoxMesh.new()
+	chock_mesh.size = Vector3(0.52, 0.16, 0.22)
+	chocks.mesh = chock_mesh
+	var cases := MultiMesh.new()
+	cases.transform_format = MultiMesh.TRANSFORM_3D
+	cases.use_colors = true
+	var case_mesh := BoxMesh.new()
+	case_mesh.size = Vector3(0.52, 0.68, 0.30)
+	cases.mesh = case_mesh
+	var cone_transforms: Array[Transform3D] = []
+	var cone_colors: Array[Color] = []
+	var chock_transforms: Array[Transform3D] = []
+	var case_transforms: Array[Transform3D] = []
+	var case_colors: Array[Color] = []
+	var gate_count := int(clampf(tlen / 62.0, 2.0, 8.0))
+	for i in range(gate_count):
+		var gx := tx0 + 40.0 + float(i) * 62.0
+		if absf(gx - len * 0.45) < 50.0: continue
+		# Пара конусов и колодки у внешней стороны стоянки.
+		for side in [-1.0, 1.0]:
+			var cp := Vector3(gx + side * 13.0, 0.34, 232.0 + dz + 31.0)
+			cone_transforms.append(Transform3D(Basis(Vector3.UP, side * 0.12), cp))
+			cone_colors.append(Color(1.0, 0.34, 0.045))
+		var wp := Vector3(gx - 3.2, 0.11, 232.0 + dz - 13.0)
+		chock_transforms.append(Transform3D(Basis(Vector3.UP, 0.0), wp))
+		# Декоративные чемоданы возле зоны посадки, не на траектории техники.
+		var luggage_colors := [Color(0.12, 0.28, 0.62), Color(0.68, 0.16, 0.12), Color(0.18, 0.42, 0.30)]
+		for j in range(2):
+			var lp := Vector3(gx + 7.0 + float(j) * 0.72, 0.36, 232.0 + dz + 61.0 + float(i % 2) * 1.1)
+			case_transforms.append(Transform3D(Basis(Vector3.UP, float(j) * 0.18), lp))
+			case_colors.append(luggage_colors[(i + j) % luggage_colors.size()])
+	cones.instance_count = cone_transforms.size()
+	for i in range(cone_transforms.size()):
+		cones.set_instance_transform(i, cone_transforms[i])
+		cones.set_instance_color(i, cone_colors[i])
+	chocks.instance_count = chock_transforms.size()
+	for i in range(chock_transforms.size()): chocks.set_instance_transform(i, chock_transforms[i])
+	cases.instance_count = case_transforms.size()
+	for i in range(case_transforms.size()):
+		cases.set_instance_transform(i, case_transforms[i])
+		cases.set_instance_color(i, case_colors[i])
+	var cone_mat := StandardMaterial3D.new()
+	cone_mat.vertex_color_use_as_albedo = true
+	cone_mat.roughness = 0.82
+	var chock_mat := StandardMaterial3D.new()
+	chock_mat.albedo_color = Color(0.95, 0.72, 0.12)
+	chock_mat.roughness = 0.9
+	var case_mat := StandardMaterial3D.new()
+	case_mat.vertex_color_use_as_albedo = true
+	case_mat.roughness = 0.78
+	for data in [[cones, cone_mat], [chocks, chock_mat], [cases, case_mat]]:
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = data[0]
+		instance.material_override = data[1]
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		instance.add_to_group("det")
+		parent.add_child(instance)
+	# Низкие скамьи и стойки очереди у фасада терминала.
+	var benches := MultiMesh.new()
+	benches.transform_format = MultiMesh.TRANSFORM_3D
+	benches.mesh = BoxMesh.new()
+	(benches.mesh as BoxMesh).size = Vector3(3.2, 0.18, 0.72)
+	var queue_posts := MultiMesh.new()
+	queue_posts.transform_format = MultiMesh.TRANSFORM_3D
+	queue_posts.mesh = CylinderMesh.new()
+	(queue_posts.mesh as CylinderMesh).top_radius = 0.07
+	(queue_posts.mesh as CylinderMesh).bottom_radius = 0.09
+	(queue_posts.mesh as CylinderMesh).height = 0.95
+	(queue_posts.mesh as CylinderMesh).radial_segments = 7
+	var bench_xforms: Array[Transform3D] = []
+	var post_xforms: Array[Transform3D] = []
+	var frontage_z := 350.0 + dz
+	for i in range(4):
+		var bx := tx0 + 24.0 + float(i) * maxf(18.0, tlen / 5.0)
+		bench_xforms.append(Transform3D(Basis(), Vector3(bx, 0.52, frontage_z)))
+		for j in range(3):
+			post_xforms.append(Transform3D(Basis(), Vector3(bx + float(j) * 1.4 - 1.4, 0.48, frontage_z + 2.0)))
+	benches.instance_count = bench_xforms.size()
+	for i in range(bench_xforms.size()): benches.set_instance_transform(i, bench_xforms[i])
+	queue_posts.instance_count = post_xforms.size()
+	for i in range(post_xforms.size()): queue_posts.set_instance_transform(i, post_xforms[i])
+	var bench_instance := MultiMeshInstance3D.new()
+	bench_instance.multimesh = benches
+	var bench_mat := StandardMaterial3D.new()
+	bench_mat.albedo_color = Color(0.20, 0.24, 0.29)
+	bench_mat.roughness = 0.82
+	bench_instance.material_override = bench_mat
+	bench_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(bench_instance)
+	var posts_instance := MultiMeshInstance3D.new()
+	posts_instance.multimesh = queue_posts
+	var post_mat := StandardMaterial3D.new()
+	post_mat.albedo_color = Color(0.72, 0.75, 0.78)
+	posts_instance.material_override = post_mat
+	posts_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(posts_instance)
 
 # настоящие деревья (модель small_pine) вокруг привокзальной площади: MultiMesh, видны только вблизи
 func _pines(n: Node3D, pts: Array) -> void:
