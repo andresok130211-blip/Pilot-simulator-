@@ -1,4 +1,5 @@
 name: Build APK
+# Manual rebuild trigger for the current main source snapshot.
 
 on:
   workflow_dispatch:
