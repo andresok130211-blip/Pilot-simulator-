@@ -46,6 +46,10 @@ func _run_smoke_test() -> void:
 
 	var main_source := FileAccess.get_file_as_string("res://main.gd")
 	var cabin_source := FileAccess.get_file_as_string("res://cabin.gd")
+	var hud_source := FileAccess.get_file_as_string("res://hud.gd")
+	if not hud_source.contains("cabin_button.visible = cockpit and not viewer and not paused"):
+		_fail("The cabin button must not be hidden during passenger boarding.")
+		return
 	if not main_source.contains("hud.cabin_pressed.connect(_cabin)"):
 		_fail("The main scene is not connected to the passenger cabin button signal.")
 		return
