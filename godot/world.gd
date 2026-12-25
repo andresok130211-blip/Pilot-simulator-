@@ -51,6 +51,8 @@ func _pool_mat(cone := false) -> StandardMaterial3D:
 	return m
 
 var light_k := 0.3
+var _tower_beacon_clock := 0.0
+var _tower_beacon_on := true
 var cities := []        # [lon, lat, pop]
 var _proximity_clock := 0.0
 var _proximity_refresh := true
@@ -121,6 +123,7 @@ func set_tod(tod: int):
 	for pl in pools: if is_instance_valid(pl): (pl as Node3D).visible = light_k > 0.5
 	for rl in get_tree().get_nodes_in_group("airport_runway_lights"): (rl as Node3D).visible = light_k > 0.5
 	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as OmniLight3D).visible = light_k > 0.5 and quality >= 2
+	for beacon in get_tree().get_nodes_in_group("airport_tower_beacons"): (beacon as Node3D).visible = light_k > 0.5 and _tower_beacon_on
 
 func _build_env(tod: int):
 	var we := WorldEnvironment.new(); env = Environment.new()
@@ -2838,7 +2841,31 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		var fire_x := (lane_x0 + lane_x1) * 0.5
 		_ground_model(n, "airport-crash-tender-2422ba", Vector3(fire_x, 0.0, lane_z + 29.0), PI * 0.5, 8.5)
 	var c1 := n.get_child_count()
-	_tower(n, str(pr.get("tw", "std")), Vector3(tx0 + tlen + 60.0, 0.0, 320 + dz))
+	var tower_style := str(pr.get("tw", "std"))
+	var tower_pos := Vector3(tx0 + tlen + 60.0, 0.0, 320 + dz)
+	_tower(n, tower_style, tower_pos)
+	# Красный авиационный огонь на верхушке диспетчерской башни.
+	var beacon_mesh := SphereMesh.new()
+	beacon_mesh.radius = 0.72
+	beacon_mesh.height = 1.44
+	beacon_mesh.radial_segments = 8
+	beacon_mesh.rings = 4
+	var beacon_mat := StandardMaterial3D.new()
+	beacon_mat.albedo_color = Color(0.9, 0.06, 0.035)
+	beacon_mat.emission_enabled = true
+	beacon_mat.emission = Color(1.0, 0.035, 0.015)
+	beacon_mat.emission_energy_multiplier = 2.2
+	beacon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beacon_mesh.material = beacon_mat
+	var tower_beacon := MeshInstance3D.new()
+	tower_beacon.name = "TowerObstructionBeacon"
+	tower_beacon.mesh = beacon_mesh
+	var tower_top := 115.0 if tower_style == "needle" else (78.0 if tower_style == "tulip" else (73.0 if tower_style == "square" else 74.0))
+	tower_beacon.position = tower_pos + Vector3(0.0, tower_top, 0.0)
+	tower_beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tower_beacon.add_to_group("airport_tower_beacons")
+	tower_beacon.visible = light_k > 0.5 and _tower_beacon_on
+	n.add_child(tower_beacon)
 	_concretize(n, c1)
 	_airport_surround(n, len, tx0, tlen, dz)
 	_apron_micro_detail(n, len, tx0, tlen, dz)
@@ -3185,6 +3212,13 @@ func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> v
 	terminal_board_labels.append(board_label)
 
 func _process(delta: float) -> void:
+	# Проблесковый огонь башни обновляется редко, а не каждый кадр.
+	_tower_beacon_clock += maxf(delta, 0.0)
+	if _tower_beacon_clock >= 0.28:
+		_tower_beacon_clock = 0.0
+		_tower_beacon_on = not _tower_beacon_on
+		for beacon in get_tree().get_nodes_in_group("airport_tower_beacons"):
+			(beacon as Node3D).visible = light_k > 0.5 and _tower_beacon_on
 	# Пассажиры неспешно перемещаются по терминалу. Обновление ограничено ~8 Гц.
 	terminal_people_clock += maxf(delta, 0.0)
 	if terminal_people_clock >= 0.12:
