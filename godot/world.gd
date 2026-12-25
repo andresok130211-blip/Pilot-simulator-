@@ -1661,6 +1661,14 @@ func _build_boarding(L: float):
 		_box(gpu, Vector3(1.7, 1.1, 2.5), Color(0.24, 0.27, 0.3), Vector3(0, 0.95, 0))
 		_wheels(gpu, [-0.72, 0.72], [-0.72, 0.72], 0.24, 0.0)
 	gpu.visible = false
+	# Кабель наземного питания: появляется только после остановки GPU у борта.
+	var gpu_cable := Node3D.new(); gpu_cable.name = "GroundPowerCable"; board.add_child(gpu_cable); bd["gpu_cable"] = gpu_cable
+	var cable_span := maxf(4.0, 8.8)
+	var cable := _box(gpu_cable, Vector3(0.11, 0.10, cable_span), Color(0.045, 0.05, 0.055), Vector3(-7.6, gs + 0.22, -L * 0.18))
+	cable.rotation.y = PI * 0.5
+	var cable_connector := _box(gpu_cable, Vector3(0.28, 0.22, 0.42), Color(0.92, 0.68, 0.12), Vector3(-3.2, gs + 0.28, -L * 0.18))
+	cable_connector.rotation.y = PI * 0.5
+	gpu_cable.visible = false
 	var plat := _box(cat, Vector3(2.4, 0.2, 2.2), Color(0.7, 0.72, 0.78), Vector3(-5.0, 1.4, L * 0.30)); bd["plat"] = plat
 	# Автотрап подъезжает к передней двери с борта; поворот разворачивает лестницу к фюзеляжу.
 	var stairs := Node3D.new()
@@ -2025,7 +2033,11 @@ func board_tick(on: bool, bt: float):
 		gpu.visible = t < 9.5
 		var gpu_route_progress := minf(gpu_progress, gpu_departure)
 		_drive_ground_vehicle(gpu, Vector3(150.0, gs, 12.0), Vector3(-12.0, gs, -board_L * 0.18), gpu_route_progress, Vector3(-45.0, 0.0, -4.0), frame_delta)
-	else: gpu.visible = false
+		var gpu_cable: Node3D = bd.gpu_cable
+		gpu_cable.visible = t >= 8.0 and t < 14.0 and gpu.visible
+	else:
+		gpu.visible = false
+		(bd.gpu_cable as Node3D).visible = false
 	# Автобус подъезжает к зоне высадки, ждёт пассажиров и уезжает по служебной полосе.
 	var shuttle: Node3D = bd.shuttle
 	if _board_service_enabled("boarding"):
