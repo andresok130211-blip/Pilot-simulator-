@@ -2773,7 +2773,6 @@ func board_tick(on: bool, bt: float):
 	if not on:
 		for key in ["gpu", "fuel", "cat", "stairs"]:
 			if bd.has(key): (bd[key] as Node3D).visible = false
-		if deice_rig != null and is_instance_valid(deice_rig): deice_rig.visible = false
 		return
 	var t := bt
 	var frame_delta := maxf(get_process_delta_time(), 1.0 / 240.0)
@@ -2821,7 +2820,6 @@ func board_tick(on: bool, bt: float):
 		_drive_ground_vehicle(shuttle, Vector3(150.0, gs, 48.0), Vector3(20.0, gs, 31.0), shuttle_progress, Vector3(-45.0, 0.0, -5.0), frame_delta)
 	else:
 		shuttle.visible = false
-	_deice_tick(t, gs)
 	var door_x := -2.55; var base_x := -8.5
 	# Телетрап показывается только если заказан. Автотрап — отдельная служба.
 	var br: Node3D = bd.bridge
@@ -5326,6 +5324,10 @@ func update_state(s: Dictionary, delta: float):
 			deice_service_active = false
 			deice_service_complete = true
 			deice_on = false
+	if deice_service_active or deice_on:
+		_deice_tick(deice_service_elapsed, gnd)
+	elif deice_rig != null and is_instance_valid(deice_rig):
+		deice_rig.visible = false
 	_evac_check(s)
 	_gear_failure_check(s)
 	_fighters_tick(s, delta)
