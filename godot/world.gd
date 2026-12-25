@@ -185,6 +185,19 @@ func _ai_smooth01(value: float) -> float:
 	var t := clampf(value, 0.0, 1.0)
 	return t * t * (3.0 - 2.0 * t)
 
+# Визуальная ориентация модели бота: после MODEL_YAW=90 её нос направлен вдоль -Z.
+# Эти функции меняют только позу 3D-модели и не вмешиваются в полётную физику.
+func _ai_visual_yaw(movement: Vector3, pushing_back: bool, fallback_yaw: float) -> float:
+	var forward := -movement if pushing_back else movement
+	if Vector2(forward.x, forward.z).length_squared() > 0.001:
+		return atan2(forward.x, forward.z) + PI
+	return fallback_yaw
+
+func _ai_visual_pitch(movement: Vector3) -> float:
+	var horizontal := Vector2(movement.x, movement.z).length()
+	# Для модели с носом вдоль -Z положительный rotation.x поднимает нос.
+	return clampf(atan2(movement.y, maxf(horizontal, 0.1)), -0.16, 0.12)
+
 func _traffic_build() -> void:
 	if not traffic.is_empty() or airports.is_empty(): return
 	# Разнообразный трафик: узкофюзеляжные, региональные и широкофюзеляжные борта.
@@ -411,24 +424,15 @@ func _airport_ops_tick(t: float) -> void:
 				var side := 1.0 if float(op.get("offset", 0.0)) < float(other_op.get("offset", 0.0)) else -1.0
 				p.z += side * minf(62.0 - gap_len + 10.0, 42.0)
 
-		# Модель в airport_ops имеет локальный нос вдоль +Z. Пушбэк — единственный
-		# этап, когда самолёт движется хвостом вперёд и нос остаётся направлен назад.
+		# Пушбэк — единственный этап, когда самолёт движется хвостом вперёд.
 		var previous_path: Vector3 = n.get_meta("ai_previous_path_position", p)
 		var movement := p - previous_path
 		if movement.length_squared() < 0.01: movement = motion_hint
-		var forward := movement
-		if pushing_back: forward = -forward
-		var horizontal := Vector2(movement.x, movement.z).length()
-		var target_yaw := n.rotation.y
-		if Vector2(forward.x, forward.z).length_squared() > 0.001:
-			# У GLB нос после MODEL_YAW=90 направлен вдоль -Z относительно корня.
-			# Компенсируем базовый разворот, иначе борт визуально летит боком/назад.
-			target_yaw = atan2(forward.x, forward.z) + PI
-		elif bot_state == "parked":
-			target_yaw = 0.0
+		var target_yaw := _ai_visual_yaw(movement, pushing_back, n.rotation.y)
+		if bot_state == "parked": target_yaw = 0.0
 		var target_pitch := 0.0
 		if bot_state == "takeoff" or bot_state == "departure_circuit" or bot_state == "final_approach":
-			target_pitch = clampf(-atan2(movement.y, maxf(horizontal, 0.1)), -0.16, 0.12)
+			target_pitch = _ai_visual_pitch(movement)
 		var previous_yaw := float(n.get_meta("ai_last_target_yaw", target_yaw))
 		var turn_delta := wrapf(target_yaw - previous_yaw, -PI, PI)
 		var target_roll := clampf(-turn_delta * 2.0, -0.20, 0.20) if bot_state == "departure_circuit" or bot_state == "final_approach" else 0.0
