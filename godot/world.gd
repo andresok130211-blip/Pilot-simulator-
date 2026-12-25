@@ -887,6 +887,7 @@ var _engine_ring_mesh: ArrayMesh
 var _engine_rim_mat: StandardMaterial3D
 var _engine_dark_mat: StandardMaterial3D
 var _engine_blade_mat: StandardMaterial3D
+var engine_fans: Array[Dictionary] = []
 
 func _make_engine_ring_mesh() -> ArrayMesh:
 	if _engine_ring_mesh != null:
@@ -913,6 +914,7 @@ func _make_engine_ring_mesh() -> ArrayMesh:
 	return _engine_ring_mesh
 
 func _build_engine_intakes(inst: Node3D, L: float) -> void:
+	engine_fans.clear()
 	var model: String = str(MODELS.get(plane_id, ""))
 	if model == "A3ST":
 		return
@@ -1009,6 +1011,10 @@ func _build_engine_intakes(inst: Node3D, L: float) -> void:
 		ring.position = Vector3(x_center, y_center, face_z + 0.012)
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		plane.add_child(ring)
+		var fan_root := Node3D.new()
+		fan_root.name = "EngineFanRotor_%d" % engine_fans.size()
+		fan_root.position = Vector3(x_center, y_center, face_z + 0.004)
+		plane.add_child(fan_root)
 		for blade_i in range(10):
 			var angle: float = TAU * float(blade_i) / 10.0
 			var blade := MeshInstance3D.new()
@@ -1017,13 +1023,13 @@ func _build_engine_intakes(inst: Node3D, L: float) -> void:
 			blade.mesh = blade_mesh
 			blade.material_override = _engine_blade_mat
 			blade.position = Vector3(
-				x_center + cos(angle) * radius * 0.43,
-				y_center + sin(angle) * radius * 0.43,
-				face_z + 0.004
+				cos(angle) * radius * 0.43,
+				sin(angle) * radius * 0.43,
+				0.0
 			)
 			blade.rotation.z = angle + deg_to_rad(18.0)
 			blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			plane.add_child(blade)
+			fan_root.add_child(blade)
 		var spinner := MeshInstance3D.new()
 		var spinner_mesh := SphereMesh.new()
 		spinner_mesh.radius = radius * 0.24
@@ -1031,9 +1037,30 @@ func _build_engine_intakes(inst: Node3D, L: float) -> void:
 		spinner.mesh = spinner_mesh
 		spinner.material_override = _engine_rim_mat
 		spinner.scale = Vector3(1.0, 1.0, 0.65)
-		spinner.position = Vector3(x_center, y_center, face_z + 0.045)
+		spinner.position = Vector3(0.0, 0.0, 0.041)
 		spinner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		plane.add_child(spinner)
+		fan_root.add_child(spinner)
+		engine_fans.append({"node": fan_root, "speed": 0.0})
+
+func _engine_fans_tick(s: Dictionary, thr: Array, delta: float) -> void:
+	if engine_fans.is_empty():
+		return
+	var dt: float = maxf(delta, 0.0)
+	var engines_running: bool = _eng_on(s)
+	var response: float = 1.0 - exp(-3.2 * dt)
+	for i in range(engine_fans.size()):
+		var fan: Dictionary = engine_fans[i]
+		var rotor := fan.get("node") as Node3D
+		if not is_instance_valid(rotor):
+			continue
+		var throttle_value: float = float(thr[mini(i, thr.size() - 1)]) if not thr.is_empty() else 0.0
+		var target_speed: float = 0.0
+		if engines_running:
+			target_speed = 9.0 + clampf(throttle_value, 0.0, 1.0) * 52.0
+		var current_speed: float = lerpf(float(fan.get("speed", 0.0)), target_speed, response)
+		rotor.rotation.z = fposmod(rotor.rotation.z + current_speed * dt, TAU)
+		fan["speed"] = current_speed
+		engine_fans[i] = fan
 
 # Обтекаемые обтекатели направляющих закрылков на нижней стороне крыла.
 # Координаты берутся из фактической геометрии модели, без общего фиксированного шаблона.
@@ -1462,6 +1489,7 @@ func _cab_glow_tick() -> void:
 	cab_glow.light_energy = 0.9 if light_k > 0.9 else 0.5
 	
 func cockpit_tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> void:
+	_engine_fans_tick(s, thr, dt)
 	_plumes_tick(thr)
 	_fx2_tick(s, thr)
 	_fx3_tick(s, thr, 0.0)
