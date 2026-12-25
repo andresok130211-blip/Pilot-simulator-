@@ -198,6 +198,11 @@ func _ai_visual_pitch(movement: Vector3) -> float:
 	# Для модели с носом вдоль -Z положительный rotation.x поднимает нос.
 	return clampf(atan2(movement.y, maxf(horizontal, 0.1)), -0.16, 0.12)
 
+func _ai_visual_bank(previous_yaw: float, target_yaw: float) -> float:
+	# При правом развороте (от -Z к +X) правое крыло должно опускаться.
+	var turn_delta := wrapf(target_yaw - previous_yaw, -PI, PI)
+	return clampf(turn_delta * 2.0, -0.20, 0.20)
+
 func _traffic_build() -> void:
 	if not traffic.is_empty() or airports.is_empty(): return
 	# Разнообразный трафик: узкофюзеляжные, региональные и широкофюзеляжные борта.
@@ -434,8 +439,7 @@ func _airport_ops_tick(t: float) -> void:
 		if bot_state == "takeoff" or bot_state == "departure_circuit" or bot_state == "final_approach":
 			target_pitch = _ai_visual_pitch(movement)
 		var previous_yaw := float(n.get_meta("ai_last_target_yaw", target_yaw))
-		var turn_delta := wrapf(target_yaw - previous_yaw, -PI, PI)
-		var target_roll := clampf(-turn_delta * 2.0, -0.20, 0.20) if bot_state == "departure_circuit" or bot_state == "final_approach" else 0.0
+		var target_roll := _ai_visual_bank(previous_yaw, target_yaw) if bot_state == "departure_circuit" or bot_state == "final_approach" else 0.0
 		n.set_meta("ai_previous_path_position", p)
 		n.set_meta("ai_last_target_yaw", target_yaw)
 		n.set_meta("ai_state", bot_state)
