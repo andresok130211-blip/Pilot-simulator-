@@ -262,6 +262,9 @@ jobs:
           fi
           echo "Godot project import and script parse checks passed."
 
+      - name: Smoke-test passenger cabin button and return path
+        run: ./godot-bin --headless --path godot --script res://tests/cabin_button_smoke.gd
+
       - name: Smoke-test A320neo cockpit resource
         run: ./godot-bin --headless --path godot --script res://tests/a320neo_cockpit_smoke.gd
 
