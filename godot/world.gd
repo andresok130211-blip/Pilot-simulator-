@@ -1018,6 +1018,59 @@ func _build_engine_intakes(inst: Node3D, L: float) -> void:
 		spinner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		plane.add_child(spinner)
 
+# Обтекаемые обтекатели направляющих закрылков на нижней стороне крыла.
+# Координаты берутся из фактической геометрии модели, без общего фиксированного шаблона.
+var _flap_fairing_mat: StandardMaterial3D
+
+func _build_flap_track_fairings(inst: Node3D, L: float) -> void:
+	var vs := _plane_verts(inst)
+	if vs.size() < 100:
+		return
+	if _flap_fairing_mat == null:
+		_flap_fairing_mat = StandardMaterial3D.new()
+		_flap_fairing_mat.albedo_color = Color(0.34, 0.38, 0.43)
+		_flap_fairing_mat.metallic = 0.28
+		_flap_fairing_mat.roughness = 0.58
+	var half_span := 0.0
+	for v in vs:
+		half_span = maxf(half_span, absf(v.x))
+	if half_span < 3.0:
+		return
+	for side_value in [-1.0, 1.0]:
+		var side: float = float(side_value)
+		for fraction in [0.30, 0.49, 0.68]:
+			var target_x: float = side * half_span * float(fraction)
+			var edge_z := -1e9
+			var edge_y := 0.0
+			var count := 0
+			for v in vs:
+				if absf(v.x - target_x) > half_span * 0.035:
+					continue
+				if v.z < -L * 0.25 or v.z > L * 0.28:
+					continue
+				if v.z > edge_z:
+					edge_z = v.z
+					edge_y = v.y
+					count = 1
+				elif absf(v.z - edge_z) < 0.22:
+					edge_y = (edge_y * float(count) + v.y) / float(count + 1)
+					count += 1
+			if count < 2 or edge_z < -L * 0.28:
+				continue
+			var fairing_len: float = clampf(L * 0.018, 0.55, 1.35)
+			var fairing_width: float = clampf(L * 0.0045, 0.14, 0.32)
+			var fairing_height: float = clampf(L * 0.004, 0.12, 0.28)
+			var fairing := MeshInstance3D.new()
+			var fairing_mesh := SphereMesh.new()
+			fairing_mesh.radius = 0.5
+			fairing_mesh.height = 1.0
+			fairing.mesh = fairing_mesh
+			fairing.material_override = _flap_fairing_mat
+			fairing.scale = Vector3(fairing_width, fairing_height, fairing_len)
+			fairing.position = Vector3(target_x, edge_y - fairing_height * 0.7, edge_z + fairing_len * 0.36)
+			fairing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			plane.add_child(fairing)
+
 func _beluga_prepare(inst: Node3D) -> void:
 	# В текущей GLB у Beluga нет AnimationPlayer и анимаций люка:
 	# носовая створка Door_3 сохранена в открытом положении прямо в исходной геометрии.
@@ -1063,6 +1116,7 @@ func build_plane(pid: String, color: Color):
 	gnd = float(plc.gnd)
 	_build_gear(L)
 	_build_surfaces(inst, L)
+	_build_flap_track_fairings(inst, L)
 	_build_engine_intakes(inst, L)
 	_build_airframe_details(inst, L)
 	if _user_args.has("--surfdbg"): _surf_dbg()
@@ -1133,14 +1187,19 @@ func _build_surfaces(inst: Node3D, L: float) -> void:
 		hs = maxf(hs, absf(v.x)); ymax = maxf(ymax, v.y); zmax = maxf(zmax, v.z)
 	# задняя кромка крыла: максимум z по корзинам |x|, затем прямая (в крыле мало вершин)
 	var nb := 14
-	var bz := PackedFloat32Array(); var by := PackedFloat32Array(); bz.resize(nb); by.resize(nb)
-	for i in range(nb): bz[i] = -1e9
+	var bz := PackedFloat32Array(); var by := PackedFloat32Array()
+	var lz := PackedFloat32Array(); var ly := PackedFloat32Array()
+	bz.resize(nb); by.resize(nb); lz.resize(nb); ly.resize(nb)
+	for i in range(nb):
+		bz[i] = -1e9
+		lz[i] = 1e9
 	for v in vs:
-		if v.z > L * 0.28: continue
+		if v.z > L * 0.28 or v.z < -L * 0.28: continue
 		var ax := absf(v.x)
 		var bi := int((ax / hs) * nb)
 		if bi < 0 or bi >= nb or ax < hs * 0.12: continue
 		if v.z > bz[bi]: bz[bi] = v.z; by[bi] = v.y
+		if v.z < lz[bi]: lz[bi] = v.z; ly[bi] = v.y
 	var n_ := 0.0; var sx_ := 0.0; var sz_ := 0.0; var sxx := 0.0; var sxz := 0.0; var sy_ := 0.0; var sxy := 0.0
 	for i in range(nb):
 		if bz[i] < -1e8: continue
@@ -1152,9 +1211,23 @@ func _build_surfaces(inst: Node3D, L: float) -> void:
 	var za := (sz_ - zb * sx_) / n_
 	var yb := (n_ * sxy - sx_ * sy_) / den if absf(den) > 1e-6 else 0.0
 	var ya := (sy_ - yb * sx_) / n_
+	var ln_ := 0.0; var lsx_ := 0.0; var lsz_ := 0.0; var lsxx_ := 0.0; var lsxz_ := 0.0; var lsy_ := 0.0; var lsxy_ := 0.0
+	for i in range(nb):
+		if lz[i] > 1e8: continue
+		var xx := (float(i) + 0.5) / float(nb) * hs
+		ln_ += 1.0; lsx_ += xx; lsz_ += lz[i]; lsxx_ += xx * xx; lsxz_ += xx * lz[i]; lsy_ += ly[i]; lsxy_ += xx * ly[i]
+	if ln_ < 3.0: return
+	var lden := ln_ * lsxx_ - lsx_ * lsx_
+	var lbz := (ln_ * lsxz_ - lsx_ * lsz_) / lden if absf(lden) > 1e-6 else 0.0
+	var laz := (lsz_ - lbz * lsx_) / ln_
+	var lby := (ln_ * lsxy_ - lsx_ * lsy_) / lden if absf(lden) > 1e-6 else 0.0
+	var lay := (lsy_ - lby * lsx_) / ln_
 	var te := func(fr: float, sx: float, zlo: float, zhi: float) -> Vector3:
 		var xx: float = fr * hs
 		return Vector3(sx * xx, ya + yb * xx, clampf(za + zb * xx, zlo, zhi))
+	var le := func(fr: float, sx: float, zlo: float, zhi: float) -> Vector3:
+		var xx: float = fr * hs
+		return Vector3(sx * xx, lay + lby * xx, clampf(laz + lbz * xx, zlo, zhi))
 	var chord := hs * 0.2
 	for sx in [-1.0, 1.0]:
 		var sn := "L" if sx < 0 else "R"
@@ -1175,13 +1248,13 @@ func _build_surfaces(inst: Node3D, L: float) -> void:
 			var sf0: float = sl_def[0]
 			var sf1: float = sl_def[1]
 			var sfm: float = (sf0 + sf1) * 0.5
-			var sl_edge: Vector3 = te.call(sfm, sx, -L * 0.2, L * 0.28)
-			if sl_edge.z < -1e8: continue
-			var sl_chord: float = chord * 0.105 * (1.45 - sfm)
+			var sl_edge: Vector3 = le.call(sfm, sx, -L * 0.28, L * 0.28)
+			if sl_edge.z > L * 0.27: continue
+			var sl_chord: float = chord * 0.12 * (1.45 - sfm)
 			var sl_size := Vector3((sf1 - sf0) * hs, 0.045, sl_chord)
-			var sl_pivot_z: float = sl_edge.z - sl_chord * 0.72
+			# Передняя кромка имеет меньший z; панель отходит вперёд от крыла.
 			_surf_plate("sl%d%s" % [int(sfm * 10.0), sn], "sl",
-				Vector3(sl_edge.x, sl_edge.y + 0.035, sl_pivot_z), sl_size, sx)
+				Vector3(sl_edge.x, sl_edge.y + 0.035, sl_edge.z), sl_size, sx)
 	# горизонтальное оперение: самые дальние назад вершины
 	var hx := 0.0
 	for v in vs:
@@ -1232,7 +1305,7 @@ func _surf_tick(s: Dictionary, delta: float) -> void:
 				var slat_deploy: float = clampf(fl * 1.05, 0.0, 1.0)
 				ang = -8.0 * slat_deploy
 				show = slat_deploy > 0.04
-				shift = float(d.d) * 0.42 * slat_deploy
+				shift = -float(d.d) * 0.42 * slat_deploy
 			"ail":
 				ang = -sd * _sv_a * 22.0 + fl * 6.0
 				show = absf(ang) > 1.5
@@ -1311,6 +1384,46 @@ const GEAR_T := {
 	"main_l_r": ["landing_gear_large_functional", "MainBogie_Right", 1.88, 3.2, -1.2],
 }
 var _tyre_mat: StandardMaterial3D
+var _gear_hub_mat: StandardMaterial3D
+var _gear_hub_dark_mat: StandardMaterial3D
+
+func _add_wheel_hubs(parent: Node3D, wheel_size: Vector3) -> void:
+	if _gear_hub_mat == null:
+		_gear_hub_mat = StandardMaterial3D.new()
+		_gear_hub_mat.albedo_color = Color(0.58, 0.62, 0.67)
+		_gear_hub_mat.metallic = 0.82
+		_gear_hub_mat.roughness = 0.27
+		_gear_hub_dark_mat = StandardMaterial3D.new()
+		_gear_hub_dark_mat.albedo_color = Color(0.11, 0.13, 0.16)
+		_gear_hub_dark_mat.metallic = 0.35
+		_gear_hub_dark_mat.roughness = 0.62
+	var radius: float = maxf(0.055, minf(wheel_size.y, wheel_size.z) * 0.25)
+	var face_offset: float = maxf(0.035, wheel_size.x * 0.5 + 0.012)
+	for side_value in [-1.0, 1.0]:
+		var side: float = float(side_value)
+		var hub := MeshInstance3D.new()
+		var hub_mesh := CylinderMesh.new()
+		hub_mesh.top_radius = radius
+		hub_mesh.bottom_radius = radius
+		hub_mesh.height = 0.028
+		hub.mesh = hub_mesh
+		hub.material_override = _gear_hub_mat
+		hub.rotation_degrees = Vector3(0, 0, 90)
+		hub.position = Vector3(side * face_offset, 0, 0)
+		hub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(hub)
+		var cap := MeshInstance3D.new()
+		var cap_mesh := CylinderMesh.new()
+		cap_mesh.top_radius = radius * 0.42
+		cap_mesh.bottom_radius = radius * 0.42
+		cap_mesh.height = 0.032
+		cap.mesh = cap_mesh
+		cap.material_override = _gear_hub_dark_mat
+		cap.rotation_degrees = Vector3(0, 0, 90)
+		cap.position = Vector3(side * (face_offset + 0.012), 0, 0)
+		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(cap)
+
 func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, k: float) -> Node3D:
 	var d: Array = GEAR_T[kind]
 	var holder := Node3D.new(); holder.position = Vector3(x, bot_y + float(d[2]) * k, z); holder.rotation_degrees = Vector3(-90, 0, 0); holder.scale = Vector3.ONE * k
@@ -1331,9 +1444,12 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 					var wm := sub as MeshInstance3D
 					wm.material_override = _tyre_mat
 					wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					var cc := wm.get_aabb().get_center()
+					var wheel_aabb: AABB = wm.get_aabb()
+					var cc: Vector3 = wheel_aabb.get_center()
+					var wheel_size: Vector3 = wheel_aabb.size
 					var pv3 := Node3D.new(); pv3.transform = vw.transform; pv3.position += cc; leg.add_child(pv3)
 					vw.remove_child(wm); pv3.add_child(wm); wm.position = -cc
+					_add_wheel_hubs(pv3, wheel_size)
 					wheels.append(pv3)
 			leg.remove_child(vw); vw.free()
 		elif ch is MeshInstance3D:
@@ -1341,9 +1457,12 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if str(mi.name).contains("wheel"):
 				mi.material_override = _tyre_mat
-				var c := mi.get_aabb().get_center()
+				var wheel_aabb: AABB = mi.get_aabb()
+				var c: Vector3 = wheel_aabb.get_center()
+				var wheel_size: Vector3 = wheel_aabb.size
 				var pv := Node3D.new(); pv.position = c; leg.add_child(pv)
 				leg.remove_child(mi); pv.add_child(mi); mi.position = -c
+				_add_wheel_hubs(pv, wheel_size)
 				wheels.append(pv)
 	leg.set_meta("wheels", wheels); leg.set_meta("up", float(d[3])); leg.set_meta("in", float(d[4]))
 	return leg
