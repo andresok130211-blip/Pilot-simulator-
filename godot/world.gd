@@ -1222,6 +1222,7 @@ func _gear_into(par: Node3D, L: float, pl: Dictionary) -> Node3D:
 	return gear
 
 var _gear_bay_material: StandardMaterial3D
+var _gear_bay_inside_material: StandardMaterial3D
 
 func _gear_bay_door_pair(parent: Node3D, center: Vector3, full_width: float, door_length: float, prefix: String) -> Array:
 	var out: Array = []
@@ -1232,6 +1233,18 @@ func _gear_bay_door_pair(parent: Node3D, center: Vector3, full_width: float, doo
 		_gear_bay_material.metallic = 0.32
 		_gear_bay_material.roughness = 0.48
 		_gear_bay_material.metallic_specular = 0.72
+	if _gear_bay_inside_material == null:
+		_gear_bay_inside_material = StandardMaterial3D.new()
+		_gear_bay_inside_material.albedo_color = Color(0.055, 0.065, 0.078)
+		_gear_bay_inside_material.roughness = 0.92
+	# Тёмная внутренняя поверхность не даёт видеть сквозь нишу при раскрытых створках.
+	var recess := MeshInstance3D.new()
+	var recess_mesh := BoxMesh.new()
+	recess_mesh.size = Vector3(full_width * 0.94, 0.025, door_length * 0.94)
+	recess.mesh = recess_mesh
+	recess.material_override = _gear_bay_inside_material
+	recess.position = Vector3(center.x, center.y + 0.047, center.z)
+	parent.add_child(recess)
 	for side_value in [-1.0, 1.0]:
 		var side: float = float(side_value)
 		var hinge := Node3D.new()
@@ -1261,7 +1274,7 @@ func _build_gear_bay_doors(parent: Node3D, legs: Array, L: float) -> Array:
 		# Основная стойка убирается к центру самолёта; створки ставим
 		# вокруг её конечного положения, а не вокруг колёс на земле.
 		var center_x: float = holder.position.x + float(leg.get_meta("in", 0.0))
-		var center := Vector3(center_x, -0.075, holder.position.z)
+		var center := Vector3(center_x, -0.03, holder.position.z)
 		var nose: bool = i == 0
 		var full_width: float = clampf(L * (0.036 if nose else 0.050), 0.9 if nose else 1.45, 1.65 if nose else 3.25)
 		var door_length: float = clampf(L * (0.066 if nose else 0.098), 1.5 if nose else 2.4, 3.1 if nose else 5.4)
