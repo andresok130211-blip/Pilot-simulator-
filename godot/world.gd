@@ -1633,16 +1633,20 @@ func _build_boarding(L: float):
 		_veh_fuel(fuel, Vector3(17, 0, -L * 0.03), 0.0).rotation.y = 0.0
 	# багажный погрузчик: наклонная лента и чемоданы
 	var belt_model := _ground_model(board, "belt-loader-3d84fd", Vector3(5.2, gs, L * 0.12), 0.0, 6.0)
+	var baggage_tug: Node3D = null
 	if belt_model == null:
 		var belt := _box(board, Vector3(6.4, 0.16, 0.9), Color(0.2, 0.2, 0.22), Vector3(5.2, gs + 1.35, L * 0.12))
 		belt.rotation_degrees = Vector3(0, 0, 24)
-		_veh_tractor(board, Vector3(10.5, gs, L * 0.12), 0.0, 2).rotation.y = PI * 0.5
+		baggage_tug = _veh_tractor(board, Vector3(10.5, gs, L * 0.12), 0.0, 2)
+		baggage_tug.rotation.y = PI * 0.5
 	else:
-		var baggage_tug := _ground_model(board, "baggage-tug-fb69f7", Vector3(10.5, gs, L * 0.12), PI * 0.5, 3.2)
+		baggage_tug = _ground_model(board, "baggage-tug-fb69f7", Vector3(10.5, gs, L * 0.12), PI * 0.5, 3.2)
 		if baggage_tug != null:
 			_ground_baggage_carts(baggage_tug, 2)
 		else:
-			_veh_tractor(board, Vector3(10.5, gs, L * 0.12), 0.0, 2).rotation.y = PI * 0.5
+			baggage_tug = _veh_tractor(board, Vector3(10.5, gs, L * 0.12), 0.0, 2)
+			baggage_tug.rotation.y = PI * 0.5
+	bd["baggage_tug"] = baggage_tug
 	var bags := []
 	for i in range(6):
 		var bg := _box(board, Vector3(0.7, 0.4, 0.5), Color.from_hsv(randf(), 0.5, 0.6), Vector3(0, 0, 0)); bags.append(bg)
@@ -2066,6 +2070,13 @@ func board_tick(on: bool, bt: float):
 	# регулировщик с жезлами и рабочий у погрузчика
 	var m: Dictionary = bd.mar; m.al.rotation.z = -2.4 + sin(t * 5.0) * 0.5; m.ar.rotation.z = 2.4 - sin(t * 5.0) * 0.5
 	var rp: Dictionary = bd.rmp; rp.ar.rotation.x = -1.2 + sin(t * 4.0) * 0.4
+	# Багажный тягач привозит тележки от служебной полосы к погрузчику и возвращается.
+	var baggage_tug: Node3D = bd.baggage_tug
+	if _board_service_enabled("baggage"):
+		_service_vehicle_trip(baggage_tug, t, 1.0, 8.0, 12.5, 7.0,
+			Vector3(150.0, gs, 52.0), Vector3(10.5, gs, L * 0.12), Vector3(-45.0, 0.0, -8.0))
+	else:
+		baggage_tug.visible = false
 	# чемоданы ползут по ленте, потом исчезают в люке
 	var i := 0
 	for bg in bd.bags:
