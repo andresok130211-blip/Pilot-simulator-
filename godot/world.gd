@@ -2271,6 +2271,10 @@ func _append_taxiway_connector_lights(pts: Array, x: float, z0: float, z1: float
 	# Парные янтарные огни обозначают края точки ожидания перед ВПП.
 	for side in [-1.0, 1.0]:
 		pts.append([Vector3(x + side * (width * 0.5 + 1.5), 0.72, z0 + 7.5), amber])
+	# Красная стоп-линия из огней поперёк рулёжного съезда перед ВПП.
+	for stop_i in range(7):
+		var stop_x := x - width * 0.42 + float(stop_i) * width * 0.14
+		pts.append([Vector3(stop_x, 0.76, z0 + 5.5), Color(1.0, 0.12, 0.08)])
 
 # Стандартная разметка ВПП: покрытие 45 м, обочины до 60 м, пороги,
 # осевая, точки прицеливания и зоны приземления. Все размеры — в метрах.
@@ -2519,22 +2523,40 @@ func _houses(n: Node3D, len: float, avoid := []) -> void:
 # Знаки декоративные и не меняют маршруты или физику самолёта.
 func _taxiway_signs(parent: Node3D, len: float) -> void:
 	var sign_xs: Array = [len * 0.22, len * 0.50, len * 0.78]
-	var labels: Array = ["A  →", "B  →", "RWY 09-27"]
+	var labels: Array = ["A  →", "B  →", "HOLD SHORT"]
+	var panel_colors: Array[Color] = [Color(0.96, 0.78, 0.12), Color(0.96, 0.78, 0.12), Color(0.72, 0.055, 0.045)]
 	for i in range(sign_xs.size()):
 		var sx := float(sign_xs[i])
 		var board_pos := Vector3(sx, 4.0, 130.5)
-		# Две опоры и жёлтая панель направления.
-		_box(parent, Vector3(0.16, 3.1, 0.16), Color(0.32, 0.34, 0.36), board_pos + Vector3(-2.35, -1.55, 0.0))
-		_box(parent, Vector3(0.16, 3.1, 0.16), Color(0.32, 0.34, 0.36), board_pos + Vector3(2.35, -1.55, 0.0))
-		_box(parent, Vector3(5.4, 1.65, 0.24), Color(0.96, 0.78, 0.12), board_pos)
+		var panel_color: Color = panel_colors[i]
+		var panel_width := 7.6 if i == 2 else 5.4
+		# Две опоры и панель направления; красная панель предупреждает о точке ожидания.
+		_box(parent, Vector3(0.16, 3.1, 0.16), Color(0.32, 0.34, 0.36), board_pos + Vector3(-panel_width * 0.44, -1.55, 0.0))
+		_box(parent, Vector3(0.16, 3.1, 0.16), Color(0.32, 0.34, 0.36), board_pos + Vector3(panel_width * 0.44, -1.55, 0.0))
+		var panel := _box(parent, Vector3(panel_width, 1.65, 0.24), panel_color, board_pos)
+		panel.material_override = _m(panel_color)
 		var label := Label3D.new()
 		label.text = str(labels[i])
-		label.font_size = 54
+		label.font_size = 40 if i == 2 else 54
 		label.pixel_size = 0.012
-		label.modulate = Color(0.08, 0.10, 0.11)
+		label.modulate = Color(1.0, 0.96, 0.94) if i == 2 else Color(0.08, 0.10, 0.11)
 		label.outline_size = 3
 		label.position = board_pos + Vector3(0.0, -0.12, -0.14)
 		parent.add_child(label)
+	# Дополнительные жёлтые указатели у въездов на служебную полосу.
+	for side in [-1.0, 1.0]:
+		var route_x := len * (0.18 if side < 0.0 else 0.82)
+		var small_pos := Vector3(route_x, 2.0, 184.0)
+		var small_panel := _box(parent, Vector3(4.0, 1.15, 0.18), Color(0.96, 0.78, 0.12), small_pos)
+		small_panel.material_override = _m(Color(0.96, 0.78, 0.12))
+		var small_label := Label3D.new()
+		small_label.text = "SERVICE  →" if side < 0.0 else "SERVICE  ←"
+		small_label.font_size = 25
+		small_label.pixel_size = 0.012
+		small_label.modulate = Color(0.08, 0.10, 0.11)
+		small_label.outline_size = 2
+		small_label.position = small_pos + Vector3(0.0, -0.08, -0.11)
+		parent.add_child(small_label)
 
 func set_airports(aps: Array, route_brg: float):
 	for a in airports: a.node.queue_free()
