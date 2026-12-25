@@ -3982,6 +3982,7 @@ func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> v
 	board_label.outline_size = 2
 	board_label.outline_modulate = Color(0.0, 0.02, 0.04)
 	board_label.position = board_pos + Vector3(0, -0.10, -0.23)
+	board_label.set_meta("airport_id", id)
 	# Label3D faces -Z by default, toward the apron through the glass facade.
 	parent.add_child(board_label)
 	terminal_board_labels.append(board_label)
@@ -4061,16 +4062,33 @@ func _process(delta: float) -> void:
 	terminal_board_cycle += 1
 	var destinations := ["FRANKFURT", "COPENHAGEN", "PARIS", "ISTANBUL", "LONDON", "VIENNA", "MADRID", "ROME"]
 	var codes := ["LH", "SK", "AF", "TK", "BA", "OS", "IB", "AZ"]
-	var statuses := ["BOARDING", "ON TIME", "GATE CHANGE", "FINAL CALL", "DELAYED"]
+	var status_names := {
+		"parked": "AT GATE", "pushback": "PUSHBACK", "taxi_out": "TAXI OUT",
+		"line_up": "LINE UP", "takeoff": "DEPARTING", "departure_circuit": "AIRBORNE",
+		"final_approach": "APPROACH", "landing_roll": "LANDING",
+		"runway_exit": "TAXI IN", "taxi_in": "TAXI IN"
+	}
 	for board in terminal_board_labels:
 		if not is_instance_valid(board): continue
+		var airport_id := str(board.get_meta("airport_id", ""))
 		var rows := PackedStringArray(["FLIGHT     DESTINATION       GATE     STATUS"])
-		for row in range(4):
-			var pick := posmod(terminal_board_cycle * 3 + row * 2, destinations.size())
-			var flight_no := 110 + posmod(terminal_board_cycle * 7 + row * 31, 870)
-			var gate := char(65 + posmod(row + terminal_board_cycle, 4)) + "%02d" % (1 + posmod(terminal_board_cycle + row * 3, 24))
-			var status: String = str(statuses[posmod(terminal_board_cycle + row, statuses.size())])
+		var row := 0
+		for op in airport_ops:
+			if str(op.get("airport_id", "")) != airport_id: continue
+			if row >= 4: break
+			var phase := str(op.get("bot_state", "parked"))
+			var pick := posmod(abs(hash(airport_id)) + row * 2 + terminal_board_cycle, destinations.size())
+			var flight_no := 110 + posmod(abs(hash(airport_id)) + row * 37, 870)
+			var gate := char(65 + posmod(row + abs(hash(airport_id)), 4)) + "%02d" % (1 + posmod(row * 3 + abs(hash(airport_id)), 24))
+			var status := str(status_names.get(phase, "SCHEDULED"))
 			rows.append("%s %03d  %-17s %-5s  %s" % [codes[pick], flight_no, destinations[pick], gate, status])
+			row += 1
+		while row < 4:
+			var pick := posmod(terminal_board_cycle * 3 + row * 2 + abs(hash(airport_id)), destinations.size())
+			var flight_no := 110 + posmod(terminal_board_cycle * 7 + row * 31 + abs(hash(airport_id)), 870)
+			var gate := char(65 + posmod(row + terminal_board_cycle, 4)) + "%02d" % (1 + posmod(terminal_board_cycle + row * 3, 24))
+			rows.append("%s %03d  %-17s %-5s  SCHEDULED" % [codes[pick], flight_no, destinations[pick], gate])
+			row += 1
 		board.text = "\n".join(rows)
 
 # Небольшие объекты аэропорта собраны в MultiMesh: меньше draw calls на Android.
