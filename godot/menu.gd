@@ -695,7 +695,7 @@ func _pre():
 	update_fuel.call(float(chosen_fuel))
 	b.add_child(_btn("ЗАПРАВКА И НАЗЕМНЫЕ СЛУЖБЫ", func(): services_back = "pre"; service_notice = ""; scr = "services"; _render(), 20))
 	_chips(b, "Центровка:", ["багаж вперёд %d%%" % int(float(pre.cgs[0]) * 100), "авто %d%%" % int(float(pre.cgs[1]) * 100), "багаж назад %d%%" % int(float(pre.cgs[2]) * 100)], "c")
-	b.add_child(_lbl("Взлётная масса %.1f т из %.1f т%s.   V1 / VR / V2: %d / %d / %d км/ч" % [float(li.mass) / 1000.0, float(pre.mtow) / 1000.0, "  ПЕРЕГРУЗ — уменьшите топливо" if li.over else "", int(li.v1), int(li.vr), int(li.v2)], 19, Color(1, 0.5, 0.4) if li.over else Color(0.88, 0.93, 1)))
+
 	if pre.flexOk:
 		var cb := CheckBox.new(); cb.text = "FLEX — пониженная тяга (−14%, меньше износ)"; cb.button_pressed = pf_i.flex; cb.add_theme_font_size_override("font_size", 20)
 		cb.toggled.connect(func(v): pf_i.flex = v); b.add_child(cb)
