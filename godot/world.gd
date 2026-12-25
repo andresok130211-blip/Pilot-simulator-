@@ -2681,6 +2681,7 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 	_concretize(n, c1)
 	_airport_surround(n, len, tx0, tlen, dz)
 	_apron_micro_detail(n, len, tx0, tlen, dz)
+	_airport_wayfinding(n, tx0, tlen, dz)
 	_cyl(n, 0.12, 9.0, Color(0.85, 0.85, 0.88), Vector3(len * 0.12, 4.5, -70))   # ветроуказатель
 	var ws := CylinderMesh.new(); ws.top_radius = 0.2; ws.bottom_radius = 0.6; ws.height = 3.5
 	var wi := MeshInstance3D.new(); wi.mesh = ws; wi.material_override = _m(Color(1.0, 0.45, 0.1)); wi.position = Vector3(len * 0.12 + 1.8, 8.6, -70); wi.rotation_degrees = Vector3(0, 0, 90); n.add_child(wi)
@@ -2691,6 +2692,46 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		_cyl(n, 0.4, h * 0.4, Color(0.3, 0.2, 0.12), Vector3(tx, h * 0.2, tz))
 		var cone := CylinderMesh.new(); cone.top_radius = 0.1; cone.bottom_radius = 3.0 + rnd.randf() * 2.0; cone.height = h
 		var ci := MeshInstance3D.new(); ci.mesh = cone; ci.material_override = _m(Color(0.1, 0.3 + rnd.randf() * 0.1, 0.14)); ci.position = Vector3(tx, h * 0.55, tz); n.add_child(ci)
+
+# Указатели терминала и зон обслуживания: единый стиль, минимум отдельных узлов.
+func _airport_wayfinding(parent: Node3D, tx0: float, tlen: float, dz: float) -> void:
+	if tlen < 40.0: return
+	var sign_positions := [
+		Vector3(tx0 + tlen * 0.22, 12.2, 268.0 + dz),
+		Vector3(tx0 + tlen * 0.50, 12.2, 268.0 + dz),
+		Vector3(tx0 + tlen * 0.78, 12.2, 268.0 + dz)
+	]
+	var sign_texts := ["GATES 01–04   →", "DEPARTURES  ↑", "ARRIVALS  ←"]
+	var sign_colors := [Color(0.04, 0.20, 0.34), Color(0.04, 0.24, 0.38), Color(0.12, 0.22, 0.30)]
+	for i in range(sign_positions.size()):
+		var p: Vector3 = sign_positions[i]
+		var board := _box(parent, Vector3(18.0, 3.2, 0.34), sign_colors[i], p)
+		board.material_override = _m(sign_colors[i])
+		_box(parent, Vector3(18.2, 0.10, 0.40), Color(0.72, 0.78, 0.82), p + Vector3(0, 1.62, 0))
+		var label := Label3D.new()
+		label.text = sign_texts[i]
+		label.font_size = 48
+		label.pixel_size = 0.026
+		label.modulate = Color(0.96, 0.98, 1.0)
+		label.outline_size = 7
+		label.outline_modulate = Color(0.015, 0.06, 0.11)
+		label.position = p + Vector3(0, -0.10, -0.19)
+		label.rotation.y = PI
+		parent.add_child(label)
+	# Информационные стойки у края терминальной площади, вне полос движения.
+	for i in range(2):
+		var x := tx0 + tlen * (0.18 + float(i) * 0.64)
+		_box(parent, Vector3(0.18, 3.0, 0.18), Color(0.30, 0.33, 0.36), Vector3(x, 1.5, 374.0 + dz))
+		_box(parent, Vector3(2.8, 1.8, 0.24), Color(0.03, 0.18, 0.29), Vector3(x, 3.2, 374.0 + dz))
+		var info_label := Label3D.new()
+		info_label.text = "INFO"
+		info_label.font_size = 32
+		info_label.pixel_size = 0.018
+		info_label.modulate = Color(0.92, 0.97, 1.0)
+		info_label.outline_size = 5
+		info_label.position = Vector3(x, 3.2, 373.86 + dz)
+		info_label.rotation.y = PI
+		parent.add_child(info_label)
 
 # Небольшие объекты аэропорта собраны в MultiMesh: меньше draw calls на Android.
 # Это только декорации перрона/терминала — маршруты и физика самолётов не меняются.
@@ -2805,6 +2846,50 @@ func _apron_micro_detail(parent: Node3D, len: float, tx0: float, tlen: float, dz
 	posts_instance.material_override = post_mat
 	posts_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(posts_instance)
+	# Урны и защитные столбики у пассажирской зоны. Два MultiMesh вместо десятков узлов.
+	var bins := MultiMesh.new()
+	bins.transform_format = MultiMesh.TRANSFORM_3D
+	var bin_mesh := BoxMesh.new()
+	bin_mesh.size = Vector3(0.72, 1.05, 0.72)
+	bins.mesh = bin_mesh
+	var bollards := MultiMesh.new()
+	bollards.transform_format = MultiMesh.TRANSFORM_3D
+	var bollard_mesh := CylinderMesh.new()
+	bollard_mesh.top_radius = 0.14
+	bollard_mesh.bottom_radius = 0.17
+	bollard_mesh.height = 1.15
+	bollard_mesh.radial_segments = 8
+	bollards.mesh = bollard_mesh
+	var bin_xforms: Array[Transform3D] = []
+	var bollard_xforms: Array[Transform3D] = []
+	for i in range(4):
+		var bx := tx0 + 30.0 + float(i) * maxf(24.0, tlen / 4.5)
+		bin_xforms.append(Transform3D(Basis(), Vector3(bx, 0.55, frontage_z + 4.0)))
+	for i in range(12):
+		var side := -1.0 if i < 6 else 1.0
+		var j := i if i < 6 else i - 6
+		var px := tx0 + 18.0 + float(j) * maxf(16.0, (tlen - 36.0) / 5.0)
+		bollard_xforms.append(Transform3D(Basis(), Vector3(px, 0.58, frontage_z + side * 7.0)))
+	bins.instance_count = bin_xforms.size()
+	for i in range(bin_xforms.size()): bins.set_instance_transform(i, bin_xforms[i])
+	bollards.instance_count = bollard_xforms.size()
+	for i in range(bollard_xforms.size()): bollards.set_instance_transform(i, bollard_xforms[i])
+	var bin_instance := MultiMeshInstance3D.new()
+	bin_instance.multimesh = bins
+	var bin_mat := StandardMaterial3D.new()
+	bin_mat.albedo_color = Color(0.16, 0.25, 0.29)
+	bin_mat.roughness = 0.88
+	bin_instance.material_override = bin_mat
+	bin_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(bin_instance)
+	var bollard_instance := MultiMeshInstance3D.new()
+	bollard_instance.multimesh = bollards
+	var bollard_mat := StandardMaterial3D.new()
+	bollard_mat.albedo_color = Color(0.92, 0.66, 0.10)
+	bollard_mat.roughness = 0.76
+	bollard_instance.material_override = bollard_mat
+	bollard_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(bollard_instance)
 
 # настоящие деревья (модель small_pine) вокруг привокзальной площади: MultiMesh, видны только вблизи
 func _pines(n: Node3D, pts: Array) -> void:
