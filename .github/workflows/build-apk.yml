@@ -1,5 +1,6 @@
 name: Build APK
 # Manual rebuild trigger for the current main source snapshot.
+# Build requested after the flight-startup fix.
 
 on:
   workflow_dispatch:
