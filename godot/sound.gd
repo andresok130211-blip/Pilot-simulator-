@@ -106,7 +106,7 @@ func put(s: Dictionary) -> void:
 	var wx: Dictionary = s.get("wx", {})
 	rain_ambience = clampf(float(wx.get("rain", 0.0)), 0.0, 1.0)
 	wind_ambience = clampf(float(wx.get("spd", 0.0)) / 35.0, 0.0, 1.0)
-	thunder_ambience = 1.0 if bool(wx.get("storm", false)) else clampf((rain_ambience - 0.78) / 0.22, 0.0, 1.0)
+	thunder_ambience = maxf(clampf(float(wx.get("storm", 0.0)), 0.0, 1.0), clampf((rain_ambience - 0.78) / 0.22, 0.0, 1.0))
 	turbulence = clampf(float(wx.get("turb", wx.get("turbulence", 0.0))), 0.0, 1.0)
 
 	var g := float(s.get("gear", 1.0))
