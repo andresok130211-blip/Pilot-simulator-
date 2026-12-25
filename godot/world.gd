@@ -2077,16 +2077,36 @@ func board_tick(on: bool, bt: float):
 			Vector3(150.0, gs, 52.0), Vector3(10.5, gs, L * 0.12), Vector3(-45.0, 0.0, -8.0))
 	else:
 		baggage_tug.visible = false
-	# чемоданы ползут по ленте, потом исчезают в люке
-	var i := 0
+	# Чемоданы проходят по ленте, затем укладываются в тележки багажного тягача.
+	var bag_i := 0
 	for bg in bd.bags:
 		if not _board_service_enabled("baggage"):
 			bg.visible = false
-			i += 1
+			bag_i += 1
 			continue
-		var u := fposmod(t * 0.45 + i / 6.0, 1.0)
-		bg.position = Vector3(lerpf(7.6, 2.8, u), gs + lerpf(0.9, 2.0, u), L * 0.12)
-		bg.rotation_degrees = Vector3(0, 0, 24); bg.visible = t < 9.0; i += 1
+		var belt_u := fposmod(t * 0.45 + float(bag_i) / 6.0, 1.0)
+		var belt_pos := Vector3(lerpf(7.6, 2.8, belt_u), gs + lerpf(0.9, 2.0, belt_u), L * 0.12)
+		var cart_slot := bag_i % 2
+		var cart_row := int(bag_i / 2)
+		var cart_local := Vector3(-0.28 + float(cart_slot) * 0.56, 1.30 + float(cart_row) * 0.34, -2.0 - float(cart_slot) * 2.7)
+		if t < 8.5:
+			bg.position = belt_pos
+			bg.rotation_degrees = Vector3(0, 0, 24)
+			bg.visible = true
+		elif t < 12.5:
+			var load_u := _ai_smooth01((t - 8.5) / 4.0)
+			var cart_world := baggage_tug.to_global(cart_local)
+			var cart_board := board.to_local(cart_world)
+			bg.position = belt_pos.lerp(cart_board, load_u)
+			bg.rotation_degrees = Vector3(0, 0, lerpf(24.0, 0.0, load_u))
+			bg.visible = true
+		elif t < 19.0:
+			bg.position = board.to_local(baggage_tug.to_global(cart_local))
+			bg.rotation_degrees = Vector3.ZERO
+			bg.visible = true
+		else:
+			bg.visible = false
+		bag_i += 1
 	# платформа кейтеринга поднимается к двери и опускается
 	var plat: MeshInstance3D = bd.plat
 	plat.visible = _board_service_enabled("cat")
