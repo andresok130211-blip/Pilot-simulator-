@@ -182,6 +182,7 @@ var terminal_board_clock := 0.0
 var terminal_board_cycle := 0
 var terminal_people_groups: Array[Dictionary] = []
 var terminal_queue_groups: Array[Dictionary] = []
+var terminal_baggage_groups: Array[Dictionary] = []
 var terminal_people_clock := 0.0
 const AI_DECISION_STEP := 0.05
 const AIRPORT_AI_CYCLE := 480.0
@@ -3032,6 +3033,42 @@ func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> v
 		security_label.position = Vector3(sx, 2.85, sz - 0.12)
 		parent.add_child(security_label)
 
+	# Зона выдачи багажа с движущимися чемоданами — отдельный визуальный контур прилёта.
+	var claim_center := Vector3(x_center, 0.0, z_front + 58.0)
+	_box(parent, Vector3(23.0, 0.62, 6.4), Color(0.20, 0.24, 0.28), claim_center + Vector3(0, 0.55, 0))
+	_box(parent, Vector3(22.2, 0.10, 5.6), Color(0.045, 0.065, 0.075), claim_center + Vector3(0, 0.91, 0))
+	_box(parent, Vector3(18.8, 0.10, 0.16), Color(0.48, 0.52, 0.56), claim_center + Vector3(0, 1.02, -2.72))
+	_box(parent, Vector3(18.8, 0.10, 0.16), Color(0.48, 0.52, 0.56), claim_center + Vector3(0, 1.02, 2.72))
+	_box(parent, Vector3(0.16, 0.10, 5.3), Color(0.48, 0.52, 0.56), claim_center + Vector3(-9.4, 1.02, 0))
+	_box(parent, Vector3(0.16, 0.10, 5.3), Color(0.48, 0.52, 0.56), claim_center + Vector3(9.4, 1.02, 0))
+	var claim_label := Label3D.new()
+	claim_label.text = "BAGGAGE CLAIM  •  BELT 01"
+	claim_label.font_size = 30
+	claim_label.pixel_size = 0.018
+	claim_label.modulate = Color(0.82, 0.94, 1.0)
+	claim_label.outline_size = 4
+	claim_label.position = claim_center + Vector3(0, 3.2, 3.8)
+	parent.add_child(claim_label)
+	var claim_items: Array = []
+	var claim_colors := [Color(0.12, 0.24, 0.58), Color(0.55, 0.16, 0.12), Color(0.18, 0.42, 0.30), Color(0.72, 0.48, 0.12), Color(0.28, 0.29, 0.34), Color(0.42, 0.20, 0.48), Color(0.12, 0.43, 0.48), Color(0.62, 0.62, 0.58)]
+	for bag_i in range(8):
+		var claim_bag := Node3D.new()
+		claim_bag.name = "ClaimBag_%02d" % bag_i
+		parent.add_child(claim_bag)
+		var case_mesh := BoxMesh.new()
+		case_mesh.size = Vector3(0.95, 0.52, 0.68)
+		var case_instance := MeshInstance3D.new()
+		case_instance.mesh = case_mesh
+		var case_material := StandardMaterial3D.new()
+		case_material.albedo_color = claim_colors[bag_i % claim_colors.size()]
+		case_material.roughness = 0.82
+		case_instance.material_override = case_material
+		claim_bag.add_child(case_instance)
+		var handle := _box(claim_bag, Vector3(0.34, 0.07, 0.08), Color(0.16, 0.17, 0.19), Vector3(0, 0.29, 0))
+		handle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		claim_items.append(claim_bag)
+	terminal_baggage_groups.append({"items": claim_items, "center": claim_center, "half_x": 9.0, "half_z": 2.0, "phase": float(terminal_baggage_groups.size()) * 0.23})
+
 	# Экран табло с меняющимися рейсами. Текст обновляется редко, не каждый кадр.
 	var board_pos := Vector3(x_center, 10.0, z_front + 3.0)
 	var board := _box(parent, Vector3(minf(tlen * 0.42, 46.0), 5.2, 0.42), Color(0.015, 0.035, 0.055), board_pos)
@@ -3073,6 +3110,31 @@ func _process(delta: float) -> void:
 				var basis := Basis(Vector3.UP, yaw)
 				body_mm.set_instance_transform(pi, Transform3D(basis, base.origin + offset))
 				head_mm.set_instance_transform(pi, Transform3D(basis, base.origin + offset + Vector3(0, 0.95, 0)))
+		# Багаж движется по замкнутому контуру ленты выдачи в зале прилёта.
+		for group in terminal_baggage_groups:
+			var items: Array = group["items"]
+			var center: Vector3 = group["center"]
+			var half_x := float(group["half_x"])
+			var half_z := float(group["half_z"])
+			for bi in range(items.size()):
+				var bag: Node3D = items[bi]
+				var u := fposmod(walk_time * 0.035 + float(bi) / float(maxi(items.size(), 1)) + float(group["phase"]), 1.0)
+				var edge := u * 4.0
+				var local_pos := Vector3.ZERO
+				var yaw := 0.0
+				if edge < 1.0:
+					local_pos = Vector3(lerpf(-half_x, half_x, edge), 1.18, -half_z)
+				elif edge < 2.0:
+					local_pos = Vector3(half_x, 1.18, lerpf(-half_z, half_z, edge - 1.0))
+					yaw = PI * 0.5
+				elif edge < 3.0:
+					local_pos = Vector3(lerpf(half_x, -half_x, edge - 2.0), 1.18, half_z)
+					yaw = PI
+				else:
+					local_pos = Vector3(-half_x, 1.18, lerpf(half_z, -half_z, edge - 3.0))
+					yaw = -PI * 0.5
+				bag.position = center + local_pos
+				bag.rotation.y = yaw
 		for group in terminal_queue_groups:
 			var body_mm: MultiMesh = group["body"]
 			var head_mm: MultiMesh = group["head"]
