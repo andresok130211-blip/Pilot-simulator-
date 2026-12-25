@@ -280,7 +280,12 @@ func _traffic_tick(t: float) -> void:
 	_traffic_build()
 	for tr in traffic:
 		var n: Node3D = tr.get("n")
-		if not is_instance_valid(n) or not n.is_visible_in_tree(): continue
+		if not is_instance_valid(n): continue
+		var traffic_owner := n.get_parent() as Node3D
+		if is_instance_valid(traffic_owner):
+			var traffic_distance := Vector2(traffic_owner.position.x, traffic_owner.position.z).length()
+			n.visible = traffic_distance < 55000.0
+		if not n.is_visible_in_tree(): continue
 		var dir := float(tr.dir)
 		var u: float = float(tr.ph) + t * float(tr.v) / float(tr.r) * dir
 		var target_pos := Vector3(float(tr.cx) + cos(u) * float(tr.r), n.position.y, float(tr.cz) + sin(u) * float(tr.r))
@@ -3538,6 +3543,7 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 	# детерминированно по аэропорту и гейту, чтобы сцены не мигали при перезагрузке.
 	var airport_plane_types: Array[String] = ["A320", "A321", "A330", "A350", "A388", "A3ST", "B737", "B748", "B767", "B77W", "B787", "CRJ200", "TU204"]
 	var airport_liveries: Array[String] = ["aeroflot", "s7", "turkish", "emirates", "ryanair", "lufthansa", "qatar", "delta", "united", "airfrance", "singapore", "ba", "redwings"]
+	var airport_taxi_z := 183.0 if id == "XIA" else (225.0 if big else 135.0)
 	var nac := int(clampf(tlen / 92.0, 2.0, 6.0))
 	for i in range(nac):
 		var gx := tx0 + 46.0 + i * 92.0
@@ -3583,7 +3589,7 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 				_ground_model(service, "towbarless-pushback-tug-989602", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
 		if i == 0 and is_instance_valid(ac_root) and airport_ops.size() < 6:
 			var home_pos: Vector3 = ac_root.position
-			airport_ops.append({"n": ac_root, "service": service, "home": home_pos, "len": len, "taxi_z": 225.0 if big else 135.0, "gate_z": 232.0 + dz, "airport_id": id, "start_time": Time.get_ticks_msec() / 1000.0})
+			airport_ops.append({"n": ac_root, "service": service, "home": home_pos, "len": len, "taxi_z": airport_taxi_z, "gate_z": 232.0 + dz, "airport_id": id, "start_time": Time.get_ticks_msec() / 1000.0})
 	# Движение транспорта по отдельной служебной полосе позади стоянок.
 	# Маршруты ограничены перроном и не пересекают ВПП или места стоянки самолётов.
 	if tlen > 75.0:
