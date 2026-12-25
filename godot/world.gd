@@ -1663,6 +1663,36 @@ func _gear_hydraulic_details(leg: Node3D, is_large: bool) -> void:
 				Vector3(0, 0, 90))
 			cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+func _gear_add_brake_caliper(leg: Node3D, wheel_pivot: Node3D, wheel_size: Vector3) -> void:
+	# Суппорт закреплён на стойке, а не на вращающемся колесе.
+	var wheel_radius: float = maxf(0.055, minf(wheel_size.y, wheel_size.z) * 0.25)
+	var caliper := MeshInstance3D.new()
+	caliper.name = "LandingGearBrakeCaliper"
+	var body := BoxMesh.new()
+	body.size = Vector3(maxf(0.07, wheel_size.x * 0.48), wheel_radius * 0.62, wheel_radius * 0.52)
+	caliper.mesh = body
+	caliper.material_override = _m(Color(0.34, 0.37, 0.41))
+	var local_offset := Vector3(wheel_size.x * 0.5 + 0.035, wheel_radius * 0.72, wheel_radius * 0.30)
+	caliper.transform = Transform3D(
+		wheel_pivot.transform.basis,
+		wheel_pivot.transform.origin + wheel_pivot.transform.basis * local_offset
+	)
+	caliper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	leg.add_child(caliper)
+	# Два коротких стальных штуцера на корпусе суппорта.
+	for fitting_side in [-1.0, 1.0]:
+		var fitting := MeshInstance3D.new()
+		var fitting_mesh := SphereMesh.new()
+		fitting_mesh.radius = wheel_radius * 0.075
+		fitting_mesh.height = fitting_mesh.radius * 2.0
+		fitting.mesh = fitting_mesh
+		fitting.material_override = _gear_hub_mat
+		fitting.position = caliper.position + caliper.transform.basis * Vector3(
+			0.0, wheel_radius * 0.18, wheel_radius * 0.17 * float(fitting_side)
+		)
+		fitting.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		leg.add_child(fitting)
+
 func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, k: float) -> Node3D:
 	var d: Array = GEAR_T[kind]
 	var holder := Node3D.new(); holder.position = Vector3(x, bot_y + float(d[2]) * k, z); holder.rotation_degrees = Vector3(-90, 0, 0); holder.scale = Vector3.ONE * k
@@ -1689,6 +1719,7 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 					var pv3 := Node3D.new(); pv3.transform = vw.transform; pv3.position += cc; leg.add_child(pv3)
 					vw.remove_child(wm); pv3.add_child(wm); wm.position = -cc
 					_add_wheel_hubs(pv3, wheel_size)
+					_gear_add_brake_caliper(leg, pv3, wheel_size)
 					wheels.append(pv3)
 			leg.remove_child(vw); vw.free()
 		elif ch is MeshInstance3D:
@@ -1702,6 +1733,7 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 				var pv := Node3D.new(); pv.position = c; leg.add_child(pv)
 				leg.remove_child(mi); pv.add_child(mi); mi.position = -c
 				_add_wheel_hubs(pv, wheel_size)
+				_gear_add_brake_caliper(leg, pv, wheel_size)
 				wheels.append(pv)
 	_gear_hydraulic_details(leg, kind == "nose_l" or kind.begins_with("main_l_"))
 	leg.set_meta("wheels", wheels); leg.set_meta("up", float(d[3])); leg.set_meta("in", float(d[4]))
