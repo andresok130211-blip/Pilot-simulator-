@@ -473,7 +473,8 @@ export function game_begin(to, drill, kind, id, pf) {
     // остаётся в баке и возвращается в сохранение после завершения или отмены рейса.
     const tank = tankOf(p.id);
     const requestedFuel = pf && Number.isFinite(+pf.fuel) ? Math.round(+pf.fuel) : tank;
-    o.fuel = Math.max(0, Math.min(tank, requestedFuel));
+    const maxFuelByMass = Math.max(0, Math.floor(p.mtow - p.oew - c.pax * PAX_KG));
+    o.fuel = Math.max(0, Math.min(tank, maxFuelByMass, requestedFuel));
     o.unloadedFuel = Math.max(0, tank - o.fuel);
     const pending = pendingServicesOf(p.id);
     o.services = Object.assign({}, STARTER_SERVICES, pending);
