@@ -2939,6 +2939,31 @@ func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> v
 		_box(parent, Vector3(0.08, 0.78, 1.35), Color(0.72, 0.76, 0.79), belt_pos + Vector3(-2.05, 0.15, 0))
 		_box(parent, Vector3(0.08, 0.78, 1.35), Color(0.72, 0.76, 0.79), belt_pos + Vector3(2.05, 0.15, 0))
 
+	# Две компактные линии досмотра после регистрации: рамки металлодетекторов и рентген багажа.
+	var security_count := mini(2, maxi(1, int(tlen / 150.0)))
+	for si in range(security_count):
+		var sx := x_center + (float(si) - float(security_count - 1) * 0.5) * 15.0
+		var sz := z_front + 39.0
+		var frame_mat := Color(0.20, 0.29, 0.36)
+		_box(parent, Vector3(0.18, 2.25, 0.18), frame_mat, Vector3(sx - 0.72, 1.15, sz))
+		_box(parent, Vector3(0.18, 2.25, 0.18), frame_mat, Vector3(sx + 0.72, 1.15, sz))
+		_box(parent, Vector3(1.62, 0.18, 0.18), Color(0.28, 0.39, 0.47), Vector3(sx, 2.27, sz))
+		# Рентгеновский тоннель и короткая роликовая подача лотков.
+		var scanner_pos := Vector3(sx + 2.45, 0.78, sz)
+		_box(parent, Vector3(2.7, 1.45, 1.9), Color(0.34, 0.39, 0.43), scanner_pos)
+		_box(parent, Vector3(1.45, 1.0, 1.45), Color(0.035, 0.055, 0.07), scanner_pos + Vector3(-0.02, 0.08, 0))
+		_box(parent, Vector3(3.6, 0.12, 0.82), Color(0.10, 0.14, 0.17), scanner_pos + Vector3(0, -0.78, 0))
+		for tray_i in range(3):
+			_box(parent, Vector3(0.72, 0.08, 0.52), Color(0.12, 0.20, 0.25), Vector3(sx - 2.1 + float(tray_i) * 0.82, 0.42, sz + 1.65))
+		var security_label := Label3D.new()
+		security_label.text = "SECURITY %02d" % (si + 1)
+		security_label.font_size = 26
+		security_label.pixel_size = 0.016
+		security_label.modulate = Color(0.82, 0.94, 1.0)
+		security_label.outline_size = 4
+		security_label.position = Vector3(sx, 2.85, sz - 0.12)
+		parent.add_child(security_label)
+
 	# Экран табло с меняющимися рейсами. Текст обновляется редко, не каждый кадр.
 	var board_pos := Vector3(x_center, 10.0, z_front + 3.0)
 	var board := _box(parent, Vector3(minf(tlen * 0.42, 46.0), 5.2, 0.42), Color(0.015, 0.035, 0.055), board_pos)
