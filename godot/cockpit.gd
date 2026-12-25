@@ -2,6 +2,45 @@ extends Node
 # Объёмная кабина (по фото 737): левое место капитана и правое — второго пилота, у каждого свои PFD/ND,
 # по центру двигатели и системы, над головой потолочная панель, MCP на козырьке, пьедестал с CDU.
 # Рисуется отдельным прозрачным SubViewport поверх мира; камера мира повторяет поворот головы.
+
+class WindshieldWeatherOverlay:
+	extends Control
+	var rain_level := 0.0
+	var airspeed := 0.0
+	var elapsed := 0.0
+	var seeds: Array[Vector4] = []
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		for i in range(38):
+			seeds.append(Vector4(randf(), randf(), randf_range(0.45, 1.0), randf_range(-1.0, 1.0)))
+
+	func feed(rain: float, speed: float, dt: float, forward_view: float) -> void:
+		rain_level = clampf(rain, 0.0, 1.0) * clampf(forward_view, 0.0, 1.0)
+		airspeed = clampf(speed, 0.0, 320.0)
+		if rain_level > 0.025: elapsed += dt
+		visible = rain_level > 0.025
+		if visible: queue_redraw()
+
+	func _draw() -> void:
+		if rain_level <= 0.025: return
+		var w := size.x
+		var h := size.y
+		if w <= 1.0 or h <= 1.0: return
+		var airflow := clampf(airspeed / 240.0, 0.0, 1.0)
+		for i in range(seeds.size()):
+			var seed := seeds[i]
+			var x := fposmod(seed.x * w + seed.w * elapsed * (8.0 + airflow * 32.0), w)
+			var y := fposmod(seed.y * h - elapsed * (5.0 + airflow * 16.0) * seed.z, h)
+			var length := (3.0 + seed.z * 10.0) * (0.55 + airflow * 0.9)
+			var slant := 1.5 + airflow * 12.0 + seed.w * 2.0
+			var alpha := rain_level * (0.10 + seed.z * 0.20)
+			var tint := Color(0.76, 0.88, 1.0, alpha)
+			draw_line(Vector2(x, y), Vector2(x - slant, y + length), tint, 1.0 + seed.z * 0.8, true)
+			if i % 3 == 0:
+				draw_circle(Vector2(x, y), 0.7 + seed.z * 1.15, Color(0.84, 0.94, 1.0, alpha * 0.72))
+
 var SEAT_X := 0.52
 var glb := false
 var gscale := 7.5
@@ -27,6 +66,7 @@ var cam: Camera3D
 var root: Node3D
 var layer: CanvasLayer
 var rect: TextureRect
+var weather_overlay: Control
 var yaw := 0.0
 var def_pitch := -0.24
 var look_set := false
@@ -91,6 +131,9 @@ func setup(w: Node3D, h: Node, sn: Node) -> void:
 	rect = TextureRect.new(); rect.texture = vp.get_texture(); rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; rect.stretch_mode = TextureRect.STRETCH_SCALE; rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(rect)
+	weather_overlay = WindshieldWeatherOverlay.new()
+	weather_overlay.name = "WindshieldWeather"
+	layer.add_child(weather_overlay)
 	root = Node3D.new(); vp.add_child(root)
 	cam = Camera3D.new(); cam.near = 0.03; cam.far = 12.0; cam.fov = 70.0; cam.current = true; vp.add_child(cam)
 	var we := WorldEnvironment.new(); env = Environment.new(); env.background_mode = Environment.BG_CLEAR_COLOR
@@ -1773,6 +1816,9 @@ func tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> vo
 	yaw = lerpf(yaw, tyaw, minf(1.0, dt * 9.0)); pitch = lerpf(pitch, tpitch, minf(1.0, dt * 9.0))
 	fov_now = lerpf(fov_now, (38.0 if zoom else 72.0) * pinch, minf(1.0, dt * 8.0))
 	cam.fov = fov_now
+	var wx: Dictionary = s.get("wx", {})
+	var forward_view := clampf(1.0 - absf(yaw) / 1.0, 0.0, 1.0)
+	weather_overlay.call("feed", float(wx.get("rain", 0.0)), float(s.get("ias", 0.0)), dt, forward_view)
 	var ex := -SEAT_X if seat == 0 else SEAT_X
 	cam.transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0), EULER_ORDER_YXZ), Vector3(ex, EYE_Y, 0) + head_off() + view_offset)
 	for pilot_index in range(mini(pilots.size(), 2)):
