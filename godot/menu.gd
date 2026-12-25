@@ -41,7 +41,7 @@ var ui_locale := "ru"
 
 func _tr(value: String) -> String:
 	if ui_locale != "en": return value
-	var words := {"Настройки":"Settings","Игра":"Game","Звук":"Sound","Среда":"Environment","Графика":"Graphics","Данные":"Data","Камера и язык":"Camera & Language","Язык интерфейса":"Interface language","Русский":"Russian","Английский":"English","Настройки камеры":"Camera settings","Влево / вправо":"Left / Right","Вверх / вниз":"Up / Down","Ближе / дальше":"Forward / Back","Сбросить положение камеры":"Reset camera position","Изменения сохраняются на этом устройстве.":"Changes are saved on this device.","ПОЛЁТЫ":"FLIGHTS","АНГАР":"HANGAR","КАРЬЕРА":"CAREER","НАСТРОЙКИ":"SETTINGS","ВЫХОД":"EXIT","Начать полёт":"Start flight","Выбрать самолёт":"Select aircraft","Выбор рейса":"Flight selection","Аэропорт вылета":"Departure airport","Аэропорт назначения":"Destination airport","Продолжить":"Continue","Назад":"Back","Купить":"Buy","Свободный полёт":"Free flight","Обучение":"Training","Школа пилотов":"Pilot school","Рекорды":"Records","Отзывы":"Feedback","Сохранить":"Save","Сбросить":"Reset","Громкость":"Volume","Пилотирование":"Flight controls","Картинка":"Visuals","Полёт":"Flight","Сезон":"Season","Время суток":"Time of day","Погода":"Weather","Сложность и помощь автоматики":"Difficulty and assists","Шаг перемещения — 5 см. Настройка сохраняется на устройстве.":"Movement step: 5 cm. Saved on this device.","Смещение: X %.2f м · Y %.2f м · Z %.2f м":"Offset: X %.2f m · Y %.2f m · Z %.2f m"}
+	var words := {"Настройки":"Settings","Игра":"Game","Звук":"Sound","Среда":"Environment","Погода":"Weather","Графика":"Graphics","Данные":"Data","Камера и язык":"Camera & Language","Язык интерфейса":"Interface language","Русский":"Russian","Английский":"English","Настройки камеры":"Camera settings","Влево / вправо":"Left / Right","Вверх / вниз":"Up / Down","Ближе / дальше":"Forward / Back","Сбросить положение камеры":"Reset camera position","Изменения сохраняются на этом устройстве.":"Changes are saved on this device.","ПОЛЁТЫ":"FLIGHTS","АНГАР":"HANGAR","КАРЬЕРА":"CAREER","НАСТРОЙКИ":"SETTINGS","ВЫХОД":"EXIT","Начать полёт":"Start flight","Выбрать самолёт":"Select aircraft","Выбор рейса":"Flight selection","Аэропорт вылета":"Departure airport","Аэропорт назначения":"Destination airport","Продолжить":"Continue","Назад":"Back","Купить":"Buy","Свободный полёт":"Free flight","Обучение":"Training","Школа пилотов":"Pilot school","Рекорды":"Records","Отзывы":"Feedback","Сохранить":"Save","Сбросить":"Reset","Громкость":"Volume","Пилотирование":"Flight controls","Картинка":"Visuals","Полёт":"Flight","Сезон":"Season","Время суток":"Time of day","Погода":"Weather","Сложность и помощь автоматики":"Difficulty and assists","Шаг перемещения — 5 см. Настройка сохраняется на устройстве.":"Movement step: 5 cm. Saved on this device.","Смещение: X %.2f м · Y %.2f м · Z %.2f м":"Offset: X %.2f m · Y %.2f m · Z %.2f m"}
 	return str(words.get(value, value))
 
 func _save_locale(code: String) -> void:
@@ -855,7 +855,7 @@ var set_tab := 0
 var sliders: Array = []
 var sl_id := -1
 var sl_cur = null
-const SET_TABS := ["Игра", "Звук", "Среда", "Графика", "Данные", "Камера и язык"]
+const SET_TABS := ["Игра", "Звук", "Погода", "Графика", "Данные", "Камера и язык"]
 func _sec(b: VBoxContainer, title: String, sub := "") -> void:
 	var t := _lbl(title, 26, Color(1, 0.88, 0.45)); b.add_child(t)
 	if sub != "": b.add_child(_lbl(sub, 16, Color(0.6, 0.7, 0.85)))
@@ -895,11 +895,21 @@ func _settings():
 			_sec(b, "Голос", "")
 			_toggle(b, "Голос диспетчера (озвучка радио системным синтезатором речи)", "atcVoice", bool(o.get("atcVoice", true)))
 		2:
-			_sec(b, "Полёт", "Как часто и что случается в рейсе")
-			_choice(b, "Аварийные ситуации", "emerg", ["выкл", "редко", "иногда", "часто"], int(o.emerg))
-			_choice(b, "Погода", "wxLvl", ["штиль", "обычная", "сложная", "случайно"], int(o.wxLvl))
+			_sec(b, "Погода и условия рейса", "Выберите готовый сценарий или настройте атмосферу вручную. Применяется к обычным рейсам.")
+			_choice(b, "Погодный сценарий", "wxMode", ["автоматически", "ясно", "облачно", "дождь", "гроза", "снег", "туман", "ручная настройка"], int(o.get("wxMode", 0)))
+			_sec(b, "Параметры ручной погоды", "Ползунки используются, когда выбран режим «ручная настройка».")
+			_slider(b, "Облачность", "wxCloud", float(o.get("wxCloud", 0.48)))
+			_slider(b, "Интенсивность осадков", "wxRain", float(o.get("wxRain", 0.25)))
+			_slider(b, "Скорость ветра", "wxWind", float(o.get("wxWind", 0.32)), 25.0, "m/s")
+			_slider(b, "Порывы ветра", "wxGust", float(o.get("wxGust", 0.2)), 15.0, "m/s")
+			_slider(b, "Видимость", "wxVis", float(o.get("wxVis", 0.88)), 9.7, "km", 0.3)
+			_slider(b, "Температура", "wxTemp", float(o.get("wxTemp", 0.52)), 55.0, "°C", -20.0)
+			_sec(b, "Автоматическая погода", "Сложность и сезон влияют только на автоматический сценарий.")
+			_choice(b, "Сложность", "wxLvl", ["штиль", "обычная", "сложная", "случайно"], int(o.wxLvl))
 			_choice(b, "Время суток", "tod", ["случайно", "день", "закат", "ночь"], 0 if str(o.tod) == "rnd" else int(o.tod) + 1, true)
 			_choice(b, "Сезон", "season", ["лето", "осень", "зима", "весна", "случайно"], int(o.season))
+			_sec(b, "События", "")
+			_choice(b, "Аварийные ситуации", "emerg", ["выкл", "редко", "иногда", "часто"], int(o.emerg))
 		3:
 			_sec(b, "Картинка", "Если игра тормозит — снизьте качество и выключите тени")
 			_choice(b, "Качество графики", "quality", ["низкое (для слабых)", "среднее", "высокое", "ультра (только мощные)"], int(o.get("quality", 1)))
@@ -985,13 +995,13 @@ func _choice(b: VBoxContainer, text: String, key: String, names: Array, cur: int
 	upd.call()
 	r.add_child(lf); r.add_child(vl); r.add_child(rg)
 
-func _slider(b: VBoxContainer, text: String, key: String, val: float):
+func _slider(b: VBoxContainer, text: String, key: String, val: float, scale := 100.0, unit := "%", offset := 0.0):
 	var r := _row(); b.add_child(r)
 	r.add_child(_lbl(text, 21))
 	var c := Control.new(); c.custom_minimum_size = Vector2(380, 54); c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pl := Label.new(); pl.add_theme_font_size_override("font_size", 21); pl.custom_minimum_size = Vector2(72, 54); pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var d := {"c": c, "key": key, "v": clampf(val, 0.0, 1.0), "pl": pl}
-	pl.text = "%d%%" % int(round(float(d.v) * 100.0))
+	var pl := Label.new(); pl.add_theme_font_size_override("font_size", 21); pl.custom_minimum_size = Vector2(92, 54); pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var d := {"c": c, "key": key, "v": clampf(val, 0.0, 1.0), "pl": pl, "scale": float(scale), "unit": str(unit), "offset": float(offset)}
+	pl.text = _slider_text(d)
 	c.draw.connect(func():
 		var w := c.size.x; var v := float(d.v)
 		c.draw_rect(Rect2(14, 22, w - 28, 10), Color(1, 1, 1, 0.2))
@@ -1000,10 +1010,18 @@ func _slider(b: VBoxContainer, text: String, key: String, val: float):
 	sliders.append(d)
 	r.add_child(c); r.add_child(pl)
 
+func _slider_text(d: Dictionary) -> String:
+	var value := float(d.get("offset", 0.0)) + float(d.v) * float(d.get("scale", 100.0))
+	match str(d.get("unit", "%")):
+		"m/s": return "%.1f м/с" % value
+		"km": return "%.1f км" % value
+		"°C": return "%.0f °C" % value
+		_: return "%d%%" % int(round(value))
+
 func _sl_set(d: Dictionary, x: float) -> void:
 	var c: Control = d.c
 	d.v = clampf((x - c.global_position.x - 14.0) / maxf(c.size.x - 28.0, 1.0), 0.0, 1.0)
-	(d.pl as Label).text = "%d%%" % int(round(float(d.v) * 100.0)); c.queue_redraw()
+	(d.pl as Label).text = _slider_text(d); c.queue_redraw()
 
 func _sl_hit(p: Vector2):
 	for d in sliders:
