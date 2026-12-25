@@ -213,6 +213,8 @@ func _build() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 7
 	var pcount := 0
 	var pm := ["res://assets/people/readyplayer.me.glb", "res://assets/people/Michelle.glb"]
+	# Один общий материал на каждый цвет кресел: не создаём сотни одинаковых ресурсов.
+	var seat_materials: Dictionary = {}
 	for r in range(ROWS):
 		var z: float = -L * 0.5 + 4.0 + r * PITCH * 1.35
 		if z > L * 0.5 - 4.0: break
@@ -220,7 +222,9 @@ func _build() -> void:
 			for k in range(3):
 				var x: float = sx * (0.55 + k * 0.47)
 				var c: Color = seatc[(r / 6) % 2]
-				var sm := _wool(c, 2.0)
+				var seat_key := str(c)
+				if not seat_materials.has(seat_key): seat_materials[seat_key] = _wool(c, 2.0)
+				var sm: StandardMaterial3D = seat_materials[seat_key]
 				(world._box(root3, Vector3(0.46, 0.18, 0.46), c, Vector3(x, 0.4, z))).material_override = sm
 				(world._box(root3, Vector3(0.46, 0.4, 0.1), c, Vector3(x, 0.2, z + 0.16))).material_override = sm
 				(world._box(root3, Vector3(0.44, 0.7, 0.12), c, Vector3(x, 0.8, z + 0.24))).material_override = sm
