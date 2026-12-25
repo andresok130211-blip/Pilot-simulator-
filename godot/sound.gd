@@ -53,6 +53,9 @@ var radio_freq := 1450.0
 # Негромкий двухтональный сигнал системы объявлений аэропорта.
 var pa_clock := 0.0
 var pa_envelope := 0.0
+# Дальний низкочастотный гул стоянки и наземного оборудования.
+var apron_engine_ph := 0.0
+var apron_generator_ph := 0.0
 
 func boom_now() -> void:
 	boom = 1.0
@@ -153,6 +156,9 @@ func _process(d: float) -> void:
 		starter_ph = fmod(starter_ph + (260.0 + 620.0 * (1.0 - starter_level)) / RATE, 1.0)
 		apu_ph = fmod(apu_ph + 49.0 / RATE, 1.0)
 		electric_ph = fmod(electric_ph + 96.0 / RATE, 1.0)
+		var ramp_hz := 43.0 + 5.0 * sin(t * TAU * 0.055)
+		apron_engine_ph = fmod(apron_engine_ph + ramp_hz / RATE, 1.0)
+		apron_generator_ph = fmod(apron_generator_ph + 71.0 / RATE, 1.0)
 
 		lp += (nz - lp) * (0.035 + 0.12 * thr)
 		wind_lp += (nz - wind_lp) * 0.012
@@ -179,6 +185,15 @@ func _process(d: float) -> void:
 			var apron_gain := clampf(airport_mix, 0.0, 1.0) * amb_vol
 			v += (nz - airport_lp) * apron_gain * 0.018
 			v += sin(t * TAU * 0.43) * apron_gain * 0.0035
+			# Тихий дальний гул вспомогательных двигателей и наземных генераторов.
+			# Он слышен только рядом с аэропортом и не заглушает звук самолёта.
+			var ramp_motor := sin(apron_engine_ph * TAU) * 0.42
+			ramp_motor += sin(apron_engine_ph * TAU * 2.0 + 0.35) * 0.17
+			ramp_motor += sin(apron_engine_ph * TAU * 3.0 + 0.8) * 0.06
+			v += ramp_motor * apron_gain * 0.006
+			v += (sin(apron_generator_ph * TAU) * 0.55 + sin(apron_generator_ph * TAU * 2.0) * 0.18) * apron_gain * 0.0028
+			# Мягкий фон голосов и движения пассажиров у терминала — только как дальний шум.
+			v += airport_lp * apron_gain * 0.0045
 			v += sin(electric_ph * TAU) * 0.0035 * sys_vol * active
 			v += (sin(apu_ph * TAU) * 0.60 + sin(apu_ph * TAU * 2.0) * 0.22 + nz * 0.18) * apu_mix * 0.025 * eng_vol * active
 
