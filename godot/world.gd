@@ -814,7 +814,6 @@ func _build_airframe_details(inst: Node3D, L: float) -> void:
 	var z0 := 1e9
 	var z1 := -1e9
 	var top_y := -1e9
-	var fuselage_r := 0.0
 	for v in vs:
 		half_span = maxf(half_span, absf(v.x))
 		z0 = minf(z0, v.z)
@@ -825,7 +824,6 @@ func _build_airframe_details(inst: Node3D, L: float) -> void:
 	for v in vs:
 		if absf(v.x) < center_band and v.z > z0 + L * 0.34 and v.z < z0 + L * 0.72:
 			top_y = maxf(top_y, v.y)
-			fuselage_r = maxf(fuselage_r, absf(v.x))
 	if z1 <= z0 or top_y < -1e8: return
 	var span_k := clampf(L / 40.0, 0.65, 1.8)
 	var dark := Color(0.16, 0.18, 0.21)
