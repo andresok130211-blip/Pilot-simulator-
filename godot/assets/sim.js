@@ -4109,8 +4109,14 @@ let lessonCur = null, dailyKey = null, pend = null, tut = false, storyCur = null
 const DEFECTS = [{ t: 'нестабильна работа автопилота', ev: 'apFail' }, { t: 'замечание по генератору №2', ev: 'gen' }, { t: 'след утечки гидравлики', ev: 'hyd' }, { t: 'сомнительные датчики воздушных данных', ev: 'adc' }, { t: 'сбои индикации', ev: 'indic' }];
 // предполётная подготовка: опции топлива/центровки/FLEX, V-скорости, замечания по технике
 function game_preflight(to) {
-  const from = AP_BY[save.loc], p = PL_BY[save.plane], c = game_contracts_raw().find(x => x.to === to); if (!c) return null;
-  const brg = bearing(from, AP_BY[to]), wx = makeWeather(Math.random, save.wxLvl, brg, save.season);
+  const from = AP_BY[save.loc], p = PL_BY[save.plane], dst = AP_BY[to];
+  if (!from || !p || !dst) return null;
+  // Собственный/пересадочный маршрут может содержать допустимую прямую,
+  // которой нет в коротком списке рекомендованных контрактов.
+  let c = game_contracts_raw().find(x => x.to === to);
+  if (!c && game_leg_ok(save.loc, to)) c = makeContract(p, from, dst, Math.random);
+  if (!c) return null;
+  const brg = bearing(from, dst), wx = makeWeather(Math.random, save.wxLvl, brg, save.season);
   const w = wearOf(p.id), n = w >= 85 ? 2 : (w >= 60 && Math.random() < 0.6) || (w >= 40 && Math.random() < 0.25) ? 1 : 0, defects = [];
   while (defects.length < n) { const d = DEFECTS[Math.floor(Math.random() * DEFECTS.length)]; if (!defects.includes(d)) defects.push(d); }
   pend = { to, wx, defects, c };
@@ -4210,7 +4216,10 @@ function game_begin(to, drill, kind, id, pf) {
     const list = contractsFor(p, from.id, 777 + from.id.charCodeAt(0)); c = list.find(x => x.km >= 500) || list[list.length - 1]; if (!c) return null;
     wx = makeWeather(Math.random, 0, brgTo(c), save.season);
   } else {
-    c = game_contracts_raw().find(x => x.to === to); if (!c) return null;
+    // Если брифинг уже был показан, используем тот же контракт и погоду.
+    c = pend && pend.to === to ? pend.c : game_contracts_raw().find(x => x.to === to);
+    if (!c && AP_BY[to] && game_leg_ok(save.loc, to)) c = makeContract(p, from, AP_BY[to], Math.random);
+    if (!c) return null;
     wx = pend && pend.to === to ? pend.wx : makeWeather(Math.random, save.wxLvl, brgTo(c), save.season);
     if (pf) o = { cg: pf.cg, flex: !!pf.flex, extraEv: (pend ? pend.defects : []).map(d => d.ev) };
     // Обычный рейс использует реальный остаток топлива, а не расчётный полный бак.
