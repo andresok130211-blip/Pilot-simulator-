@@ -95,7 +95,7 @@ export function sim_act(a) {
       const capacity = Number(f.p.fuelCap) || f.fuel;
       const amount = Math.max(0, Math.min(a === 'refuel' ? 1000 : capacity, capacity - f.fuel));
       if (amount < 1) { f.msg('Топливные баки уже заполнены.'); break; }
-      f.fuel += amount; f.tk[0] += amount * 0.5; f.tk[1] += amount * 0.5; f.updateMass(); f.computeSpeeds();
+      f.fuel += amount; f.fuel0 += amount; f.tk[0] += amount * 0.5; f.tk[1] += amount * 0.5; f.updateMass(); f.computeSpeeds();
       f.msg('Заправка завершена: +' + Math.round(amount).toLocaleString('ru-RU') + ' кг.'); break;
     }
     case 'deice': {
