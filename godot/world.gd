@@ -250,7 +250,7 @@ func _ai_visual_tick(delta: float) -> void:
 	var response := 1.0 - exp(-34.0 * maxf(delta, 0.0))
 	for tr in traffic:
 		var n: Node3D = tr.get("n")
-		if not is_instance_valid(n) or not n.has_meta("ai_target_position"): continue
+		if not is_instance_valid(n) or not n.is_visible_in_tree() or not n.has_meta("ai_target_position"): continue
 		var target_pos = n.get_meta("ai_target_position")
 		if target_pos is Vector3: n.position = n.position.lerp(target_pos, response)
 		n.rotation.y = lerp_angle(n.rotation.y, float(n.get_meta("ai_target_yaw", n.rotation.y)), response)
@@ -258,7 +258,7 @@ func _ai_visual_tick(delta: float) -> void:
 		n.rotation.z = lerpf(n.rotation.z, float(n.get_meta("ai_target_roll", 0.0)), response)
 	for op in airport_ops:
 		var n: Node3D = op.get("n")
-		if not is_instance_valid(n) or not n.has_meta("ai_target_position"): continue
+		if not is_instance_valid(n) or not n.is_visible_in_tree() or not n.has_meta("ai_target_position"): continue
 		var target_pos = n.get_meta("ai_target_position")
 		if target_pos is Vector3: n.position = n.position.lerp(target_pos, response)
 		n.rotation.y = lerp_angle(n.rotation.y, float(n.get_meta("ai_target_yaw", n.rotation.y)), response)
@@ -3546,32 +3546,35 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		if i == 0 or i >= 2:
 			ac_root = parked_plane(n, model_id, stand_position, 0.0)
 		# Наземное обслуживание у гейта: машины стоят сбоку от самолёта и не перекрывают телетрап.
-		var service_z := 232.0 + dz + 23.0
-		var service := Node3D.new(); service.position = Vector3(gx, 0.0, service_z); n.add_child(service)
-		var fuel_model := _ground_model(service, "aviation-fuel-tanker-truck-37ed29", Vector3(22.0, 0.0, 0.0), 0.0, 8.0)
-		if fuel_model == null:
-			_veh_fuel(service, Vector3(22.0, 0.0, 0.0), 0.0).rotation.y = PI
-		var catering_model := _ground_model(service, "catering-truck-496150", Vector3(-22.0, 0.0, 3.0), 0.0, 6.0)
-		if catering_model == null:
-			_veh_catering(service, Vector3(-22.0, 0.0, 3.0), 0.0).rotation.y = PI
-		var baggage_model := _ground_model(service, "baggage-tug-fb69f7", Vector3(25.0, 0.0, 13.0), 0.0, 3.2)
-		if baggage_model == null:
-			_veh_tractor(service, Vector3(25.0, 0.0, 13.0), 0.0, 3)
-		else:
-			_ground_baggage_carts(baggage_model, 2)
-		if i % 2 == 0:
+		var service := Node3D.new()
+		service.position = Vector3(gx, 0.0, 232.0 + dz + 23.0)
+		n.add_child(service)
+		# Полный набор наземной техники ставим только у двух основных стоянок,
+		# чтобы остальные гейты не перегружали мобильный GPU десятками одинаковых машин.
+		if i == 0 or i == 2:
+			var fuel_model := _ground_model(service, "aviation-fuel-tanker-truck-37ed29", Vector3(22.0, 0.0, 0.0), 0.0, 8.0)
+			if fuel_model == null:
+				_veh_fuel(service, Vector3(22.0, 0.0, 0.0), 0.0).rotation.y = PI
+			var catering_model := _ground_model(service, "catering-truck-496150", Vector3(-22.0, 0.0, 3.0), 0.0, 6.0)
+			if catering_model == null:
+				_veh_catering(service, Vector3(-22.0, 0.0, 3.0), 0.0).rotation.y = PI
+			var baggage_model := _ground_model(service, "baggage-tug-fb69f7", Vector3(25.0, 0.0, 13.0), 0.0, 3.2)
+			if baggage_model == null:
+				_veh_tractor(service, Vector3(25.0, 0.0, 13.0), 0.0, 3)
+			else:
+				_ground_baggage_carts(baggage_model, 2)
 			var bus_model := _ground_model(service, "apron-passenger-bus-c46aef", Vector3(-27.0, 0.0, 18.0), 0.0, 11.0)
 			if bus_model == null:
 				_veh_bus(service, Vector3(-27.0, 0.0, 18.0), 0.0)
 			var stairs_model := _ground_model(service, "airstairs-truck-de0f4b", Vector3(17.0, 0.0, -15.0), 0.0, 5.2)
 			if stairs_model == null:
 				_veh_stairs(service, Vector3(17.0, 0.0, -15.0), 0.0)
-		if i == 0:
-			_ground_model(service, "belt-loader-3d84fd", Vector3(10.0, 0.0, 25.0), 0.0, 6.0)
-			_ground_model(service, "ground-power-unit-326361", Vector3(-10.0, 0.0, 26.0), 0.0, 2.5)
-			_ground_model(service, "pushback-tug-8eab46", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
-		if i == 2:
-			_ground_model(service, "towbarless-pushback-tug-989602", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
+			if i == 0:
+				_ground_model(service, "belt-loader-3d84fd", Vector3(10.0, 0.0, 25.0), 0.0, 6.0)
+				_ground_model(service, "ground-power-unit-326361", Vector3(-10.0, 0.0, 26.0), 0.0, 2.5)
+				_ground_model(service, "pushback-tug-8eab46", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
+			else:
+				_ground_model(service, "towbarless-pushback-tug-989602", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
 		if i == 0 and is_instance_valid(ac_root) and airport_ops.size() < 6:
 			var home_pos: Vector3 = ac_root.position
 			airport_ops.append({"n": ac_root, "service": service, "home": home_pos, "len": len, "taxi_z": 225.0 if big else 135.0, "gate_z": 232.0 + dz, "airport_id": id, "start_time": Time.get_ticks_msec() / 1000.0})
