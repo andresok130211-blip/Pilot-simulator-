@@ -597,8 +597,36 @@ func _chips(b: VBoxContainer, title: String, names: Array, key: String):
 
 func _pre():
 	var b := _frame("Предполётная подготовка", "select")
-	var fi: int = 1; var ci: int = pf_i.c
-	var li = pre.loads[fi][ci]
+	# Не допускаем пустой экран, если маршрут устарел или симулятор не вернул брифинг.
+	if not (pre is Dictionary) or pre.is_empty():
+		var report = get_parent().get_node_or_null("Report") if get_parent() != null else null
+		if report != null: report.note("Предполётная подготовка: нет данных для маршрута %s" % str(sel_to))
+		b.add_child(_lbl("Не удалось получить данные выбранного рейса. Возможно, сохранённый маршрут больше недоступен для этого самолёта.", 21, Color(1, 0.68, 0.48)))
+		b.add_child(_gold_btn("К ВЫБОРУ РЕЙСА", func():
+			route_plan = []; _save_plan(); sel_chain = []; sel_to = ""; scr = "select"; _render(), 26))
+		return
+	var fi: int = 1
+	if not (pf_i is Dictionary): pf_i = {"f": 1, "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}
+	var raw_loads: Variant = pre.get("loads", null)
+	if not (raw_loads is Array) or raw_loads.size() <= fi:
+		b.add_child(_lbl("Не удалось рассчитать загрузку самолёта для этого рейса.", 21, Color(1, 0.68, 0.48)))
+		b.add_child(_gold_btn("К ВЫБОРУ РЕЙСА", func():
+			route_plan = []; _save_plan(); sel_chain = []; sel_to = ""; scr = "select"; _render(), 26))
+		return
+	var row_loads: Variant = raw_loads[fi]
+	if not (row_loads is Array) or row_loads.is_empty():
+		b.add_child(_lbl("Расчёт загрузки рейса вернул пустой результат.", 21, Color(1, 0.68, 0.48)))
+		b.add_child(_gold_btn("К ВЫБОРУ РЕЙСА", func():
+			route_plan = []; _save_plan(); sel_chain = []; sel_to = ""; scr = "select"; _render(), 26))
+		return
+	var ci: int = clampi(int(pf_i.get("c", 1)), 0, row_loads.size() - 1)
+	pf_i.c = ci
+	if not (row_loads[ci] is Dictionary):
+		b.add_child(_lbl("Не удалось прочитать расчёт загрузки рейса.", 21, Color(1, 0.68, 0.48)))
+		b.add_child(_gold_btn("К ВЫБОРУ РЕЙСА", func():
+			route_plan = []; _save_plan(); sel_chain = []; sel_to = ""; scr = "select"; _render(), 26))
+		return
+	var li: Dictionary = row_loads[ci]
 	if int(pre.broken) > 0:
 		b.add_child(_lbl("Самолёт повреждён после прошлого рейса. Без ремонта вылет запрещён. Если денег не хватит, остаток покроет страховка.", 21, Color(1, 0.55, 0.4)))
 		var rp := _gold_btn("РЕМОНТ %s" % _rub(pre.broken), func(): _repair(str(pre.plane)), 26); rp.custom_minimum_size = Vector2(0, 70); b.add_child(rp)
