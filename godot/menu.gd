@@ -754,7 +754,8 @@ func _services() -> void:
 		var conflict: bool = (action == "jet" and bool(pending.get("stairs", false))) or (action == "stairs" and bool(pending.get("jet", false)))
 		var missing_prerequisite: bool = (action == "boarding" and not bool(pending.get("jet", false)) and not bool(pending.get("stairs", false))) or ((action == "baggage" or action == "cat") and not bool(pending.get("boarding", false)))
 		var suffix := " · ЗАКАЗАНО" if ordered else (" · сначала трап" if action == "boarding" and missing_prerequisite else (" · сначала посадка" if (action == "baggage" or action == "cat") and missing_prerequisite else " · %s ₽" % _rub(cost)))
-		var button := _btn(("✓ " if ordered else "+ ") + title + suffix, func(): _service_action(action), 20)
+		var action_id := action
+		var button := _btn(("✓ " if ordered else "+ ") + title + suffix, func(): _service_action(action_id), 20)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.disabled = ordered or conflict or int(info.money) < cost
 		b.add_child(button)
