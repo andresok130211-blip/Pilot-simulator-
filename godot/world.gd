@@ -4034,6 +4034,9 @@ func _local(lat: float, lon: float, clat: float, clon: float) -> Vector2:
 # Mobile performance release build; visual assets and flight physics remain unchanged.
 # ---------- кадр ----------
 var rain_fx: CPUParticles3D
+var lightning_node: MeshInstance3D
+var lightning_material: StandardMaterial3D
+var lightning_timer := 0.0
 var flash_t := -10.0
 var base_amb := 1.0
 var _last_weather_wet := -1.0
@@ -4045,6 +4048,56 @@ var _last_rain_amount := -1
 var _last_rain_active := false
 var _last_snow_active := false
 var _last_dust_active := false
+
+func _lightning_add_segment(mesh: ImmediateMesh, a: Vector3, b: Vector3, width: float) -> void:
+	var delta := Vector2(b.x - a.x, b.y - a.y)
+	if delta.length_squared() < 0.0001: return
+	var side := Vector3(-delta.y, delta.x, 0.0).normalized() * width
+	mesh.surface_add_vertex(a + side)
+	mesh.surface_add_vertex(a - side)
+	mesh.surface_add_vertex(b + side)
+	mesh.surface_add_vertex(b + side)
+	mesh.surface_add_vertex(a - side)
+	mesh.surface_add_vertex(b - side)
+
+func _spawn_lightning() -> void:
+	if cam == null or not is_instance_valid(cam): return
+	if lightning_node == null or not is_instance_valid(lightning_node):
+		lightning_node = MeshInstance3D.new()
+		lightning_node.name = "StormLightning"
+		lightning_material = StandardMaterial3D.new()
+		lightning_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lightning_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		lightning_material.albedo_color = Color(0.78, 0.88, 1.0, 0.96)
+		lightning_material.emission_enabled = true
+		lightning_material.emission = Color(0.46, 0.70, 1.0)
+		lightning_material.emission_energy_multiplier = 6.0
+		lightning_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		lightning_node.material_override = lightning_material
+		lightning_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cam.add_child(lightning_node)
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var z := -randf_range(1050.0, 1550.0)
+	var x := randf_range(-210.0, 210.0)
+	var y := randf_range(230.0, 390.0)
+	var point := Vector3(x, y, z)
+	var path: Array[Vector3] = [point]
+	for i in range(7):
+		point += Vector3(randf_range(-48.0, 48.0), -randf_range(42.0, 76.0), randf_range(-8.0, 8.0))
+		path.append(point)
+	for i in range(path.size() - 1):
+		_lightning_add_segment(mesh, path[i], path[i + 1], 2.1 if i < 5 else 1.35)
+		if i == 2 or i == 4:
+			var branch := path[i]
+			var branch_end := branch + Vector3(randf_range(-95.0, 95.0), -randf_range(65.0, 120.0), randf_range(-12.0, 12.0))
+			var branch_mid := branch.lerp(branch_end, 0.52) + Vector3(randf_range(-14.0, 14.0), randf_range(-12.0, 12.0), 0.0)
+			_lightning_add_segment(mesh, branch, branch_mid, 1.35)
+			_lightning_add_segment(mesh, branch_mid, branch_end, 0.9)
+	mesh.surface_end()
+	lightning_node.mesh = mesh
+	lightning_node.visible = true
+	lightning_timer = 0.22 + randf_range(0.0, 0.08)
 
 func _weather_fx(s: Dictionary) -> void:
 	var wx: Dictionary = s.get("wx", {})
@@ -4095,10 +4148,15 @@ func _weather_fx(s: Dictionary) -> void:
 		mat.set_shader_parameter("wet", wetness)
 		_last_weather_wet = wetness
 
-	# Грозовые вспышки чаще возникают при выраженной грозовой облачности.
+	# Молния видна на горизонте короткой вспышкой; генерация геометрии редкая,
+	# поэтому дополнительные вершины не создаются в обычную погоду.
 	flash_t -= get_process_delta_time()
-	if storminess > 0.42 and flash_t < -3.2 and randf() < 0.018 + storminess * 0.018:
+	lightning_timer = maxf(0.0, lightning_timer - get_process_delta_time())
+	if lightning_timer <= 0.0 and lightning_node != null and is_instance_valid(lightning_node):
+		lightning_node.visible = false
+	if storminess > 0.48 and flash_t < -3.2 and randf() < 0.014 + storminess * 0.022:
 		flash_t = 0.11 + randf() * 0.13
+		_spawn_lightning()
 	var fl := clampf(flash_t / 0.12, 0.0, 1.0) if flash_t > 0.0 else 0.0
 	fl = maxf(fl, clampf(float(fxd.get("flash", 0.0)), 0.0, 1.0))
 	# Перед грозовой вспышкой не меняем яркость солнца: затемняется только рассеянный свет.
