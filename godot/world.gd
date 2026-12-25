@@ -2367,11 +2367,16 @@ func _light_node(len: float, xia := false) -> Node3D:
 		pts.append([Vector3(x, 0.6, -31.0), c]); pts.append([Vector3(x, 0.6, 31.0), c]); x += 60.0
 	for k in range(-5, 6):
 		pts.append([Vector3(-1.5, 0.6, k * 5.0), G]); pts.append([Vector3(len + 1.5, 0.6, k * 5.0), Rr])
-	for k in range(1, 11):
-		var ax := -30.0 * k
-		pts.append([Vector3(ax, 1.0, 0), W])
-		if k % 2 == 0 or k <= 3:
-			for q in [-2, -1, 1, 2]: pts.append([Vector3(ax, 1.0, q * 3.0), W])
+	# Система огней захода: центральный ряд и поперечные световые планки
+	# на удалении 300, 600 и 900 м от обоих торцов ВПП.
+	for approach_side in [-1.0, 1.0]:
+		for step in range(1, 31):
+			var distance := float(step) * 30.0
+			var approach_x := -distance if approach_side < 0.0 else len + distance
+			pts.append([Vector3(approach_x, 0.68, 0.0), W])
+			if step % 10 == 0:
+				for cross in range(-4, 5):
+					pts.append([Vector3(approach_x, 0.68, float(cross) * 4.5), W])
 	for k in range(0, 6): pts.append([Vector3(len * 0.5 + k * 30.0 - 90.0, 0.6, 0.0), W])   # осевые
 	for k in range(4):
 		pts.append([Vector3(300.0, 0.8, -32.0 - k * 5.0), Rr if k < 2 else W])   # PAPI
@@ -2421,8 +2426,9 @@ func _light_node(len: float, xia := false) -> Node3D:
 	mt.no_depth_test = false
 	light_mats.append(mt)
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mt
-	mi.custom_aabb = AABB(Vector3(-400, -5, -300), Vector3(len + 800, 60, 600)); mi.extra_cull_margin = 200.0
-	if xia: mi.custom_aabb = AABB(Vector3(-400, -5, -300), Vector3(len + 800, 60, 1700)); mi.extra_cull_margin = 300.0
+	# Учитываем выносные огни захода за оба торца ВПП при отсечении невидимой геометрии.
+	mi.custom_aabb = AABB(Vector3(-950, -5, -300), Vector3(len + 1900, 60, 600)); mi.extra_cull_margin = 220.0
+	if xia: mi.custom_aabb = AABB(Vector3(-950, -5, -300), Vector3(len + 1900, 60, 1700)); mi.extra_cull_margin = 320.0
 	return mi
 
 var _gt: GradientTexture2D
@@ -3204,6 +3210,20 @@ func _process(delta: float) -> void:
 
 # Небольшие объекты аэропорта собраны в MultiMesh: меньше draw calls на Android.
 # Это только декорации перрона/терминала — маршруты и физика самолётов не меняются.
+# Разметка отдельных стоянок наземных служб; все полосы собираются в один MultiMesh.
+func _append_service_bay_markings(transforms: Array[Transform3D], colors: Array[Color], center: Vector3, half_width: float, half_length: float, color: Color) -> void:
+	var y := 0.405
+	var line_height := 0.035
+	var line_thickness := 0.16
+	transforms.append(Transform3D(Basis.from_scale(Vector3(half_width * 2.0, line_height, line_thickness)), center + Vector3(0, y, -half_length)))
+	colors.append(color)
+	transforms.append(Transform3D(Basis.from_scale(Vector3(half_width * 2.0, line_height, line_thickness)), center + Vector3(0, y, half_length)))
+	colors.append(color)
+	transforms.append(Transform3D(Basis.from_scale(Vector3(line_thickness, line_height, half_length * 2.0)), center + Vector3(-half_width, y, 0)))
+	colors.append(color)
+	transforms.append(Transform3D(Basis.from_scale(Vector3(line_thickness, line_height, half_length * 2.0)), center + Vector3(half_width, y, 0)))
+	colors.append(color)
+
 func _apron_micro_detail(parent: Node3D, len: float, tx0: float, tlen: float, dz: float) -> void:
 	if tlen < 40.0: return
 	var cones := MultiMesh.new()
@@ -3233,12 +3253,21 @@ func _apron_micro_detail(parent: Node3D, len: float, tx0: float, tlen: float, dz
 	var chock_transforms: Array[Transform3D] = []
 	var case_transforms: Array[Transform3D] = []
 	var case_colors: Array[Color] = []
+	var service_bay_transforms: Array[Transform3D] = []
+	var service_bay_colors: Array[Color] = []
 	var gate_count := int(clampf(tlen / 62.0, 2.0, 8.0))
 	var gate_label_index := 0
 	for i in range(gate_count):
 		var gx := tx0 + 40.0 + float(i) * 62.0
 		if absf(gx - len * 0.45) < 50.0: continue
 		gate_label_index += 1
+		# Цветные контуры отдельных мест для топливозаправщика, кейтеринга и багажа.
+		var service_z := 255.0 + dz
+		_append_service_bay_markings(service_bay_transforms, service_bay_colors, Vector3(gx + 22.0, 0.0, service_z), 4.8, 7.8, Color(0.98, 0.74, 0.12))
+		_append_service_bay_markings(service_bay_transforms, service_bay_colors, Vector3(gx - 22.0, 0.0, service_z + 3.0), 4.0, 6.4, Color(0.86, 0.91, 0.94))
+		_append_service_bay_markings(service_bay_transforms, service_bay_colors, Vector3(gx + 25.0, 0.0, service_z + 13.0), 3.4, 5.6, Color(0.28, 0.72, 0.88))
+		if i % 2 == 0:
+			_append_service_bay_markings(service_bay_transforms, service_bay_colors, Vector3(gx - 27.0, 0.0, service_z + 18.0), 5.2, 8.0, Color(0.28, 0.78, 0.48))
 		# Подсвеченный номер выхода размещён на фасаде над соответствующей стоянкой.
 		var gate_panel := MeshInstance3D.new()
 		var gate_panel_mesh := BoxMesh.new()
@@ -3302,6 +3331,28 @@ func _apron_micro_detail(parent: Node3D, len: float, tx0: float, tlen: float, dz
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		instance.add_to_group("det")
 		parent.add_child(instance)
+	# Разметка сервисных парковок: один MultiMesh вместо отдельных мешей для каждой линии.
+	if not service_bay_transforms.is_empty():
+		var service_bays := MultiMesh.new()
+		service_bays.transform_format = MultiMesh.TRANSFORM_3D
+		service_bays.use_colors = true
+		var service_line_mesh := BoxMesh.new()
+		service_line_mesh.size = Vector3.ONE
+		service_bays.mesh = service_line_mesh
+		service_bays.instance_count = service_bay_transforms.size()
+		for i in range(service_bay_transforms.size()):
+			service_bays.set_instance_transform(i, service_bay_transforms[i])
+			service_bays.set_instance_color(i, service_bay_colors[i])
+		var service_bay_instance := MultiMeshInstance3D.new()
+		service_bay_instance.multimesh = service_bays
+		var service_bay_mat := StandardMaterial3D.new()
+		service_bay_mat.vertex_color_use_as_albedo = true
+		service_bay_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		service_bay_mat.roughness = 0.9
+		service_bay_instance.material_override = service_bay_mat
+		service_bay_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		service_bay_instance.add_to_group("det")
+		parent.add_child(service_bay_instance)
 	# Низкие скамьи и стойки очереди у фасада терминала.
 	var benches := MultiMesh.new()
 	benches.transform_format = MultiMesh.TRANSFORM_3D
@@ -3707,20 +3758,57 @@ func _rwy_mesh(rl: float) -> ArrayMesh:
 	return m
 
 func _profile_runway_lights(par: Node3D, rl: float) -> void:
-	# Огни кромки и торцов дополнительных ВПП: отдельный MultiMesh не создаёт сотни узлов.
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
-	var bulb := SphereMesh.new(); bulb.radius = 0.75; bulb.height = 1.5; bulb.radial_segments = 6; bulb.rings = 3
-	var matl := StandardMaterial3D.new(); matl.albedo_color = Color(0.65, 0.82, 1.0); matl.emission_enabled = true; matl.emission = Color(0.35, 0.65, 1.0); matl.emission_energy_multiplier = 1.4
-	bulb.material = matl; mm.mesh = bulb
+	# Кромочные, торцевые и заходные огни дополнительных ВПП одним MultiMesh.
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var bulb := SphereMesh.new()
+	bulb.radius = 0.68
+	bulb.height = 1.36
+	bulb.radial_segments = 6
+	bulb.rings = 3
+	var matl := StandardMaterial3D.new()
+	matl.vertex_color_use_as_albedo = true
+	matl.albedo_color = Color.WHITE
+	matl.emission_enabled = true
+	matl.emission = Color(0.72, 0.82, 0.95)
+	matl.emission_energy_multiplier = 1.25
+	bulb.material = matl
+	mm.mesh = bulb
 	var pts: Array[Vector3] = []
+	var colors: Array[Color] = []
 	var px := 0.0
 	while px <= rl:
-		pts.append(Vector3(px - rl * 0.5, 0.9, -24.0)); pts.append(Vector3(px - rl * 0.5, 0.9, 24.0))
+		pts.append(Vector3(px - rl * 0.5, 0.9, -24.0))
+		colors.append(Color(0.30, 0.58, 1.0))
+		pts.append(Vector3(px - rl * 0.5, 0.9, 24.0))
+		colors.append(Color(0.30, 0.58, 1.0))
 		px += 60.0
+	# Белые осевые огни и поперечные планки подхода с двух направлений.
+	for approach_side in [-1.0, 1.0]:
+		for step in range(1, 21):
+			var distance := float(step) * 30.0
+			var approach_x := -rl * 0.5 - distance if approach_side < 0.0 else rl * 0.5 + distance
+			pts.append(Vector3(approach_x, 0.9, 0.0))
+			colors.append(Color(0.96, 0.98, 1.0))
+			if step % 10 == 0:
+				for cross in range(-3, 4):
+					pts.append(Vector3(approach_x, 0.9, float(cross) * 5.0))
+					colors.append(Color(0.96, 0.98, 1.0))
+	# Четырёхламповые PAPI-индикаторы по обеим сторонам полосы.
+	for q in range(4):
+		var papi_color := Color(1.0, 0.18, 0.12) if q < 2 else Color(1.0, 0.98, 0.88)
+		pts.append(Vector3(-rl * 0.5 + 300.0, 0.95, -31.0 - float(q) * 4.0))
+		colors.append(papi_color)
+		pts.append(Vector3(rl * 0.5 - 300.0, 0.95, 31.0 + float(q) * 4.0))
+		colors.append(papi_color)
 	mm.instance_count = pts.size()
 	for i in range(pts.size()):
 		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, pts[i]))
-	var lights := MultiMeshInstance3D.new(); lights.multimesh = mm
+		mm.set_instance_color(i, colors[i])
+	var lights := MultiMeshInstance3D.new()
+	lights.multimesh = mm
+	lights.custom_aabb = AABB(Vector3(-rl * 0.5 - 650.0, -3.0, -42.0), Vector3(rl + 1300.0, 8.0, 84.0))
 	lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lights.visible = light_k > 0.5
 	lights.add_to_group("airport_runway_lights")
