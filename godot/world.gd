@@ -3298,12 +3298,20 @@ func _weather_fx(s: Dictionary) -> void:
 	if rain_active != _last_rain_active: rain_fx.emitting = rain_active; _last_rain_active = rain_active
 	var rain_amount := int(300 + 700 * rain)
 	if rain_amount != _last_rain_amount: rain_fx.amount = rain_amount; _last_rain_amount = rain_amount
+	# Снег доступен на всех пресетах: на обычных настройках используется облегчённое число частиц.
+	var snow_particle_count := 700 if ultra_on else 180
+	if snow_fx == null:
+		snow_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/snow_weather_particles.gdshader", snow_particle_count, 9.0, 0.14, Color(1, 1, 1, 0.9))
+	elif snow_fx.amount != snow_particle_count:
+		snow_fx.amount = snow_particle_count
+	if snowing != _last_snow_active: snow_fx.emitting = snowing; _last_snow_active = snowing
 	if ultra_on:
-		if snow_fx == null: snow_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/snow_weather_particles.gdshader", 700, 9.0, 0.14, Color(1, 1, 1, 0.9))
-		if snowing != _last_snow_active: snow_fx.emitting = snowing; _last_snow_active = snowing
 		if dust_fx == null: dust_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/windblown_dust_particles.gdshader", 250, 6.0, 0.25, Color(0.72, 0.64, 0.5, 0.25))
 		var dust_active := float(wx.get("spd", 0.0)) > 12.0 and rain < 0.1 and not snowing
 		if dust_active != _last_dust_active: dust_fx.emitting = dust_active; _last_dust_active = dust_active
+	elif dust_fx != null and dust_fx.emitting:
+		dust_fx.emitting = false
+		_last_dust_active = false
 
 var tcas_ac: Node3D
 # встречный борт (событие TCAS): летит навстречу по курсу на заданной дистанции/превышении
