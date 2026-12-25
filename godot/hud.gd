@@ -799,10 +799,7 @@ func _set_thr(i: int, p: Vector2):
 
 func _set_rud(p: Vector2) -> void:
 	var rr := rud_rect()
-	var scale := 1.0
-	if not last_s.is_empty() and bool(last_s.get("onGround", false)):
-		scale = 0.48
-	rud = clampf((p.x - rr.get_center().x) / (rr.size.x * 0.5 - 24.0), -1.0, 1.0) * scale
+	rud = clampf((p.x - rr.get_center().x) / (rr.size.x * 0.5 - 24.0), -1.0, 1.0)
 	Sim.ctl({"rud": rud}); pads.queue_redraw()
 
 func _set_yoke(d: Vector2):
