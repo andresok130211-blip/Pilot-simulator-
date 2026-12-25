@@ -1202,7 +1202,7 @@ func _build_tail_surfaces(vs: PackedVector3Array, L: float, hs: float, ymax: flo
 	if hx > 1.2:
 		for sx in [-1.0, 1.0]:
 			var sn := "L" if sx < 0.0 else "R"
-			var target_x := sx * hx * 0.55
+			var target_x: float = float(sx) * hx * 0.55
 			var best := Vector3(target_x, 0.0, -1e9)
 			for v in vs:
 				if v.z > L * 0.25 and v.z < L * 0.56 and absf(v.x - target_x) < maxf(hx * 0.07, 0.15) and v.y < ymax - maxf(0.06, L * 0.003):
