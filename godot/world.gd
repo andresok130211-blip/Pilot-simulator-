@@ -2566,12 +2566,16 @@ func board_phase(t: float) -> String:
 
 # деайсер подъезжает к крылу и поливает его жидкостью, пока идёт посадка
 func _deice_tick(t: float, gs: float) -> void:
-	var live := deice_rig != null and is_instance_valid(deice_rig) and deice_rig.get_parent() == board
+	if board == null or not is_instance_valid(board): return
+	var service_parent := board.get_parent() as Node3D
+	if not is_instance_valid(service_parent): return
+	var live := deice_rig != null and is_instance_valid(deice_rig) and deice_rig.get_parent() == service_parent
 	if not deice_on:
 		if live: deice_rig.visible = false
 		return
 	if not live:
-		deice_rig = Node3D.new(); board.add_child(deice_rig)
+		# Отдельный узел на самолёте: деайсер виден и вне экрана посадки пассажиров.
+		deice_rig = Node3D.new(); service_parent.add_child(deice_rig)
 		if _ground_model(deice_rig, "de-icing-truck-36f09e", Vector3.ZERO, 0.0, 8.0) == null:
 			_box(deice_rig, Vector3(2.6, 2.4, 8.0), Color(0.85, 0.85, 0.2), Vector3(0, 1.6, 0))
 		var p := CPUParticles3D.new(); p.name = "spray"
@@ -2583,11 +2587,12 @@ func _deice_tick(t: float, gs: float) -> void:
 		p.spread = 14.0; p.initial_velocity_min = 7.0; p.initial_velocity_max = 10.0; p.gravity = Vector3(0, -7, 0)
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		deice_rig.add_child(p); p.position = Vector3(0, 6.0, 0)
+	var service_time := deice_service_elapsed if deice_service_active else t
 	var spot := Vector3(board_L * 0.40 + 5.0, gs, board_L * 0.12)
-	_service_vehicle_trip(deice_rig, t, 0.6, 5.0, 12.8, 5.0, spot + Vector3(34.0, 0.0, 22.0), spot, Vector3(8.0, 0.0, -6.0))
+	_service_vehicle_trip(deice_rig, service_time, 0.6, 5.0, 12.8, 5.0, spot + Vector3(34.0, 0.0, 22.0), spot, Vector3(8.0, 0.0, -6.0))
 	var spray := deice_rig.get_node("spray") as CPUParticles3D
-	spray.emitting = t > 5.8 and t < 12.6
-	# струя всегда в сторону фюзеляжа, как бы ни повернулась машина
+	spray.emitting = service_time > 5.8 and service_time < 12.6
+	# Струя всегда направлена к фюзеляжу, независимо от разворота машины.
 	spray.direction = deice_rig.global_basis.orthonormalized().inverse() * Vector3(-1.0, 0.3, 0.0)
 
 # ---------- ручное меню наземных служб (режим осмотра самолёта) ----------
@@ -2599,6 +2604,10 @@ func _board_service_enabled(key: String, default_value := false) -> bool:
 	return bool(board_services.get(key, default_value))
 var deice_on := false   # заказана обработка от льда (из sim.js)
 var deice_rig: Node3D
+var deice_service_active := false
+var deice_service_complete := false
+var deice_service_seen := false
+var deice_service_elapsed := 0.0
 var push_tug: Node3D
 var svc := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0, "gpu": 0.0}
 var svc_goal := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0, "gpu": 0.0}
@@ -5301,7 +5310,22 @@ func _refresh_proximity(lat: float, lon: float) -> void:
 func update_state(s: Dictionary, delta: float):
 	_wreck_check(s, delta)
 	_crash_check(s)
-	deice_on = int((s.get("fx", {}) as Dictionary).get("deice", 0)) == 1
+	var deice_requested := int((s.get("fx", {}) as Dictionary).get("deice", 0)) == 1
+	if deice_requested and not deice_service_seen:
+		deice_service_seen = true
+		deice_service_active = true
+		deice_service_complete = false
+		deice_service_elapsed = 0.0
+	elif not deice_requested:
+		deice_service_seen = false
+		deice_service_complete = false
+	deice_on = deice_requested and not deice_service_complete
+	if deice_service_active:
+		deice_service_elapsed += maxf(delta, 0.0)
+		if deice_service_elapsed >= 14.0:
+			deice_service_active = false
+			deice_service_complete = true
+			deice_on = false
 	_evac_check(s)
 	_gear_failure_check(s)
 	_fighters_tick(s, delta)
