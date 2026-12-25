@@ -177,6 +177,9 @@ func _build_terrain():
 var quality := 1
 var traffic: Array = []   # {n: Node3D, r, v, ph, cx, cz, dir}
 var airport_ops: Array = []
+var terminal_board_labels: Array[Label3D] = []
+var terminal_board_clock := 0.0
+var terminal_board_cycle := 0
 const AI_DECISION_STEP := 0.05
 const AIRPORT_AI_CYCLE := 480.0
 var _ai_clock := 0.0
@@ -2682,6 +2685,7 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 	_airport_surround(n, len, tx0, tlen, dz)
 	_apron_micro_detail(n, len, tx0, tlen, dz)
 	_airport_wayfinding(n, tx0, tlen, dz)
+	_terminal_interior(n, tx0, tlen, dz)
 	_cyl(n, 0.12, 9.0, Color(0.85, 0.85, 0.88), Vector3(len * 0.12, 4.5, -70))   # ветроуказатель
 	var ws := CylinderMesh.new(); ws.top_radius = 0.2; ws.bottom_radius = 0.6; ws.height = 3.5
 	var wi := MeshInstance3D.new(); wi.mesh = ws; wi.material_override = _m(Color(1.0, 0.45, 0.1)); wi.position = Vector3(len * 0.12 + 1.8, 8.6, -70); wi.rotation_degrees = Vector3(0, 0, 90); n.add_child(wi)
@@ -2732,6 +2736,126 @@ func _airport_wayfinding(parent: Node3D, tx0: float, tlen: float, dz: float) -> 
 		info_label.position = Vector3(x, 3.2, 373.86 + dz)
 		info_label.rotation.y = PI
 		parent.add_child(info_label)
+
+# Интерьер виден сквозь фасад: ожидание пассажиров, кресла и информационное табло.
+# Повторяющиеся пассажиры и кресла собраны в MultiMesh для мобильной производительности.
+func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> void:
+	if tlen < 100.0: return
+	var z_front := 300.0 + dz - 18.2
+	var x_center := tx0 + tlen * 0.5
+	var seat_mesh := BoxMesh.new()
+	seat_mesh.size = Vector3(3.2, 0.42, 1.15)
+	var seat_mm := MultiMesh.new()
+	seat_mm.transform_format = MultiMesh.TRANSFORM_3D
+	seat_mm.mesh = seat_mesh
+	var seat_points: Array[Transform3D] = []
+	var seat_count := mini(12, maxi(4, int(tlen / 22.0)))
+	for i in range(seat_count):
+		var x := tx0 + 14.0 + float(i) * ((tlen - 28.0) / maxf(1.0, float(seat_count - 1)))
+		seat_points.append(Transform3D(Basis(), Vector3(x, 2.0, z_front + 7.0)))
+	seat_mm.instance_count = seat_points.size()
+	for i in range(seat_points.size()): seat_mm.set_instance_transform(i, seat_points[i])
+	var seats := MultiMeshInstance3D.new()
+	seats.multimesh = seat_mm
+	var seat_mat := StandardMaterial3D.new()
+	seat_mat.albedo_color = Color(0.10, 0.20, 0.31)
+	seat_mat.roughness = 0.72
+	seats.material_override = seat_mat
+	seats.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(seats)
+
+	var body_mesh := CapsuleMesh.new()
+	body_mesh.radius = 0.38
+	body_mesh.height = 1.45
+	body_mesh.radial_segments = 6
+	body_mesh.rings = 3
+	var body_mm := MultiMesh.new()
+	body_mm.transform_format = MultiMesh.TRANSFORM_3D
+	body_mm.use_colors = true
+	body_mm.mesh = body_mesh
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.25
+	head_mesh.height = 0.5
+	head_mesh.radial_segments = 6
+	head_mesh.rings = 3
+	var head_mm := MultiMesh.new()
+	head_mm.transform_format = MultiMesh.TRANSFORM_3D
+	head_mm.use_colors = true
+	head_mm.mesh = head_mesh
+	var body_points: Array[Transform3D] = []
+	var head_points: Array[Transform3D] = []
+	var people := mini(10, maxi(4, int(tlen / 26.0)))
+	var clothes := [Color(0.12, 0.30, 0.55), Color(0.48, 0.18, 0.16), Color(0.18, 0.38, 0.28), Color(0.34, 0.30, 0.42), Color(0.65, 0.40, 0.16)]
+	for i in range(people):
+		var px := tx0 + 18.0 + float(i) * ((tlen - 36.0) / maxf(1.0, float(people - 1)))
+		var pz := z_front + (4.0 if i % 2 == 0 else 11.0)
+		body_points.append(Transform3D(Basis(), Vector3(px, 3.0, pz)))
+		head_points.append(Transform3D(Basis(), Vector3(px, 3.95, pz)))
+	body_mm.instance_count = body_points.size()
+	head_mm.instance_count = head_points.size()
+	for i in range(body_points.size()):
+		body_mm.set_instance_transform(i, body_points[i])
+		head_mm.set_instance_transform(i, head_points[i])
+		body_mm.set_instance_color(i, clothes[i % clothes.size()])
+		head_mm.set_instance_color(i, Color(0.72, 0.55, 0.42))
+	var bodies := MultiMeshInstance3D.new()
+	bodies.multimesh = body_mm
+	var body_mat := StandardMaterial3D.new()
+	body_mat.vertex_color_use_as_albedo = true
+	body_mat.roughness = 0.9
+	bodies.material_override = body_mat
+	bodies.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(bodies)
+	var heads := MultiMeshInstance3D.new()
+	heads.multimesh = head_mm
+	var head_mat := StandardMaterial3D.new()
+	head_mat.vertex_color_use_as_albedo = true
+	head_mat.roughness = 0.95
+	heads.material_override = head_mat
+	heads.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(heads)
+
+	# Экран табло с меняющимися рейсами. Текст обновляется редко, не каждый кадр.
+	var board_pos := Vector3(x_center, 10.0, z_front + 3.0)
+	var board := _box(parent, Vector3(minf(tlen * 0.42, 46.0), 5.2, 0.42), Color(0.015, 0.035, 0.055), board_pos)
+	var screen_mat := StandardMaterial3D.new()
+	screen_mat.albedo_color = Color(0.01, 0.025, 0.045)
+	screen_mat.emission_enabled = true
+	screen_mat.emission = Color(0.04, 0.12, 0.18)
+	screen_mat.emission_energy_multiplier = 0.8
+	board.material_override = screen_mat
+	var board_label := Label3D.new()
+	board_label.name = "LiveFlightBoard"
+	board_label.text = "FLIGHT     DESTINATION       GATE     STATUS\nLH 204  FRANKFURT          A04      BOARDING\nSK 612  COPENHAGEN         B12      ON TIME\nAF 118  PARIS               C03      ON TIME\nTK 407  ISTANBUL            A08      DELAYED"
+	board_label.font_size = 24
+	board_label.pixel_size = 0.012
+	board_label.modulate = Color(0.64, 0.91, 1.0)
+	board_label.outline_size = 2
+	board_label.outline_modulate = Color(0.0, 0.02, 0.04)
+	board_label.position = board_pos + Vector3(0, -0.10, -0.23)
+	board_label.rotation.y = PI
+	parent.add_child(board_label)
+	terminal_board_labels.append(board_label)
+
+func _process(delta: float) -> void:
+	if terminal_board_labels.is_empty(): return
+	terminal_board_clock += maxf(delta, 0.0)
+	if terminal_board_clock < 18.0: return
+	terminal_board_clock = 0.0
+	terminal_board_cycle += 1
+	var destinations := ["FRANKFURT", "COPENHAGEN", "PARIS", "ISTANBUL", "LONDON", "VIENNA", "MADRID", "ROME"]
+	var codes := ["LH", "SK", "AF", "TK", "BA", "OS", "IB", "AZ"]
+	var statuses := ["BOARDING", "ON TIME", "GATE CHANGE", "FINAL CALL", "DELAYED"]
+	for board in terminal_board_labels:
+		if not is_instance_valid(board): continue
+		var rows := PackedStringArray(["FLIGHT     DESTINATION       GATE     STATUS"])
+		for row in range(4):
+			var pick := posmod(terminal_board_cycle * 3 + row * 2, destinations.size())
+			var flight_no := 110 + posmod(terminal_board_cycle * 7 + row * 31, 870)
+			var gate := char(65 + posmod(row + terminal_board_cycle, 4)) + "%02d" % (1 + posmod(terminal_board_cycle + row * 3, 24))
+			var status := statuses[posmod(terminal_board_cycle + row, statuses.size())]
+			rows.append("%s %03d  %-17s %-5s  %s" % [codes[pick], flight_no, destinations[pick], gate, status])
+		board.text = "\n".join(rows)
 
 # Небольшие объекты аэропорта собраны в MultiMesh: меньше draw calls на Android.
 # Это только декорации перрона/терминала — маршруты и физика самолётов не меняются.
