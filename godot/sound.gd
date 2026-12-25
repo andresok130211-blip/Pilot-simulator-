@@ -109,6 +109,8 @@ func put(s: Dictionary) -> void:
 		if alert_text.contains("fire") or alert_text.contains("пожар") or alert_text.contains("smoke") or alert_text.contains("дым"):
 			next_alarm = "fire"
 			break
+	if next_alarm == "" and (warnings.has("fire") or warnings.has("smoke")):
+		next_alarm = "fire"
 	if next_alarm == "":
 		if warnings.has("pullup") or warnings.has("terrain") or warnings.has("sink"):
 			next_alarm = "gpws"
@@ -120,6 +122,8 @@ func put(s: Dictionary) -> void:
 			next_alarm = "gear"
 		elif warnings.has("fuel0") or warnings.has("lowfuel"):
 			next_alarm = "fuel"
+		elif warnings.has("tcas") or warnings.has("traffic") or warnings.has("ra"):
+			next_alarm = "tcas"
 		elif not alerts.is_empty():
 			next_alarm = "master"
 		elif not warnings.is_empty():
@@ -298,6 +302,9 @@ func _process(d: float) -> void:
 				"fuel":
 					pulse = 1.0 if beat < 0.11 or (beat > 0.2 and beat < 0.34) else 0.0
 					alarm_hz = 680.0
+				"tcas":
+					pulse = 1.0 if fposmod(alarm_t, 0.42) < 0.12 else 0.0
+					alarm_hz = 980.0 if int(alarm_t / 0.21) % 2 == 0 else 740.0
 				"master":
 					pulse = 1.0 if alarm_t < 0.24 or (alarm_t > 0.38 and alarm_t < 0.62) else 0.0
 					alarm_hz = 880.0 if alarm_t < 0.24 else 660.0
