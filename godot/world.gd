@@ -3470,8 +3470,24 @@ func _terminal_lin(n: Node3D, col: Color, tx0: float, tlen: float, dz: float) ->
 func _airport_surround(n: Node3D, len: float, tx0: float, tlen: float, dz: float) -> void:
 	var zc := 300.0 + dz
 	var rr := RandomNumberGenerator.new(); rr.seed = int(len * 3.0)
-	# дорога вдоль терминала и парковка
-	_box(n, Vector3(tlen + 120.0, 0.3, 12.0), Color(0.2, 0.21, 0.23), Vector3(tx0 + tlen * 0.5, 0.2, zc + 40.0))
+	# Двухполосная подъездная дорога: покрытие, кромки, прерывистая осевая.
+	var road_x0 := tx0 - 60.0
+	var road_x1 := tx0 + tlen + 60.0
+	var road_z := zc + 40.0
+	_box(n, Vector3(tlen + 120.0, 0.3, 12.0), Color(0.2, 0.21, 0.23), Vector3(tx0 + tlen * 0.5, 0.2, road_z))
+	for side in [-1.0, 1.0]:
+		_box(n, Vector3(tlen + 112.0, 0.035, 0.16), Color(0.88, 0.89, 0.86), Vector3(tx0 + tlen * 0.5, 0.38, road_z + side * 4.9))
+	var lane_x := road_x0 + 10.0
+	while lane_x < road_x1 - 8.0:
+		_box(n, Vector3(5.0, 0.035, 0.18), Color(0.91, 0.82, 0.52), Vector3(lane_x, 0.385, road_z))
+		lane_x += 14.0
+	# Пешеходные переходы у обоих концов парковки.
+	for cross_x in [tx0 + 22.0, tx0 + tlen - 22.0]:
+		for stripe in range(7):
+			_box(n, Vector3(1.1, 0.045, 7.0), Color(0.92, 0.93, 0.91), Vector3(cross_x + float(stripe - 3) * 2.0, 0.405, road_z))
+	# Низкие бордюры отделяют тротуар от проезжей части.
+	for side in [-1.0, 1.0]:
+		_box(n, Vector3(tlen + 120.0, 0.22, 0.38), Color(0.52, 0.54, 0.55), Vector3(tx0 + tlen * 0.5, 0.31, road_z + side * 6.15))
 	var lots: Array = []
 	_box(n, Vector3(tlen * 0.8, 0.25, 70.0), Color(0.27, 0.28, 0.3), Vector3(tx0 + tlen * 0.5, 0.18, zc + 92.0))
 	var cc := [Color(0.85, 0.85, 0.88), Color(0.15, 0.16, 0.2), Color(0.7, 0.12, 0.12), Color(0.2, 0.35, 0.65), Color(0.75, 0.75, 0.2)]
@@ -3487,6 +3503,11 @@ func _airport_surround(n: Node3D, len: float, tx0: float, tlen: float, dz: float
 	for row in range(6):
 		ln.append([Vector3(tx0 + tlen * 0.5, 0.32, zc + 62.0 + row * 12.0), Vector3(tlen * 0.8, 0.05, 0.3)])
 	_merged(n, ln, Color(0.9, 0.9, 0.9))
+	# Стрелки направления движения на въездах к парковке.
+	for arrow_x in [tx0 + tlen * 0.18, tx0 + tlen * 0.82]:
+		var arrow_z := road_z
+		_box(n, Vector3(3.2, 0.045, 0.22), Color(0.92, 0.93, 0.91), Vector3(arrow_x, 0.405, arrow_z))
+		_box(n, Vector3(0.22, 0.045, 2.2), Color(0.92, 0.93, 0.91), Vector3(arrow_x + 1.35, 0.405, arrow_z - 0.9))
 	# деревья вдоль подъездной дороги и вокруг парковки
 	var tp: Array = []
 	var tx := tx0 + 20.0
