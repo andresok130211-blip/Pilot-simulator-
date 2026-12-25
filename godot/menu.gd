@@ -567,10 +567,19 @@ func _rub(n) -> String:
 
 # ---------- предполётная подготовка ----------
 const CKL := ["Двери закрыты, трап убран", "Топливо и загрузка проверены", "Закрылки 2 (взлётная конфигурация)", "Штурвал и приборы проверены", "Аварийное оборудование, ремни"]
+func _select_chip(key: String, index: int) -> void:
+	pf_i[key] = index
+	if key == "f" and pre is Dictionary:
+		var fuel_options: Variant = pre.get("fuels", [])
+		if fuel_options is Array and index >= 0 and index < fuel_options.size():
+			pf_i["fuel"] = int(fuel_options[index])
+	_render()
+
 func _chips(b: VBoxContainer, title: String, names: Array, key: String, fs := 19):
 	var r := _row(); b.add_child(r); r.add_child(_lbl(title, 20))
 	for i in range(names.size()):
-		var bb := _btn(("● " if pf_i[key] == i else "○ ") + str(names[i]), func(): pf_i[key] = i; _render(), fs); bb.custom_minimum_size = Vector2(0, 50); bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(bb)
+		var idx := i
+		var bb := _btn(("● " if pf_i[key] == i else "○ ") + str(names[i]), func(): _select_chip(key, idx), fs); bb.custom_minimum_size = Vector2(0, 50); bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(bb)
 
 func _preflight_recover(b: VBoxContainer, message: String) -> void:
 	b.add_child(_lbl(message, 21, Color(1, 0.68, 0.48)))
@@ -702,12 +711,17 @@ func _pre():
 
 
 func _service_action(action: String) -> void:
-	var result = Sim.g("game_service", JSON.stringify(action))
+	var result: Variant = Sim.g("game_service", JSON.stringify(action))
+	if not (result is Dictionary):
+		service_notice = "Не удалось получить ответ от службы. Попробуйте ещё раз."
+		_render()
+		return
 	service_notice = str(result.get("message", ""))
 	if bool(result.get("ok", false)):
 		Sim.persist()
 		if services_back == "pre" and sel_to != "":
 			pre = Sim.g("game_preflight", JSON.stringify(sel_to))
+	_render()
 
 func _services() -> void:
 	var info: Dictionary = Sim.g("game_service_info")
@@ -730,17 +744,18 @@ func _services() -> void:
 	var pending: Dictionary = info.get("pending", {})
 	var costs: Dictionary = info.get("costs", {})
 	var labels: Dictionary = info.get("labels", {})
-	for action in ["boarding", "baggage", "cat", "gpu", "jet", "stairs", "tug"]:
+	for action in ["jet", "stairs", "boarding", "baggage", "cat", "gpu", "tug"]:
 		var cost := int(costs.get(action, 0))
 		var ordered := bool(pending.get(action, false))
 		var title := str(labels.get(action, action))
-		var suffix := " · ЗАКАЗАНО" if ordered else " · %s ₽" % _rub(cost)
 		var conflict: bool = (action == "jet" and bool(pending.get("stairs", false))) or (action == "stairs" and bool(pending.get("jet", false)))
 		var missing_prerequisite: bool = (action == "boarding" and not bool(pending.get("jet", false)) and not bool(pending.get("stairs", false))) or ((action == "baggage" or action == "cat") and not bool(pending.get("boarding", false)))
+		var suffix := " · ЗАКАЗАНО" if ordered else (" · сначала трап" if action == "boarding" and missing_prerequisite else (" · сначала посадка" if (action == "baggage" or action == "cat") and missing_prerequisite else " · %s ₽" % _rub(cost)))
 		var button := _btn(("✓ " if ordered else "+ ") + title + suffix, func(): _service_action(action), 20)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.disabled = ordered or conflict or missing_prerequisite or int(info.money) < cost
+		button.disabled = ordered or conflict or int(info.money) < cost
 		b.add_child(button)
+	b.add_child(_lbl("Порядок: сначала телетрап ИЛИ автотрап, затем посадка пассажиров, после неё багаж и питание. Наземное питание, GPU и буксировщик можно заказывать отдельно.", 16, Color(0.65, 0.78, 0.92)))
 	b.add_child(_lbl("Телетрап и автотрап взаимоисключающие. Без посадки пассажиров и загрузки багажа самолёт вылетит с уменьшенной загрузкой и выручкой. Без заправки расходуется только остаток топлива.", 16, Color(0.65, 0.78, 0.92)))
 	var mt_cost := int(info.maintCost)
 	var mt := _btn("Техническое обслуживание −30% износа · %s ₽" % _rub(mt_cost), func(): _service_action("maintenance"), 19)
