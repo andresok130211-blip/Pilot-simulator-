@@ -368,15 +368,30 @@ export function game_preflight(to) {
   const routeFuel = Math.min(maxLoadFuel, required);
   const reserveFuel = Math.min(maxLoadFuel, required + Math.ceil(p.burnHr * 0.5));
   const fuels = [routeFuel, reserveFuel, maxLoadFuel];
+  const massBase = p.oew + c.pax * PAX_KG;
   const cgAuto = 0.22 + ((c.km * 7) % 7) / 100, wc = windComp(wx, brg);
   const bk = game_broken(p.id);
   return { broken: bk ? bk.cost : 0, plane: p.id, frost: frostOn(wx), deiceCost: deiceCostOf(p), metarDep: wx.level ? metarText(from, wx, 'dep') : '', metarDst: wx.level ? metarText(AP_BY[to], wx, 'dst') : '', head: Math.round(wc.head), cross: Math.round(Math.abs(wc.cross)), vis: Math.min(wx.vis, wx.visD || wx.vis),
     icao: [ICAO[from.id] || '', ICAO[to] || ''],
     fuels, fuelCurrent: tank, fuelCap: p.fuelCap, fuelRequired: required,
-    maxLoadFuel, fuelUnload: Math.max(0, tank - maxLoadFuel), fuelEnough: maxLoadFuel >= required,
+    maxLoadFuel, massBase, fuelUnload: Math.max(0, tank - maxLoadFuel), fuelEnough: maxLoadFuel >= required,
     cgs: [0.19, cgAuto, 0.31], flexOk: from.rwy >= p.minRwy * 1.6 && from.elev < 1200, wear: Math.round(w), mtow: p.mtow, defects: defects.map(d => d.t), mtCost: Math.round(p.value * 0.00012 * w),
     loads: fuels.map(f => [0.19, cgAuto, 0.31].map(g => { const li = loadInfo(p, c, f, g); return { mass: li.mass, over: li.over, v1: Math.round(li.v1), vr: Math.round(li.vr), v2: Math.round(li.v2) }; })) };
 }
+
+// Точный расчёт массы и V-скоростей для произвольного значения ползунка топлива.
+// Значение ограничено реальным остатком и максимально допустимой загрузкой по MTOW.
+export function game_preflight_load(fuelKg, cg) {
+  const p = PL_BY[save.plane], c = pend && pend.c;
+  if (!p || !c) return null;
+  const maxByMass = Math.max(0, Math.floor(p.mtow - p.oew - c.pax * PAX_KG));
+  const maxFuel = Math.min(tankOf(p.id), maxByMass);
+  const fuel = Math.max(0, Math.min(maxFuel, Math.round(Number(fuelKg) || 0)));
+  const center = Number.isFinite(Number(cg)) ? Math.max(0.15, Math.min(0.35, Number(cg))) : 0.25;
+  const li = loadInfo(p, c, fuel, center);
+  return { fuel, mass: li.mass, over: li.over, v1: li.v1, vr: li.vr, v2: li.v2, cg: center, maxFuel };
+}
+
 // ремонт конструкции после аварии; если денег не хватает, остаток покрывает страховка
 export function game_broken(id) { return (save.broken || {})[id] || null; }
 export function game_repair(id) {
