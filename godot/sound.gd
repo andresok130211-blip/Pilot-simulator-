@@ -33,6 +33,13 @@ var squeal := 0.0
 var roll_level := 0.0
 var rain_ambience := 0.0
 var wind_ambience := 0.0
+var thunder_ambience := 0.0
+var thunder_clock := 0.0
+var thunder_next := 24.0
+var thunder_envelope := 0.0
+var thunder_crack := 0.0
+var thunder_lp := 0.0
+var thunder_phase := 0.0
 var ground_ambience := 0.0
 var turbulence := 0.0
 var brake_level := 0.0
@@ -99,6 +106,7 @@ func put(s: Dictionary) -> void:
 	var wx: Dictionary = s.get("wx", {})
 	rain_ambience = clampf(float(wx.get("rain", 0.0)), 0.0, 1.0)
 	wind_ambience = clampf(float(wx.get("spd", 0.0)) / 35.0, 0.0, 1.0)
+	thunder_ambience = 1.0 if bool(wx.get("storm", false)) else clampf((rain_ambience - 0.78) / 0.22, 0.0, 1.0)
 	turbulence = clampf(float(wx.get("turb", wx.get("turbulence", 0.0))), 0.0, 1.0)
 
 	var g := float(s.get("gear", 1.0))
@@ -142,6 +150,17 @@ func _process(d: float) -> void:
 	else:
 		pa_clock = minf(pa_clock, 32.0)
 	pa_envelope = maxf(0.0, pa_envelope - d * 2.5) if on else 0.0
+	thunder_envelope = maxf(0.0, thunder_envelope - d * 0.11)
+	thunder_crack = maxf(0.0, thunder_crack - d * 7.0)
+	if on and thunder_ambience > 0.55:
+		thunder_clock += d
+		if thunder_clock >= thunder_next:
+			thunder_clock = 0.0
+			thunder_next = randf_range(18.0, 34.0)
+			thunder_envelope = thunder_ambience * randf_range(0.65, 1.0)
+			thunder_crack = thunder_ambience * randf_range(0.55, 0.9)
+	else:
+		thunder_clock = minf(thunder_clock, 12.0)
 
 	var frames := pb.get_frames_available()
 	var engine_hz := 34.0 + 74.0 * thr
@@ -159,6 +178,8 @@ func _process(d: float) -> void:
 		var ramp_hz := 43.0 + 5.0 * sin(t * TAU * 0.055)
 		apron_engine_ph = fmod(apron_engine_ph + ramp_hz / RATE, 1.0)
 		apron_generator_ph = fmod(apron_generator_ph + 71.0 / RATE, 1.0)
+		thunder_phase = fmod(thunder_phase + (29.0 + 4.0 * sin(t * 0.7)) / RATE, 1.0)
+		thunder_lp += (nz - thunder_lp) * 0.0025
 
 		lp += (nz - lp) * (0.035 + 0.12 * thr)
 		wind_lp += (nz - wind_lp) * 0.012
@@ -181,6 +202,12 @@ func _process(d: float) -> void:
 
 			# Дождь, атмосфера аэропорта и мягкий шум терминала вблизи перрона.
 			v += (nz - rain_lp) * 0.025 * rain_ambience * amb_vol
+			# Низкий дальний раскат грозы: короткая атака и длинное затухающее эхо.
+			if thunder_envelope > 0.001:
+				var thunder_rumble := sin(thunder_phase * TAU) * 0.58 + thunder_lp * 0.72
+				v += thunder_rumble * thunder_envelope * 0.065 * amb_vol
+			if thunder_crack > 0.001:
+				v += (nz * 0.72 + sin(fmod(t * 118.0, 1.0) * TAU) * 0.28) * thunder_crack * 0.032 * amb_vol
 			v += (airport_lp * 0.012 + sin(t * TAU * 57.0) * 0.0025) * ground_ambience * amb_vol
 			var apron_gain := clampf(airport_mix, 0.0, 1.0) * amb_vol
 			v += (nz - airport_lp) * apron_gain * 0.018
