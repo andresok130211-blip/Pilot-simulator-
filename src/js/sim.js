@@ -140,7 +140,7 @@ export class Flight {
     this.rnd = o.rnd || Math.random;
     this.wx = o.wx || { dir: o.bearing || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0, temp: 14, qnh: 1013 };
     this.wl = { x: 0, z: 0 }; this.gustF = 0;
-    this.wxNow = { vis: this.wx.vis, rain: this.wx.rain, cloud: this.wx.cloud == null ? 0.35 : this.wx.cloud,
+    this.wxNow = { vis: this.wx.vis, rain: this.wx.rain, rainVisual: this.wx.rain, cloud: this.wx.cloud == null ? 0.35 : this.wx.cloud,
       storm: this.wx.storm ? 1 : 0, fog: this.wx.fog ? 1 : 0, snow: this.wx.snow ? 1 : 0,
       temp: this.wx.temp == null ? 14 : this.wx.temp };
     this.origTo = o.to; this.divTo = null; this.tfA = 0;
@@ -810,7 +810,10 @@ export class Flight {
       return a + (b - a) * k;
     };
     this.wxNow.vis = mixWx(wx.vis, wx.visD, 10000);
+    // Keep wxNow.rain on its existing simulation path; visual rain can vary
+    // independently without changing the aircraft/braking calculations.
     this.wxNow.rain = mixWx(wx.rain, wx.rainD, 0);
+    this.wxNow.rainVisual = mixWx(wx.rain, wx.rainFxD == null ? wx.rainD : wx.rainFxD, 0);
     this.wxNow.cloud = mixWx(wx.cloud, wx.cloudD, 0.35);
     this.wxNow.storm = mixWx(wx.storm, wx.stormD, 0);
     this.wxNow.fog = mixWx(wx.fog, wx.fogD, 0);
