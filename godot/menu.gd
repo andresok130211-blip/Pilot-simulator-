@@ -181,6 +181,9 @@ func _scene(dim := 0.7, shift := 0.0) -> Control:
 	var pic := TextureRect.new(); pic.texture = load("res://assets/ui/pilot_menu_newyear.jpg"); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_SCALE
 	var base := ColorRect.new(); base.color = Color(0.02, 0.05, 0.12); base.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(base)
 	root.add_child(pic); UI.cover(pic, vs, Vector2(1280, 720)); pic.position.x += shift
+	# На широком альбомном экране сохраняем верх фонового арта (логотип и шапку),
+	# чтобы режим cover не срезал их при вертикальном центрировании.
+	if scr == "hub": pic.position.y = 0.0
 	root.add_child(UI.side_shade(dim)); root.add_child(UI.shade(vs.y, 0.0, 0.55))
 	_fix.call_deferred()
 	return root
