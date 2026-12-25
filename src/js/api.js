@@ -124,7 +124,7 @@ export function sim_state() {
     fx: { turb: f.fx.turb || 0, flash: f.fx.flash || 0, g1: f.fx.gearOne || 0, tire: f.fx.tire || 0, slide: f.fx.slide || 0, deice: f.deiced ? 1 : 0, evac: f.evacOn ? 1 + (f.evacGo ? 2 : 0) + (f.evacMay ? 4 : 0) : 0, icp: f.fx.icp ? { a: f.fx.icp.a, lv: f.fx.icp.lv, hj: f.fx.icp.hj || 0 } : null },
     ev: ev ? { title: ev.title, steps: ev.steps.map(s => ({ t: s.t, done: !!s.done })) } : null, evBtns: f.evBtns().map(b => ({ k: b.k, t: b.t })),
     wx: { dir: f.wx.dir, spd: f.wx.spd, gust: f.wx.gust || 0,
-      vis: f.wxNow.vis, rain: f.wxNow.rain, temp: f.wxNow.temp, qnh: f.wx.qnh,
+      vis: f.wxNow.vis, rain: f.wxNow.rainVisual, temp: f.wxNow.temp, qnh: f.wx.qnh,
       cloud: f.wxNow.cloud, storm: f.wxNow.storm, fog: f.wxNow.fog, snow: f.wxNow.snow,
       snowG: !!f.wx.snowG, season: f.wx.season == null ? (f.wx.winter ? 2 : 0) : f.wx.season },
     rw0: { lat: rw0[0], lon: rw0[1], len: f.fromAp.rwy, id: f.fromAp.id }, rw1: { lat: rw1[0], lon: rw1[1], len: f.toAp.rwy, id: f.toAp.id },
