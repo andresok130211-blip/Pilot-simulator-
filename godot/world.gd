@@ -4050,12 +4050,14 @@ func _weather_fx(s: Dictionary) -> void:
 	var wx: Dictionary = s.get("wx", {})
 	set_season(int(wx.get("season", 0)))
 	var vis := float(wx.get("vis", 10000.0)); var rain := float(wx.get("rain", 0.0))
+	var fog_amount := clampf(float(wx.get("fog", 0.0)), 0.0, 1.0)
+	var snow_amount := clampf(float(wx.get("snow", 0.0)), 0.0, 1.0)
 	set_cloud_cover(clampf(float(wx.get("cloud", 0.35)), 0.05, 1.0))
-	if bool(wx.get("fog", false)): vis = minf(vis, 1400.0)
+	if fog_amount > 0.001: vis = minf(vis, lerpf(10000.0, 520.0, fog_amount))
 	var wind_speed := maxf(0.0, float(wx.get("spd", 0.0)) + float(wx.get("gust", 0.0)) * 0.25)
 	var wind_from := deg_to_rad(float(wx.get("dir", 0.0)))
 	var wind_to := Vector2(sin(wind_from + PI), -cos(wind_from + PI))
-	var storminess := 1.0 if bool(wx.get("storm", false)) else clampf((rain - 0.76) / 0.24, 0.0, 1.0)
+	var storminess := maxf(clampf(float(wx.get("storm", 0.0)), 0.0, 1.0), clampf((rain - 0.76) / 0.24, 0.0, 1.0))
 	var cloud_drift := clampf(wind_speed * 0.00018, 0.00015, 0.007)
 	for cloud_material in clouds:
 		(cloud_material as ShaderMaterial).set_shader_parameter("wind_dir", wind_to)
@@ -4102,8 +4104,8 @@ func _weather_fx(s: Dictionary) -> void:
 	# Перед грозовой вспышкой не меняем яркость солнца: затемняется только рассеянный свет.
 	env.ambient_light_energy = base_amb * lerpf(1.0, 0.74, storminess) + fl * 2.2
 
-	var snowing := ("--snow" in _user_args) or (bool(wx.get("snow", false)) and rain > 0.08 and float(wx.get("temp", 14.0)) <= 0.0)
-	var snow_cover := 0.30 if snowing else (0.06 if current_season == 2 else 0.0)
+	var snowing := ("--snow" in _user_args) or (snow_amount > 0.08 and rain > 0.08 and float(wx.get("temp", 14.0)) <= 0.0)
+	var snow_cover := 0.30 * snow_amount if snowing else (0.06 if current_season == 2 else 0.0)
 	var ground_wetness := clampf(rain * 1.5, 0.0, 1.0)
 	if absf(ground_wetness - _last_ground_wetness) > 0.002 or absf(snow_cover - _last_weather_snow) > 0.001:
 		for gm in ground_mats:
@@ -4117,7 +4119,7 @@ func _weather_fx(s: Dictionary) -> void:
 	var rain_amount := int(300 + 700 * rain)
 	if rain_amount != _last_rain_amount: rain_fx.amount = rain_amount; _last_rain_amount = rain_amount
 	# Снег доступен на всех пресетах: на обычных настройках используется облегчённое число частиц.
-	var snow_particle_count := 700 if ultra_on else 180
+	var snow_particle_count := int((700 if ultra_on else 180) * clampf(0.25 + snow_amount * 0.75, 0.25, 1.0))
 	if snow_fx == null:
 		snow_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/snow_weather_particles.gdshader", snow_particle_count, 9.0, 0.14, Color(1, 1, 1, 0.9))
 	elif snow_fx.amount != snow_particle_count:
