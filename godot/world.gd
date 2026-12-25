@@ -3159,35 +3159,58 @@ func _fighters_tick(s: Dictionary, delta: float) -> void:
 		tracers.clear(); return
 	if fighters.is_empty():
 		var kinds: Array = FIGHTERS.keys(); kinds.shuffle()
+		# Истребители становятся самостоятельными объектами мира, а не детьми
+		# самолёта игрока: после появления их траектории больше не привязаны к нему.
+		var player_forward := -plane.global_transform.basis.z.normalized()
+		var player_side := plane.global_transform.basis.x.normalized()
+		var player_speed := clampf(float(s.get("v", 120.0)), 70.0, 190.0)
 		for i in range(2):
-			var fn := _fighter_mesh(str(kinds[i])); fn.scale = Vector3.ONE * 1.15; plane.add_child(fn); fighters.append(fn)
+			var sd := -1.0 if i == 0 else 1.0
+			var fn := _fighter_mesh(str(kinds[i]))
+			fn.scale = Vector3.ONE * 1.15
+			add_child(fn)
+			fn.global_position = plane.to_global(Vector3(sd * 115.0, 28.0 + 12.0 * float(i), 260.0 + 35.0 * float(i)))
+			fn.set_meta("fighter_start_position", fn.global_position)
+			fn.set_meta("fighter_forward", (player_forward + player_side * sd * 0.035).normalized())
+			fn.set_meta("fighter_side", player_side)
+			fn.set_meta("fighter_side_sign", sd)
+			fn.set_meta("fighter_phase", float(i) * 1.7)
+			fn.set_meta("fighter_elapsed", 0.0)
+			fn.set_meta("fighter_speed", player_speed + 12.0 + 8.0 * float(i))
+			fn.set_meta("fighter_previous_position", fn.global_position)
+			fighters.append(fn)
 	var a := float((ic as Dictionary).get("a", 0.0)); var lv := float((ic as Dictionary).get("lv", -1.0))
-	var k := clampf(a / 9.0, 0.0, 1.0); var tt := Time.get_ticks_msec() / 1000.0
-	var sp := clampf(board_L / 37.0, 1.0, 1.8)
-	if _user_args.has("--fjtest"): sp = 0.55   # тест: истребители ближе к камере
-	for i in range(2):
+	var tt := Time.get_ticks_msec() / 1000.0
+	for i in range(fighters.size()):
 		var sd := -1.0 if i == 0 else 1.0
 		var fn: Node3D = fighters[i]
-		var base := Vector3(sd * (36.0 + 6.0 * float(i)) * sp, 5.5 + 1.5 * sin(tt * 0.7 + float(i)), -26.0 * sp + 10.0 * float(i))
-		var off := Vector3(sd * 140.0 * (1.0 - k), 40.0 * (1.0 - k), 400.0 * (1.0 - k) * (1.0 - k))   # подходят сзади и сбоку
-		var pos := base + off
-		var roll := sin(tt * (1.1 + 0.2 * float(i))) * 2.0 + (8.0 * sin(clampf(a - 9.0, 0.0, 3.0) * 2.1) if a < 12.0 else 0.0) * sd
-		if lv >= 0.0:   # уходят: плавный расхожденный разворот строя
-			var q := lv / 14.0
-			pos += Vector3(sd * 400.0 * q * q, 80.0 * q * q, -900.0 * q)
-			roll = sd * 28.0 * minf(q * 3.0, 1.0)
+		# Каждый борт летит по собственной мировой траектории: продолжает движение
+		# по своему курсу, плавно расходится в сторону и слегка меняет высоту.
+		var elapsed := float(fn.get_meta("fighter_elapsed", 0.0)) + maxf(delta, 0.0)
+		fn.set_meta("fighter_elapsed", elapsed)
+		var start: Vector3 = fn.get_meta("fighter_start_position")
+		var forward: Vector3 = fn.get_meta("fighter_forward")
+		var side: Vector3 = fn.get_meta("fighter_side")
+		var phase := float(fn.get_meta("fighter_phase", 0.0))
+		var speed := float(fn.get_meta("fighter_speed", 120.0))
+		var departure := clampf(lv / 14.0, 0.0, 1.0) if lv >= 0.0 else 0.0
+		var side_drift := sd * (9.0 * elapsed + 24.0 * sin(elapsed * 0.16 + phase) + 300.0 * departure * departure)
+		var climb := 12.0 * sin(elapsed * 0.19 + phase) + 85.0 * departure * departure
+		var pos := start + forward * (speed * elapsed) + side * side_drift + Vector3.UP * climb
+		var roll := sin(tt * (0.75 + 0.12 * float(i)) + phase) * 3.0
+		if lv >= 0.0:
+			roll = sd * 24.0 * minf(departure * 2.5, 1.0)
 
-		# Поворачиваем модель вслед за её фактическим перемещением.
-		# Это визуальная анимация эскорта, не влияет на самолёт игрока или его физику.
+		# Поза рассчитывается по собственной траектории, а не по смещению игрока.
 		var previous_pos: Vector3 = fn.get_meta("fighter_previous_position", pos)
 		var movement := pos - previous_pos
 		if movement.length_squared() < 0.0001:
-			movement = Vector3(0.0, 0.0, -1.0)
+			movement = forward
 		var horizontal := Vector2(movement.x, movement.z).length()
 		var target_yaw := atan2(movement.x, -movement.z)
 		var target_pitch := clampf(atan2(movement.y, maxf(horizontal, 0.1)), -0.12, 0.12)
 		var target_rotation := Vector3(target_pitch, target_yaw, deg_to_rad(roll))
-		fn.position = pos
+		fn.global_position = pos
 		fn.rotation = fn.rotation.lerp(target_rotation, clampf(delta * 2.8, 0.0, 1.0))
 		fn.set_meta("fighter_previous_position", pos)
 	# предупредительная очередь трассерами, если игрок игнорирует перехват
@@ -3200,7 +3223,7 @@ func _fighters_tick(s: Dictionary, delta: float) -> void:
 		var tb2 := tracers[i] as Node3D
 		var ph := fposmod(tt * 2.0 - float(i) * 0.09, 4.0)   # короткая очередь раз в 2 с
 		tb2.visible = shoot and ph < 1.0
-		var fp: Vector3 = (fighters[0] as Node3D).position
+		var fp: Vector3 = plane.to_local((fighters[0] as Node3D).global_position)
 		tb2.position = fp + Vector3(0.9, 0.0, -9.0 - ph * 420.0)
 	if not shoot and not tracers.is_empty():
 		for tb3 in tracers: if is_instance_valid(tb3): (tb3 as Node).queue_free()
