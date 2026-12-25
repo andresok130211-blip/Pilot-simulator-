@@ -53,10 +53,11 @@ func start(w: Node3D, h: Node) -> void:
 	pad = Control.new(); pad.set_anchors_preset(Control.PRESET_FULL_RECT); pad.mouse_filter = Control.MOUSE_FILTER_IGNORE; pad.draw.connect(_draw_pad); ui.add_child(pad)
 	lb = Label.new(); lb.position = Vector2(24, 14); lb.add_theme_font_size_override("font_size", 22)
 	lb.add_theme_color_override("font_outline_color", Color.BLACK); lb.add_theme_constant_override("outline_size", 7); ui.add_child(lb)
-	b_exit = Button.new(); b_exit.text = "В КРЕСЛО ПИЛОТА ›"; b_exit.position = Vector2(930, 14); b_exit.size = Vector2(330, 58); b_exit.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b_exit = Button.new(); b_exit.text = "В КРЕСЛО ПИЛОТА ›"; b_exit.position = Vector2(930, 14); b_exit.size = Vector2(330, 58); b_exit.mouse_filter = Control.MOUSE_FILTER_STOP
 	b_exit.add_theme_font_size_override("font_size", 24)
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.12, 0.2, 0.34); sb.set_corner_radius_all(14); sb.border_color = Color(1, 1, 1, 0.4); sb.set_border_width_all(2)
 	for n in ["normal", "hover", "pressed", "disabled"]: b_exit.add_theme_stylebox_override(n, sb)
+	b_exit.pressed.connect(_close)
 	ui.add_child(b_exit)
 
 func _wl(n: Node, m: int) -> void:
