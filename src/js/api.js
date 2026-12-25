@@ -1,7 +1,7 @@
 import { damageList, smash } from './damage.js';
 // Программный интерфейс для Godot: вся логика (sim.js, events.js, data.js) остаётся прежней,
 // Godot вызывает эти функции через встроенный JS-движок и рисует результат.
-import { AIRPORTS, AP_BY, PLANES, PL_BY, bearing, distKm, contractsFor, makeContract, makeWeather, metarText, windComp, tripFuel, maxRangeKm, recommendedCruise, fmtRub } from './data.js';
+import { AIRPORTS, AP_BY, PLANES, PL_BY, bearing, distKm, contractsFor, makeContract, makeWeather, metarText, windComp, tripFuel, maxRangeKm, recommendedCruise, fmtRub, frostOn } from './data.js';
 import { Flight, DEG, FLAP_NAMES, settle, loadInfo } from './sim.js';
 import { EVENT_DEFS, EVENT_IDS } from './events.js';
 import { toWorld } from './terrain.js';
@@ -56,6 +56,15 @@ export function sim_ctl(o) {
   for (const k in o) c[k] = o[k];
   if (o.thr != null && !o.split) { c.t1 = c.t2 = o.thr; c.split = false; }
 }
+export function sim_bot_runway(o) {
+  if (!F) return false;
+  F.externalRunway = Object.assign({
+    depBusy: false, depLanding: false, depTakeoff: false,
+    arrBusy: false, arrLanding: false, arrTakeoff: false,
+    depCount: 0, arrCount: 0
+  }, o || {});
+  return true;
+}
 export function sim_act(a) {
   if (!F || F.done) return;
   const f = F, c = f.c;
@@ -108,10 +117,11 @@ export function sim_state() {
     psi: f.psi, phi: f.phi, theta: f.theta, gamma: f.gamma, v: f.v, ias: f.ias, vs: f.vs, mach: f.mach,
     push: f.push && !f.push.done ? 1 : 0, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
     onGround: f.onGround, air: f.airborneOnce, fuel: f.fuel, mass: f.mass, vr: f.vr, v1: f.v1, v2: f.v2,
-    c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, atOn: c.atOn, apAlt: c.apAlt, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
-    warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text), hint: f.assist.hints && !f.done ? f.hint() : '',
+    c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, atOn: c.atOn, apAlt: c.apAlt, hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
+    warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text),
+    radioMsgs: f.msgs.slice(-6).map(m => ({ t: m.t, text: m.text })), hint: f.assist.hints && !f.done ? f.hint() : '',
     tut: { cold: !!f.cold, clr: !!f.clrTo, lined: !!f.lined, gate: !!(f.gate && f.gate.done), td: !!f.td, tx: !!f.taxiOps, hold: !!f.hold, vec: !!f.vecLeg, tod: Math.round(f.todDist ? f.todDist() : 0) },
-    fx: { turb: f.fx.turb || 0, flash: f.fx.flash || 0, g1: f.fx.gearOne || 0, tire: f.fx.tire || 0, slide: f.fx.slide || 0, icp: f.fx.icp ? { a: f.fx.icp.a, lv: f.fx.icp.lv, hj: f.fx.icp.hj || 0 } : null },
+    fx: { turb: f.fx.turb || 0, flash: f.fx.flash || 0, g1: f.fx.gearOne || 0, tire: f.fx.tire || 0, slide: f.fx.slide || 0, deice: f.deiced ? 1 : 0, evac: f.evacOn ? 1 + (f.evacGo ? 2 : 0) + (f.evacMay ? 4 : 0) : 0, icp: f.fx.icp ? { a: f.fx.icp.a, lv: f.fx.icp.lv, hj: f.fx.icp.hj || 0 } : null },
     ev: ev ? { title: ev.title, steps: ev.steps.map(s => ({ t: s.t, done: !!s.done })) } : null, evBtns: f.evBtns().map(b => ({ k: b.k, t: b.t })),
     wx: { dir: f.wx.dir, spd: f.wx.spd, vis: f.wx.vis, rain: f.wx.rain, temp: f.wx.temp, qnh: f.wx.qnh },
     rw0: { lat: rw0[0], lon: rw0[1], len: f.fromAp.rwy, id: f.fromAp.id }, rw1: { lat: rw1[0], lon: rw1[1], len: f.toAp.rwy, id: f.toAp.id },
@@ -132,6 +142,7 @@ export function sim_ll(x, z) { return F ? llOf(F, x, z) : null; }
 // отладка: поставить самолёт в воздух (для скриншотов и тестов)
 export function sim_debug(o) {
   const f = F; if (!f) return;
+  if (o.evac) { f.psi = 0; f.yPos = 0; f.x = 600; }
   f.onGround = false; f.airborneOnce = true; f.cold = false; f.eng = [1, 1];
   f.h = o.h; f.v = o.v || 150; f.x = o.xd != null ? f.D + o.xd : o.x != null ? o.x : f.x; f.gearPos = o.gear ? 1 : 0; f.c.gear = !!o.gear; f.theta = o.theta || 0.03; f.c.brake = false;
   f.c.thr = 0.7; f.c.t1 = f.c.t2 = 0.7;
@@ -143,7 +154,11 @@ export function sim_debug(o) {
   if (o.y != null) f.yPos = o.y;
   if (o.psi != null) f.psi = o.psi;
   if (o.follow) f.psi = Math.atan2(-f.yPos, Math.max(5000, f.D - f.x));
+  if (o.frost) f.frost = 1;
+  if (o.deice) f.deiced = true;
   if (o.wreck) { for (const k in o.wreck) smash(f, [k], o.wreck[k], !!o.fire); }
+  if (o.evac) { f.onGround = true; f.h = 0; f.v = 0; f.collapsed = true; f.c.thr = f.c.t1 = f.c.t2 = 0; f.c.brake = true; f.warnings.clear(); f._terrWarn = false; f.td = { t: f.time - 5, sink: 6, onDest: false }; }
+  if (o.evacGo) { for (let i = 0; i < 30; i++) f.step(1 / 30); f.evAction('eng'); f.evAction('may'); f.evAction('go'); }
   if (o.crash) f.finish('crash', 'Тестовая катастрофа.');
   if (o.ok) { f.td = { sink: o.sink == null ? 1.2 : o.sink }; f.comfort = o.comfort == null ? 90 : o.comfort; f.simTime = Math.max(f.simTime, o.t || 900); if (o.declare) f.declared = true; f.finish('ok', ''); }
   if (o.div) { const l = f.altList(), a = l.find(z => z.ok) || l[0]; if (a) f.divertTo(a.w); }
@@ -152,13 +167,60 @@ export function sim_debug(o) {
 // ======================= карьера (то же, что в main.js, без DOM) =======================
 const RANKS = [['Курсант', 0], ['Второй пилот', 500], ['Пилот', 1500], ['Командир', 3500], ['Капитан-инструктор', 7000], ['Легенда авиации', 15000]];
 function rankOf(xp) { let i = 0; for (let k = 0; k < RANKS.length; k++) if (xp >= RANKS[k][1]) i = k; const nx = RANKS[i + 1]; return { name: RANKS[i][0], i, next: nx ? nx[0] : null, from: RANKS[i][1], to: nx ? nx[1] : RANKS[i][1], pct: nx ? (xp - RANKS[i][1]) / (nx[1] - RANKS[i][1]) : 1 }; }
-const save = { money: 0, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
+const save = { broken: {}, money: 12000, serviceStarterFund: false, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fuel: {}, nextServices: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
 let contractCur = null, lastResult = null, applied = false;
 const wearOf = id => Math.round(save.wear[id] || 0);
 const fleetIds = () => [...save.owned, ...Object.keys(save.lease).filter(k => save.lease[k] > 0 && !save.owned.includes(k))];
+
+const REFUEL_PRICE_PER_KG = 10;
+const REFUEL_HANDLING_FEE = 750;
+const SERVICE_COSTS = { boarding: 900, baggage: 650, cat: 550, gpu: 350, jet: 700, stairs: 450, tug: 900 };
+const SERVICE_LABELS = { boarding: 'Посадка пассажиров', baggage: 'Загрузка багажа', cat: 'Кейтеринг', gpu: 'Наземное питание', jet: 'Телетрап', stairs: 'Автотрап', tug: 'Буксировщик' };
+// ремонт и штрафы не забирают этот запас: иначе не на что заказать топливо и посадку, и игра встаёт
+const CASH_RESERVE = 60000;
+// обработка крыла от льда: ~900 ₽ у SSJ, ~11 500 ₽ у A380 (в одном масштабе с наземными службами)
+const deiceCostOf = p => Math.round(p.mtow / 2500) * 50;
+const STARTER_SERVICES = { fuel: false, boarding: false, baggage: false, cat: false, gpu: false, jet: false, stairs: false, tug: false };
+function tankOf(id) {
+  const p = PL_BY[id];
+  if (!p) return 0;
+  if (!save.fuel || typeof save.fuel !== 'object') save.fuel = {};
+  // Миграция старых сохранений: первый запуск с новой системой начинается с полного бака.
+  if (save.fuel[id] == null || !Number.isFinite(+save.fuel[id])) save.fuel[id] = p.fuelCap;
+  save.fuel[id] = Math.max(0, Math.min(p.fuelCap, Math.round(+save.fuel[id])));
+  return save.fuel[id];
+}
+function pendingServicesOf(id) {
+  if (!save.nextServices || typeof save.nextServices !== 'object') save.nextServices = {};
+  if (!save.nextServices[id] || typeof save.nextServices[id] !== 'object') save.nextServices[id] = {};
+  return save.nextServices[id];
+}
+function serviceSnapshot(id) {
+  const p = PL_BY[id], current = tankOf(id), pending = pendingServicesOf(id);
+  const halfTarget = Math.round(p.fuelCap * 0.5), fullTarget = p.fuelCap;
+  const priceFor = target => {
+    const amount = Math.max(0, target - current);
+    return amount > 0 ? Math.round(amount * REFUEL_PRICE_PER_KG) + REFUEL_HANDLING_FEE : 0;
+  };
+  return {
+    plane: id, fuel: current, capacity: p.fuelCap, fuelPercent: Math.round(current / p.fuelCap * 100),
+    money: save.money, wear: wearOf(id), maintCost: Math.round(p.value * 0.00012 * wearOf(id)),
+    halfTarget, fullTarget, halfCost: priceFor(halfTarget), fullCost: priceFor(fullTarget),
+    pending: Object.assign({}, pending), costs: Object.assign({}, SERVICE_COSTS), labels: Object.assign({}, SERVICE_LABELS),
+    firstFree: false
+  };
+}
 const etaMin = km => Math.round(km / 760 * 60 + 22);
 export function game_load(json) {
   try { Object.assign(save, JSON.parse(json || '{}')); } catch (e) { }
+  save.fuel = save.fuel && typeof save.fuel === 'object' ? save.fuel : {};
+  save.nextServices = save.nextServices && typeof save.nextServices === 'object' ? save.nextServices : {};
+  // Одноразовый стартовый капитал для старых пустых профилей: после него все услуги платные.
+  if (!save.serviceStarterFund) {
+    if (Number(save.money || 0) < 4500) save.money = Number(save.money || 0) + 12000;
+    save.serviceStarterFund = true;
+  }
+  for (const id of fleetIds()) tankOf(id);
   save.stat = Object.assign({ maxKm: 0, streak: 0, best: 0, min: 0 }, save.stat || {});
   // ВЕРСИЯ «ВСЁ ОТКРЫТО»: все самолёты куплены, много денег, максимальные экипажи
   save.owned = PLANES.map(p => p.id); save.money = Math.max(save.money, 5e9); save.crews = 5; save.rep = Math.max(save.rep, 100);
@@ -172,6 +234,7 @@ export function game_hub() {
   const ap = AP_BY[save.loc], p = PL_BY[save.plane];
   return { money: save.money, moneyText: fmtRub(save.money), loc: ap.id, city: ap.city, locName: ap.name, plane: p.id, planeName: p.name, short: p.short, flights: save.flights, landings: save.landings, pax: save.pax,
     bestSink: save.bestSink, rank: rankOf(save.xp), xp: save.xp, fatigue: Math.round(save.fatigue || 0), rep: Math.round(save.rep), crews: save.crews || 0, copilot: !!save.copilot, fuelMul: save.fuelMul || 1,
+    fuel: tankOf(p.id), fuelCap: p.fuelCap, fuelPercent: Math.round(tankOf(p.id) / p.fuelCap * 100),
     opts: { assistAuto: save.assistAuto, assistCfg: save.assistCfg, taxiOps: save.taxiOps, hints: save.hints, sat: save.sat !== false, sound: save.sound !== false, mode: save.mode || 0, quality: save.quality == null ? 1 : save.quality, driftIdx: save.driftIdx == null ? 1 : save.driftIdx, trackHold: save.trackHold !== false, lefty: !!save.lefty, fakebld: save.fakebld !== false, poi: save.poi || "", emerg: save.emerg, wxLvl: save.wxLvl, tod: save.tod, season: save.season, engVol: save.engVol == null ? 0.8 : save.engVol, atcVol: save.atcVol == null ? 0.8 : save.atcVol, emgVol: save.emgVol == null ? 0.8 : save.emgVol, routePlan: save.routePlan || [], assistTaxi: save.assistTaxi !== false },
     stat: save.stat, journal: (save.journal || []).slice(0, 40), top: (save.top || []).slice(0, 10), fleet: fleetIds().map(id => ({ id, short: PL_BY[id].short, name: PL_BY[id].name })) };
 }
@@ -193,12 +256,11 @@ export function game_contracts() {
 export function game_hangar() {
   const cur = save.plane;
   return { money: save.money, rep: Math.round(save.rep), crews: save.crews || 0, crewCost: 400000 + 250000 * (save.crews || 0), copilot: !!save.copilot,
-    planes: PLANES.map(p => { const own = save.owned.includes(p.id), lz = (save.lease[p.id] || 0) > 0, w = wearOf(p.id);
-      return { id: p.id, name: p.name, short: p.short, seats: p.seats, range: Math.round(maxRangeKm(p) / 100) * 100, minRwy: p.minRwy, desc: p.desc, price: p.price, lease: Math.round(p.price * 0.12), own, leased: lz, leaseLeft: save.lease[p.id] || 0, wear: w, maint: Math.round(p.value * 0.0003 * w), cur: p.id === cur }; }) };
+    planes: PLANES.map(p => { const bk = (save.broken || {})[p.id]; const own = save.owned.includes(p.id), lz = (save.lease[p.id] || 0) > 0, w = wearOf(p.id);
+      return { broken: bk ? bk.cost : 0, id: p.id, name: p.name, short: p.short, seats: p.seats, range: Math.round(maxRangeKm(p) / 100) * 100, minRwy: p.minRwy, desc: p.desc, price: p.price, lease: Math.round(p.price * 0.12), own, leased: lz, leaseLeft: save.lease[p.id] || 0, wear: w, maint: Math.round(p.value * 0.0003 * w), cur: p.id === cur }; }) };
 }
 export function game_buy(id) { const p = PL_BY[id]; if (p && !save.owned.includes(id) && save.money >= p.price) { save.money -= p.price; save.owned.push(id); save.plane = id; return true; } return false; }
 export function game_lease(id) { const p = PL_BY[id], c = p ? Math.round(p.price * 0.12) : 0; if (p && save.money >= c) { save.money -= c; save.lease[id] = 5; save.plane = id; return true; } return false; }
-export function game_maint(id) { const p = PL_BY[id], c = p ? Math.round(p.value * 0.0003 * wearOf(id)) : 0; if (p && save.money >= c) { save.money -= c; save.wear[id] = 0; return true; } return false; }
 export function game_crew() { const c = 400000 + 250000 * (save.crews || 0); if ((save.crews || 0) < 5 && save.money >= c) { save.money -= c; save.crews = (save.crews || 0) + 1; return true; } return false; }
 export function game_copilot() { save.copilot = !save.copilot; return save.copilot; }
 // запуск рейса по контракту (drill — id аварии для тренажёра)
@@ -219,14 +281,64 @@ export function game_preflight(to) {
   const w = wearOf(p.id), n = w >= 85 ? 2 : (w >= 60 && Math.random() < 0.6) || (w >= 40 && Math.random() < 0.25) ? 1 : 0, defects = [];
   while (defects.length < n) { const d = DEFECTS[Math.floor(Math.random() * DEFECTS.length)]; if (!defects.includes(d)) defects.push(d); }
   pend = { to, wx, defects, c };
-  const base = Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230)), fuels = [base, base + p.burnHr * 0.5, base + p.burnHr].map(v => Math.min(p.fuelCap, Math.round(v)));
+  const tank = tankOf(p.id);
+  const required = Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230) + p.burnHr * 0.25);
+  const fuels = [tank, tank, tank];
   const cgAuto = 0.22 + ((c.km * 7) % 7) / 100, wc = windComp(wx, brg);
-  return { metarDep: wx.level ? metarText(from, wx, 'dep') : '', metarDst: wx.level ? metarText(AP_BY[to], wx, 'dst') : '', head: Math.round(wc.head), cross: Math.round(Math.abs(wc.cross)), vis: Math.min(wx.vis, wx.visD || wx.vis),
+  const bk = game_broken(p.id);
+  return { broken: bk ? bk.cost : 0, plane: p.id, frost: frostOn(wx), deiceCost: deiceCostOf(p), metarDep: wx.level ? metarText(from, wx, 'dep') : '', metarDst: wx.level ? metarText(AP_BY[to], wx, 'dst') : '', head: Math.round(wc.head), cross: Math.round(Math.abs(wc.cross)), vis: Math.min(wx.vis, wx.visD || wx.vis),
     icao: [ICAO[from.id] || '', ICAO[to] || ''],
-    fuels, cgs: [0.19, cgAuto, 0.31], flexOk: from.rwy >= p.minRwy * 1.6 && from.elev < 1200, wear: Math.round(w), mtow: p.mtow, defects: defects.map(d => d.t), mtCost: Math.round(p.value * 0.00012 * w),
+    fuels, fuelCurrent: tank, fuelCap: p.fuelCap, fuelRequired: required, fuelEnough: tank >= required,
+    cgs: [0.19, cgAuto, 0.31], flexOk: from.rwy >= p.minRwy * 1.6 && from.elev < 1200, wear: Math.round(w), mtow: p.mtow, defects: defects.map(d => d.t), mtCost: Math.round(p.value * 0.00012 * w),
     loads: fuels.map(f => [0.19, cgAuto, 0.31].map(g => { const li = loadInfo(p, c, f, g); return { mass: li.mass, over: li.over, v1: Math.round(li.v1), vr: Math.round(li.vr), v2: Math.round(li.v2) }; })) };
 }
-export function game_maint() { const p = PL_BY[save.plane], cst = Math.round(p.value * 0.00012 * wearOf(p.id)); if (save.money < cst) return false; save.money -= cst; save.wear[p.id] = Math.max(0, (save.wear[p.id] || 0) - 30); if (pend) pend.defects = []; return true; }
+// ремонт конструкции после аварии; если денег не хватает, остаток покрывает страховка
+export function game_broken(id) { return (save.broken || {})[id] || null; }
+export function game_repair(id) {
+  const b = (save.broken || {})[id]; if (!b) return null;
+  const paid = Math.min(Math.max(0, save.money - CASH_RESERVE), b.cost); save.money -= paid; delete save.broken[id];
+  return { paid, insured: b.cost - paid };
+}
+// из ангара (с id) — полное ТО выбранного самолёта; из предполётной (без id) — −30% износа текущего
+export function game_maint(id) {
+  if (id && PL_BY[id]) { const q = PL_BY[id], c = Math.round(q.value * 0.0003 * wearOf(id)); if (save.money < c) return false; save.money -= c; save.wear[id] = 0; return true; }
+  const p = PL_BY[save.plane], cst = Math.round(p.value * 0.00012 * wearOf(p.id)); if (save.money < cst) return false; save.money -= cst; save.wear[p.id] = Math.max(0, (save.wear[p.id] || 0) - 30); if (pend) pend.defects = []; return true; }
+
+// Экран наземного обслуживания: заказы применяются к следующему обычному рейсу.
+export function game_service_info() { return serviceSnapshot(save.plane); }
+export function game_service(action) {
+  const id = save.plane, p = PL_BY[id], pending = pendingServicesOf(id);
+  action = String(action || '');
+  if (action === 'fuel_half' || action === 'fuel_full') {
+    const target = action === 'fuel_half' ? Math.round(p.fuelCap * 0.5) : p.fuelCap;
+    const amount = Math.max(0, target - tankOf(id));
+    if (amount <= 0) return { ok: false, message: 'В баке уже достаточно топлива.', ...serviceSnapshot(id) };
+    const cost = Math.round(amount * REFUEL_PRICE_PER_KG) + REFUEL_HANDLING_FEE;
+    if (save.money < cost) return { ok: false, message: 'Недостаточно денег для заправки.', ...serviceSnapshot(id) };
+    save.money -= cost; save.fuel[id] = target; pending.fuel = true;
+    return { ok: true, message: 'Заправка выполнена: +' + amount.toLocaleString('ru-RU') + ' кг.', cost, ...serviceSnapshot(id) };
+  }
+  if (action === 'maintenance') {
+    const cost = Math.round(p.value * 0.00012 * wearOf(id));
+    if (wearOf(id) <= 0) return { ok: false, message: 'Техническое обслуживание сейчас не требуется.', ...serviceSnapshot(id) };
+    if (save.money < cost) return { ok: false, message: 'Недостаточно денег для технического обслуживания.', ...serviceSnapshot(id) };
+    save.money -= cost; save.wear[id] = Math.max(0, wearOf(id) - 30);
+    if (pend) pend.defects = [];
+    return { ok: true, message: 'ТО выполнено: износ снижен на 30%.', cost, ...serviceSnapshot(id) };
+  }
+  if (!Object.prototype.hasOwnProperty.call(SERVICE_COSTS, action)) return { ok: false, message: 'Неизвестная услуга.', ...serviceSnapshot(id) };
+  if (action === 'boarding' && !pending.jet && !pending.stairs)
+    return { ok: false, message: 'Сначала закажите телетрап или автотрап для посадки пассажиров.', ...serviceSnapshot(id) };
+  if ((action === 'baggage' || action === 'cat') && !pending.boarding)
+    return { ok: false, message: 'Сначала закажите посадку пассажиров.', ...serviceSnapshot(id) };
+  if (pending[action]) return { ok: false, message: 'Эта услуга уже заказана на следующий рейс.', ...serviceSnapshot(id) };
+  if (action === 'jet' && pending.stairs || action === 'stairs' && pending.jet)
+    return { ok: false, message: 'Выберите либо телетрап, либо автотрап.', ...serviceSnapshot(id) };
+  const cost = SERVICE_COSTS[action];
+  if (save.money < cost) return { ok: false, message: 'Недостаточно денег для услуги «' + SERVICE_LABELS[action] + '».', ...serviceSnapshot(id) };
+  save.money -= cost; pending[action] = true;
+  return { ok: true, message: 'Заказано: ' + SERVICE_LABELS[action] + '.', cost, ...serviceSnapshot(id) };
+}
 export function game_tut() { return { done: !!save.school.t1 }; }
 export function game_lessons() { return LESSONS.map(l => ({ id: l.id, title: l.title, desc: l.desc, done: !!save.school[l.id] })); }
 export function game_daily_info() { const k = dailyInfo(); return { key: k.key, best: save.daily[k.key] == null ? null : save.daily[k.key], days: Object.keys(save.daily).sort().reverse().slice(0, 7).map(d => [d, save.daily[d]]) }; }
@@ -267,7 +379,16 @@ export function game_begin(to, drill, kind, id, pf) {
   } else {
     c = game_contracts_raw().find(x => x.to === to); if (!c) return null;
     wx = pend && pend.to === to ? pend.wx : makeWeather(Math.random, save.wxLvl, brgTo(c), save.season);
-    if (pf) o = { fuel: pf.fuel, cg: pf.cg, flex: !!pf.flex, extraEv: (pend ? pend.defects : []).map(d => d.ev) };
+    if (pf) o = { cg: pf.cg, flex: !!pf.flex, extraEv: (pend ? pend.defects : []).map(d => d.ev) };
+    // Обычный рейс использует реальный остаток топлива, а не расчётный полный бак.
+    o.fuel = tankOf(p.id);
+    const pending = pendingServicesOf(p.id);
+    o.services = Object.assign({}, STARTER_SERVICES, pending);
+    save.nextServices[p.id] = {};
+    if (pf && frostOn(wx)) {   // зимой крыло надо обработать до вылета
+      if (pf.deice) { save.money -= Math.min(save.money, deiceCostOf(p)); o.deiced = true; }
+      else o.frost = true;
+    }
     pend = null;
   }
   const to2o = AP_BY[c.to], rf = (!drill && kind !== 'lesson' && kind !== 'daily') ? realFlight(from, to2o, wx.dir) : null;
@@ -276,8 +397,17 @@ export function game_begin(to, drill, kind, id, pf) {
   const emerg = (drill || tut || storyCur) ? 0 : (save.emerg && (wearOf(p.id) >= 60 || (save.fatigue || 0) >= 60) ? Math.min(3, save.emerg + 1) : save.emerg);
   contractCur = c; lastResult = null; applied = false;
   F = new Flight({ rudUse: true, rnd: o.rnd || Math.random, wx, plane: p, from: from2, to: to2, bearing: brg, distM: rf ? rf.distM : c.km * 1000, hd0: rf ? rf.hd0 : null, hd1: rf ? rf.hd1 : null, pax: c.pax, fuelKg: o.fuel != null ? o.fuel : Math.min(p.fuelCap, c.fuel + ((save.emerg || drill) ? p.burnHr * 0.25 : 0)),
-    driftK: [1, 0.5, 0.15, 0][save.driftIdx == null ? 1 : save.driftIdx], trackHold: save.trackHold !== false, cold: !drill && !lessonCur && !o.air, flex: !!o.flex, cg: o.cg || 0.25, extraEv: o.extraEv, emerg, taxi: drill ? false : true, drill: !!drill, force: drill ? [drill] : undefined,
-    copilot: save.copilot, fatigue: storyCur ? 0 : (save.fatigue || 0), assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tod, recAlt: recommendedCruise(c.km) });
+    driftK: [1, 0.5, 0.15, 0][save.driftIdx == null ? 1 : save.driftIdx], trackHold: save.trackHold !== false, cold: !drill && !lessonCur && !o.air, flex: !!o.flex, cg: o.cg || 0.25, extraEv: o.extraEv, frost: !!o.frost, deiced: !!o.deiced, emerg, taxi: drill ? false : true, drill: !!drill, force: drill ? [drill] : undefined,
+    copilot: save.copilot, fatigue: storyCur ? 0 : (save.fatigue || 0), assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tugService: !(!drill && !lessonCur && !storyCur && kind !== 'daily' && !tut) || !!(o.services && o.services.tug), tod, recAlt: recommendedCruise(c.km) });
+  const flightServices = o.services || Object.assign({}, STARTER_SERVICES);
+  F.serviceOrdersApplied = !drill && !lessonCur && !storyCur && kind !== 'daily' && !tut;
+  F.boardServices = Object.assign({}, flightServices);
+  if (F.serviceOrdersApplied) {
+    if (!flightServices.boarding) { F.pax = 0; F.payload = 0; c = Object.assign({}, c, { pax: 0, revenue: 0 }); contractCur = c; }
+    else if (!flightServices.baggage) F.payload = F.pax * 75;
+    F.updateMass();
+    if (!flightServices.cat) F.comfort = Math.min(F.comfort, 72);
+  }
   if (F.cold) { F.gate.done = true; F.gate.board = F.gate.fuel = F.gate.bags = 1; }
   if (lessonCur) { F.assist.auto = lessonCur.auto; F.assist.config = lessonCur.config; }
   if (storyCur && storyCur.id === FINAL_ID && !save.story.final) F.scamOn = true;
@@ -292,7 +422,9 @@ export function game_begin(to, drill, kind, id, pf) {
   const g = F.world.geo, q = { lat: 0, lon: 0 };
   const aps = F.world.map((w, i) => { g.ll(w.wx, w.wz, q);
     return { id: w.id, lat: q.lat, lon: q.lon, len: w.len, hd: w.hd, elev: i < 2 || !w.gen ? w.ap.elev : Math.round(F.world.ref(w.wx)), gen: !!w.gen, name: w.ap.name || w.ap.city }; });
-  return { km: c.km, pax: c.pax, fuel: Math.round(F.fuel), brg, from: from.id, to: to2.id, aps, tod, air: !!(storyCur && storyCur.o.air), thr: storyCur && storyCur.o.air ? storyCur.o.air.thr : 0 };
+  return { km: c.km, pax: F.pax, fuel: Math.round(F.fuel), brg, from: from.id, to: to2.id, aps, tod,
+    services: Object.assign({}, F.boardServices || STARTER_SERVICES),
+    air: !!(storyCur && storyCur.o.air), thr: storyCur && storyCur.o.air ? storyCur.o.air.thr : 0 };
 }
 function game_contracts_raw() {
   const ap = AP_BY[save.loc], p = PL_BY[save.plane];
@@ -309,7 +441,13 @@ export function game_finish() {
   let storyOut = null;
   if (story) storyOut = storyResult(story, r, f);
   if (!drill && !story) {
-    save.money = Math.max(0, save.money + r.net);
+    if (save.fuel && f.serviceOrdersApplied) {
+      save.fuel[f.p.id] = Math.max(0, Math.min(f.p.fuelCap, Math.round(f.fuel)));
+      // Топливо оплачено при заправке на стоянке — не списываем стоимость расхода второй раз.
+      r.net += r.fuelCost;
+      r.fuelCost = 0;
+    }
+    save.money = Math.max(Math.min(save.money, CASH_RESERVE), save.money + r.net);
     if (r.kind !== 'abort') save.flights++;
     if (r.kind === 'ok' || r.kind === 'overrun') save.loc = f.locAfter;
     { const st = save.stat; st.maxKm = Math.max(st.maxKm, r.km); st.min += f.simTime / 60; if (r.kind === 'ok' && r.stars >= 4) { st.streak++; st.best = Math.max(st.best, st.streak); } else if (r.kind !== 'abort') st.streak = 0;
@@ -324,6 +462,7 @@ export function game_finish() {
       if (save.lease[id] > 0 && !save.owned.includes(id)) { save.lease[id]--; if (!save.lease[id]) { delete save.lease[id]; if (save.plane === id) save.plane = save.owned[0]; } }
     }
     if (r.kind !== 'abort') { save.journal = (save.journal || []); save.journal.unshift({ a: f.fromAp.id, b: f.toAp.id, pl: f.p.short, t: r.kind === 'ok' ? r.quality : r.kind, st: r.stars || 0, sink: r.sink == null ? null : r.sink, km: Math.round(r.km), net: r.net, min: Math.round(f.simTime / 60) }); save.journal = save.journal.slice(0, 40); }
+    if (r.broken) { save.broken = save.broken || {}; save.broken[f.p.id] = r.broken; }
     save.xp += r.xp; save.evOk += r.evOk; save.evLate += r.evLate; save.evFail += r.evFail;
   }
   let extra = '';
@@ -333,6 +472,11 @@ export function game_finish() {
   if (storyOut) extra = storyOut.ok ? 'Награда: ' + fmtRub(storyOut.pay) + (storyOut.xp ? ' · +' + storyOut.xp + ' XP' : '') : 'Условия миссии не выполнены';
   const rk = rankOf(save.xp);
   const title = story ? (storyOut.ok ? 'Миссия выполнена' : 'Миссия не выполнена') : drill ? 'Тренировка окончена' : { ok: r.quality, crash: 'Катастрофа', overrun: 'Выкатились за полосу', forced: 'Рейс сорван', missed: 'Аэропорт пролетели', abort: 'Взлёт прерван' }[r.kind] || r.kind;
+  if (!drill && !story) {
+    if (r.broken) extra = (extra ? extra + '\n' : '') + 'Самолёт повреждён. Ремонт в ангаре: ' + fmtRub(r.broken.cost);
+    if (r.fine) extra = (extra ? extra + '\n' : '') + 'Выплаты пострадавшим: −' + fmtRub(r.fine);
+    if (r.frostFine) extra = (extra ? extra + '\n' : '') + 'Взлёт с обледеневшим крылом, штраф: −' + fmtRub(r.frostFine);
+  }
   lastResult = { title, drill, kind: r.kind, reason: r.reason, stars: r.stars || 0, sink: r.sink == null ? null : r.sink, revenue: r.revenue, fuelCost: r.fuelCost, ops: r.ops, fee: r.fee, repair: r.repair, net: r.net, netText: fmtRub(r.net),
     xp: r.xp, km: Math.round(r.km), pax: r.pax, fuelUsed: Math.round(r.fuelUsed), paxStars: r.paxStars || 0, evLog: (r.evLog || []).map(e => ({ title: e.title, outcome: e.outcome })), crewInc: r.crewInc || 0, bonus: r.bonus || 0, pen: r.pen || 0,
     rankUp: rk.i > rkBefore ? rk.name : '', extra, money: save.money, moneyText: fmtRub(save.money), story: storyOut };
@@ -340,7 +484,7 @@ export function game_finish() {
   applied = true;
   return lastResult;
 }
-export function game_drills() { return EVENT_IDS.map(id => ({ id, short: EVENT_DEFS[id].short, desc: EVENT_DEFS[id].desc })); }
+export function game_drills() { return EVENT_IDS.filter(id => !EVENT_DEFS[id].hidden).map(id => ({ id, short: EVENT_DEFS[id].short, desc: EVENT_DEFS[id].desc })); }
 export function game_dump_json() { return JSON.stringify(save); }
 
 // ======================= сюжет =======================

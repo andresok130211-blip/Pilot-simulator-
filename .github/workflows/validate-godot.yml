@@ -5,8 +5,12 @@ on:
     branches: [main]
     paths:
       - "godot/**"
+      - "src/js/**"
       - "tools/build_ext.sh"
       - "tools/buildsim.mjs"
+      - "tools/bot.mjs"
+      - "tools/qa-100.mjs"
+      - "tools/smoke.sh"
       - ".github/workflows/validate-godot.yml"
   workflow_dispatch:
 
@@ -14,6 +18,26 @@ permissions:
   contents: read
 
 jobs:
+  flight-qa:
+    name: 100 deterministic flight scenarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run informational 100 deterministic flight scenarios
+        continue-on-error: true
+        run: node tools/qa-100.mjs
+      - name: Upload per-flight report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pilot-sim-100-flight-report
+          path: qa-100/
+          if-no-files-found: error
+
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -28,7 +52,7 @@ jobs:
         run: node tools/buildsim.mjs
 
       - name: Install native build tools
-        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build git unzip
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build git unzip xvfb
 
       - name: Build Linux JSVM extension for editor validation
         run: bash tools/build_ext.sh linux
@@ -66,9 +90,157 @@ jobs:
               chunk_len, chunk_type = struct.unpack_from("<II", data, 12)
               if chunk_type != 0x4E4F534A or 20 + chunk_len > len(data):
                   raise SystemExit(f"{path}: missing or invalid JSON chunk")
-              json.loads(data[20:20 + chunk_len].decode("utf-8").rstrip(" \\t\\r\\n"))
+              json.loads(data[20:20 + chunk_len].decode("utf-8").rstrip(" \t\r\n"))
               print(f"OK {path} ({len(data)} bytes)")
           print(f"Validated {len(names)} airport GLB models.")
+          PY
+
+      - name: Verify A320 cockpit is shared with A321
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+
+          cockpit = pathlib.Path("godot/cockpit.gd").read_text(encoding="utf-8")
+          main = pathlib.Path("godot/main.gd").read_text(encoding="utf-8")
+          aircraft_dir = pathlib.Path("godot/assets/planes")
+
+          shared_ids = next(
+              (line for line in cockpit.splitlines() if line.startswith("const A320_SHARED_COCKPIT_IDS")),
+              ""
+          )
+          try:
+              shared_id_values = json.loads(shared_ids.partition(":=")[2].strip())
+          except json.JSONDecodeError as exc:
+              raise SystemExit(f"Shared A320 cockpit ID list is not valid: {exc}")
+          required_shared_ids = {"a320", "a321", "a223", "a333", "a359", "a388", "a3st"}
+          missing_shared_ids = sorted(required_shared_ids - set(shared_id_values))
+          if missing_shared_ids:
+              raise SystemExit("A320neo cockpit is not assigned to all required Airbus aircraft: " + ", ".join(missing_shared_ids))
+
+          shared_scene = next(
+              (line for line in cockpit.splitlines() if line.startswith("const A320_SHARED_COCKPIT_SCENE")),
+              ""
+          )
+          if '"res://assets/planes/A320neo_cockpit.glb"' not in shared_scene:
+              raise SystemExit("A320/A321 must load the shared A320neo cockpit scene.")
+
+          if not (aircraft_dir / "A320neo_cockpit.glb").is_file():
+              raise SystemExit("Shared A320neo cockpit model is missing.")
+
+          if any("a321" in p.name.lower() and "cockpit" in p.name.lower() for p in aircraft_dir.rglob("*")):
+              raise SystemExit("An obsolete A321 cockpit asset is still present.")
+
+          # The walkaround was intentionally removed from the flight-start flow.
+          # The remaining direct flight-start path must configure the selected cockpit once.
+          if main.count("world.ckp.configure(pid)") < 1:
+              raise SystemExit("Cockpit selection is not configured in the direct flight-start path.")
+
+          if not (aircraft_dir / "A321_nologo.glb").is_file():
+              raise SystemExit("A321 exterior aircraft model must remain available.")
+
+          # Verify every connected A320neo control and display exists in the actual GLB.
+          import re
+          import struct
+
+          model_path = aircraft_dir / "A320neo_cockpit.glb"
+          data = model_path.read_bytes()
+          if len(data) < 20:
+              raise SystemExit("A320 cockpit GLB is too small.")
+          magic, version, declared = struct.unpack_from("<4sII", data, 0)
+          if magic != b"glTF" or version != 2 or declared != len(data):
+              raise SystemExit("A320 cockpit GLB has an invalid header or length.")
+          json_length, json_type = struct.unpack_from("<II", data, 12)
+          if json_type != 0x4E4F534A or 20 + json_length > len(data):
+              raise SystemExit("A320 cockpit GLB has no valid JSON chunk.")
+          gltf = json.loads(data[20:20 + json_length].decode("utf-8").rstrip(" \t\r\n"))
+          node_names = {node.get("name") for node in gltf.get("nodes", []) if node.get("name")}
+
+          build_start = cockpit.index("func _build_a320neo() -> void:")
+          build_end = cockpit.index("\nfunc _glb_windows()", build_start)
+          build_block = cockpit[build_start:build_end]
+          mapped_names = set()
+          patterns = (
+              r'_bind_a320neo_button\(m,\s*"([^"]+)"\s*,\s*"[^"]+"\s*(?:,\s*"([^"]+)")?',
+              r'_bind_a320neo_lamp\(m,\s*"([^"]+)"',
+              r'_bind_node\(m,\s*"([^"]+)"',
+              r'_bind_model_display\(m,\s*"([^"]+)"',
+              r'_bind_lever_node\(m,\s*"([^"]+)"',
+          )
+          for pattern in patterns:
+              for match in re.findall(pattern, build_block):
+                  if isinstance(match, tuple):
+                      mapped_names.update(name for name in match if name)
+                  else:
+                      mapped_names.add(match)
+          for group in re.findall(r'_bind_lever_group\(m,\s*\[([^\]]+)\]', build_block):
+              mapped_names.update(re.findall(r'"([^"]+)"', group))
+
+          # Names created by the MCDU captain/first-officer suffix loop.
+          for side in (".cpt", ".fo"):
+              for key in ("f-pln", "prog", "perf", "fuel-pred", "data"):
+                  mapped_names.add(key + side)
+          # Loop-driven lamps and moving controls.
+          mapped_names.update([
+              "lgear_down", "ngear_down", "rgear_down",
+              "lgear_unlk", "ngear_unlk", "rgear_unlk",
+              "thr_l_body", "thr_r_body", "sidestick_1", "sidestick_2",
+          ])
+
+          missing = sorted(mapped_names - node_names)
+          if missing:
+              raise SystemExit("A320 cockpit bindings missing from GLB: " + ", ".join(missing))
+
+          print(
+              "A320 cockpit assignment for A320/A321 verified; "
+              f"{len(mapped_names)} controls and displays found in the GLB; "
+              "A321 exterior preserved."
+          )
+          PY
+
+      - name: Verify B787 cockpit displays and vertical UV orientation
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import struct
+
+          aircraft_dir = pathlib.Path("godot/assets/planes")
+          cockpit = pathlib.Path("godot/cockpit.gd").read_text(encoding="utf-8")
+          model_path = aircraft_dir / "B787_cockpit.glb"
+          if not model_path.is_file():
+              raise SystemExit("B787 cockpit model is missing.")
+
+          data = model_path.read_bytes()
+          if len(data) < 20:
+              raise SystemExit("B787 cockpit GLB is too small.")
+          magic, version, declared = struct.unpack_from("<4sII", data, 0)
+          if magic != b"glTF" or version != 2 or declared != len(data):
+              raise SystemExit("B787 cockpit GLB has an invalid header or length.")
+          json_length, json_type = struct.unpack_from("<II", data, 12)
+          if json_type != 0x4E4F534A or 20 + json_length > len(data):
+              raise SystemExit("B787 cockpit GLB has no valid JSON chunk.")
+          gltf = json.loads(data[20:20 + json_length].decode("utf-8").rstrip(" \\t\\r\\n"))
+          node_names = {node.get("name") for node in gltf.get("nodes", []) if node.get("name")}
+
+          displays = [
+              "Object_2785", "Object_2774", "Object_2777",
+              "Object_2788", "Object_2762", "Object_2729",
+          ]
+          missing = sorted(set(displays) - node_names)
+          if missing:
+              raise SystemExit("B787 display meshes missing from GLB: " + ", ".join(missing))
+          unbound = [name for name in displays if f'_bind_787_display(m, "{name}"' not in cockpit]
+          if unbound:
+              raise SystemExit("B787 display meshes are not connected to live instruments: " + ", ".join(unbound))
+
+          helper = cockpit.split("func _bind_787_display", 1)[1].split("\\nfunc ", 1)[0]
+          if "false, false, false, true, false" not in helper:
+              raise SystemExit("B787 display textures are missing the required vertical UV flip.")
+          if "flip_h := false" not in cockpit or "flip_v := false" not in cockpit:
+              raise SystemExit("Shared cockpit display UV orientation options are missing.")
+
+          print("B787 cockpit verified: six live display meshes and corrected vertical texture orientation.")
           PY
 
       - name: Install Godot 4.3
@@ -90,6 +262,34 @@ jobs:
           fi
           echo "Godot project import and script parse checks passed."
 
+      - name: Smoke-test airport AI aircraft orientation
+        run: ./godot-bin --headless --path godot --script res://tests/airport_ai_orientation_smoke.gd
+
+      - name: Smoke-test passenger cabin button and return path
+        run: ./godot-bin --headless --path godot --script res://tests/cabin_button_smoke.gd
+
+      - name: Smoke-test A320neo cockpit resource
+        run: ./godot-bin --headless --path godot --script res://tests/a320neo_cockpit_smoke.gd
+
+      - name: Smoke-test Boeing 787 cockpit resource
+        run: ./godot-bin --headless --path godot --script res://tests/b787_cockpit_smoke.gd
+
+      - name: Run 38-second Godot 4.3 CPU baseline flight benchmark
+        run: |
+          set -euo pipefail
+          # Let PerfMonitor own the benchmark lifetime. --endtest would end the
+          # flight at 22 seconds, before the 8 s warmup + 30 s sample window.
+          timeout 600s xvfb-run -a ./godot-bin --path godot -- --auto --noboot --perf-exit 2>&1 | tee godot-perf-baseline.log
+          grep -F "PERF_SUMMARY" godot-perf-baseline.log
+          PERF_FILE="$(find "$HOME/.local/share/godot/app_userdata" -name perf_metrics.csv -print -quit)"
+          if [ -z "$PERF_FILE" ]; then echo "Performance CSV was not produced"; exit 1; fi
+          cp "$PERF_FILE" godot-perf-baseline.csv
+
+      - name: Render visual smoke suite (24 screenshots)
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/qa-visual"
+          GODOT="$GITHUB_WORKSPACE/godot-bin" bash tools/smoke.sh "$GITHUB_WORKSPACE/qa-visual"
+
       - name: Upload validation logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -98,4 +298,7 @@ jobs:
           path: |
             godot-import.log
             godot-parse.log
+            godot-perf-baseline.log
+            godot-perf-baseline.csv
+            qa-visual/**
           if-no-files-found: ignore

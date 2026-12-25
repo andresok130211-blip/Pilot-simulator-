@@ -29,6 +29,13 @@ void fragment(){
     vec2 f = fract(vec2(u, rw));
     float win = step(0.18, f.x) * step(f.x, 0.82) * step(0.22, f.y) * step(f.y, 0.78) * step(1.0, v_y);
     float lit = step(0.55, hashi(ivec2(int(floor(u)), int(floor(rw)))));
+    float frame = win * (1.0 - step(0.23, f.x) * step(f.x, 0.77) * step(0.27, f.y) * step(f.y, 0.73));
+    float facade_noise = 0.94 + 0.06 * float(hashi(ivec2(int(floor(u * 0.5)), int(floor(rw * 2.0)))));
+    float floor_band = 1.0 - smoothstep(0.015, 0.055, min(fract(rw), 1.0 - fract(rw)));
+    float panel_seam = 1.0 - smoothstep(0.0, 0.025, min(fract(u * 0.5), 1.0 - fract(u * 0.5)));
+    c *= facade_noise;
+    c = mix(c, c * 0.72, floor_band * 0.16 + panel_seam * 0.08);
+    c = mix(c, vec3(0.07, 0.10, 0.13), frame);
     c = mix(c, c * 0.35 + vec3(0.04, 0.08, 0.14), win);
     em = win * lit * night;
   }

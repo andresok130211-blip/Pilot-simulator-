@@ -8,7 +8,7 @@ export function fly(planeId, fromId, toId, opts = {}) {
   const km = distKm(from, to);
   const c0 = makeContract(plane, from, to, () => opts.load ?? 0.9);
   const rf = opts.real ? realFlight(from, to, opts.wdir == null ? null : opts.wdir) : null;
-  const f = new Flight({ plane, from: rf ? rf.from : from, to: rf ? rf.to : to, hd0: rf ? rf.hd0 : null, hd1: rf ? rf.hd1 : null, bearing: rf ? rf.bearing : bearing(from, to), taxi: opts.taxi !== false, distM: rf ? rf.distM : km * 1000, pax: c0.pax, fuelKg: Math.min(plane.fuelCap, c0.fuel + (opts.emerg || opts.force ? plane.burnHr * 0.25 : 0)), assist: Object.assign({ taxi: true }, opts.assist || { auto: true, config: true }), recAlt: recommendedCruise(km), force: opts.force, emerg: opts.emerg || 0, rnd: opts.rnd, wx: opts.wx });
+  const f = new Flight({ plane, from: rf ? rf.from : from, to: rf ? rf.to : to, hd0: rf ? rf.hd0 : null, hd1: rf ? rf.hd1 : null, bearing: rf ? rf.bearing : bearing(from, to), taxi: opts.taxi !== false, distM: rf ? rf.distM : km * 1000, pax: c0.pax, fuelKg: Math.min(plane.fuelCap, c0.fuel + (opts.emerg || opts.force ? plane.burnHr * 0.25 : 0)), assist: Object.assign({ taxi: true }, opts.assist || { auto: true, config: true }), recAlt: recommendedCruise(km), tod: opts.tod == null ? 0 : opts.tod, force: opts.force, emerg: opts.emerg || 0, rnd: opts.rnd, wx: opts.wx, frost: opts.frost });
   const c = f.c;
   const dt = 1 / 60;
   let t = 0, phase = 'roll', log = [];

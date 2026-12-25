@@ -19,6 +19,8 @@ var reveal_all := false
 var root3: Node3D
 var pos := Vector2(-9.0, -26.0)
 var yaw := 0.0
+var inspection_yaw := 0.0
+# [build] Проверка Android-сборки после исправления объявления угла осмотра.
 var pitch := 0.0
 var half := Vector2(26.0, 40.0)
 var obst: Array = []
@@ -66,7 +68,7 @@ func _lbl(size: int, p: Vector2) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE; ui.add_child(l); return l
 
 func _btn(text: String, r: Rect2, col: Color) -> Button:
-	var b := Button.new(); b.text = text; b.position = r.position; b.size = r.size; b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var b := Button.new(); b.text = text; b.position = r.position; b.size = r.size; b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.add_theme_font_size_override("font_size", 24)
 	var sb := StyleBoxFlat.new(); sb.bg_color = col; sb.set_corner_radius_all(14); sb.border_color = Color(1, 1, 1, 0.4); sb.set_border_width_all(2)
 	for n in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(n, sb)
@@ -77,19 +79,36 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 	if OS.get_cmdline_user_args().has("--wkdef"): defects = DEF_MAP.keys()   # тест: показать все неисправности
 	GS = w.gnd
 	w.cam_mode = 0; w.ckp.set_active(false)
+	w.cam.make_current()
 	layer = 6
 	var L: float = w.board_L
-	world.terrain.visible = false
-	for cn in world.cloud_nodes: cn.visible = false
-	for a in world.airports: a.node.visible = false
+	# Размещаем площадку внешнего осмотра у ангара действующего аэропорта,
+	# а не в мировом нуле вдали от аэродрома.
+	var inspection_anchor := Vector3.ZERO
+	inspection_yaw = 0.0
+	if not world.airports.is_empty():
+		var inspection_airport: Dictionary = world.airports[0]
+		var airport_node: Node3D = inspection_airport.node
+		var airport_len := float(inspection_airport.get("len", 2800.0))
+		var terminal_offset := 73.0 if airport_len >= 3600.0 else -27.0
+		inspection_anchor = airport_node.to_global(Vector3(airport_len * 0.26, 0.0, 330.0 + terminal_offset))
+		inspection_yaw = airport_node.global_rotation.y
+	world.terrain.visible = true
+	for cn in world.cloud_nodes: cn.visible = true
+	for a in world.airports: a.node.visible = true
 	hid.clear()
 	for n in [world.geo, world.bld]:   # дома и дороги от прошлых рейсов не должны висеть в небе
 		if n is Node3D: hid.append(n)
 		else:
 			for ch in n.get_children(): if ch is Node3D: hid.append(ch)
 	for n in hid: n.visible = false
-	world.board.visible = true; world.board_tick(true, 6.0)
-	world.plane.position = Vector3.ZERO; world.plane.rotation = Vector3.ZERO; world.plane.visible = true
+	# Во время осмотра не запускаем посадку пассажиров и наземное обслуживание.
+	# board_tick обновляет десятки объектов каждый кадр и вызывал сильный фриз
+	# именно в момент перехода из меню на слабых Android-устройствах.
+	world.board_tick(false, 0.0)
+	world.plane.global_position = inspection_anchor
+	world.plane.global_rotation = Vector3(0.0, inspection_yaw, 0.0)
+	world.plane.visible = true
 	if world.gear: world.gear.visible = true; world.gear.scale = Vector3.ONE
 	saved_cam = [world.cam.near, world.cam.far]; world.cam.near = 0.15; world.cam.far = 3000.0
 	half = Vector2(L * 0.48 + 9.0, minf(L * 0.5 + 16.0, 45.0))
@@ -97,6 +116,11 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 	for a in OS.get_cmdline_user_args():   # тест: --wkpos=x,z,yawград
 		if a.begins_with("--wkpos="): var q := a.substr(8).split(","); pos = Vector2(float(q[0]), float(q[1])); yaw = deg_to_rad(float(q[2]))
 	_build_site(L)
+	root3.global_position = inspection_anchor
+	# Площадка и камера должны совпадать с фактической ориентацией GLB,
+	# включая MODEL_YAW конкретной модели, а не только с курсом аэропорта.
+	var aircraft_model := world.plane.get_child(0) as Node3D
+	root3.global_rotation = aircraft_model.global_rotation
 	var ws := L * 0.46
 	var defs_: Array = [
 		["nose", "Носовая часть", 0.0, -L * 0.5 - 1.5, "Обтекатель целый, трубки Пито чистые."],
@@ -117,7 +141,8 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 		var lb := Label3D.new(); lb.text = "?"; lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED; lb.fixed_size = true; lb.pixel_size = 0.0016; lb.font_size = 64
 		lb.no_depth_test = true; lb.outline_size = 14; lb.modulate = Color(1, 0.85, 0.2); lb.position = Vector3(s.p.x, GS + 2.6, s.p.y); root3.add_child(lb)
 		s["mk"] = lb; spots.append(s)
-	_defect_fx(L)
+	# Не сканируем всю геометрию GLB, если в рейсе нет неисправностей.
+	if not defects.is_empty(): _defect_fx(L)
 	fus_r = clampf(L * 0.075, 2.2, 3.6) + 0.5
 	var zd := -L * 0.30; var bdd := 50.0 + zd
 	var wsg := L * 0.46
@@ -132,12 +157,24 @@ func start(w: Node3D, defs: Array, all := false, tutorial := false):
 	hint = _lbl(18, Vector2(24, 52)); hint.text = "Левый палец — идти, правый — смотреть. Подойдите к метке «?» и осмотрите узел."
 	lb_msg = _lbl(24, Vector2(260, 130)); lb_msg.custom_minimum_size = Vector2(760, 0); lb_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; lb_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b_insp = _btn("ОСМОТРЕТЬ", Rect2(880, 510, 380, 80), Color(0.13, 0.5, 0.9)); b_insp.visible = false
+	b_insp.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	b_insp.offset_left = -400.0; b_insp.offset_top = -100.0; b_insp.offset_right = -20.0; b_insp.offset_bottom = -20.0
+	b_insp.pressed.connect(_inspect)
 	b_done = _btn("ЗАКОНЧИТЬ ОСМОТР ›", Rect2(960, 14, 300, 58), Color(0.12, 0.2, 0.34))
+	b_done.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	b_done.offset_left = -320.0; b_done.offset_top = 14.0; b_done.offset_right = -20.0; b_done.offset_bottom = 72.0
+	b_done.pressed.connect(_finish)
 	if tut:
 		hint.text = "Левый палец — идти, правый — смотреть."
 		lb_guide = _lbl(22, Vector2(24, 82)); lb_guide.custom_minimum_size = Vector2(880, 0); lb_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lb_guide.add_theme_color_override("font_color", Color(1, 0.95, 0.6))
 		b_done.text = "К ПОЛЁТУ ›"; b_done.visible = false; lb_msg.position = Vector2(260, 290)
+	# Сразу выставляем камеру осмотра до первого кадра, чтобы не показать
+	# старый ракурс из меню/предыдущего режима.
+	world.cam.make_current()
+	world.cam.rotation_order = EULER_ORDER_YXZ
+	world.cam.global_position = root3.to_global(Vector3(pos.x, GS + EYE, pos.y))
+	world.cam.global_rotation = Vector3(pitch, root3.global_rotation.y + yaw, 0.0)
 	_refresh()
 
 func _build_site(L: float) -> void:
@@ -198,8 +235,6 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var idx: int = e.index
 		if e.pressed:
-			if b_insp.visible and b_insp.get_global_rect().has_point(e.position): _inspect(); return
-			if b_done.get_global_rect().has_point(e.position): _finish(); return
 			if e.position.x < 520.0 and e.position.y > 230.0 and st_id < 0: st_id = idx; st_org = e.position; pad.queue_redraw()
 			elif look_id < 0: look_id = idx
 		else:
@@ -303,7 +338,6 @@ func _process(dt: float) -> void:
 	var L: float = world.board_L
 	t_walk += dt
 	for sk in fx_spark: (sk as Node3D).visible = int(t_walk * 9.0) % 3 != 0
-	world.board_tick(true, 4.5 + fmod(t_walk, 4.0))
 	if absf(pos.y) < L * 0.5 - 0.5 and absf(pos.x) < fus_r: pos.x = fus_r * signf(pos.x if pos.x != 0.0 else -1.0)
 	for o in obst:
 		var d: Vector2 = pos - o[0]
@@ -322,8 +356,8 @@ func _process(dt: float) -> void:
 		yaw = lerp_angle(yaw, turn_to, minf(1.0, dt * 4.0)); pitch = lerpf(pitch, 0.0, minf(1.0, dt * 4.0))
 	var cam: Camera3D = world.cam
 	cam.rotation_order = EULER_ORDER_YXZ
-	cam.position = Vector3(pos.x, GS + EYE + sin(Time.get_ticks_msec() * 0.009) * 0.03 * st_v.length(), pos.y)
-	cam.rotation = Vector3(pitch, yaw, 0.0)
+	cam.global_position = root3.to_global(Vector3(pos.x, GS + EYE + sin(Time.get_ticks_msec() * 0.009) * 0.03 * st_v.length(), pos.y))
+	cam.global_rotation = Vector3(pitch, root3.global_rotation.y + yaw, 0.0)
 	cur = -1; var best := 9.0
 	for i in range(spots.size()):
 		var dd: float = (spots[i].p - pos).length()

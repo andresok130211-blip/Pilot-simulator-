@@ -50,6 +50,7 @@ var mode := 0
 var cockpit := false
 var altp: PanelContainer
 var altp_v: VBoxContainer
+var camera_adjust_panel: PanelContainer
 
 const WARN := {"pullup": "ВЫТЯГИВАЙТЕ!", "gear": "ВЫПУСТИТЕ ШАССИ!", "sink": "СЛИШКОМ БЫСТРО СНИЖАЕМСЯ", "terrain": "ЗЕМЛЯ ВПЕРЕДИ! НАБЕРИТЕ ВЫСОТУ", "stall": "МАЛАЯ СКОРОСТЬ!",
 	"over": "ПРЕВЫШЕНИЕ СКОРОСТИ", "flaps": "ЗАКРЫЛКИ!", "fuel0": "ТОПЛИВО ЗАКОНЧИЛОСЬ", "lowfuel": "МАЛО ТОПЛИВА"}
@@ -167,11 +168,18 @@ func boarding(left: float):
 	if cockpit and not viewer and not on:
 		info.visible = false
 	if (cockpit or viewer) and not on:
-		rows.visible = false; get_node("cabin").visible = false
+		rows.visible = false
+	# Кнопка салона доступна из кабины и во время посадки пассажиров.
+	# Скрываем её только при внешнем осмотре или на паузе.
+	var cabin_button := get_node_or_null("cabin") as Control
+	if cabin_button != null:
+		cabin_button.visible = cockpit and not viewer and not paused
 	if viewer:
 		for n in [info, hint, log_l, get_node("link"), pads]: n.visible = false
 		instr.visible = cockpit
 	if ckbar: ckbar.visible = (cockpit or viewer) and not on
+	if camera_adjust_panel and on: camera_adjust_panel.visible = false
+	if camera_adjust_panel and not (cockpit or viewer): camera_adjust_panel.visible = false
 	if svcbar: svcbar.visible = not cockpit and not on
 	if ctlbar: ctlbar.visible = cockpit and not viewer and not on
 	if on:
@@ -183,6 +191,7 @@ var paused := false
 var pause_ui: Control
 func set_pause(on: bool) -> void:
 	paused = on; pause_ui.visible = on; fingers.clear()
+	if on and camera_adjust_panel != null: camera_adjust_panel.visible = false
 	if on and checklist_panel != null and is_instance_valid(checklist_panel): checklist_panel.visible = false
 
 func _build_pause() -> void:
@@ -367,6 +376,19 @@ func _on_act(a: String):
 			else: get_parent().world.cycle_cam()
 		"ck:fwd", "ck:left", "ck:right", "ck:up", "ck:down", "ck:other": get_parent().world.ckp.look_to(a.substr(3))
 		"ck:zoom": get_parent().world.ckp.toggle_zoom()
+		"ck:adjust":
+			if camera_adjust_panel != null and not paused:
+				camera_adjust_panel.visible = not camera_adjust_panel.visible
+				if camera_adjust_panel.visible: call_deferred("_position_camera_adjust_panel")
+		"ck:offset_left": _camera_nudge("x", -0.025)
+		"ck:offset_right": _camera_nudge("x", 0.025)
+		"ck:offset_up": _camera_nudge("y", 0.025)
+		"ck:offset_down": _camera_nudge("y", -0.025)
+		"ck:offset_forward": _camera_nudge("z", -0.025)
+		"ck:offset_back": _camera_nudge("z", 0.025)
+		"ck:offset_reset":
+			get_parent().world.ckp.reset_view()
+			_toast("Положение камеры сброшено")
 		"svc:jet", "svc:stairs", "svc:fuel", "svc:cat", "svc:tug", "svc:walk": _svc(a.substr(4))
 		"ck:seat": get_parent().world.ckp.swap_seat()
 		"pause":
@@ -398,9 +420,8 @@ func _ready():
 	dmgbox = _lbl(18); dmgbox.position = Vector2(10, 250); dmgbox.add_theme_color_override("font_color", Color(1, 0.35, 0.3)); add_child(dmgbox)
 	evbox = _lbl(20); evbox.set_anchors_preset(Control.PRESET_TOP_RIGHT); evbox.position = Vector2(-740, 74); evbox.size = Vector2(540, 200); evbox.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; add_child(evbox)
 	radio_caption_bg = Panel.new()
-	radio_caption_bg.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	radio_caption_bg.position = Vector2(-454, -82)
-	radio_caption_bg.size = Vector2(444, 72)
+	radio_caption_bg.position = Vector2(516, 560)   # по центру внизу, между кнопками и ползунком руля
+	radio_caption_bg.size = Vector2(464, 72)
 	radio_caption_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var caption_style := StyleBoxFlat.new()
 	caption_style.bg_color = Color(0.015, 0.025, 0.045, 0.82)
@@ -409,7 +430,7 @@ func _ready():
 	caption_style.set_corner_radius_all(10)
 	radio_caption_bg.add_theme_stylebox_override("panel", caption_style)
 	add_child(radio_caption_bg)
-	radio_caption = _lbl(15); radio_caption.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT); radio_caption.position = Vector2(-444, -77); radio_caption.size = Vector2(424, 62); radio_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; radio_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; add_child(radio_caption)
+	radio_caption = _lbl(15); radio_caption.position = Vector2(526, 565); radio_caption.size = Vector2(444, 62); radio_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; radio_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; add_child(radio_caption)
 	radio_caption_bg.visible = false
 	# рычаги газа и штурвал рисуются одним слоем, касания обрабатываются в _input (мультитач)
 	pads = Control.new(); pads.set_anchors_preset(Control.PRESET_FULL_RECT); pads.mouse_filter = Control.MOUSE_FILTER_IGNORE; pads.draw.connect(_draw_pads); add_child(pads)
@@ -420,7 +441,7 @@ func _ready():
 	# кнопки у краёв: слева блок 3×3 (правее рычагов газа), справа блок у штурвала, центр свободен
 	var blocks := [
 		[Vector2(272, 452), [[["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"]], [["ТОРМОЗ", "brake"], ["РЕВЕРС", "rev"], ["АВТОТОРМ", "abrk"]], [["ПОСАДКА", "appr"], ["АВТО\nРУЛ", "taxi"], ["×1", "warp"]]]],
-		[Vector2(745, 452), [[["ВИД", "view"], ["РАДИО", "radio"], ["MCDU", "mcdu"], ["ЧЕК", "checklist"], ["ЗАПАСН.", "altp"]], [["ПАУЗА", "pause"]]]]]
+		[Vector2(745, 452), [[["ВИД", "view"], ["РАДИО", "radio"], ["MCDU", "mcdu"]], [["ЧЕК", "checklist"], ["ЗАПАСН.", "altp"], ["ПАУЗА", "pause"]]]]]   # не шире 977 px: дальше штурвал
 	for bl in blocks:
 		var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 5); vb.position = bl[0]; rows.add_child(vb)
 		for rw in bl[1]:
@@ -432,6 +453,9 @@ func _ready():
 		if d[1] in ["warp", "altp", "mcdu", "checklist"]: btn["c_" + d[1]] = kb
 		if d[1] in ["ck:other", "ck:seat", "ck:zoom", "altp", "ck:fwd"]: kb.visible = false
 		ckbar.add_child(kb)
+	var camera_btn := _button("КАМЕРА", "ck:adjust", 86)
+	camera_btn.add_theme_font_size_override("font_size", 13)
+	ckbar.add_child(camera_btn)
 	# Быстрая панель кабины прижимается к правому краю с учётом только видимых кнопок.
 	var quickbar_width := 0.0
 	var quickbar_visible_count := 0
@@ -443,6 +467,7 @@ func _ready():
 	if quickbar_visible_count > 1:
 		quickbar_width += float(quickbar_visible_count - 1) * 4.0
 	ckbar.position = Vector2(maxf(8.0, get_viewport().get_visible_rect().size.x - quickbar_width - 8.0), 4.0)
+	_build_camera_adjust_panel()
 	_build_lightp()
 	ctlbar = HBoxContainer.new(); ctlbar.add_theme_constant_override("separation", 4); ctlbar.position = Vector2(274, 584); ctlbar.visible = false; add_child(ctlbar)
 	for d in [["АВТО-\nПИЛОТ", "ap"], ["АВТО-\nТЯГА", "at"], ["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"], ["СТОЯН.\nТОРМОЗ", "brake"], ["ВЫС ▲", "altu"], ["ВЫС ▼", "altd"], ["ПОСАДКА", "appr"], ["НАВ", "nav"]]:
@@ -522,6 +547,81 @@ func _draw_pads():
 	pads.draw_circle(gl, 9, Color(1, 0.7, 0.2)); pads.draw_circle(gr, 9, Color(1, 0.7, 0.2))
 	pads.draw_line(k + Vector2(0, 24).rotated(ang), k + Vector2(0, 90), Color(0.15, 0.17, 0.22, 0.9), 14.0)
 	pads.draw_string(fnt, o + Vector2(-30, -78), "ШТУРВАЛ", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.8))
+
+func _build_camera_adjust_panel() -> void:
+	camera_adjust_panel = PanelContainer.new()
+	camera_adjust_panel.name = "CockpitCameraAdjust"
+	camera_adjust_panel.visible = false
+	camera_adjust_panel.custom_minimum_size = Vector2(370, 228)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.025, 0.045, 0.075, 0.96)
+	panel_style.border_color = Color(0.38, 0.58, 0.82, 0.9)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(12)
+	panel_style.content_margin_left = 12
+	panel_style.content_margin_right = 12
+	panel_style.content_margin_top = 10
+	panel_style.content_margin_bottom = 10
+	camera_adjust_panel.add_theme_stylebox_override("panel", panel_style)
+	add_child(camera_adjust_panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 6)
+	camera_adjust_panel.add_child(outer)
+	var heading := _lbl(16)
+	heading.text = "ПОЛОЖЕНИЕ КАМЕРЫ  ·  ШАГ 2,5 СМ"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	outer.add_child(heading)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 5)
+	grid.add_theme_constant_override("v_separation", 4)
+	outer.add_child(grid)
+	for data in [["", ""], ["▲", "ck:offset_up"], ["", ""], ["◀", "ck:offset_left"], ["СБРОС", "ck:offset_reset"], ["▶", "ck:offset_right"], ["", ""], ["▼", "ck:offset_down"], ["", ""]]:
+		if str(data[1]) == "":
+			var spacer := Control.new()
+			spacer.custom_minimum_size = Vector2(92, 42)
+			grid.add_child(spacer)
+		else:
+			var move_button := _button(str(data[0]), str(data[1]), 92)
+			move_button.custom_minimum_size = Vector2(92, 42)
+			move_button.add_theme_font_size_override("font_size", 15)
+			grid.add_child(move_button)
+	var depth := HBoxContainer.new()
+	depth.add_theme_constant_override("separation", 6)
+	outer.add_child(depth)
+	var closer := _button("БЛИЖЕ", "ck:offset_forward", 120)
+	closer.custom_minimum_size = Vector2(120, 42)
+	var farther := _button("ДАЛЬШЕ", "ck:offset_back", 120)
+	farther.custom_minimum_size = Vector2(120, 42)
+	var done := _button("ГОТОВО", "ck:adjust", 90)
+	done.custom_minimum_size = Vector2(90, 42)
+	depth.add_child(closer)
+	depth.add_child(farther)
+	depth.add_child(done)
+	camera_adjust_panel.resized.connect(_position_camera_adjust_panel)
+	get_viewport().size_changed.connect(_position_camera_adjust_panel)
+	call_deferred("_position_camera_adjust_panel")
+
+# Keep camera controls fully visible on different phone aspect ratios and viewport sizes.
+func _position_camera_adjust_panel() -> void:
+	if camera_adjust_panel == null or not is_instance_valid(camera_adjust_panel): return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var panel_size := camera_adjust_panel.size
+	if panel_size.x < 1.0 or panel_size.y < 1.0:
+		panel_size = camera_adjust_panel.custom_minimum_size
+	var fit_x := (viewport_size.x - 24.0) / maxf(panel_size.x, 1.0)
+	var fit_y := (viewport_size.y - 24.0) / maxf(panel_size.y, 1.0)
+	var fit_scale := clampf(minf(1.0, minf(fit_x, fit_y)), 0.5, 1.0)
+	camera_adjust_panel.scale = Vector2.ONE * fit_scale
+	var rendered_size := panel_size * fit_scale
+	camera_adjust_panel.position = Vector2(
+		maxf(8.0, (viewport_size.x - rendered_size.x) * 0.5),
+		maxf(8.0, (viewport_size.y - rendered_size.y) * 0.5)
+	)
+
+func _camera_nudge(axis: String, amount: float) -> void:
+	if get_parent() == null or get_parent().world == null or get_parent().world.ckp == null: return
+	get_parent().world.ckp.adjust_view(axis, amount)
 
 func _all_buttons(n: Node, out: Array):
 	for c in n.get_children():
@@ -684,7 +784,7 @@ func update_state(s: Dictionary):
 	if viewer:
 		for n in [hint, alert, log_l, evbox, radio_caption, radio_caption_bg]: n.visible = false
 	log_l.position = Vector2(130, -540) if cockpit else Vector2(300, -300)
-	evbox.position.y = 70.0 if cockpit else 10.0
+	evbox.position.y = 70.0   # ниже верхней плашки маршрута
 	info.text = "В/С %+d м/с   М %.2f   топливо %d кг" % [float(s.vs), float(s.mach), float(s.fuel)]
 	hint.text = str(s.hint)
 	var wt := []
@@ -693,12 +793,20 @@ func update_state(s: Dictionary):
 	alert.text = "  ".join(s.alerts) if s.alerts.size() > 0 else "  ".join(wt.slice(0, 2))
 	log_l.text = "\n".join(s.msgs)
 	var captions: Array = []
-	for raw in s.get("msgs", []):
-		var line := str(raw)
+	var sim_time := float(s.get("t", 0.0))
+	for raw in s.get("radioMsgs", []):
+		# JS передаёт отдельный журнал с временем каждой реплики; лог истории
+		# msgs остаётся простым списком строк и не используется как таймер.
+		if not raw is Dictionary: continue
+		var age := sim_time - float(raw.get("t", sim_time))
+		if age < 0.0 or age > 8.0: continue
+		var line := str(raw.get("text", ""))
 		if line.begins_with("📻"): captions.append("ДИСПЕТЧЕР: " + line.substr(2).strip_edges())
 		elif line.begins_with("🎧"): captions.append("ВТОРОЙ ПИЛОТ: " + line.substr(2).strip_edges())
 		elif line.begins_with("🧑‍✈️"): captions.append("ПИЛОТ: " + line.substr(2).strip_edges())
 	radio_caption.text = "\n".join(captions.slice(maxi(0, captions.size() - 2)))
+	radio_caption_bg.position.y = 508.0 if cockpit else 560.0   # в кабине внизу ещё ряд кнопок
+	radio_caption.position.y = radio_caption_bg.position.y + 5.0
 	radio_caption.visible = not viewer and not paused and not captions.is_empty()
 	radio_caption_bg.visible = radio_caption.visible
 	var dl: Array = s.get("dmg", [])
@@ -725,7 +833,7 @@ func update_state(s: Dictionary):
 		var run: bool = float(s.eng[0]) > 0.5 or float(s.eng[1]) > 0.5
 		var stopped: bool = bool(s.onGround) and float(s.v) < 2.5 and float(s.thr) < 0.02
 		var free: bool = not viewer and not (bl != null and bl.visible) and not cockpit
-		st.visible = free and (stopped if run else (not s.air and float(s.thr) < 0.01))
+		st.visible = free and int((s.get("fx", {}) as Dictionary).get("evac", 0)) == 0 and (stopped if run else (not s.air and float(s.thr) < 0.01))
 		(st as Button).text = "ВЫКЛЮЧИТЬ ДВИГАТЕЛИ" if run else "ЗАПУСК ДВИГАТЕЛЕЙ"
 	if c.atOn and not fingers.values().has("t0") and not fingers.values().has("t1"): thr = [float(c.thr), float(c.thr)]; pads.queue_redraw()
 

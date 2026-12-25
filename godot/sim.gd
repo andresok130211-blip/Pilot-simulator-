@@ -45,8 +45,7 @@ func start(o: Dictionary) -> Dictionary:
 	return _json(vm.call("sim_start", JSON.stringify(o)))
 
 func step(dt: float) -> float:
-	var r: String = str(vm.eval("sim_step(%f)" % dt, "s"))
-	return float(r) if r != "" else 1.0
+	return float(vm.call_float("sim_step", dt))
 
 func ctl(o: Dictionary) -> void:
 	vm.eval("sim_ctl(%s)" % JSON.stringify(o), "c")
@@ -55,8 +54,8 @@ func act(a: String) -> void:
 	vm.eval("sim_act(%s)" % JSON.stringify(a), "a")
 
 func state() -> Dictionary:
-	var r = _json(vm.call("sim_state", ""))
-	return r if r != null else {}
+	var r: Variant = vm.call_variant("sim_state")
+	return r if r is Dictionary else {}
 
 func alts() -> Array:
 	var r = _json(vm.call("sim_alts", ""))
@@ -94,3 +93,39 @@ func finish() -> Dictionary:
 	var r = _json(vm.call("game_finish", ""))
 	persist()
 	return r if r != null else {}
+
+
+# ---------- резервная копия прогресса ----------
+func export_save(path: String) -> bool:
+	if not ok or path.strip_edges() == "":
+		return false
+	persist()
+	var source := FileAccess.open("user://save.json", FileAccess.READ)
+	if source == null:
+		return false
+	var target := FileAccess.open(path, FileAccess.WRITE)
+	if target == null:
+		return false
+	target.store_string(source.get_as_text())
+	target.flush()
+	return target.get_error() == OK
+
+func import_save(path: String) -> bool:
+	if not ok or path.strip_edges() == "":
+		return false
+	var source := FileAccess.open(path, FileAccess.READ)
+	if source == null:
+		return false
+	var raw_text := source.get_as_text()
+	var parsed = JSON.parse_string(raw_text)
+	if typeof(parsed) != TYPE_DICTIONARY or parsed.is_empty():
+		return false
+	persist()
+	var old := FileAccess.open("user://save.json", FileAccess.READ)
+	if old != null:
+		var safety := FileAccess.open("user://save_before_import.json", FileAccess.WRITE)
+		if safety != null:
+			safety.store_string(old.get_as_text())
+	vm.call("game_load", JSON.stringify(raw_text))
+	persist()
+	return true

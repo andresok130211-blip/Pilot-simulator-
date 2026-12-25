@@ -21,6 +21,13 @@ var whine := 0.0
 var thump := 0.0
 var squeal := 0.0
 var whine_ph := 0.0
+# Лёгкий процедурный фон: ветер, дождь и далёкий шум перрона.
+var rain_ambience := 0.0
+var wind_ambience := 0.0
+var ground_ambience := 0.0
+var rain_lp := 0.0
+var wind_lp := 0.0
+var airport_lp := 0.0
 var click_e := 0.0
 var click_f := 1800.0
 var boom := 0.0
@@ -36,6 +43,10 @@ func _ready():
 func put(s: Dictionary):
 	thr = float(s.thr); eng = (float(s.eng[0]) + float(s.eng[1])) * 0.5; spd = float(s.ias)
 	warn = s.alerts.size() > 0 or s.warnings.size() > 0
+	var wx: Dictionary = s.get("wx", {})
+	rain_ambience = clampf(float(wx.get("rain", 0.0)), 0.0, 1.0)
+	wind_ambience = clampf(float(wx.get("spd", 0.0)) / 35.0, 0.0, 1.0)
+	ground_ambience = 1.0 if bool(s.get("onGround", false)) else 0.0
 	var g := float(s.get("gear", 1.0)); var fl := float(s.get("flaps", 0.0))
 	if absf(g - gear_v) > 0.0005 or absf(fl - flap_v) > 0.0005: whine = 0.25
 	gear_v = g; flap_v = fl
@@ -55,7 +66,16 @@ func _process(_d: float):
 		ph = fmod(ph + f0 / RATE, 1.0)
 		var nz := randf() * 2.0 - 1.0
 		lp += (nz - lp) * (0.08 + 0.25 * thr)
+		rain_lp += (nz - rain_lp) * 0.22
+		wind_lp += (nz - wind_lp) * 0.006
+		airport_lp += (nz - airport_lp) * 0.025
+		var rain_hiss := nz - rain_lp
 		var v := (sin(ph * TAU) * 0.35 + lp * 0.9) * vol + lp * wv
+		# Тихие слои не заглушают двигатели, ATC и предупреждения.
+		if on:
+			v += rain_hiss * 0.032 * rain_ambience
+			v += wind_lp * 0.055 * wind_ambience
+			v += (airport_lp * 0.012 + sin(t * TAU * 58.0) * 0.003) * ground_ambience
 		t += 1.0 / RATE
 		if whine > 0.0:
 			whine_ph = fmod(whine_ph + (420.0 + 160.0 * gear_v) / RATE, 1.0)

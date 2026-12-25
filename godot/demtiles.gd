@@ -17,6 +17,11 @@ var tex: ImageTexture
 var retry_t := 0.0
 var fails := 0
 var hi_ok := false
+var pf_q: Array = []
+var pf_total := 0
+var pf_done := 0
+var pf_active := 0
+var pf_fail := 0
 
 func setup(ms: Array) -> void:
 	mats = ms
@@ -29,6 +34,7 @@ func _sp(k: String, v) -> void:
 	for m in mats: (m as ShaderMaterial).set_shader_parameter(k, v)
 
 func _process(dt: float) -> void:
+	_pf_pump()
 	if not enabled: return
 	_pump()
 	if dirty: dirty = false; _compose()
@@ -106,6 +112,46 @@ func _compose() -> void:
 	for k in imgs.keys():
 		var p: PackedStringArray = (k as String).split("_")
 		if absi(int(p[0]) - cen.x) > 2 or absi(int(p[1]) - cen.y) > 2: imgs.erase(k)
+
+# Загрузка рельефа вокруг выбранных аэропортов для работы без сети.
+func start_prefetch(points: Array) -> void:
+	pf_q.clear(); pf_done = 0; pf_fail = 0
+	var unique := {}
+	for pt in points:
+		var m := Vector2((float(pt[0]) + 180.0) / 360.0, 0.5 - log(tan(PI / 4.0 + deg_to_rad(clampf(float(pt[1]), -85.0, 85.0)) / 2.0)) / (2.0 * PI))
+		var n := 1 << Z
+		var cx := int(floor(m.x * n)); var cy := int(floor(m.y * n))
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var x := posmod(cx + dx, n); var y := cy + dy
+				if y < 0 or y >= n: continue
+				var k := "%d_%d" % [x, y]
+				var path := "user://dem/%d_%d_%d.png" % [Z, x, y]
+				if not FileAccess.file_exists(path) and not unique.has(k): unique[k] = [x, y]
+	for k in unique: pf_q.append(unique[k])
+	pf_total = pf_q.size()
+func pf_text() -> String:
+	if pf_total == 0: return "Рельеф: уже есть в кеше или район не выбран."
+	if pf_done >= pf_total and pf_q.is_empty() and pf_active == 0:
+		return "Рельеф офлайн: %d из %d плиток%s" % [pf_done - pf_fail, pf_total, (" · ошибок: %d" % pf_fail) if pf_fail > 0 else ""]
+	return "Загрузка рельефа: %d из %d · в очереди %d" % [pf_done, pf_total, pf_q.size()]
+func _pf_pump() -> void:
+	while pf_active < 2 and not pf_q.is_empty():
+		var q = pf_q.pop_front(); pf_active += 1
+		var h := HTTPRequest.new(); add_child(h); h.timeout = 20.0
+		h.request_completed.connect(func(res, code, _hd, body):
+			pf_active -= 1; pf_done += 1
+			if res == HTTPRequest.RESULT_SUCCESS and code == 200:
+				var im := Image.new()
+				if im.load_png_from_buffer(body) == OK and im.get_width() == 256:
+					var fp := FileAccess.open("user://dem/%d_%d_%d.png" % [Z, q[0], q[1]], FileAccess.WRITE)
+					if fp: fp.store_buffer(body)
+					else: pf_fail += 1
+				else: pf_fail += 1
+			else: pf_fail += 1
+			h.queue_free())
+		if h.request(URL % [Z, q[0], q[1]]) != OK:
+			pf_active -= 1; pf_done += 1; pf_fail += 1; h.queue_free()
 
 # высота в точке из подгруженных плиток: x — метры, y — вес (0 если плитки нет)
 func sample(lon: float, lat: float) -> Vector2:

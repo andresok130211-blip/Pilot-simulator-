@@ -8,7 +8,7 @@
 - The upstream licence is included as `A320neo_GPL-2.0.txt`; source notices and corresponding source are retained in `ИИ/flight-simulator-main/flight-simulator-main/`.
 
 ## Runtime use
-The original A320neo cockpit is used by both the A320 and A321 selections. The exterior aircraft models are not replaced. The older `A320_cockpit.glb` remains available as a fallback.
+The shared A320 cockpit scene (`A320neo_cockpit.glb`) is explicitly assigned to both the A320 and A321 selections through one central mapping in `cockpit.gd`. A321 has no separate cockpit asset in the runtime path; its exterior `A321_nologo.glb` remains unchanged. The older `A320_cockpit.glb` remains a fallback for other non-787 aircraft.
 
 ## Connected physical controls
 The following original GLB parts are linked to simulator actions:
@@ -38,5 +38,5 @@ This cockpit integration does not add a full Airbus systems simulation. APU cont
 ## Validation status
 The model-node references were checked against the source cockpit manifest. A full Godot import/script-parse validation and an in-game visual/performance test on Android are still required. The source model is high-poly; Android GPU and memory performance must not be assumed.
 
-## Release candidate checklist (2026-12-22)
-The current cockpit integration snapshot is being sent to the Android APK build workflow. This is a build request only: it does not mean the cockpit has been visually or interactively tested on a device. Remaining full-system work and device validation are tracked separately.
+## Validation and release status
+Source changes are checked by the Godot validation workflow. The A320/A321 cockpit mapping has not yet been visually tested on an Android device. No APK is built or published as part of these source-only changes. Remaining full-system work and device validation are tracked separately.

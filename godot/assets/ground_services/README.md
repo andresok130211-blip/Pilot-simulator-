@@ -25,6 +25,19 @@ The 12 GLB files are committed in this folder. If a checkout is missing any of t
 
 The downloader fetches only GLB mesh files, validates the GLB header and minimum file size, and keeps already-valid files untouched. It does not download JavaScript modules or HD editions.
 
+## Additional lightweight assets reviewed
+
+These are optional additions for apron clutter and terrain material variation. They are **not bundled** in the current build yet; use the low-detail GLB/2K texture variants so the mobile download and memory footprint stay reasonable.
+
+- [Baggage Cart](https://polymolly.dev/model/baggage-cart) — low-poly GLB, 2,500 triangles, free Poly Molly licence (commercial use included, no credit required).
+- [Ground Power Unit](https://polymolly.dev/model/ground-power-unit) — low-poly GLB, 2,072 triangles, free Poly Molly licence; named wheel nodes and LODs.
+- [Baggage Tug](https://polymolly.dev/model/baggage-tug) — low-poly GLB, 1,698 triangles, free Poly Molly licence.
+- [Airport Trolleys](https://1designtool.com/3d/models/airport-terminal-trolleys) — GLB, 880 triangles, free commercial use.
+- [Asphalt Floor](https://polyhaven.com/a/asphalt_floor) — CC0 PBR asphalt texture.
+- [Worn Asphalt](https://polyhaven.com/a/worn_asphalt) — CC0 PBR weathered asphalt texture.
+
+The existing 12 Polyfork GLB vehicles listed below remain the models currently used by the game. The optional links above are a reviewed shortlist, not a claim that those files have already been imported.
+
 ## Licence and credits
 
 The free GLB mesh files are used and redistributed under **CC BY 4.0**. Credit is given to Polyfork. Changes include import into Godot, scene placement, scaling and use as game scenery/ground-service models.

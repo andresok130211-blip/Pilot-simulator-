@@ -33,14 +33,15 @@ func _draw():
 
 # верхняя плашка: маршрут, остаток, время
 func _topbar():
-	var r := Rect2(293, 14, 694, 54)
+	# в кабине справа сверху стоят быстрые кнопки, поэтому плашка там короче
+	var r := Rect2(276, 14, 460, 54) if cockpit else Rect2(293, 14, 694, 54)
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.1, 0.13, 0.17, 0.82); sb.set_corner_radius_all(14); draw_style_box(sb, r)
 	_t(r.position + Vector2(10, 37), "%s → %s" % [str(s.rw0.id), str(s.rw1.id)], 26)
-	_t(r.position + Vector2(285, 40), "%d км" % (float(s.dist) / 1000.0), 34, Color(0.4, 1, 0.55))
+	_t(r.position + Vector2(166 if cockpit else 285, 40), "%d км" % (float(s.dist) / 1000.0), 34, Color(0.4, 1, 0.55))
 	var dk := float(s.dist); var alt := float(s.alt)
 	var v := maxf(float(s.v), 120.0) if (alt > 4000.0 or dk < 120000.0) else maxf(float(s.v), 200.0)
 	var m := int(maxf(dk, 0.0) / v / 60.0)
-	_t(r.position + Vector2(500, 38), "◷ %d ч %02d мин" % [m / 60, m % 60], 24, Color(0.9, 0.95, 1))
+	_t(r.position + Vector2(318 if cockpit else 500, 38), "◷ %d ч %02d мин" % [m / 60, m % 60], 20 if cockpit else 24, Color(0.9, 0.95, 1))
 
 # ленты скорости и высоты по бокам от самолёта
 func _tapes():
@@ -107,22 +108,7 @@ func _screen():
 			if airbus:
 				_pfd_airbus(sz)
 			else:
-				# Горизонт Boeing сохраняет круговую геометрию на широком дисплее.
-				var pfd_scale := minf(float(sz.x) / 256.0, float(sz.y) / 256.0)
-				var pfd_offset := (Vector2(sz) - Vector2(256.0, 256.0) * pfd_scale) * 0.5
-				draw_set_transform(pfd_offset, 0.0, Vector2.ONE * pfd_scale)
-				var fg := Color(0.4, 1, 0.5)
-				_t(Vector2(8, 20), "A/T" if c.get("atOn", false) else "", 14, fg); _t(Vector2(62, 20), ("LNAV" if c.get("nav", false) else "HDG") if c.get("apOn", false) else "FD", 14, fg)
-				_t(Vector2(138, 20), ("APP" if c.get("appr", false) else "ALT") if c.get("apOn", false) else "", 14, fg); _t(Vector2(206, 20), "CMD" if c.get("apOn", false) else "FD", 14, Color(0.9, 0.9, 0.9))
-				_pfd(Vector2(58, 58), 70.0)
-				var hd := float(s.hdg)
-				draw_rect(Rect2(88, 214, 80, 26), Color(0, 0, 0)); draw_rect(Rect2(88, 214, 80, 26), Color(1, 1, 1, 0.6), false, 1.0)
-				_t(Vector2(100, 233), "%03d°" % hd, 20, Color(1, 1, 1))
-				var target_spd: Variant = c.get("spdSel", null)
-				_t(Vector2(8, 251), "SPD SEL %s" % (str(int(float(target_spd) * 3.6)) if target_spd != null else "---"), 12, Color(0.7, 0.9, 1))
-				_t(Vector2(8, 239), "В/С %+d М/МИН" % int(round(float(s.vs) * 60.0)), 12, Color(0.7, 0.9, 1))
-				_t(Vector2(112, 239), "ALT %d" % int(c.get("apAlt", 0)), 12, Color(0.7, 0.9, 1))
-				_t(Vector2(196, 239), "M %.2f" % float(s.mach), 12, Color(0.7, 0.9, 1))
+				_pfd_boeing_wide(sz)
 		"nd":
 			_radar(Vector2(sz.x * 0.5, sz.y * 0.5), minf(sz.x, sz.y) * 0.39)
 			var nd_modes := ["ARC", "ROSE", "PLAN"]
@@ -136,10 +122,161 @@ func _screen():
 			if airbus:
 				_ecam_engine(sz)
 			else:
-				_eicas(Vector2(48, 24)); _t(Vector2(52, 12), "ENGINE / EICAS", 13, Color(0.7, 0.85, 1))
+				_eicas_boeing(sz)
 		"sys": _systems(sz, "ECAM STATUS" if airbus else "AIRCRAFT SYSTEMS")
 		"ecam": _ecam_selected(sz)
 
+
+# Boeing 787-style wide PFD: rectangular attitude display, tapes and flight-mode annunciator.
+func _pfd_boeing_wide(sz: Vector2i) -> void:
+	var w := maxf(float(sz.x), 1.0)
+	var h := maxf(float(sz.y), 1.0)
+	var c: Dictionary = s.get("c", {})
+	var fg := Color(0.45, 1.0, 0.62)
+	var muted := Color(0.72, 0.82, 0.9)
+	draw_rect(Rect2(Vector2.ZERO, Vector2(w, h)), Color(0.008, 0.018, 0.028))
+
+	# Flight-mode annunciator across the top.
+	draw_rect(Rect2(4, 4, w - 8, 29), Color(0.025, 0.04, 0.05))
+	draw_line(Vector2(4, 33), Vector2(w - 4, 33), Color(0.32, 0.42, 0.48), 1.0)
+	var mode_a := "A/T" if bool(c.get("atOn", false)) else "THR"
+	var mode_b := "LNAV" if bool(c.get("nav", false)) else "HDG"
+	# The current simulator has no independent V/S hold mode; don't display one when AP is off.
+	var mode_c := "APP" if bool(c.get("appr", false)) else ("ALT" if bool(c.get("apOn", false)) else "MAN")
+	_t(Vector2(12, 23), mode_a, 11, fg)
+	_t(Vector2(w * 0.31, 23), mode_b, 11, fg)
+	_t(Vector2(w * 0.59, 23), mode_c, 11, fg)
+	_t(Vector2(w - 54, 23), "CMD" if bool(c.get("apOn", false)) else ("FD" if bool(c.get("fdOn", false)) else "OFF"), 10, Color(0.88, 0.92, 0.96))
+
+	var tape_top := 39.0
+	var tape_height := h - 88.0
+	var tape_width := w * 0.155
+	var frame := Rect2(w * 0.205, tape_top, w * 0.59, tape_height)
+	var center := frame.get_center()
+	var pitch_deg := clampf(rad_to_deg(float(s.get("theta", 0.0))), -30.0, 30.0)
+	var roll := float(s.get("phi", 0.0))
+	var horizon_offset := pitch_deg * 3.2
+	var horizon_radius := minf(frame.size.y * 0.43, frame.size.x * 0.47)
+
+	# Классический круглый авиагоризонт: движущаяся граница неба/земли
+	# обрезается круглой маской, а не прямоугольной рамкой.
+	var horizon_circle := PackedVector2Array()
+	for i in range(64):
+		horizon_circle.append(center + Vector2(horizon_radius, 0.0).rotated(TAU * float(i) / 64.0))
+	draw_colored_polygon(horizon_circle, Color(0.25, 0.5, 0.85))
+	var ground_local := PackedVector2Array([
+		Vector2(-horizon_radius * 3.0, horizon_offset),
+		Vector2(horizon_radius * 3.0, horizon_offset),
+		Vector2(horizon_radius * 3.0, horizon_radius * 3.0),
+		Vector2(-horizon_radius * 3.0, horizon_radius * 3.0)
+	])
+	var ground_world := PackedVector2Array()
+	for point in ground_local:
+		ground_world.append(center + point.rotated(-roll))
+	for polygon in Geometry2D.intersect_polygons(horizon_circle, ground_world):
+		draw_colored_polygon(polygon, Color(0.45, 0.32, 0.18))
+	# Лестница тангажа остаётся внутри окружности при любом крене.
+	for degrees in [-10, -5, 5, 10]:
+		var y := horizon_offset - float(degrees) * 3.2
+		if absf(y) >= horizon_radius: continue
+		var half_limit := sqrt(maxf(horizon_radius * horizon_radius - y * y, 0.0))
+		var half_width := minf(half_limit, 18.0 if abs(degrees) == 5 else 30.0)
+		var p1 := center + Vector2(-half_width, y).rotated(-roll)
+		var p2 := center + Vector2(half_width, y).rotated(-roll)
+		draw_line(p1, p2, Color(1, 1, 1, 0.8), 2.0)
+	# Неподвижный жёлтый символ самолёта.
+	draw_line(center + Vector2(-34, 0), center + Vector2(-10, 0), Color(1, 0.85, 0.1), 4.0)
+	draw_line(center + Vector2(10, 0), center + Vector2(34, 0), Color(1.0, 0.82, 0.12), 3.0)
+	draw_circle(center, 3.0, Color(1, 0.85, 0.1))
+	draw_arc(center, horizon_radius, 0.0, TAU, 64, Color(0.9, 0.95, 1.0), 2.0)
+
+	# Speed tape (left) and altitude tape (right).
+	# Boeing flight instruments use knots and feet; the simulator core stores SI units.
+	var speed := float(s.get("ias", 0.0)) * 1.943844
+	var wx: Dictionary = s.get("wx", {})
+	var actual_qnh := float(wx.get("qnh", 1013.25))
+	var selected_qnh := actual_qnh if c.get("qnh", null) == null else float(c.get("qnh"))
+	var altitude := (float(s.get("alt", 0.0)) + (selected_qnh - actual_qnh) * 8.3) * 3.28084
+	var tape_y := tape_top
+	var tape_bottom := tape_top + tape_height
+	draw_rect(Rect2(4, tape_y, tape_width, tape_height), Color(0.015, 0.025, 0.035, 0.96))
+	draw_rect(Rect2(w - tape_width - 4, tape_y, tape_width, tape_height), Color(0.015, 0.025, 0.035, 0.96))
+	_t(Vector2(8, tape_y + 10), "KTS", 8, muted)
+	_t(Vector2(w - tape_width + 1, tape_y + 10), "ALT FT", 8, muted)
+	for k in range(-4, 5):
+		var speed_mark := roundf(speed / 20.0) * 20.0 + float(k) * 20.0
+		var speed_y := center.y - (speed_mark - speed) * 0.48
+		if speed_y > tape_y + 13 and speed_y < tape_bottom - 4 and speed_mark >= 0:
+			draw_line(Vector2(tape_width - 5, speed_y), Vector2(tape_width + 1, speed_y), Color.WHITE, 1.0)
+			_t(Vector2(8, speed_y + 3), "%d" % int(speed_mark), 9, muted)
+		var alt_mark := roundf(altitude / 100.0) * 100.0 + float(k) * 100.0
+		var alt_y := center.y - (alt_mark - altitude) * 0.17
+		if alt_y > tape_y + 13 and alt_y < tape_bottom - 4 and alt_mark >= 0:
+			draw_line(Vector2(w - tape_width - 5, alt_y), Vector2(w - tape_width + 1, alt_y), Color.WHITE, 1.0)
+			_t(Vector2(w - tape_width + 4, alt_y + 3), "%d" % int(alt_mark), 9, muted)
+	draw_rect(Rect2(3, center.y - 11, tape_width + 3, 22), Color(0.005, 0.008, 0.012))
+	draw_rect(Rect2(3, center.y - 11, tape_width + 3, 22), Color(0.88, 0.94, 0.98), false, 1.0)
+	_t(Vector2(8, center.y + 4), "%d" % int(round(speed)), 11, fg)
+	draw_rect(Rect2(w - tape_width - 4, center.y - 11, tape_width + 1, 22), Color(0.005, 0.008, 0.012))
+	draw_rect(Rect2(w - tape_width - 4, center.y - 11, tape_width + 1, 22), Color(0.88, 0.94, 0.98), false, 1.0)
+	_t(Vector2(w - tape_width + 1, center.y + 4), "%d" % int(round(altitude)), 10, fg)
+
+	# Selected targets and heading/vertical-speed footer.
+	var target_speed: Variant = c.get("spdSel", null)
+	var target_speed_text := "---" if target_speed == null else str(int(round(float(target_speed) * 1.943844)))
+	var target_altitude := int(round(float(c.get("apAlt", 0.0)) * 3.28084))
+	# Null heading selector means LNAV/current heading, not a zero-degree target.
+	var selected_heading := int(round(float(s.get("hdg", 0.0))))
+	if bool(c.get("hdgM", false)) and c.get("hdgSel", null) != null:
+		selected_heading = int(round(float(c.get("hdgSel"))))
+	selected_heading = (selected_heading % 360 + 360) % 360
+	_t(Vector2(8, h - 34), "SEL " + target_speed_text, 9, Color(1.0, 0.78, 0.24))
+	_t(Vector2(w - tape_width - 4, h - 34), "SEL %05d" % target_altitude, 9, Color(1.0, 0.78, 0.24))
+	draw_rect(Rect2(frame.position.x, h - 27, frame.size.x, 22), Color(0.01, 0.025, 0.035))
+	_t(Vector2(frame.position.x + 5, h - 11), "HDG %03d°" % selected_heading, 9, fg)
+	_t(Vector2(frame.position.x + frame.size.x * 0.43, h - 11), "V/S %+d" % int(round(float(s.get("vs", 0.0)) * 196.8504)), 9, muted)
+	_t(Vector2(frame.position.x + frame.size.x * 0.75, h - 11), "M %.2f" % float(s.get("mach", 0.0)), 9, muted)
+	_t(Vector2(8, h - 8), "QNH %d" % int(round(selected_qnh)), 8, muted)
+
+
+# Boeing engine-indication screen. Only values actually present in sim_state are shown.
+func _eicas_boeing(sz: Vector2i) -> void:
+	var w := maxf(float(sz.x), 1.0)
+	var h := maxf(float(sz.y), 1.0)
+	var throttle := clampf(float(s.get("thr", 0.0)), 0.0, 1.0)
+	var engines: Array = s.get("eng", [])
+	var muted := Color(0.72, 0.82, 0.9)
+	var green := Color(0.42, 1.0, 0.62)
+	var amber := Color(1.0, 0.72, 0.25)
+	var panel_w := (w - 36.0) * 0.5
+	draw_rect(Rect2(Vector2.ZERO, Vector2(w, h)), Color(0.005, 0.012, 0.018))
+	_t(Vector2(10, 19), "ENGINE / THRUST STATUS", 13, Color(0.75, 0.88, 1.0))
+	draw_line(Vector2(8, 27), Vector2(w - 8, 27), Color(0.25, 0.34, 0.4), 1.0)
+	for i in range(2):
+		var x := 12.0 + float(i) * (panel_w + 12.0)
+		var factor := clampf(float(engines[i]), 0.0, 1.0) if i < engines.size() else 0.0
+		var running := factor > 0.01
+		var factor_color := green if factor > 0.9 else amber if running else Color(0.45, 0.48, 0.52)
+		_t(Vector2(x, 50), "ENGINE %d" % (i + 1), 11, muted)
+		_t(Vector2(x, 72), "RUNNING" if running else "SHUTDOWN", 12, factor_color)
+		_t(Vector2(x, 100), "THRUST FACTOR", 9, muted)
+		draw_rect(Rect2(x, 108, panel_w - 4.0, 13), Color(0.10, 0.14, 0.16))
+		draw_rect(Rect2(x, 108, (panel_w - 4.0) * factor, 13), factor_color)
+		_t(Vector2(x, 141), "%d%%" % int(round(factor * 100.0)), 15, factor_color)
+	draw_line(Vector2(w * 0.5, 38), Vector2(w * 0.5, 154), Color(0.25, 0.34, 0.4), 1.0)
+	draw_line(Vector2(8, 166), Vector2(w - 8, 166), Color(0.25, 0.34, 0.4), 1.0)
+	_t(Vector2(12, 190), "THRUST LEVER  %d%%" % int(round(throttle * 100.0)), 12, green)
+	draw_rect(Rect2(12, 202, w - 24.0, 10), Color(0.10, 0.14, 0.16))
+	draw_rect(Rect2(12, 202, (w - 24.0) * throttle, 10), green)
+	_t(Vector2(12, 238), "FUEL  %d KG" % int(round(float(s.get("fuel", 0.0)))), 11, green)
+	_t(Vector2(w * 0.53, 238), "FLAPS  %s" % str(s.get("flapName", "0")), 10, muted)
+	_t(Vector2(12, 262), "GEAR  " + ("DOWN" if float(s.get("gear", 0.0)) > 0.98 else ("MOVING" if float(s.get("gear", 0.0)) > 0.02 else "UP")), 10, muted)
+	var alerts: Array = s.get("alerts", [])
+	var warnings: Array = s.get("warnings", [])
+	if not alerts.is_empty():
+		_t(Vector2(10, h - 8), "WARNING  " + str(alerts[0]).substr(0, 25), 9, Color(1.0, 0.3, 0.22))
+	elif not warnings.is_empty():
+		_t(Vector2(10, h - 8), "CAUTION  " + str(warnings[0]).substr(0, 25), 9, amber)
 
 # Airbus PFD: раздельные шкалы скорости/высоты, FMA и прямоугольное окно горизонта.
 func _pfd_airbus(sz: Vector2i) -> void:
@@ -220,7 +357,12 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	var vertical_speed_mpm := float(s.get("vs", 0.0)) * 60.0
 	if bool(c.get("vsHold", false)):
 		vertical_speed_mpm = float(c.get("vsSel", 0.0)) * 0.3048
-	var footer := "КУРС %03d°   В/С %+d М/МИН" % [int(float(s.get("hdg", 0.0))), int(round(vertical_speed_mpm))]
+	var displayed_heading := int(round(float(s.get("hdg", 0.0))))
+	var heading_caption := "КУРС"
+	if bool(c.get("hdgM", false)) and c.get("hdgSel", null) != null:
+		displayed_heading = int(round(float(c.get("hdgSel"))))
+		heading_caption = "ЗАД. КУРС"
+	var footer := "%s %03d°   В/С %+d М/МИН" % [heading_caption, displayed_heading, int(round(vertical_speed_mpm))]
 	_t(Vector2(8, h - 8), footer, 10, Color(0.75, 0.9, 1.0))
 	var selected_speed: Variant = c.get("spdSel", null)
 	if selected_speed != null:

@@ -5,6 +5,7 @@ const MAX_ALT := 2600.0
 var mat: ShaderMaterial
 var cells := {}          # "x_y" -> {node, real}
 var jobs: Array = []     # очередь сборки мешей
+var procedural_q: Array = [] # генерация процедурных контуров — не в кадре запроса клетки
 var net_q: Array = []
 var net_n := 0               # запросов в полёте
 var hdg := 0.0               # курс самолёта, для подгрузки вперёд по полёту
@@ -21,7 +22,7 @@ var apts_key := ""
 # новый рейс/другие аэродромы: застройка пересобирается с новыми запретными зонами
 func reset_cells() -> void:
 	for k in cells: if cells[k].node: cells[k].node.queue_free()
-	cells.clear(); fails.clear(); jobs.clear(); growing.clear(); net_q.clear()
+	cells.clear(); fails.clear(); jobs.clear(); procedural_q.clear(); growing.clear(); net_q.clear()
 var procedural_on := false
 var poi := Vector2(999, 999)
 var poi_node: MeshInstance3D
@@ -77,13 +78,15 @@ func update(lon: float, lat: float, alt: float, terrain_mat: ShaderMaterial, nig
 		var ay := int(floor(lat / STEP + uy * kk * 2000.0 / my))
 		for dx in range(-1, 2):
 			for dy in range(-1, 2): want["%d_%d" % [ax + dx, ay + dy]] = true
-	# вокруг ближайших аэропортов (до 30 км) всегда есть город: придуманная застройка, без сети
+	# Дальний фоновый пояс включается только вблизи аэропорта: до этого момента
+	# здания подгружаются по локальному кольцу и вдоль курса, без ранней массовой генерации.
+	# 5x5 ячеек вместо 11x11 сохраняют детали рядом с полосой и снижают очередь CPU.
 	for a in apts:
 		var adx := (float(a[0]) - lon) * 111320.0 * cos(deg_to_rad(lat)); var ady := (float(a[1]) - lat) * 110574.0
-		if adx * adx + ady * ady > 30000.0 * 30000.0: continue
+		if adx * adx + ady * ady > 12000.0 * 12000.0: continue
 		var ax0 := int(floor(float(a[0]) / STEP)); var ay0 := int(floor(float(a[1]) / STEP))
-		for dx in range(-5, 6):
-			for dy in range(-5, 6):
+		for dx in range(-2, 3):
+			for dy in range(-2, 3):
 				var kp := "%d_%d" % [ax0 + dx, ay0 + dy]
 				if not want.has(kp): want[kp] = false
 	for k in want.keys():
@@ -110,17 +113,34 @@ static func lat_c(cy: int) -> float:
 	return (float(cy) + 0.5) * STEP
 
 func _process(dt: float) -> void:
-	# Spread procedural mesh creation across frames to avoid CPU spikes on mobile.
+	# Ограничиваем и количество зданий, и время работы за кадр:
+	# тяжёлая геометрия не должна надолго блокировать рендер на телефонах.
 	var budget := 8
-	if boot_t > 0.0: boot_t -= dt; budget = 14
+	var time_budget_usec := 1400
+	if boot_t > 0.0:
+		boot_t -= dt
+		budget = 14
+		time_budget_usec = 2000
 	_grow(dt)
-	while budget > 0 and not jobs.is_empty():
+	# Процедурная геометрия раньше генерировалась прямо внутри update() при
+	# пересечении границы клетки. Несколько новых клеток могли заблокировать кадр.
+	# Теперь за кадр начинаем не более одной клетки; сборка мешей остаётся в своём time budget.
+	if not procedural_q.is_empty():
+		var pending_cell: Array = procedural_q.pop_front()
+		var pending_key: String = str(pending_cell[0])
+		if cells.has(pending_key) and not bool(cells[pending_key].get("real", false)) and cells[pending_key].node == null:
+			var generated: Array = _procedural(pending_key)
+			if not generated.is_empty(): _queue(pending_key, generated, false)
+	var build_started := Time.get_ticks_usec()
+	while budget > 0 and not jobs.is_empty() and Time.get_ticks_usec() - build_started < time_budget_usec:
 		var j: Dictionary = jobs[0]
 		var list: Array = j.list
-		while j.i < list.size() and budget > 0:
+		while j.i < list.size() and budget > 0 and Time.get_ticks_usec() - build_started < time_budget_usec:
 			_add_building(j, list[j.i]); j.i += 1; budget -= 1
 		if j.i >= list.size():
 			jobs.pop_front(); _finish(j)
+		else:
+			break
 	net_t += dt
 	if online and net_n < 2 and not net_q.is_empty() and net_t > 0.4:
 		net_t = 0.0
@@ -176,7 +196,7 @@ func _want(x: int, y: int, k: String, net := true) -> void:
 		var data = JSON.parse_string(f.get_as_text())
 		if data is Array and data.size() > 0: _queue(k, _from_real(k, data), true); return
 		if data is Array: return   # кеш: в клетке зданий нет
-	if procedural_on: _queue(k, _procedural(k), false)
+	if procedural_on: procedural_q.append([k, x, y])
 	if online and net: net_q.append(k)
 
 func _queue(k: String, list: Array, real: bool) -> void:
@@ -243,16 +263,30 @@ func _from_real(k: String, data: Array) -> Array:
 		if poly.size() > 3 and poly[0].distance_to(poly[poly.size() - 1]) < 0.5: poly.remove_at(poly.size() - 1)
 		if poly.size() < 3: continue
 		if _in_apt_zone(float(pts[1]), float(pts[0])): continue
-		out.append([float(e[0]), poly])
+		var style: Dictionary = e[2] if e.size() > 2 and e[2] is Dictionary else {}
+		out.append([float(e[0]), poly, style])
 	return out
 
 func prefetch(lon: float, lat: float) -> void:
+	# Подготавливаем квадрат 5x5 клеток вокруг точки (примерно 10x10 км).
+	# Данные OSM сохраняются в user://bld и затем доступны без сети.
 	var cx := int(floor(lon / STEP)); var cy := int(floor(lat / STEP))
-	for dx in range(-1, 2):
-		for dy in range(-1, 2):
-			var k := "%d_%d" % [cx + dx, cy + dy]
-			if not FileAccess.file_exists("user://bld/%d_%d.json" % [cx + dx, cy + dy]) and not net_q.has(k):
-				cells[k] = {"node": null, "real": false}; net_q.append(k)
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			var x := cx + dx; var y := cy + dy
+			var k := "%d_%d" % [x, y]
+			if FileAccess.file_exists("user://bld/%d_%d.json" % [x, y]) or net_q.has(k) or (cells.has(k) and cells[k].get("net", false)):
+				continue
+			cells[k] = {"node": null, "real": false, "net": true}
+			net_q.append(k)
+
+func offline_status() -> String:
+	var count := 0
+	var dir := DirAccess.open("user://bld")
+	if dir:
+		for file in dir.get_files():
+			if file.ends_with(".json"): count += 1
+	return "Реальные здания OSM: %d участков сохранено · %d в очереди." % [count, net_q.size() + net_n]
 
 func _procedural(k: String) -> Array:
 	var b := _bounds(k); var o_lat: float = b[0]; var o_lon: float = b[1]; var cl := cos(deg_to_rad(o_lat))
@@ -289,7 +323,16 @@ func _procedural(k: String) -> Array:
 	return out
 
 # ---- меш ----
-func _color(h: float, r: float) -> Color:
+func _color(h: float, r: float, style: Dictionary = {}) -> Color:
+	var tagged := Color.from_string(str(style.get("colour", "")), Color(0.0, 0.0, 0.0, 0.0))
+	if tagged.a > 0.0: return tagged
+	var material := str(style.get("material", ""))
+	if material in ["brick", "bricks"]: return Color(0.57, 0.31, 0.23).lerp(Color(0.72, 0.43, 0.31), r)
+	if material in ["concrete", "plaster", "stucco"]: return Color(0.72, 0.70, 0.65).lerp(Color(0.86, 0.84, 0.78), r)
+	if material in ["glass", "metal"]: return Color(0.34, 0.45, 0.54).lerp(Color(0.58, 0.66, 0.72), r)
+	var kind := str(style.get("type", "yes"))
+	if kind in ["industrial", "warehouse", "factory", "hangar"]: return Color(0.48, 0.52, 0.54).lerp(Color(0.66, 0.68, 0.67), r)
+	if kind in ["church", "cathedral", "chapel"]: return Color(0.72, 0.68, 0.57).lerp(Color(0.86, 0.82, 0.72), r)
 	if h > 40.0: return Color(0.55, 0.65, 0.75).lerp(Color(0.7, 0.72, 0.75), r)
 	if h > 20.0: return Color(0.72, 0.7, 0.66).lerp(Color(0.6, 0.62, 0.68), r)
 	var pal := [Color(0.82, 0.75, 0.62), Color(0.78, 0.5, 0.4), Color(0.85, 0.84, 0.8), Color(0.7, 0.68, 0.62), Color(0.88, 0.8, 0.55)]
@@ -297,29 +340,69 @@ func _color(h: float, r: float) -> Color:
 
 func _add_building(j: Dictionary, e: Array) -> void:
 	var h: float = clampf(float(e[0]), 3.0, 420.0); var poly: PackedVector2Array = e[1]
+	var style: Dictionary = e[2] if e.size() > 2 and e[2] is Dictionary else {}
 	var v: PackedVector3Array = j.v; var n: PackedVector3Array = j.n; var c: PackedColorArray = j.c; var idx: PackedInt32Array = j.idx
 	var r := _hash(int(poly[0].x * 7.0), int(poly[0].y * 5.0))
-	var col := _color(h, r)
+	var col := _color(h, r, style)
+	var roof := Color.from_string(str(style.get("roof_colour", "")), Color(0.25, 0.28, 0.31).lerp(col, 0.58))
+	var roof_mat := str(style.get("roof_material", ""))
+	if roof_mat in ["metal", "tin", "zinc"]: roof = Color(0.36, 0.40, 0.43).lerp(col, 0.3)
+	elif roof_mat in ["tiles", "tile", "terracotta"]: roof = Color(0.48, 0.25, 0.18).lerp(col, 0.35)
+	elif roof_mat in ["slate", "concrete"]: roof = Color(0.35, 0.37, 0.39).lerp(col, 0.35)
 	var area := 0.0
 	for i in range(poly.size()):
 		var p := poly[i]; var q := poly[(i + 1) % poly.size()]
 		area += p.x * q.y - q.x * p.y
 	var sg := 1.0 if area > 0.0 else -1.0
 	if absf(area) < 10.0: return
+	var floors := clampi(int(style.get("levels", roundi(h / 3.1))), 1, 40)
+	var base_h := clampf(float(style.get("min_height", 0.0)), 0.0, h - 2.0)
+	var roof_shape := str(style.get("roof_shape", "flat"))
+	var roof_h := clampf(float(style.get("roof_height", 0.0)), 0.0, minf(18.0, h * 0.35))
+	if roof_h <= 0.1 and roof_shape in ["gabled", "hipped", "pyramidal", "dome"]: roof_h = clampf(minf(4.0, h * 0.18), 1.0, 4.0)
+	var wall_top := maxf(base_h + 2.0, h - roof_h)
 	for i in range(poly.size()):
 		var p := poly[i]; var q := poly[(i + 1) % poly.size()]
 		var d := q - p; var ln := d.length()
 		if ln < 0.01: continue
 		var nm := Vector3(d.y, 0.0, -d.x) / ln * sg
 		var base := v.size()
-		v.append(Vector3(p.x, -8.0, p.y)); v.append(Vector3(q.x, -8.0, q.y)); v.append(Vector3(q.x, h, q.y)); v.append(Vector3(p.x, h, p.y))
+		v.append(Vector3(p.x, base_h, p.y)); v.append(Vector3(q.x, base_h, q.y)); v.append(Vector3(q.x, wall_top, q.y)); v.append(Vector3(p.x, wall_top, p.y))
 		for t in range(4): n.append(nm); c.append(col)
 		idx.append_array(PackedInt32Array([base, base + 2, base + 1, base, base + 3, base + 2]))
+		# Фасадные окна: повторяющиеся ряды с учётом длины стены и числа этажей OSM.
+		if h > 5.0 and ln > 4.0:
+			var count := clampi(int(ln / 5.5), 1, 12)
+			var glass := Color(0.13, 0.22, 0.29).lerp(Color(0.42, 0.37, 0.28), r * 0.16)
+			for fl in range(mini(floors, int(h / 3.0))):
+				var y0 := base_h + 1.0 + float(fl) * 3.0
+				if y0 + 1.45 >= wall_top: continue
+				for wi in range(count):
+					var center := (float(wi) + 0.5) / float(count)
+					var halfw := minf(0.62, ln / float(count) * 0.22)
+					var a := p.lerp(q, center - halfw / ln)
+					var b := p.lerp(q, center + halfw / ln)
+					var off := Vector3(nm.x * 0.035, 0.0, nm.z * 0.035)
+					var wb := v.size()
+					v.append(Vector3(a.x, y0, a.y) + off); v.append(Vector3(b.x, y0, b.y) + off)
+					v.append(Vector3(b.x, y0 + 1.45, b.y) + off); v.append(Vector3(a.x, y0 + 1.45, a.y) + off)
+					for z in range(4): n.append(nm); c.append(glass)
+					idx.append_array(PackedInt32Array([wb, wb + 2, wb + 1, wb, wb + 3, wb + 2]))
 	var tri := Geometry2D.triangulate_polygon(poly)
 	if tri.size() >= 3:
 		var rb := v.size()
-		for p in poly: v.append(Vector3(p.x, h, p.y)); n.append(Vector3.UP); c.append(col * 0.75)
+		for p in poly:
+			v.append(Vector3(p.x, wall_top, p.y)); n.append(Vector3.UP); c.append(roof)
 		for t in range(0, tri.size(), 3): idx.append_array(PackedInt32Array([rb + tri[t], rb + tri[t + 2], rb + tri[t + 1]]))
+		# Для зданий с отмеченной скатной крышей добавляем приподнятый конёк/центр.
+		if roof_h > 0.1:
+			var center := Vector2.ZERO
+			for p in poly: center += p
+			center /= float(poly.size())
+			var apex := v.size(); v.append(Vector3(center.x, h, center.y)); n.append(Vector3.UP); c.append(roof)
+			for i in range(poly.size()):
+				var a := rb + i; var b := rb + ((i + 1) % poly.size())
+				idx.append_array(PackedInt32Array([a, apex, b]))
 
 # ---- сеть ----
 func _height(tg: Dictionary, id: int) -> float:
@@ -362,7 +445,18 @@ func _fetch(k: String) -> void:
 			var hh := _height(tg, int(el.get("id", 0)))
 			var pts := []
 			for g in el.geometry: pts.append(snappedf(float(g.lat), 0.000001)); pts.append(snappedf(float(g.lon), 0.000001))
-			data.append([snappedf(hh, 0.1), pts])
+			var style := {
+				"type": str(tg.get("building", "yes")),
+				"material": str(tg.get("building:material", "")),
+				"roof_material": str(tg.get("roof:material", "")),
+				"roof_shape": str(tg.get("roof:shape", "flat")),
+				"roof_height": float(str(tg.get("roof:height", "0")).replace("m", "")) if str(tg.get("roof:height", "0")).replace("m", "").strip_edges().is_valid_float() else 0.0,
+				"min_height": float(str(tg.get("min_height", "0")).replace("m", "")) if str(tg.get("min_height", "0")).replace("m", "").strip_edges().is_valid_float() else 0.0,
+				"colour": str(tg.get("building:colour", tg.get("colour", ""))),
+				"roof_colour": str(tg.get("roof:colour", "")),
+				"levels": int(str(tg.get("building:levels", "0"))) if str(tg.get("building:levels", "0")).is_valid_int() else 0
+			}
+			data.append([snappedf(hh, 0.1), pts, style])
 		var p := k.split("_")
 		var f := FileAccess.open("user://bld/%d_%d.json" % [int(p[0]), int(p[1])], FileAccess.WRITE)
 		if f: f.store_string(JSON.stringify(data))

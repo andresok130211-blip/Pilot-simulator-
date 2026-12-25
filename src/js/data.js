@@ -197,6 +197,8 @@ export function contractsFor(plane, fromId, seed) {
 export const fmtRub = n => Math.round(n).toLocaleString('ru-RU') + ' ₽';
 
 // ---------- погода на рейс ----------
+// иней и лёд на крыле стоящего самолёта: мороз или около нуля с осадками
+export const frostOn = wx => !!wx && (wx.temp <= 0 || (wx.temp <= 3 && (!!wx.snow || wx.rain > 0.05)));
 // dir — откуда дует (истинный курс, °), spd/gust — м/с, vis/visD — видимость в аэропорту вылета/назначения, м, rain/rainD — дождь 0..1
 export const WX_NAMES = ['штиль', 'обычная', 'сложная'];
 export function makeWeather(rnd, level, brg, season) {

@@ -1,7 +1,7 @@
 // Физика полёта: продольная модель материальной точки с аэродинамикой, тягой, топливом.
 // Вся логика без графики — её можно гонять в node (см. tools/bot.mjs).
 import { PAX_KG, FUEL_PRICE } from './data.js';
-import { EVENT_DEFS, planEvents, evWhen } from './events.js';
+import { EVENT_DEFS, planEvents, evWhen, needEvac, startEvac } from './events.js';
 import { initDamage, updateDamage, touchdownDamage, gearCollapse, damageList, smash, crash, roughGround, airStrike, groundHit, touchdownWreck } from './damage.js';
 import { buildWorld, terrainAt, toWorld, toLocal } from './terrain.js';
 
@@ -128,10 +128,12 @@ export class Flight {
     // аварийные ситуации
     this.dISA = o.wx && o.wx.level ? Math.max(-25, Math.min(25, o.wx.temp - (15 - 0.0065 * o.from.elev))) : 0; this.m0 = 0; this.scN = 0;
     this.cold = !!o.cold; this.startReq = false; this.startT = 0; this.apu = false; this.flex = !!o.flex; this.cg = o.cg || 0.25;
+    this.tugService = o.tugService !== false;
     this.eng = o.cold ? [0, 0] : [1, 1]; this.fire = null; this.hyd = false; this.altGear = false; this.apLock = 0; this.atLock = 0;
     this.comfort = 100; this.comfortMsg = 0; this.declared = null; this.gate = { board: 0, fuel: 0, bags: 0, done: !(o.cold && o.taxi !== false) }; this.closedIds = new Set(); this.emDescent = false; this.rwyBlocked = false; this.ga = false; this.gaCount = 0; this.fade = 0; this.fadeText = ''; this.diverted = false;
     this.fx = { ice: 0, turb: 0, rollBias: 0, adc: false, iasErr: 0, altErr: 0, gps: false, fog: 0, smoke: 0, ws: 0, slick: 0, brakeFail: 0, ebrake: false, gearOne: 0, tire: 0, gearStuck: false, noRetract: false, flapJam: false, belts: false, anti: false, traffic: null, flash: 0, elec: false };
     initDamage(this);
+    this.frost = o.frost ? 1 : 0; this.deiced = !!o.deiced; this.frostFlew = false;
     // инерция: тяжёлые самолёты реагируют на штурвал медленнее (A380 ≈ 0.5, A320 ≈ 0.9, CRJ ≈ 1.1)
     this.agil = Math.max(0.42, Math.min(1.12, Math.pow(60000 / ((o.plane || {}).mtow || 60000), 0.32)));
     this.ev = null; this.evLog = []; this.alerts = new Set(); this.drill = !!o.drill;
@@ -254,6 +256,12 @@ export class Flight {
     g.board = Math.min(1, g.board + dt / 22); g.fuel = Math.min(1, g.fuel + dt / 16); g.bags = Math.min(1, g.bags + dt / 18);
     if (g.board >= 1 && g.fuel >= 1 && g.bags >= 1) { g.done = true; this.msg('Обслуживание завершено: пассажиры на борту, топливо и багаж загружены'); this.atc('gate', this.cs + ', ' + this.fromAp.id + ' земля, буксировка разрешена, запускайтесь по готовности.'); }
   }
+  // необработанный лёд мешает на взлёте и в наборе, за несколько минут полёта сходит
+  frostTick(dt) {
+    if (this.onGround || this.h < 15) return;
+    if (!this.frostFlew) { this.frostFlew = true; this.msg('❄ На крыле лёд! Самолёт хуже держится в воздухе: добавьте скорость и не задирайте нос'); }
+    this.frost = Math.max(0, this.frost - dt / 420);
+  }
   microTick(dt) {
     if (this.fatigue < 80 || !this.airborneOnce || this.onGround || this.c.apOn || this.done) return;
     this.microT -= dt;
@@ -262,6 +270,7 @@ export class Flight {
   }
   comfortTick(dt) {
     this.microTick(dt);
+    if (this.frost) this.frostTick(dt);
     if (!this.airborneOnce || this.onGround || this.done) return;
     const fx = this.fx || {}; let loss = 0;
     const dn = Math.abs((this.nz || 1) - 1); if (dn > 0.35) loss += (dn - 0.35) * 6;
@@ -278,7 +287,7 @@ export class Flight {
     if (k === 'taxi') { if (this.onGround && !this.airborneOnce) say(cs + ', руление разрешено, держите связь.'); else say(cs + ', отказ, вы в воздухе.'); }
     else if (k === 'to') {
       if (!this.onGround || this.airborneOnce) say(cs + ', отказ.');
-      else if (this.rwyBusy('land0')) say(cs + ', ожидайте, на посадке борт.');
+      else if (this.rwyBusy('land0') || (this.externalRunway && this.externalRunway.depBusy)) say(cs + ', ожидайте, полоса занята.');
       else { this.clrTo = true; say(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ', взлёт разрешён.'); }
     } else if (k === 'climb') {
       if (!this.airborneOnce || this.onGround || this.dist < 150000 || this.ev) say(cs + ', эшелон сейчас недоступен.');
@@ -286,7 +295,7 @@ export class Flight {
       else { this.c.apAlt = Math.min(this.ceilLim - 400, Math.round((this.c.apAlt + 1200) / 100) * 100); say(cs + ', набор разрешён до ' + this.c.apAlt + ' метров.'); }
     } else if (k === 'land') {
       if (this.dist > 25000 || this.onGround) say(cs + ', доложите на дальности двадцать.');
-      else if (this.rwyBusy('land1')) say(cs + ', ожидайте, полоса занята.');
+      else if (this.rwyBusy('land1') || (this.externalRunway && this.externalRunway.arrBusy)) say(cs + ', ожидайте, полоса занята другим бортом.');
       else say(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ' ' + Math.round((this.wx && this.wx.spd) || 0) + ' м/с, посадку разрешаю.');
     } else if (k === 'pan' || k === 'may') {
       if (this.ev && !this.declared) {
@@ -303,7 +312,8 @@ export class Flight {
     if (t > 5 && t <= 17) this.eng[1] = Math.min(1, (t - 5) / 12);
     if (t > 17 && t <= 29) { this.eng[1] = 1; this.eng[0] = Math.min(1, (t - 17) / 12); }
     // пушбэк: спецмашина толкает самолёт хвостом вперёд с гейта на рулёжку и разворачивает вдоль неё
-    if (this.taxiOps && !this.push) { const f = this.fr0; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: f.conn[0] < this.x ? Math.PI : 0 }; this.msg('Буксировка: тягач толкает самолёт назад'); }
+    if (this.taxiOps && this.tugService && !this.push) { const f = this.fr0; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: f.conn[0] < this.x ? Math.PI : 0 }; this.msg('Буксировка: тягач толкает самолёт назад'); }
+    if (this.taxiOps && !this.tugService && !this.push) this.msg('Буксировщик не заказан — начинайте руление от стоянки без pushback.');
     const pb = this.push;
     if (pb && !pb.done) {
       if (this.yPos > pb.y1 + 0.01) this.yPos = Math.max(pb.y1, this.yPos - Math.min(3, 0.6 + t * 0.5) * dt);
@@ -350,8 +360,20 @@ export class Flight {
     const w = this.wx || { dir: 0, spd: 0 }, c = this.c, dist = this.dist, cs = this.cs;
     const wind = Math.round(w.dir / 10) * 10 + '° ' + Math.round(w.spd) + ' м/с';
     const rw = String(Math.round(((((this.brg || 0) + this.tf.a / DEG) % 360 + 360) % 360) / 10) || 36).padStart(2, '0');
+    const externalRunway = this.externalRunway || {};
+    if (!this.airborneOnce && this.onGround && externalRunway.depBusy) {
+      this.clrTo = false;
+      this.atc('visualBotDepBusy', cs + ', полоса занята бортом, ожидайте освобождения.');
+    }
     if (this.holdTo && !this.atcDone.hto && this.onGround && !this.airborneOnce && this.guide && this.guide.label === 'Выезд на ВПП' && Math.abs(this.yPos) < 190) { this.atc('hto', cs + ', ' + this.fromAp.id + ' вышка, остановитесь перед полосой, на посадке борт.'); this.clrTo = false; this.addTraffic({ kind: 'land0', tLand: this.time + 55 }); }
-    if (!this.clrTo && !this.airborneOnce) { const lt = this.trf.find(t => t.kind === 'land0'); if (lt && this.time > lt.tLand + 38 && !this.rwyBusy('land0')) { this.clrTo = true; this.atc('rel', cs + ', полоса свободна, занимайте полосу и взлёт разрешаю.'); } }
+    if (!this.clrTo && !this.airborneOnce) {
+      const lt = this.trf.find(t => t.kind === 'land0');
+      const simulatedTrafficClear = !lt || (this.time > lt.tLand + 38 && !this.rwyBusy('land0'));
+      if (simulatedTrafficClear && !externalRunway.depBusy) {
+        this.clrTo = true;
+        this.atc('rel', cs + ', полоса свободна, занимайте полосу и взлёт разрешаю.');
+      }
+    }
     if (!this.airborneOnce && this.onGround && this.lined && !this.td) {
       if (this.clrTo) this.atc('to', cs + ', ' + this.fromAp.id + ' вышка, ветер ' + wind + ', полоса свободна, взлёт разрешён.');
     }
@@ -390,9 +412,14 @@ export class Flight {
     if (clsd && this.airborneOnce && dist < 20000 && dist > 3000) this.atc('cl3', cs + ', посадку не разрешаю! Аэропорт закрыт. Немедленно на запасной, иначе уход на второй круг.');
     if (this.airborneOnce && dist < 120000 && dist > 60000 && !this.diverted && !this.hold && !clsd) this.atc('desc', cs + ', ' + this.toAp.id + ' подход, снижайтесь, ожидайте заход.');
     if (this.airborneOnce && dist < 45000 && dist > 5000 && !this.diverted && !clsd) this.atc('app', cs + ', выход на посадочную прямую, ветер ' + wind + ', видимость ' + Math.round(((this.wx && this.wx.visD) || 10000) / 100) / 10 + ' км.');
-    if (this.airborneOnce && dist < 9000 && dist > 0 && this.h < 900 && !this.onGround && !this.diverted && !this.rwyBlocked && !clsd) this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
+    if (this.airborneOnce && dist < 9000 && dist > 0 && this.h < 900 && !this.onGround && !this.diverted && !this.rwyBlocked && !clsd) {
+      if (externalRunway.arrBusy) {
+        this.atc('visualBotArrBusy', cs + ', полоса занята другим бортом. Выполняйте уход на второй круг.');
+        if (!this.ga) this.goAround();
+      } else this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
+    }
     if (this.copilot) { if (this.onGround && !this.airborneOnce && this.ias >= this.vr - 1 && this.ias > 40) this.atc('co1', 'Второй пилот: Ротейт.'); if (this.airborneOnce && !this.onGround && this.h > 5 && this.vs > 2 && this.h < 80) this.atc('co2', 'Второй пилот: Положительный набор.'); if (this.airborneOnce && !this.onGround && this.dist < 8000 && this.h < 130 && this.h > 40 && this.vs < 0) this.atc('co3', 'Второй пилот: Сто футов.'); }
-    if (this.td && this.v < 60) this.atc('vac', cs + ', освободите полосу, на стоянку следуйте за машиной.');
+    if (this.td && this.v < 60 && !this.evacOn && !needEvac(this)) this.atc('vac', cs + ', освободите полосу, на стоянку следуйте за машиной.');
     if (this.diverted) this.atc('div', cs + ', следуйте на запасной, заход разрешён.');
   }
   msg(t) { this.msgs.push({ t: this.time, text: t }); if (this.msgs.length > 6) this.msgs.shift(); }
@@ -455,7 +482,7 @@ export class Flight {
     this.A = A;
     const q = 0.5 * A.rho * v * v;
     const M = v / A.a;
-    const dcl = lerpTab(FLAP_DCL, this.flapAct), cdf = lerpTab(FLAP_CD, this.flapAct), as = lerpTab(FLAP_AS, this.flapAct) * (1 - 0.1 * this.fx.ice);
+    const dcl = lerpTab(FLAP_DCL, this.flapAct), cdf = lerpTab(FLAP_CD, this.flapAct), as = lerpTab(FLAP_AS, this.flapAct) * (1 - 0.1 * this.fx.ice) - 0.04 * this.frost;
     const alpha = this.onGround ? this.theta : this.theta - this.gamma;
     let CL;
     if (alpha <= as) CL = CL0 + dcl + CLA * alpha;
@@ -466,6 +493,7 @@ export class Flight {
       + 0.02 * this.fx.ice + this.K * CL * CL * (1 - 0.5 * Math.exp(-Math.max(0, this.h) / (0.5 * Math.sqrt(p.S * p.ar)))) + (M > p.cruiseM - 0.01 ? 12 * (M - p.cruiseM + 0.01) ** 2 : 0);
     const wk = this.wreck.parts, lost = (wk.tipL || 0) + (wk.tipR || 0) + 2.5 * ((wk.wingL || 0) + (wk.wingR || 0)) + 0.5 * ((wk.nose || 0) + (wk.tail || 0));
     if (lost) { CL *= Math.max(0.6, 1 - 0.035 * lost); CD += 0.012 * lost; }
+    if (this.frost) { CL *= 1 - 0.16 * this.frost; CD += 0.012 * this.frost; }
     this.q = q; this.alpha = alpha; this.alphaS = as; this.CL = CL; this.CD = CD;
     this.L = q * p.S * CL; this.Dr = q * p.S * CD;
     this.Tavail = this.fuel > 0 ? p.T0 * Math.pow(A.sigma, 0.85) * (1 - 0.35 * M) * (this.eng[0] + this.eng[1]) / 2 * (1 - 0.08 * this.fx.ice) * (this.flex && this.eng[0] + this.eng[1] > 1.99 ? 1 - 0.14 * clamp((900 - this.h) / 300, 0, 1) : 1) : 0;
@@ -635,7 +663,9 @@ export class Flight {
     // захват глиссады
     if (c.appr && c.apOn && !this.apprCap && !this.onGround) {
       const dd = this.D + AIM_OFFSET - this.x;
-      if (dist < 46000 && dist > 1500 && Math.abs(this.h - glideH(dd)) < 40 && this.h < 3200 && Math.abs(this.yPos) < 150 && Math.abs(this.psi) < 12 * DEG) { this.apprCap = true; this.msg('Глиссада захвачена'); }
+      // Не теряем возможность захвата на коротком финале: небольшое смещение
+      // допускается, но самолёт всё ещё должен быть рядом с осью ВПП и её курсом.
+      if (dist < 46000 && dist > 450 && Math.abs(this.h - glideH(dd)) < 55 && this.h < 3200 && Math.abs(this.yPos) < 200 && Math.abs(this.psi) < 15 * DEG) { this.apprCap = true; this.msg('Глиссада захвачена'); }
     }
     if (!c.apOn || !c.appr) { if (this.apprCap && !c.apOn) this.apprCap = false; }
     if (this.apprCap && !this.assist.auto && this.h < 45 && c.apOn) { c.apOn = false; this.apprCap = false; this.msg('Автопилот отключён — выравнивайте вручную!'); }
@@ -882,7 +912,8 @@ export class Flight {
     } else this.gearBounce = 0;
     // конец пробега
     if (this.v > this.maxV) this.maxV = this.v;
-    if (this.td && this.v < 0.6 && this.time - this.td.t > 2 && this.collapsed) { this.finish('forced', 'Самолёт остановился на фюзеляже/сломанных стойках. Эвакуация, рейс завершён с тяжёлыми повреждениями.'); return; }
+    // остановились с тяжёлыми повреждениями — сначала эвакуация, потом итоги рейса
+    if (this.v < 0.6 && (this.td ? this.time - this.td.t > 2 : this.rough > 0.5) && needEvac(this)) { startEvac(this); return; }
     if (this.td && this.v < 0.6 && this.time - this.td.t > 2) {
       const onDest = this.x >= this.rwy1.s - 20 && this.x <= this.rwy1.e + 20 && Math.abs(this.yPos) <= 35;
       if (this.x > this.rwy1.e && Math.abs(this.yPos) < 50) this.finish('overrun', 'Самолёт остановился за пределами полосы.');
@@ -1092,7 +1123,7 @@ export class Flight {
     if (this.atLock > 0) a.add('ОТКАЗ АВТОМАТА ТЯГИ');
     if (this.ev) { const al = EVENT_DEFS[this.ev.id].alert; if (al) { const x = al(this, this.ev); if (x) for (const y of [].concat(x)) a.add(y); } }
     if (this.imb > 600 && !this.xfeed) a.add('ДИСБАЛАНС ТОПЛИВА — ПЕРЕКАЧКА');
-    if (this.engCount < 2 && !this.cold && !(this.fire && !this.fire.ext)) a.add(this.engCount ? 'ДВИГАТЕЛЬ ' + (this.eng[0] < 0.01 ? 1 : 2) + ' — ОТКАЗ' : 'ОБА ДВИГАТЕЛЯ ОТКАЗАЛИ');
+    if (this.engCount < 2 && !this.cold && !this.evacOn && !(this.fire && !this.fire.ext)) a.add(this.engCount ? 'ДВИГАТЕЛЬ ' + (this.eng[0] < 0.01 ? 1 : 2) + ' — ОТКАЗ' : 'ОБА ДВИГАТЕЛЯ ОТКАЗАЛИ');
   }
   // ---------- запасные аэродромы ----------
   altList() {
@@ -1335,6 +1366,11 @@ export function loadInfo(p, c, fuel, cg) {
   const mass = p.oew + c.pax * PAX_KG + fuel, vs = stallIAS(mass, 2, p.S), k = 1 + (0.25 - cg) * 0.5;
   return { mass, over: mass > p.mtow, v1: Math.round(vs * 1.1 * k * 3.6), vr: Math.round(vs * 1.15 * k * 3.6), v2: Math.round(vs * 1.22 * k * 3.6) };
 }
+const PART_COST = { nose: 0.03, tail: 0.05, gear: 0.04, engL: 0.08, engR: 0.08, tipL: 0.01, tipR: 0.01, wingL: 0.12, wingR: 0.12 };
+export function structCost(p, parts) {
+  let k = 0; for (const key in parts) k += (PART_COST[key] || 0) * Math.min(1, parts[key]);
+  return Math.round(p.value * Math.min(0.4, k));
+}
 export function settle(f, contract, career) {
   career = career || {};
   const p = f.p, km = f.distM / 1000;
@@ -1384,10 +1420,19 @@ export function settle(f, contract, career) {
   out.xp = res.kind === 'ok' ? Math.round(20 + out.stars * 12 + 80 * evOkN + 25 * evLateN + (f.declared ? 25 : 0) + Math.min(60, km / 15)) : (res.kind === 'abort' && evOkN ? 60 : 0);
   if (f.dmgScore) repair += Math.round(p.value * 0.012 * f.dmgScore);
   out.dmg = damageList(f);
+  // сломанная конструкция не чинится сама: ремонт оплачивается в ангаре
+  const cost = structCost(p, f.wreck.parts);
+  if (cost > 0) { out.broken = { parts: Object.assign({}, f.wreck.parts), cost: Math.max(cost, repair) }; repair = 0; }
+  out.evac = f.evacRes || null;
   out.revenue = revenue; out.fuelCost = fuelCost; out.ops = ops; out.fee = fee; out.repair = repair;
   if (res.kind === 'abort') { out.fuelCost = 0; out.ops = 0; out.fee = 0; out.net = evOkN ? Math.round(contract.revenue * 0.08) : 0; out.evPrem = out.net; }
   else if (res.kind === 'crash') { out.ops = 0; out.fee = 0; out.fuelCost = 0; out.net = -repair; }
   else out.net = revenue - fuelCost - ops - fee - repair - (out.coFee || 0);
   out.crewInc = res.kind === 'ok' && career.crews ? Math.round(revenue * 0.05 * career.crews) : 0; out.net += out.crewInc;
+  if (f.evacRes) {
+    out.fine = f.evacRes.injured * 40000; out.net -= out.fine;
+    if (f.evacRes.clean) out.xp += 60;
+  }
+  if (f.frostFlew && !f.drill) { out.frostFine = 150000; out.net -= out.frostFine; }
   return out;
 }

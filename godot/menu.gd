@@ -1,4 +1,6 @@
 extends CanvasLayer
+# New Year menu visual pass
+# [build] Validate and package the corrected festive menu.
 # Меню карьеры: главная, выбор рейса, ангар, тренажёр, рекорды, настройки, итоги рейса.
 signal start_flight(to: String, drill: String)
 signal walk_request
@@ -20,10 +22,13 @@ var rep_lbl: Label
 var shb_ref: Array = []
 var pre = {}
 var pf_i = {}
+var services_back := "select"
+var service_notice := ""
 var sc: ScrollContainer
 var t_id := -1
 var t_org := Vector2.ZERO
 var t_moved := false
+var t_action_fired := false
 var t_sc := 0
 var hsc: ScrollContainer
 var t_h0 := 0
@@ -32,8 +37,34 @@ var hg_scroll := 0
 var rec_mode := ""
 const UI := preload("res://ui.gd")
 
+var ui_locale := "ru"
+
+func _tr(value: String) -> String:
+	if ui_locale != "en": return value
+	var words := {"Настройки":"Settings","Игра":"Game","Звук":"Sound","Среда":"Environment","Графика":"Graphics","Данные":"Data","Камера и язык":"Camera & Language","Язык интерфейса":"Interface language","Русский":"Russian","Английский":"English","Настройки камеры":"Camera settings","Влево / вправо":"Left / Right","Вверх / вниз":"Up / Down","Ближе / дальше":"Forward / Back","Сбросить положение камеры":"Reset camera position","Изменения сохраняются на этом устройстве.":"Changes are saved on this device.","ПОЛЁТЫ":"FLIGHTS","АНГАР":"HANGAR","КАРЬЕРА":"CAREER","НАСТРОЙКИ":"SETTINGS","ВЫХОД":"EXIT","Начать полёт":"Start flight","Выбрать самолёт":"Select aircraft","Выбор рейса":"Flight selection","Аэропорт вылета":"Departure airport","Аэропорт назначения":"Destination airport","Продолжить":"Continue","Назад":"Back","Купить":"Buy","Свободный полёт":"Free flight","Обучение":"Training","Школа пилотов":"Pilot school","Рекорды":"Records","Отзывы":"Feedback","Сохранить":"Save","Сбросить":"Reset","Громкость":"Volume","Пилотирование":"Flight controls","Картинка":"Visuals","Полёт":"Flight","Сезон":"Season","Время суток":"Time of day","Погода":"Weather","Сложность и помощь автоматики":"Difficulty and assists","Шаг перемещения — 5 см. Настройка сохраняется на устройстве.":"Movement step: 5 cm. Saved on this device.","Смещение: X %.2f м · Y %.2f м · Z %.2f м":"Offset: X %.2f m · Y %.2f m · Z %.2f m"}
+	return str(words.get(value, value))
+
+func _save_locale(code: String) -> void:
+	ui_locale = code
+	TranslationServer.set_locale(code)
+	var cfg := ConfigFile.new()
+	cfg.set_value("ui", "locale", code)
+	cfg.save("user://language.cfg")
+	_render()
+
+func _camera_nudge(axis: String, amount: float) -> void:
+	if world_ref == null or not is_instance_valid(world_ref) or world_ref.ckp == null: return
+	world_ref.ckp.adjust_view(axis, amount)
+	var cfg := ConfigFile.new()
+	cfg.set_value("camera", "offset", world_ref.ckp.view_offset)
+	cfg.save("user://camera.cfg")
+
 func _ready():
 	layer = 5
+	var lang_cfg := ConfigFile.new()
+	if lang_cfg.load("user://language.cfg") == OK:
+		ui_locale = str(lang_cfg.get_value("ui", "locale", "ru"))
+	TranslationServer.set_locale(ui_locale)
 
 func open(screen := "hub"):
 	scr = screen
@@ -48,6 +79,23 @@ func open(screen := "hub"):
 func close():
 	if root: root.queue_free(); root = null
 
+func show_start_error(message: String) -> void:
+	if root == null or not is_instance_valid(root):
+		open("hub")
+	var note := Label.new()
+	note.text = message
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	note.add_theme_font_size_override("font_size", 22)
+	note.add_theme_color_override("font_color", Color(1.0, 0.78, 0.68))
+	note.add_theme_color_override("font_outline_color", Color(0.08, 0.02, 0.02, 0.95))
+	note.add_theme_constant_override("outline_size", 5)
+	note.position = Vector2(40, _vs().y - 100)
+	note.size = Vector2(_vs().x - 80, 76)
+	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(note)
+
 # ---------- каркас ----------
 func _frame(title: String, back := "", nav := "") -> VBoxContainer:
 	var h = Sim.g("game_hub")
@@ -56,7 +104,7 @@ func _frame(title: String, back := "", nav := "") -> VBoxContainer:
 	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 14)
 	if back != "":
 		var bk := _btn("‹ Назад", func(): rec_mode = ""; scr = back; _render(), 22); bk.custom_minimum_size = Vector2(140, 54); top.add_child(bk)
-	var t := Label.new(); t.text = title; t.add_theme_font_size_override("font_size", 36); t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; top.add_child(t)
+	var t := Label.new(); t.text = _tr(title); t.add_theme_font_size_override("font_size", 36); t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; top.add_child(t)
 	_at(top, Vector2(24, 14), Vector2(vs.x - 500, 56))
 	_topbar(h)
 	sc = ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -86,11 +134,11 @@ func _theme() -> Theme:
 	return _th
 
 func _btn(text: String, cb: Callable, fs := 24) -> Button:
-	var b := Button.new(); b.text = text; b.add_theme_font_size_override("font_size", fs); b.custom_minimum_size = Vector2(0, 58)
+	var b := Button.new(); b.text = _tr(text); b.add_theme_font_size_override("font_size", fs); b.custom_minimum_size = Vector2(0, 58)
 	b.mouse_filter = Control.MOUSE_FILTER_PASS; b.pressed.connect(cb); return b
 
 func _lbl(text: String, fs := 22, col := Color(0.88, 0.93, 1.0)) -> Label:
-	var l := Label.new(); l.text = text; l.add_theme_font_size_override("font_size", fs); l.add_theme_color_override("font_color", col)
+	var l := Label.new(); l.text = _tr(text); l.add_theme_font_size_override("font_size", fs); l.add_theme_color_override("font_color", col)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; return l
 
 func _row() -> HBoxContainer:
@@ -108,6 +156,7 @@ func _render():
 		"story": _story()
 		"story_m": _story_m()
 		"pre": _pre()
+		"services": _services()
 		"records": _records()
 		"settings": _settings()
 		"feedback": _feedback()
@@ -117,19 +166,21 @@ func _render():
 # ---------- главная ----------
 var upd_url := ""
 var upd_num := 0
+var festive_flakes: Array[Dictionary] = []
 var upd_cb: Callable = func(): return "Не удалось"
 func _vs() -> Vector2:
 	return get_viewport().get_visible_rect().size
 
 func _scene(dim := 0.7, shift := 0.0) -> Control:
+	festive_flakes.clear()
 	# полноэкранная сцена с фоном (без прокрутки): главная и ангар
 	if root: root.queue_free()
 	sc = null; hsc = null; sliders = []; sl_cur = null; sl_id = -1
 	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(root); root.theme = _theme()
 	var vs := _vs()
-	var pic := TextureRect.new(); pic.texture = load("res://assets/ui/menu_bg.jpg"); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_SCALE
+	var pic := TextureRect.new(); pic.texture = load("res://assets/ui/menu_bg_winter.svg"); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_SCALE
 	var base := ColorRect.new(); base.color = Color(0.02, 0.05, 0.12); base.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(base)
-	root.add_child(pic); UI.cover(pic, vs, Vector2(1280, 640)); pic.position.x += shift
+	root.add_child(pic); UI.cover(pic, vs, Vector2(1280, 720)); pic.position.x += shift
 	root.add_child(UI.side_shade(dim)); root.add_child(UI.shade(vs.y, 0.0, 0.55))
 	_fix.call_deferred()
 	return root
@@ -163,12 +214,52 @@ func _gold_btn(text: String, cb: Callable, fs := 32) -> Button:
 
 func _hub():
 	var h = Sim.g("game_hub")
-	_scene(0.72, 150.0)
+	_scene(0.72, 0.0)
 	var vs := _vs()
+	# Лёгкий праздничный снег только на главном экране: не затрагивает сцену полёта.
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for i in range(34):
+		var flake := Label.new()
+		flake.text = "❄"
+		flake.add_theme_font_size_override("font_size", rng.randi_range(12, 23))
+		flake.add_theme_color_override("font_color", Color(0.88, 0.95, 1.0, rng.randf_range(0.25, 0.72)))
+		flake.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flake.position = Vector2(rng.randf_range(0.0, vs.x), rng.randf_range(0.0, vs.y))
+		root.add_child(flake)
+		festive_flakes.append({"node": flake, "speed": rng.randf_range(18.0, 42.0), "drift": rng.randf_range(-9.0, 9.0)})
+	var holiday := Label.new()
+	holiday.text = "✦  НОВОГОДНИЙ РЕЙС  ✦" if ui_locale != "en" else "✦  NEW YEAR FLIGHT  ✦"
+	holiday.add_theme_font_size_override("font_size", 22)
+	holiday.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42, 0.98))
+	holiday.add_theme_color_override("font_outline_color", Color(0.03, 0.08, 0.17, 0.9))
+	holiday.add_theme_constant_override("outline_size", 4)
+	holiday.position = Vector2(650, 112)
+	holiday.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(holiday)
+	# Двухцветный объёмный логотип: серебристый PILOT и ледяной синий SIMULATOR.
 	for i in range(2):
-		var t := Label.new(); t.text = "PILOT" if i == 0 else "SIMULATOR"; t.add_theme_font_override("font", UI.logo_font()); t.add_theme_font_size_override("font_size", 78)
-		t.add_theme_color_override("font_outline_color", Color(0.1, 0.25, 0.6)); t.add_theme_constant_override("outline_size", 7); t.position = Vector2(44, 6 + i * 78); root.add_child(t)
-	var tg := Label.new(); tg.text = "FLY  •  EXPLORE  •  ENJOY"; tg.add_theme_font_size_override("font_size", 20); tg.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0, 0.9)); tg.position = Vector2(50, 184); root.add_child(tg)
+		var t := Label.new()
+		t.text = "PILOT" if i == 0 else "SIMULATOR"
+		t.add_theme_font_override("font", UI.logo_font())
+		t.add_theme_font_size_override("font_size", 78)
+		t.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0) if i == 0 else Color(0.12, 0.68, 1.0))
+		t.add_theme_color_override("font_outline_color", Color(0.025, 0.09, 0.24, 0.98))
+		t.add_theme_constant_override("outline_size", 8)
+		t.add_theme_color_override("font_shadow_color", Color(0.0, 0.22, 0.7, 0.8))
+		t.add_theme_constant_override("shadow_offset_x", 4)
+		t.add_theme_constant_override("shadow_offset_y", 5)
+		t.position = Vector2(44, 6 + i * 78)
+		root.add_child(t)
+	var plane_mark := Label.new()
+	plane_mark.text = "✈"
+	plane_mark.add_theme_font_size_override("font_size", 56)
+	plane_mark.add_theme_color_override("font_color", Color(0.88, 0.95, 1.0))
+	plane_mark.add_theme_color_override("font_outline_color", Color(0.04, 0.16, 0.42))
+	plane_mark.add_theme_constant_override("outline_size", 5)
+	plane_mark.position = Vector2(420, 42)
+	root.add_child(plane_mark)
+	var tg := Label.new(); tg.text = "FLY  •  EXPLORE  •  ENJOY  •  WINTER"; tg.add_theme_font_size_override("font_size", 20); tg.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0, 0.9)); tg.position = Vector2(50, 184); root.add_child(tg)
 	_topbar(h)
 	var gear := Button.new(); gear.text = "⚙"; gear.add_theme_font_size_override("font_size", 36); gear.mouse_filter = Control.MOUSE_FILTER_PASS; gear.pressed.connect(func(): scr = "settings"; _render())
 	var gst := UI.glass(Color(0.04, 0.09, 0.18, 0.7), 18); for n in ["normal", "hover", "pressed"]: gear.add_theme_stylebox_override(n, gst)
@@ -176,8 +267,11 @@ func _hub():
 	# карточка приветствия
 	var card := PanelContainer.new(); card.add_theme_stylebox_override("panel", UI.glass(Color(0.04, 0.09, 0.18, 0.62), 20))
 	var cv := VBoxContainer.new(); card.add_child(cv)
-	var w := Label.new(); w.text = "Добро пожаловать, пилот!"; w.add_theme_font_size_override("font_size", 34); cv.add_child(w)
-	var sub := Label.new(); sub.text = "%s · %s (%s)  ·  рейсов %d, посадок %d" % [h.rank.name, h.city, h.loc, int(h.flights), int(h.landings)]; sub.add_theme_font_size_override("font_size", 20); sub.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0)); cv.add_child(sub)
+	var w := Label.new()
+	w.text = "С Новым годом, пилот!" if ui_locale != "en" else "Happy New Year, pilot!"
+	w.add_theme_font_size_override("font_size", 34)
+	cv.add_child(w)
+	var sub := Label.new(); sub.text = "%s · %s (%s)  ·  рейсов %d, посадок %d  ·  ✦ зимний сезон ✦" % [h.rank.name, h.city, h.loc, int(h.flights), int(h.landings)]; sub.add_theme_font_size_override("font_size", 20); sub.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0)); cv.add_child(sub)
 	_at(card, Vector2(40, 214), Vector2(580, 104))
 	_at(_gold_btn("✈   НАЧАТЬ ПОЛЁТ   ›", func(): scr = "select"; _render(), 34), Vector2(40, 330), Vector2(580, 84))
 	var sl = Sim.g("story_list")
@@ -193,12 +287,13 @@ func _hub():
 		var us := StyleBoxFlat.new(); us.bg_color = Color(0.1, 0.55, 0.25); us.set_corner_radius_all(14); ub.add_theme_stylebox_override("normal", us)
 		_at(ub, Vector2(640, 214), Vector2(vs.x - 680, 56))
 	# плитки
-	var items := [["✈", "Выбор самолёта", "hangar"], ["➤", "Маршруты", "select"], ["✎", "Обучение", "school"], ["◷", "История полётов", "hist"], ["✉", "Отзывы", "feedback"], ["♥", "Авторы", "credits"], ["•••", "Ещё", "more"]]
-	var gap := 10.0; var tw := (vs.x - 48.0 - gap * 6.0) / 7.0
+	var items := [["✈", "Выбор самолёта", "hangar"], ["➤", "Маршруты", "select"], ["⛽", "Обслуживание", "services"], ["✎", "Обучение", "school"], ["◷", "История полётов", "hist"], ["✉", "Отзывы", "feedback"], ["♥", "Авторы", "credits"], ["•••", "Ещё", "more"]]
+	var gap := 10.0; var tw := (vs.x - 48.0 - gap * 7.0) / 8.0
 	for i in range(items.size()):
 		var it: Array = items[i]; var sc_to: String = it[2]
 		var t := _tile(str(it[0]), str(it[1]), func():
 			if sc_to == "hist": rec_mode = sc_to; scr = "records"
+			elif sc_to == "services": services_back = "hub"; service_notice = ""; scr = "services"
 			else: scr = sc_to
 			_render())
 		_at(t, Vector2(24.0 + i * (tw + gap), vs.y - 150.0), Vector2(tw, 106))
@@ -259,9 +354,10 @@ func _select():
 	var mb := _btn("Свой маршрут ✎", func(): scr = "routemap"; _render(), 21); mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(mb)
 	var go := _gold_btn("ЛЕТЕТЬ ✈", func():
 		if route_plan.is_empty() and not sel_chain.is_empty(): route_plan = sel_chain.duplicate(); _save_plan()
-		sel_to = target; pre = Sim.g("game_preflight", JSON.stringify(target)); pf_i = {"f": 1, "c": 1, "flex": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; walk_request.emit(), 28)
-	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL; go.custom_minimum_size = Vector2(0, 62); go.disabled = target == ""; top.add_child(go)
-	b.add_child(_lbl("%s: до %d пассажиров, дальность ≈ %d км, полоса от %d м. Цена топлива ×%.2f. Сменить самолёт — вкладка «Выбор самолёта»." % [c.plane, int(c.seats), int(c.range), int(c.minRwy), float(h.fuelMul)], 18, Color(0.7, 0.8, 0.95)))
+		sel_to = target; pre = Sim.g("game_preflight", JSON.stringify(target)); pf_i = {"f": 1, "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; scr = "pre"; _render(), 28)
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL; go.custom_minimum_size = Vector2(0, 62); go.disabled = target == ""; go.set_meta("touch_down_action", true); top.add_child(go)
+	b.add_child(_btn("НАЗЕМНЫЕ СЛУЖБЫ И ЗАПРАВКА", func(): services_back = "select"; service_notice = ""; scr = "services"; _render(), 20))
+	b.add_child(_lbl("%s: до %d пассажиров, дальность ≈ %d км, полоса от %d м. Топливо хранится в баках самолёта." % [c.plane, int(c.seats), int(c.range), int(c.minRwy)], 18, Color(0.7, 0.8, 0.95)))
 	if not route_plan.is_empty():
 		var chain := str(h.loc)
 		for id in route_plan: chain += " → " + str(id)
@@ -301,6 +397,8 @@ func _routemap():
 	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 12)
 	var bk := _btn("‹ Назад", func(): scr = "select"; _render(), 22); bk.custom_minimum_size = Vector2(140, 54); top.add_child(bk)
 	var t := Label.new(); t.text = "Свой маршрут"; t.add_theme_font_size_override("font_size", 34); t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; top.add_child(t)
+	var osm := _btn("© OSM · ODbL", func(): OS.shell_open("https://www.openstreetmap.org/copyright"), 14)
+	osm.custom_minimum_size = Vector2(128, 48); top.add_child(osm)
 	_at(top, Vector2(24, 10), Vector2(vs.x - 48, 56))
 	rmap = load("res://routemap.gd").new()
 	var cur_plan: Array = (h.opts.get("routePlan", []) as Array).duplicate()
@@ -359,7 +457,10 @@ func _hangar():
 	_topbar(h)
 	# крупно выбранный самолёт
 	var nm := Label.new(); nm.text = str(p.name); nm.add_theme_font_override("font", UI.logo_font()); nm.add_theme_font_size_override("font_size", 50); nm.add_theme_color_override("font_outline_color", Color(0.05, 0.15, 0.4)); nm.add_theme_constant_override("outline_size", 6)
-	nm.position = Vector2(34, 100); root.add_child(nm)
+	nm.position = Vector2(vs.x - 660, 70); nm.size = Vector2(640, 48)
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.add_theme_font_size_override("font_size", 38)
+	root.add_child(nm)
 	var ds := Label.new(); ds.text = str(p.desc); ds.add_theme_font_size_override("font_size", 19); ds.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0)); ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_at(ds, Vector2(38, 170), Vector2(700, 46))
 	# три карточки
@@ -379,6 +480,7 @@ func _hangar():
 	# действия
 	var ar := HBoxContainer.new(); ar.add_theme_constant_override("separation", 8)
 	var pid_v: String = str(p.id)
+	if int(p.broken) > 0: ar.add_child(_btn("РЕМОНТ %s" % _rub(p.broken), func(): _repair(pid_v), 18))
 	ar.add_child(_btn("◉ Осмотреть", func(): close(); view_plane.emit(pid_v), 18))
 	if world_ref != null: ar.add_child(_btn("Ливрея: %s" % str(world_ref.LIVERIES[world_ref.liv_get(pid_v)][0]), func(): world_ref.liv_cycle(pid_v); _render(), 18))
 	if (p.own or p.leased) and p.wear > 0: ar.add_child(_btn("ТО %s" % _rub(p.maint), func(): Sim.g("game_maint", JSON.stringify(pid_v)); Sim.persist(); _render(), 18))
@@ -404,6 +506,7 @@ func _hangar():
 		var a2 := Label.new(); a2.add_theme_font_size_override("font_size", 17); a2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if q.own or q.leased:
 			a2.text = ("● Готов" if q.wear < 60 else "● Нужно ТО") + ("  ✔" if q.cur else ""); a2.add_theme_color_override("font_color", Color(0.4, 0.9, 0.5) if q.wear < 60 else Color(1, 0.8, 0.3))
+			if int(q.broken) > 0: a2.text = "● ПОВРЕЖДЁН"; a2.add_theme_color_override("font_color", Color(1, 0.4, 0.3))
 		else:
 			a2.text = "🔒 " + _rub(q.price); a2.add_theme_color_override("font_color", Color(1, 0.85, 0.4))
 		v.add_child(a2)
@@ -426,9 +529,9 @@ func _preview(p, vs: Vector2) -> void:
 	pv = null
 	if world_ref == null: return
 	var spc := SubViewportContainer.new(); spc.stretch = true; spc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var svp := SubViewport.new(); svp.own_world_3d = true; svp.transparent_bg = true; svp.size = Vector2i(640, 340); svp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var svp := SubViewport.new(); svp.own_world_3d = true; svp.transparent_bg = true; svp.size = Vector2i(640, 286); svp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	spc.add_child(svp)
-	_at(spc, Vector2(vs.x - 660, 70), Vector2(640, 340)); root.move_child(spc, 4)
+	_at(spc, Vector2(vs.x - 660, 124), Vector2(640, 286)); root.move_child(spc, 4)
 	var env := Environment.new(); env.background_mode = Environment.BG_CLEAR_COLOR; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.75, 0.8, 0.95); env.ambient_light_energy = 0.9
 	var we := WorldEnvironment.new(); we.environment = env; svp.add_child(we)
 	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-35, -40, 0); sun.light_energy = 1.5; svp.add_child(sun)
@@ -455,8 +558,20 @@ func _preview(p, vs: Vector2) -> void:
 				var q := inst.global_transform.affine_inverse() * mi.global_transform * (ab.position + Vector3(ab.size.x * (i & 1), ab.size.y * ((i >> 1) & 1), ab.size.z * ((i >> 2) & 1)))
 				lo = lo.min(q); hi = hi.max(q)
 	inst.position = -(inst.transform.basis * ((lo + hi) * 0.5))
-	var rad := maxf((hi - lo).x, (hi - lo).z) * k * 0.5
-	var cam := Camera3D.new(); cam.fov = 30.0; cam.position = Vector3(rad * 0.35, rad * 0.55, rad * 2.35); svp.add_child(cam); cam.look_at(Vector3(0, -rad * 0.05, 0))
+	# Кадрируем самолёт по полной трёхмерной рамке: стойки шасси остаются в кадре.
+	var half_x := (hi.x - lo.x) * k * 0.5
+	var half_y := (hi.y - lo.y) * k * 0.5
+	var half_z := (hi.z - lo.z) * k * 0.5
+	var vfov := deg_to_rad(36.0)
+	var aspect := 640.0 / 286.0
+	var hfov := 2.0 * atan(tan(vfov * 0.5) * aspect)
+	var dist := maxf(half_z / maxf(tan(hfov * 0.5), 0.01), half_y / maxf(tan(vfov * 0.5), 0.01)) * 1.22 + half_x * 0.35
+	var cam := Camera3D.new(); cam.fov = 36.0
+	cam.position = Vector3(half_x * 0.18, half_y * 0.16, dist)
+	svp.add_child(cam); cam.look_at(Vector3.ZERO)
+	if int(p.broken) > 0:   # показываем несделанный ремонт
+		var info = Sim.g("game_broken", JSON.stringify(str(p.id)))
+		if info is Dictionary: (load("res://breakup.gd") as GDScript).call("show_static", pv, svp, (info as Dictionary).parts, m == "CRJ200")
 
 func _num(n) -> String:
 	var s := str(int(n)); var out := ""; var c := 0
@@ -482,40 +597,98 @@ func _chips(b: VBoxContainer, title: String, names: Array, key: String):
 
 func _pre():
 	var b := _frame("Предполётная подготовка", "select")
+	var fi: int = 1; var ci: int = pf_i.c
+	var li = pre.loads[fi][ci]
+	if int(pre.broken) > 0:
+		b.add_child(_lbl("Самолёт повреждён после прошлого рейса. Без ремонта вылет запрещён. Если денег не хватит, остаток покроет страховка.", 21, Color(1, 0.55, 0.4)))
+		var rp := _gold_btn("РЕМОНТ %s" % _rub(pre.broken), func(): _repair(str(pre.plane)), 26); rp.custom_minimum_size = Vector2(0, 70); b.add_child(rp)
+	if bool(pre.get("frost", false)):   # зима: на крыле иней, обработку заказывает пилот
+		b.add_child(_lbl("❄ На крыле иней и лёд. Без обработки самолёт будет хуже взлетать и держаться в воздухе, за такой взлёт штраф.", 20, Color(0.6, 0.85, 1)))
+		var ice := CheckBox.new(); ice.text = "Заказать противообледенительную обработку (%s)" % _rub(pre.deiceCost); ice.button_pressed = bool(pf_i.get("deice", false)); ice.add_theme_font_size_override("font_size", 20); ice.custom_minimum_size = Vector2(0, 52)
+		ice.toggled.connect(func(v): pf_i.deice = v); b.add_child(ice)
+	var go := _btn("К ЗАПУСКУ ✈", func():
+		Sim.pf = JSON.stringify({"fuel": pre.fuels[fi], "cg": pre.cgs[ci], "flex": pf_i.flex, "deice": pf_i.get("deice", false)}); close(); start_flight.emit(sel_to, ""), 30)
+	go.disabled = bool(li.over) or int(pre.broken) > 0   # повреждённый самолёт не выпускаем
+	go.custom_minimum_size = Vector2(0, 72); go.set_meta("touch_down_action", true); b.add_child(go)
+	b.add_child(_lbl("Чек-лист можно отмечать для себя — он не блокирует начало рейса.", 16, Color(0.65, 0.85, 1.0)))
 	if pre.metarDep != "": b.add_child(_lbl("Вылет: %s\nНазначение: %s" % [pre.metarDep, pre.metarDst], 17, Color(0.7, 0.8, 0.95)))
 	b.add_child(_lbl("Ветер по маршруту: %s %d м/с, боковой %d м/с. Видимость %d м." % ["встречный" if int(pre.head) >= 0 else "попутный", absi(int(pre.head)), int(pre.cross), int(pre.vis)], 19))
 	if pre.icao[0] != "":
 		if real_metar != "": b.add_child(_lbl("Реальный METAR (справочно, на игру не влияет):\n" + real_metar, 16, Color(0.6, 1, 0.75)))
 		else: b.add_child(_btn("Показать реальный METAR (нужен интернет)", func(): _fetch_metar(), 18))
-	var fi: int = pf_i.f; var ci: int = pf_i.c
-	_chips(b, "Топливо:", ["минимум %d кг" % int(pre.fuels[0]), "+30 мин %d кг" % int(pre.fuels[1]), "+1 ч %d кг" % int(pre.fuels[2])], "f")
+	b.add_child(_lbl("Топливо в баках: %s / %s кг. Для маршрута ориентировочно требуется %s кг." % [str(pre.fuelCurrent), str(pre.fuelCap), str(pre.fuelRequired)], 20, Color(0.85, 0.93, 1)))
+	if not bool(pre.fuelEnough):
+		b.add_child(_lbl("ВНИМАНИЕ: топлива может не хватить до аэродрома назначения. Самолёт не будет автоматически дозаправлен.", 18, Color(1, 0.55, 0.35)))
+	b.add_child(_btn("ЗАПРАВКА И НАЗЕМНЫЕ СЛУЖБЫ", func(): services_back = "pre"; service_notice = ""; scr = "services"; _render(), 20))
 	_chips(b, "Центровка:", ["багаж вперёд %d%%" % int(float(pre.cgs[0]) * 100), "авто %d%%" % int(float(pre.cgs[1]) * 100), "багаж назад %d%%" % int(float(pre.cgs[2]) * 100)], "c")
-	var li = pre.loads[fi][ci]
 	b.add_child(_lbl("Взлётная масса %.1f т из %.1f т%s.   V1 / VR / V2: %d / %d / %d км/ч" % [float(li.mass) / 1000.0, float(pre.mtow) / 1000.0, "  ПЕРЕГРУЗ — уменьшите топливо" if li.over else "", int(li.v1), int(li.vr), int(li.v2)], 19, Color(1, 0.5, 0.4) if li.over else Color(0.88, 0.93, 1)))
 	if pre.flexOk:
 		var cb := CheckBox.new(); cb.text = "FLEX — пониженная тяга (−14%, меньше износ)"; cb.button_pressed = pf_i.flex; cb.add_theme_font_size_override("font_size", 20)
 		cb.toggled.connect(func(v): pf_i.flex = v); b.add_child(cb)
-	var seen: Array = pre.defects if int(Sim.g("game_hub").opts.get("mode", 0)) == 0 else walk_found
+	var seen: Array = pre.defects
 	if seen.size() > 0:
 		b.add_child(_lbl("Замечания по технике (износ %d%%): %s. В полёте это может отказать." % [int(pre.wear), "; ".join(seen)], 18, Color(1, 0.7, 0.4)))
 		b.add_child(_btn("Вызвать ТО (%d ₽, −30%% износа)" % int(pre.mtCost), func(): if Sim.g("game_maint"): Sim.persist(); pre.defects = []; walk_found = []; _render(), 20))
 	b.add_child(_lbl("Чек-лист:", 20))
 	for i in range(CKL.size()):
 		var cc := CheckBox.new(); cc.text = CKL[i]; cc.button_pressed = pf_i.ck[i]; cc.add_theme_font_size_override("font_size", 20); cc.custom_minimum_size = Vector2(0, 44)
-		cc.toggled.connect(func(v): pf_i.ck[i] = v; _render()); b.add_child(cc)
-	var ready: bool = not bool(li.over)
-	for v in pf_i.ck: ready = ready and v
-	var go := _btn("К ЗАПУСКУ", func():
-		Sim.pf = JSON.stringify({"fuel": pre.fuels[fi], "cg": pre.cgs[ci], "flex": pf_i.flex}); close(); start_flight.emit(sel_to, ""), 30)
-	go.disabled = not ready; go.custom_minimum_size = Vector2(0, 80); b.add_child(go)
+		cc.toggled.connect(func(v): pf_i.ck[i] = v); b.add_child(cc)
+
+
+func _service_action(action: String) -> void:
+	var result = Sim.g("game_service", JSON.stringify(action))
+	service_notice = str(result.get("message", ""))
+	if bool(result.get("ok", false)):
+		Sim.persist()
+		if services_back == "pre" and sel_to != "":
+			pre = Sim.g("game_preflight", JSON.stringify(sel_to))
+
+func _services() -> void:
+	var info: Dictionary = Sim.g("game_service_info")
+	var b := _frame("Наземные службы и заправка", services_back)
+	b.add_child(_lbl("Топливо: %s / %s кг (%d%%)" % [str(info.fuel), str(info.capacity), int(info.fuelPercent)], 24, Color(0.75, 0.9, 1)))
+	b.add_child(_lbl("Баланс: %s ₽. Оплата списывается сразу при заказе." % _rub(int(info.money)), 18, Color(1, 0.88, 0.45)))
+	b.add_child(_lbl("Каждая услуга оплачивается отдельно при заказе и действует для ближайшего вылета.", 17, Color(0.65, 0.85, 1.0)))
+	if service_notice != "":
+		var good := service_notice.contains("выполн") or service_notice.contains("Заказано")
+		b.add_child(_lbl(service_notice, 18, Color(0.65, 1, 0.75) if good else Color(1, 0.7, 0.5)))
+	b.add_child(_lbl("Заправка", 22))
+	var rf := _row(); b.add_child(rf)
+	var half_cost := int(info.halfCost); var full_cost := int(info.fullCost)
+	var half_btn := _btn("До 50% · %s ₽" % _rub(half_cost), func(): _service_action("fuel_half"), 20)
+	half_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; half_btn.disabled = half_cost <= 0 or int(info.money) < half_cost; rf.add_child(half_btn)
+	var full_btn := _gold_btn("Полный бак · %s ₽" % _rub(full_cost), func(): _service_action("fuel_full"), 20)
+	full_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; full_btn.disabled = full_cost <= 0 or int(info.money) < full_cost; rf.add_child(full_btn)
+	b.add_child(_lbl("Топливо: 10 ₽/кг + 750 ₽ за обслуживание. Остаток сохраняется после каждого рейса.", 16, Color(0.65, 0.78, 0.92)))
+	b.add_child(_lbl("Заказать службы на следующий вылет", 22))
+	var pending: Dictionary = info.get("pending", {})
+	var costs: Dictionary = info.get("costs", {})
+	var labels: Dictionary = info.get("labels", {})
+	for action in ["boarding", "baggage", "cat", "gpu", "jet", "stairs", "tug"]:
+		var cost := int(costs.get(action, 0))
+		var ordered := bool(pending.get(action, false))
+		var title := str(labels.get(action, action))
+		var suffix := " · ЗАКАЗАНО" if ordered else " · %s ₽" % _rub(cost)
+		var conflict: bool = (action == "jet" and bool(pending.get("stairs", false))) or (action == "stairs" and bool(pending.get("jet", false)))
+		var missing_prerequisite: bool = (action == "boarding" and not bool(pending.get("jet", false)) and not bool(pending.get("stairs", false))) or ((action == "baggage" or action == "cat") and not bool(pending.get("boarding", false)))
+		var button := _btn(("✓ " if ordered else "+ ") + title + suffix, func(): _service_action(action), 20)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.disabled = ordered or conflict or missing_prerequisite or int(info.money) < cost
+		b.add_child(button)
+	b.add_child(_lbl("Телетрап и автотрап взаимоисключающие. Без посадки пассажиров и загрузки багажа самолёт вылетит с уменьшенной загрузкой и выручкой. Без заправки расходуется только остаток топлива.", 16, Color(0.65, 0.78, 0.92)))
+	var mt_cost := int(info.maintCost)
+	var mt := _btn("Техническое обслуживание −30% износа · %s ₽" % _rub(mt_cost), func(): _service_action("maintenance"), 19)
+	mt.disabled = int(info.wear) <= 0 or int(info.money) < mt_cost
+	b.add_child(mt)
+
 
 # ---------- школа ----------
 func _school():
 	var l = Sim.g("game_lessons"); var tdone: bool = bool(Sim.g("game_tut").done)
 	var b := _frame("Обучение", "hub")
-	b.add_child(_lbl("Первый полёт проведёт вас за руку: от осмотра самолёта на стоянке до посадки. Что нажать и куда идти — подсказывает стрелка и подсвеченная кнопка. Деньги не начисляются, за первое прохождение +100 XP.", 20, Color(0.7, 0.8, 0.95)))
+	b.add_child(_lbl("Первый полёт проведёт вас за руку: от предполётной подготовки до посадки. Что нажать и куда идти — подсказывает стрелка и подсвеченная кнопка. Деньги не начисляются, за первое прохождение +100 XP.", 20, Color(0.7, 0.8, 0.95)))
 	var go := _gold_btn(("✔ " if tdone else "") + "1 ПОЛЁТ — С САМОГО НАЧАЛА  ›", func(): close(); tutorial_request.emit(), 30); go.custom_minimum_size = Vector2(0, 90); b.add_child(go)
-	b.add_child(_lbl("Что будет: 1) осмотр самолёта по кругу (10 узлов) · 2) посадка пассажиров и запуск двигателей · 3) выталкивание со стоянки (pushback) · 4) руление на полосу · 5) взлёт · 6) набор высоты, автопилот · 7) заход и посадка · 8) руление к гейту.", 18, Color(0.6, 0.7, 0.85)))
+	b.add_child(_lbl("Что будет: 1) предполётная подготовка · 2) посадка пассажиров и запуск двигателей · 3) выталкивание со стоянки (pushback) · 4) руление на полосу · 5) взлёт · 6) набор высоты, автопилот · 7) заход и посадка · 8) руление к гейту.", 18, Color(0.6, 0.7, 0.85)))
 	b.add_child(_lbl("Отдельные упражнения", 26, Color(1, 1, 1)))
 	for e in l:
 		if str(e.id) == "l1": continue
@@ -524,6 +697,11 @@ func _school():
 		b.add_child(_lbl(str(e.desc), 17, Color(0.6, 0.7, 0.85)))
 
 # ---------- сюжет ----------
+func _repair(pid: String) -> void:
+	Sim.g("game_repair", JSON.stringify(pid)); Sim.persist()
+	if pre != null and pre is Dictionary and str((pre as Dictionary).get("plane", "")) == pid: pre.broken = 0
+	_render()
+
 var story_id := 1
 var story_sc := 0
 var story_confirm := false
@@ -609,15 +787,17 @@ func _records():
 # ---------- настройки ----------
 func _credits():
 	var b := _frame("Авторы и благодарности", "hub")
-	for t in ["Кабина Airbus A320 — «A320-200 with cockpit» by TonyWony (CC BY 4.0)",
-			"Кабина Boeing 787 — «Boeing 787 Dreamliner Cockpit» by ElijahPD7000 (CC BY 4.0)",
-			"Модели самолётов — amvlab/aircraft-models (CC BY 4.0)",
-			"Снимки Земли — Sentinel-2 cloudless 2020 by EOX (CC BY-NC 4.0), содержит изменённые данные Copernicus Sentinel",
-			"Рельеф, здания и водоёмы — данные OpenStreetMap contributors (ODbL)",
-			"Текстуры травы — «grasslight-big» (three.js / OpenGameArt «dark-grass», CC BY 3.0); текстуры камня и шерсти — godot-demo-projects (MIT)",
-			"Персонажи — Mixamo и Ready Player Me (по условиям использования сервисов)",
-			"Рельеф — Terrain Tiles (AWS Open Data: SRTM, GMTED, ETOPO1 и др.); метеоданные METAR — aviationweather.gov (NOAA); игра на движке Godot (MIT) и QuickJS (MIT)",
-			"Лицензия CC BY 4.0: https://creativecommons.org/licenses/by/4.0/"]:
+	for t in ["Общая кабина Airbus A320neo (A320/A321/A220/A330/A350/A380/Beluga): модель и текстуры основаны на FlightGear A320 family; Josh Davidson, Jonathan Redpath, merspieler, Matthew Maring, Thorsten Herrmann и другие авторы FlightGear. GPL-2.0. Источник: https://github.com/radebit/flight-simulator",
+			"Резервная кабина A320-200 для остальных типов самолётов — «A320-200 with cockpit» by TonyWony (CC BY 4.0).",
+			"Кабина Boeing 787 — «Boeing 787 Dreamliner Cockpit» by ElijahPD7000 (CC BY 4.0).",
+			"Модели самолётов — amvlab/aircraft-models (CC BY 4.0).",
+			"12 моделей наземной техники (лестницы, топливозаправщик, багажный тягач, ленточный погрузчик, кейтеринг, буксировщики, пожарная машина, GPU, автобус, de-icing и Follow-Me) — Polyfork, CC BY 4.0: https://polyfork.dev/licensing",
+			"Снимки Земли — Sentinel-2 cloudless 2020 by EOX (CC BY-NC 4.0), содержит изменённые данные Copernicus Sentinel.",
+			"Рельеф, здания и водоёмы — данные OpenStreetMap contributors (ODbL).",
+			"Текстуры травы — «grasslight-big» (three.js / OpenGameArt «dark-grass», CC BY 3.0); текстуры камня и шерсти — godot-demo-projects (MIT).",
+			"Персонажи — Mixamo и Ready Player Me (по условиям использования сервисов).",
+			"Рельеф — Terrain Tiles (AWS Open Data: SRTM, GMTED, ETOPO1 и др.); метеоданные METAR — aviationweather.gov (NOAA); игра на движке Godot (MIT) и QuickJS (MIT).",
+			"GPL-2.0: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html · CC BY 4.0: https://creativecommons.org/licenses/by/4.0/"]:
 		var l := _lbl(t, 20, Color(0.85, 0.92, 1)); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; b.add_child(l)
 
 func _feedback():
@@ -655,7 +835,7 @@ var set_tab := 0
 var sliders: Array = []
 var sl_id := -1
 var sl_cur = null
-const SET_TABS := ["Игра", "Звук", "Среда", "Графика", "Данные"]
+const SET_TABS := ["Игра", "Звук", "Среда", "Графика", "Данные", "Камера и язык"]
 func _sec(b: VBoxContainer, title: String, sub := "") -> void:
 	var t := _lbl(title, 26, Color(1, 0.88, 0.45)); b.add_child(t)
 	if sub != "": b.add_child(_lbl(sub, 16, Color(0.6, 0.7, 0.85)))
@@ -695,9 +875,9 @@ func _settings():
 		2:
 			_sec(b, "Полёт", "Как часто и что случается в рейсе")
 			_choice(b, "Аварийные ситуации", "emerg", ["выкл", "редко", "иногда", "часто"], int(o.emerg))
-			_choice(b, "Погода", "wxLvl", ["штиль", "обычная", "сложная"], int(o.wxLvl))
+			_choice(b, "Погода", "wxLvl", ["штиль", "обычная", "сложная", "случайно"], int(o.wxLvl))
 			_choice(b, "Время суток", "tod", ["случайно", "день", "закат", "ночь"], 0 if str(o.tod) == "rnd" else int(o.tod) + 1, true)
-			_choice(b, "Сезон", "season", ["лето", "осень", "зима"], int(o.season))
+			_choice(b, "Сезон", "season", ["лето", "осень", "зима", "весна", "случайно"], int(o.season))
 		3:
 			_sec(b, "Картинка", "Если игра тормозит — снизьте качество и выключите тени")
 			_choice(b, "Качество графики", "quality", ["низкое (для слабых)", "среднее", "высокое", "ультра (только мощные)"], int(o.get("quality", 1)))
@@ -714,9 +894,36 @@ func _settings():
 			_sec(b, "Земля", "")
 			_toggle(b, "Спутниковые снимки земли (без интернета — из загруженной карты)", "sat", o.get("sat", true))
 			_toggle(b, "Придуманные дома в городах (если нет данных карты). Выкл — только настоящие здания", "fakebld", bool(o.get("fakebld", true)))
+		5:
+			_sec(b, "Язык интерфейса", "Выберите язык меню и настроек")
+			var lr := _row(); b.add_child(lr)
+			var ru := _btn("Русский", func(): _save_locale("ru"), 21); ru.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ru.disabled = ui_locale == "ru"; lr.add_child(ru)
+			var en := _btn("Английский", func(): _save_locale("en"), 21); en.size_flags_horizontal = Control.SIZE_EXPAND_FILL; en.disabled = ui_locale == "en"; lr.add_child(en)
+			_sec(b, "Настройки камеры", "Шаг перемещения — 5 см. Настройка сохраняется на устройстве.")
+			var ckp = world_ref.ckp if world_ref != null and is_instance_valid(world_ref) else null
+			var pos: Vector3 = ckp.view_offset if ckp != null else Vector3.ZERO
+			b.add_child(_lbl("Смещение: X %.2f м · Y %.2f м · Z %.2f м" % [pos.x, pos.y, pos.z], 18, Color(0.65, 0.85, 1)))
+			var row_x := _row(); b.add_child(row_x); row_x.add_child(_lbl("Влево / вправо", 20))
+			row_x.add_child(_btn("←", func(): _camera_nudge("x", -0.05); _render(), 24))
+			row_x.add_child(_btn("→", func(): _camera_nudge("x", 0.05); _render(), 24))
+			var row_y := _row(); b.add_child(row_y); row_y.add_child(_lbl("Вверх / вниз", 20))
+			row_y.add_child(_btn("↑", func(): _camera_nudge("y", 0.05); _render(), 24))
+			row_y.add_child(_btn("↓", func(): _camera_nudge("y", -0.05); _render(), 24))
+			var row_z := _row(); b.add_child(row_z); row_z.add_child(_lbl("Ближе / дальше", 20))
+			row_z.add_child(_btn("+", func(): _camera_nudge("z", 0.05); _render(), 24))
+			row_z.add_child(_btn("−", func(): _camera_nudge("z", -0.05); _render(), 24))
+			b.add_child(_btn("Сбросить положение камеры", func():
+				if ckp != null: ckp.reset_view()
+				var cfg := ConfigFile.new(); cfg.set_value("camera", "offset", Vector3.ZERO); cfg.save("user://camera.cfg"); _render(), 20))
 		4:
-			_sec(b, "Карта для офлайна")
-			b.add_child(_btn("Скачать карту для офлайна (спутник и здания, ~40 МБ, нужен интернет)", func(): prefetch_request.emit(), 19))
+			_sec(b, "Сохранение прогресса", "Автокопирование Android + ручной файл на случай переустановки")
+			b.add_child(_lbl("Автоматическая резервная копия Android включена. Она выполняется системой при подходящих условиях и может восстановиться при установке игры с тем же Google-аккаунтом. Для надёжности периодически экспортируйте файл вручную.", 17, Color(0.7, 0.82, 1)))
+			b.add_child(_btn("Экспортировать сохранение (.json)", func(): _save_file_dialog(true), 20))
+			b.add_child(_btn("Импортировать сохранение (.json)", func(): _save_file_dialog(false), 20))
+			b.add_child(_lbl("Импорт заменит текущий прогресс данными из выбранного файла. Перед импортом игра создаст локальную копию текущего сохранения.", 15, Color(0.55, 0.68, 0.82)))
+			_sec(b, "Офлайн-карты", "Выберите маршрут и загрузите район вокруг аэропортов заранее")
+			b.add_child(_lbl("В пакет входят настоящий рельеф, реальные контуры зданий, дороги, леса и водоёмы. Снимки Земли, уже просмотренные онлайн, сохраняются в кеше и могут быть доступны без сети. Объём зависит от района.", 16, Color(0.66, 0.78, 0.92)))
+			b.add_child(_btn("Загрузить районы маршрута для офлайна", func(): prefetch_request.emit(), 19))
 			pf_lbl = _lbl("", 18, Color(0.6, 1, 0.75)); b.add_child(pf_lbl)
 			_sec(b, "Моя точка", "Дом или достопримечательность: столб света и настоящие здания вокруг")
 			poi_ed = LineEdit.new(); poi_ed.text = str(o.get("poi", "")); poi_ed.placeholder_text = "широта, долгота — например 59.9343, 30.3351"
@@ -729,7 +936,7 @@ func _settings():
 				var r = get_parent().get_node_or_null("Report")
 				if r: r.copy(); rep_lbl.text = "Скопировано в буфер обмена. Откройте чат и вставьте.", 19))
 			b.add_child(rep_lbl)
-			b.add_child(_lbl("Модели самолётов: amvlab/aircraft-models (CC BY 4.0). Снимки Земли: Sentinel-2 cloudless 2020 by EOX (CC BY-NC 4.0), содержит изменённые данные Copernicus Sentinel.", 15, Color(0.5, 0.6, 0.75)))
+			b.add_child(_lbl("Модели самолётов: amvlab/aircraft-models (CC BY 4.0). Снимки Земли: Sentinel-2 cloudless 2020 by EOX IT Services GmbH (CC BY-NC-SA 4.0), содержит изменённые данные Copernicus Sentinel.", 15, Color(0.5, 0.6, 0.75)))
 			b.add_child(_lbl("Версия: Godot-предпросмотр. Сохранение хранится на устройстве.", 16, Color(0.5, 0.6, 0.75)))
 
 func _toggle(b: VBoxContainer, text: String, key: String, val: bool):
@@ -867,8 +1074,27 @@ func _tap(p: Vector2) -> void:
 		else: b.pressed.emit()
 		return
 
+func _tap_fast(p: Vector2) -> bool:
+	var bs := []; _btns(root, bs)
+	for i in range(bs.size() - 1, -1, -1):
+		var b: BaseButton = bs[i]
+		if not b.get_global_rect().has_point(p): continue
+		# Controls inside scroll views activate on release so a swipe never becomes an accidental click.
+		var touch_down_action := bool(b.get_meta("touch_down_action", false))
+		if sc and is_instance_valid(sc) and sc.is_ancestor_of(b) and not touch_down_action: continue
+		if hsc and is_instance_valid(hsc) and hsc.is_ancestor_of(b) and not touch_down_action: continue
+		if b is OptionButton: (b as OptionButton).show_popup()
+		elif b.toggle_mode: b.button_pressed = not b.button_pressed
+		else: b.pressed.emit()
+		get_viewport().set_input_as_handled()
+		return true
+	return false
+
 func _input(e: InputEvent) -> void:
-	if root == null or not is_instance_valid(root): return
+	if root == null or not is_instance_valid(root):
+		if e is InputEventScreenTouch and not e.pressed and e.index == t_id:
+			t_id = -1; t_moved = false; t_action_fired = false
+		return
 	if scr == "routemap" and rmap != null and is_instance_valid(rmap):
 		var pe := Vector2(-1, -1)
 		if e is InputEventScreenTouch or e is InputEventScreenDrag: pe = e.position
@@ -887,14 +1113,18 @@ func _input(e: InputEvent) -> void:
 			sl_cur = null; return
 	if e is InputEventScreenTouch:
 		if e.pressed and t_id < 0:
-			t_id = e.index; t_org = e.position; t_moved = false; t_sc = sc.scroll_vertical if sc else 0; t_h0 = hsc.scroll_horizontal if hsc and is_instance_valid(hsc) else 0
+			t_id = e.index; t_org = e.position; t_moved = false; t_action_fired = false; t_sc = sc.scroll_vertical if sc else 0; t_h0 = hsc.scroll_horizontal if hsc and is_instance_valid(hsc) else 0
+			# Non-scrolling menu buttons respond on finger-down instead of waiting for finger-up.
+			t_action_fired = _tap_fast(e.position)
 		elif not e.pressed and e.index == t_id:
 			t_id = -1
-			if not t_moved: _tap(e.position)
+			if not t_moved and not t_action_fired: _tap(e.position)
+			t_action_fired = false
 	elif e is InputEventScreenDrag and e.index == t_id:
-		if (e.position - t_org).length() > 16.0: t_moved = true
-		if t_moved and sc: sc.scroll_vertical = t_sc - int(e.position.y - t_org.y)
-		if t_moved and hsc and is_instance_valid(hsc) and hsc.get_global_rect().has_point(t_org): hsc.scroll_horizontal = t_h0 - int(e.position.x - t_org.x)
+		if not t_action_fired:
+			if (e.position - t_org).length() > 16.0: t_moved = true
+			if t_moved and sc: sc.scroll_vertical = t_sc - int(e.position.y - t_org.y)
+			if t_moved and hsc and is_instance_valid(hsc) and hsc.get_global_rect().has_point(t_org): hsc.scroll_horizontal = t_h0 - int(e.position.x - t_org.x)
 
 var real_metar := ""
 func _fetch_metar() -> void:
@@ -910,5 +1140,42 @@ func _fetch_metar() -> void:
 var pf_lbl: Label
 var poi_ed: LineEdit
 func _process(dt: float) -> void:
-	if scr == "hangar" and pv != null and is_instance_valid(pv): pv.rotation.y += dt * 0.5
+	if scr == "hub" and root != null and is_instance_valid(root):
+		var height := _vs().y
+		var width := _vs().x
+		for flake_data in festive_flakes:
+			var flake: Label = flake_data.node
+			if not is_instance_valid(flake): continue
+			flake.position.y += float(flake_data.speed) * dt
+			flake.position.x += float(flake_data.drift) * dt
+			if flake.position.y > height + 24.0:
+				flake.position.y = -24.0
+				flake.position.x = randf_range(0.0, width)
+			if flake.position.x < -20.0: flake.position.x = width + 10.0
+			elif flake.position.x > width + 20.0: flake.position.x = -10.0
+	if scr == "hangar" and pv != null and is_instance_valid(pv): pv.rotation.y += dt * 0.16
 	if scr == "settings" and pf_lbl and is_instance_valid(pf_lbl) and pf_status.is_valid(): pf_lbl.text = str(pf_status.call())
+
+
+func _save_file_dialog(exporting: bool) -> void:
+	var dialog := FileDialog.new()
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE if exporting else FileDialog.FILE_MODE_OPEN_FILE
+	dialog.title = "Экспорт сохранения Pilot Simulator" if exporting else "Импорт сохранения Pilot Simulator"
+	dialog.current_file = "PilotSimulator-save.json"
+	dialog.add_filter("*.json ; Сохранение Pilot Simulator")
+	get_tree().root.add_child(dialog)
+	dialog.file_selected.connect(func(path: String):
+		var success := Sim.export_save(path) if exporting else Sim.import_save(path)
+		var note := AcceptDialog.new()
+		note.title = "Сохранение"
+		note.dialog_text = ("Файл сохранения успешно создан." if exporting else "Прогресс восстановлен из файла.") if success else "Не удалось обработать файл. Проверьте, что это корректное сохранение Pilot Simulator."
+		get_tree().root.add_child(note)
+		note.confirmed.connect(func(): note.queue_free())
+		note.popup_centered()
+		dialog.queue_free()
+	)
+	dialog.canceled.connect(func(): dialog.queue_free())
+	dialog.popup_centered(Vector2i(760, 560))
+
+# [build] APK release requested by user after fixing menu type errors.

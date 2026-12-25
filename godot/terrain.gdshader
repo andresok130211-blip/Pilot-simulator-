@@ -14,15 +14,16 @@ uniform vec4 cty[8];   // lon, lat, радиус (м), население
 uniform int cty_n = 0;
 uniform float night = 0.0;
 uniform float wet = 0.0;
-uniform sampler2D sat_mid : source_color, filter_linear, repeat_disable;
-uniform sampler2D sat_near : source_color, filter_linear, repeat_disable;
+uniform int season = 0; // 0 summer, 1 autumn, 2 winter, 3 spring
+uniform sampler2D sat_mid : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D sat_near : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec2 sat_mid_org = vec2(0.0);
 uniform float sat_mid_size = 1.0;
 uniform vec2 sat_near_org = vec2(0.0);
 uniform float sat_near_size = 1.0;
 uniform float sat_on = 0.0;
-uniform sampler2D det_g : filter_linear_mipmap, repeat_enable;
-uniform sampler2D det_r : filter_linear_mipmap, repeat_enable;
+uniform sampler2D det_g : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D det_r : filter_linear_mipmap_anisotropic, repeat_enable;
 vec4 sat_sample(vec2 ll){
   float la = radians(clamp(ll.y, -85.0, 85.0));
   vec2 m = vec2((ll.x + 180.0) / 360.0, 0.5 - log(tan(0.78539816 + la * 0.5)) / 6.2831853);
@@ -77,6 +78,7 @@ void fragment(){
   if (apt_n > 0) land = max(land, 1.0 - apt_k(v_ll));
   float b = texture(bio, uvm).r * 255.0;
   vec3 col;
+  float ground_roughness = 0.96;
   float dist = length(VERTEX);
   float fh = smoothstep(2500.0, 14000.0, dist);   // с расстоянием гасим мелкий шум (против муара)
   float fm = smoothstep(9000.0, 40000.0, dist);
@@ -96,8 +98,12 @@ void fragment(){
     float fo = 0.3 * smoothstep(0.3, 0.7, fbm(v_ll * 60.0 + 3.0));
     if (fh < 1.0) fo = mix(smoothstep(0.55, 0.65, fbm(v_ll * 1300.0 + 7.0)), fo, fh);
     float forest = fo * (1.0 - smoothstep(1200.0, 2000.0, h));
-    // крупные пятна: поля/леса/луга видны и издали
-    col = mix(col, col * (0.82 + 0.36 * fbm(v_ll * 40.0)), fm);
+    // Крупный шум нужен только на дальнем LOD. Вблизи fm == 0,
+    // поэтому не запускаем лишний четырёхоктавный FBM на каждом пикселе.
+    if (fm > 0.001) {
+      float broad_noise = fbm(v_ll * 40.0);
+      col = mix(col, col * (0.82 + 0.36 * broad_noise), fm);
+    }
     col = mix(col, vec3(0.15, 0.31, 0.17), forest);
     if (b > 0.5 && b < 1.5) col = mix(col, vec3(0.84, 0.73, 0.52) * (0.9 + 0.2 * n1), 0.9);
     else if (b < 2.5 && b > 1.5) col = mix(col, vec3(0.50, 0.53, 0.41), 0.75);
@@ -115,9 +121,13 @@ void fragment(){
     col = mix(col, vec3(0.92, 0.94, 0.96), polar * 0.7);
     // пляж
     col = mix(col, vec3(0.78, 0.72, 0.52), (1.0 - smoothstep(2.0, 14.0, h)) * 0.7);
-    vec4 sat = sat_sample(v_ll) * sat_on;
-    sat_a = sat.a;
-    col = mix(col, sat.rgb * 1.05, sat.a * 0.94 * step(0.5, land));
+    // Не читаем спутниковые текстуры, если спутниковый слой отключён
+    // (например, на минимальной графике или в офлайн-режиме).
+    if (sat_on > 0.5) {
+      vec4 sat = sat_sample(v_ll);
+      sat_a = sat.a;
+      col = mix(col, sat.rgb * 1.05, sat.a * 0.94 * step(0.5, land));
+    }
     // реальные текстуры травы и камня: мелкая детализация вблизи
     float dk = 1.0 - smoothstep(1500.0, 16000.0, dist);
     if (dk > 0.0) {
@@ -127,6 +137,44 @@ void fragment(){
       float td = mix(tg, tr, max(rock, snow * 0.5));
       col *= mix(1.0, td, 0.75 * dk * step(0.5, land));
     }
+    // Сезонная окраска ландшафта поверх спутниковой подложки и процедурных текстур.
+    if (season == 1) {
+      float season_noise = fbm(v_ll * 1850.0 + vec2(17.0, 31.0));
+      float autumn_patch = smoothstep(0.30, 0.72, season_noise) * (1.0 - smoothstep(0.72, 0.92, season_noise));
+      col = mix(col, col * vec3(1.20, 0.91, 0.68), 0.24 * autumn_patch * step(0.5, land));
+      col = mix(col, col * vec3(1.06, 0.97, 0.84), 0.08 * step(0.5, land));
+    } else if (season == 3) {
+      col = mix(col, col * vec3(0.91, 1.10, 0.92), 0.16 * step(0.5, land));
+    } else if (season == 2) {
+      float polar = smoothstep(42.0, 72.0, abs(v_ll.y));
+      float altitude_snow = smoothstep(500.0, 2800.0, v_h);
+      float snow_noise = fbm(v_ll * 1250.0 + vec2(9.0, 53.0));
+      float snow_cover = smoothstep(0.28, 0.72, snow_noise + 0.22 + polar * 0.28 + altitude_snow * 0.28);
+      col = mix(col, vec3(0.84, 0.89, 0.94), snow_cover * 0.76 * step(0.5, land));
+    } else {
+      col = mix(col, col * vec3(1.02, 1.06, 0.98), 0.04 * step(0.5, land));
+    }
+    // Дополнительная натуральная детализация поверхности вблизи камеры.
+    // Мелкая вариация не заменяет спутниковые снимки, а убирает плоский вид текстуры.
+    float near_detail = 1.0 - smoothstep(450.0, 5200.0, dist);
+    if (near_detail > 0.001) {
+      float grain_a = fbm(v_ll * 5200.0 + vec2(23.0, 7.0));
+      float grain_b = fbm(v_ll * 11800.0 + vec2(41.0, 19.0));
+      float soil_patch = smoothstep(0.42, 0.68, fbm(v_ll * 680.0 + vec2(5.0, 29.0)));
+      float grain = (grain_a - 0.5) * 0.09 + (grain_b - 0.5) * 0.045;
+      col *= 1.0 + grain * near_detail;
+      col = mix(col, col * vec3(0.88, 0.83, 0.72), soil_patch * near_detail * 0.12);
+    }
+    // Мягкое затенение крутых склонов подчёркивает настоящий рельеф.
+    float ground_slope = 1.0 - clamp(v_nrm.y, 0.0, 1.0);
+    float slope_shade = smoothstep(0.12, 0.62, ground_slope);
+    col *= 1.0 - slope_shade * 0.10 * (1.0 - smoothstep(1800.0, 18000.0, dist));
+    // После дождя земля слегка темнее и менее матовая; ВПП обрабатывается отдельно ниже.
+    float soil_wet = wet * (1.0 - smoothstep(1200.0, 14000.0, dist));
+    col *= 1.0 - soil_wet * 0.09;
+    // Roughness is carried through the city pass below; do not let the
+    // generic terrain default overwrite the wet soil response.
+    ground_roughness = mix(0.98, 0.72, soil_wet);
     // города: серая застройка, кварталы, ночью — огни
     for (int i = 0; i < 8; i++) {
       if (i >= cty_n) break;
@@ -149,7 +197,7 @@ void fragment(){
       lit = mix(lit, 0.3, fh);
       emis += vec3(1.0, 0.78, 0.45) * lit * urb * night * mix(1.0, 0.7, fm);
     }
-    ROUGHNESS = 0.95; SPECULAR = 0.05;
+    ROUGHNESS = ground_roughness; SPECULAR = 0.025;
   }
 
   // ВПП, рулёжные дорожки и перрон (рисуются прямо на земле)
@@ -210,6 +258,10 @@ void fragment(){
   if (land > 0.5) NORMAL = normalize((VIEW_MATRIX * vec4(normalize(v_nrm), 0.0)).xyz);
   col *= 1.0 - 0.38 * wet * pv;
   ALBEDO = col;
-  if (pv > 0.0) { ROUGHNESS = mix(0.95, 0.08, wet); SPECULAR = mix(0.05, 0.9, wet); }
+  if (pv > 0.0) {
+    // Damp tarmac remains slightly reflective but avoids a mirror-like mobile highlight.
+    ROUGHNESS = mix(0.92, 0.42, wet);
+    SPECULAR = mix(0.04, 0.22, wet);
+  }
   EMISSION = emis * 1.4;
 }

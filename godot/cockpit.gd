@@ -19,7 +19,7 @@ const T787 := {"Interior_White": Color(0.58, 0.54, 0.46), "Console_Glay": Color(
 	"pedestal_lightglay": Color(0.3, 0.31, 0.34), "Cockpit_Alminium": Color(0.5, 0.5, 0.52), "Display_Flame": Color(0.07, 0.08, 0.1), "pedestal_main": Color(0.2, 0.21, 0.24),
 	"pedestal_01": Color(0.22, 0.23, 0.26), "ModeControl_Panel1": Color(0.15, 0.16, 0.18), "SidePanel": Color(0.24, 0.25, 0.28), "Interior_Black": Color(0.1, 0.09, 0.09),
 	"Pedestal_Black": Color(0.09, 0.1, 0.11), "Stick_Black": Color(0.08, 0.08, 0.09), "DreamLiner_LOGO1": Color(0.15, 0.35, 0.65), "material_21": Color(0.5, 0.36, 0.26)}
-const EYE_Y := 0.05   # камера ниже на 15 см — ближе к естественной высоте глаз сидящего пилота
+var EYE_Y := 0.05    # базовая высота глаз; для общей кабины A320 опускается отдельно
 const ORIGIN := Vector3(0.0, 1.35, -14.0)   # мировая камера опущена вместе с обзором из кабины
 var world: Node3D
 var vp: SubViewport
@@ -37,6 +37,8 @@ var seat := 0          # 0 — левое (капитан), 1 — правое
 var zoom := false
 var fov_now := 70.0
 var pinch := 1.0
+var view_offset := Vector3.ZERO
+const VIEW_OFFSET_LIMIT := 0.45
 var active := false
 var items: Array = []
 var radio_channel := 0
@@ -69,9 +71,16 @@ var cur_pid := ""
 var tint := Color(1, 1, 1)
 var adash := Color(0.13, 0.19, 0.31)
 const TINT := {"b738": Color(1.0, 0.92, 0.80), "b763": Color(0.88, 0.92, 0.76), "b77w": Color(1.25, 1.05, 0.78), "crj2": Color(0.95, 1.02, 1.18), "e190": Color(0.84, 0.92, 1.08), "e175": Color(0.8, 0.9, 1.1), "t204": Color(1.0, 0.78, 0.58), "ssj": Color(0.84, 0.93, 1.1)}
-const ADASH := {"a321": Color(0.2, 0.2, 0.23), "a223": Color(0.1, 0.25, 0.23), "a333": Color(0.22, 0.15, 0.1), "a359": Color(0.08, 0.1, 0.2), "ssj": Color(0.12, 0.15, 0.2), "mc21": Color(0.14, 0.24, 0.14)}
+const ADASH := {"a223": Color(0.1, 0.25, 0.23), "a333": Color(0.22, 0.15, 0.1), "a359": Color(0.08, 0.1, 0.2), "ssj": Color(0.12, 0.15, 0.2), "mc21": Color(0.14, 0.24, 0.14)}
 const SMALL_NAME := {"crj2": "CRJ-200", "e190": "E190", "e175": "E175", "ssj": "SSJ 100"}
 const AIRBUS := ["mc21", "a320", "a321", "a223", "a333", "a359", "a388", "a3st"]
+# Единственная кабина для обеих коротко-/среднемагистральных версий Airbus.
+# У A321 остаётся только внешняя модель; отдельная кабина A321 в игре не используется.
+const A320_SHARED_COCKPIT_IDS := ["a320", "a321", "a223", "a333", "a359", "a388", "a3st"]
+const A320_SHARED_COCKPIT_SCENE := "res://assets/planes/A320neo_cockpit.glb"
+# Камера капитана из исходной сцены A320 FlightGear (координаты GLB, метры).
+# Прежняя точка (0.45, 0.95, 0.50) была на 33 см выше эталонной.
+const A320NEO_EYE_ANCHOR := Vector3(0.24, 0.62, 0.52)
 
 func setup(w: Node3D, h: Node, sn: Node) -> void:
 	world = w; hud = h; snd = sn
@@ -88,13 +97,15 @@ func setup(w: Node3D, h: Node, sn: Node) -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.62, 0.64, 0.7); env.ambient_light_energy = 0.9
 	we.environment = env; vp.add_child(we)
 	light = DirectionalLight3D.new(); light.rotation_degrees = Vector3(-55, 25, 0); light.light_energy = 0.7; vp.add_child(light)
+	# Build the startup fallback cockpit; the selected aircraft reconfigures it when a flight begins.
 	configure("b738")
 
-# перестраивает кабину под самолёт: Airbus-подобные — боковая ручка и светлая панель, остальные — штурвал
+# Перестраивает кабину под выбранный самолёт; A320neo заменяет только прежнюю кабину A321.
 func configure(pid: String) -> void:
 	var st := "airbus" if pid in AIRBUS else "boeing"
 	if st == style and pid == cur_pid: return
 	cur_pid = pid
+	_load_view_offset(pid)
 	tint = TINT.get(pid, Color(1, 1, 1)); adash = ADASH.get(pid, Color(0.13, 0.19, 0.31))
 	style = st
 	glb = true
@@ -106,14 +117,15 @@ func configure(pid: String) -> void:
 	park_lever = null
 	spd_lever = null
 	is787 = st != "airbus"
-	is_a320neo = pid == "a320" or pid == "a321"
+	is_a320neo = pid in A320_SHARED_COCKPIT_IDS
+	EYE_Y = -0.10 if is_a320neo else 0.05
 	SEAT_X = 0.55 if is787 or is_a320neo else 0.5625
 	def_pitch = -0.4 if is787 else -0.42
 	gscale = 1.0 if is787 or is_a320neo else 7.5
-	geye = Vector3(-0.55, 1.18, -1.05) if is787 else (Vector3(0.45, 0.95, 0.50) if is_a320neo else Vector3(1.05, 0.115, -0.075))
+	geye = Vector3(-0.55, 1.18, -1.05) if is787 else (A320NEO_EYE_ANCHOR if is_a320neo else Vector3(1.05, 0.115, -0.075))
 	if not look_set: tpitch = def_pitch; pitch = def_pitch
 	for c in root.get_children(): c.queue_free()
-	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear()
+	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear(); fcu_lbl.clear()
 	_build(); _flush()
 
 
@@ -439,6 +451,12 @@ func _levers_real(m: Node3D) -> Dictionary:
 		"brake": not _bind_lever(m, [1186, 1185], "brake", "СТОЯН.ТОРМ").is_empty()
 	}
 
+func _bind_787_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false) -> bool:
+	# LCD-поверхности B787 в исходной GLB ориентированы на 180° относительно отрисованного прибора.
+	# Разворачиваем обе UV-оси только у текстуры, сохраняя геометрию самой кабины.
+	# U already follows the screen's left-to-right axis in the source mesh; only V needs reversing.
+	return _bind_model_display(m, node_name, kind, px, clickable, false, false, false, true, false)
+
 func _build_787() -> void:
 	var m: Node3D = (load("res://assets/planes/B787_cockpit.glb") as PackedScene).instantiate()
 	root.add_child(m)
@@ -475,12 +493,12 @@ func _build_787() -> void:
 		if not hid and bb.get_center().y > 0.2 and bb.get_center().y < 0.5 and absf(absf(bb.get_center().x) - 0.46) < 0.2 and absf(bb.get_center().z + 0.545) < 0.06 and bb.size.length() < 0.6: hid = true
 		if hid: mm.visible = false
 	# Подключаем приборы к шести подтверждённым LCD-мешам исходной B787 GLB.
-	_bind_model_display(m, "Object_2785", "pfd", Vector2i(356, 256))
-	_bind_model_display(m, "Object_2774", "nd", Vector2i(356, 256), true)
-	_bind_model_display(m, "Object_2777", "nd", Vector2i(356, 256), true)
-	_bind_model_display(m, "Object_2788", "pfd", Vector2i(356, 256))
-	_bind_model_display(m, "Object_2762", "eng", Vector2i(256, 248))
-	_bind_model_display(m, "Object_2729", "sys", Vector2i(210, 340))
+	_bind_787_display(m, "Object_2785", "pfd", Vector2i(512, 376))
+	_bind_787_display(m, "Object_2774", "nd", Vector2i(512, 376), true)
+	_bind_787_display(m, "Object_2777", "nd", Vector2i(512, 376), true)
+	_bind_787_display(m, "Object_2788", "pfd", Vector2i(512, 376))
+	_bind_787_display(m, "Object_2762", "eng", Vector2i(384, 368))
+	_bind_787_display(m, "Object_2729", "sys", Vector2i(256, 416))
 	if SMALL_NAME.has(cur_pid):   # табличка типа над экранами (малые самолёты)
 		_sb(m.transform * _xf(Vector3(0.0, 0.832, -2.03)), Vector3(0.16, 0.026, 0.006), Color(0.05, 0.055, 0.065))
 		_lab(m, SMALL_NAME[cur_pid], Vector3(0.0, 0.832, -2.025), 0.016, Color(0.85, 0.88, 0.92))
@@ -696,7 +714,7 @@ func _bind_lever_group(m: Node3D, patterns: Array, act: String, label: String, a
 	m.add_child(caption)
 
 func _build_glb() -> void:
-	# A320neo cockpit is shared by A320 and A321 variants.
+	# Кабина A320 используется и для A320, и для A321; отдельную кабину A321 не загружаем.
 	if is_a320neo:
 		_build_a320neo()
 		return
@@ -731,12 +749,12 @@ func _build_glb() -> void:
 		if String((mi as Node).name).begins_with("Cylinder_026") or String((mi as Node).name) == "Cylinder_fuselarge_0" or String((mi as Node).name).begins_with("Cylinder_002_white"): (mi as MeshInstance3D).visible = false
 	# Шесть живых экранов привязаны непосредственно к шести LCD-мешам из исходной GLB.
 	# Используем atlas UV острова модели, без QuadMesh-плоскостей поверх приборной доски.
-	_bind_model_display(m, "Cube.026_main panel_0", "pfd", Vector2i(312, 256), false, true)
-	_bind_model_display(m, "Cube.025_main panel_0", "nd", Vector2i(312, 256), true, true)
-	_bind_model_display(m, "Cube.024_main panel_0", "eng", Vector2i(312, 256), false, true)
-	_bind_model_display(m, "Cube.023_main panel_0", "sys", Vector2i(330, 256), false, true)
-	_bind_model_display(m, "Cube.028_main panel_0", "nd", Vector2i(312, 256), true, true)
-	_bind_model_display(m, "Cube.027_main panel_0", "pfd", Vector2i(312, 256), false, true)
+	_bind_model_display(m, "Cube.026_main panel_0", "pfd", Vector2i(448, 368), false, true)
+	_bind_model_display(m, "Cube.025_main panel_0", "nd", Vector2i(448, 368), true, true)
+	_bind_model_display(m, "Cube.024_main panel_0", "eng", Vector2i(448, 368), false, true)
+	_bind_model_display(m, "Cube.023_main panel_0", "sys", Vector2i(448, 368), false, true)
+	_bind_model_display(m, "Cube.028_main panel_0", "nd", Vector2i(448, 368), true, true)
+	_bind_model_display(m, "Cube.027_main panel_0", "pfd", Vector2i(448, 368), false, true)
 	_lights_in()
 	_pilots_glb()
 	_rear(1.9, 1.3, -1.0, 0.95, 0.4)
@@ -745,9 +763,11 @@ func _build_glb() -> void:
 	_hud_root_hint = true
 
 func _build_a320neo() -> void:
-	var packed := load("res://assets/planes/A320neo_cockpit.glb") as PackedScene
+	var packed := load(A320_SHARED_COCKPIT_SCENE) as PackedScene
 	if packed == null:
-		push_warning("A320neo cockpit model unavailable; using the existing Airbus cockpit.")
+		var reason := "source file is missing" if not FileAccess.file_exists(A320_SHARED_COCKPIT_SCENE) else "Godot could not import it as a PackedScene"
+		push_error("A320neo cockpit load failed (%s): %s" % [reason, A320_SHARED_COCKPIT_SCENE])
+		# Keep a usable fallback, but make the failure explicit in Android/Godot logs.
 		is_a320neo = false
 		_build_glb()
 		return
@@ -828,6 +848,14 @@ func _build_a320neo() -> void:
 	_bind_a320neo_button(m, "iesi_btn_rst", "qnhstd")
 	# The original chronograph pushbutton starts/stops the elapsed-time counter.
 	_bind_a320neo_button(m, "chrono_btn", "chrono")
+	_bind_a320neo_button(m, "chrono_reset", "chrono_reset")
+	# Physical MCDU page keys drive the shared live page on both captain and first-officer displays.
+	for suffix in [".cpt", ".fo"]:
+		_bind_a320neo_button(m, "f-pln" + suffix, "mcdu:F-PLN")
+		_bind_a320neo_button(m, "prog" + suffix, "mcdu:PROG")
+		_bind_a320neo_button(m, "perf" + suffix, "mcdu:PERF")
+		_bind_a320neo_button(m, "fuel-pred" + suffix, "mcdu:FUEL")
+		_bind_a320neo_button(m, "data" + suffix, "mcdu:DATA")
 	# Real brightness knobs dim the corresponding live displays.
 	_bind_node(m, "pfd_brt_cpt", "knob", "", ["bright:pfd:down", "bright:pfd:up"])
 	_bind_node(m, "pfd_brt_fo", "knob", "", ["bright:pfd:down", "bright:pfd:up"])
@@ -886,22 +914,26 @@ func _build_a320neo() -> void:
 				var stick_item := _item(stick_pivot, "mstick", "", stick_hit, stick_bounds.get_center())
 				stick_item["index"] = i
 	# Two PFDs, two navigation displays, ECAM engine/system pages, standby and dual MCDU.
-	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(312, 256), false, false, true, true)
-	_bind_model_display(m, "ND.screen", "nd", Vector2i(312, 256), false, false, true, true)
-	_bind_model_display(m, "uecam.screen", "eng", Vector2i(330, 256), false, false, true, true)
-	_bind_model_display(m, "lecam.screen", "ecam", Vector2i(330, 256), false, false, true, true)
-	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(312, 256), false, false, true, true)
-	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(312, 256), false, false, true, true)
-	_bind_model_display(m, "iesi_screen", "stby", Vector2i(192, 192), false, false, true, true)
-	_bind_model_display(m, "clock_display", "clock", Vector2i(192, 128), false, false, true, true)
-	_bind_model_display(m, "mcdu1.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
-	_bind_model_display(m, "mcdu2.screen", "mcdu", Vector2i(256, 256), false, false, true, true)
+	# Чуть более высокое разрешение делает мелкие подписи PFD/ND и ECAM чётче на телефонах.
+	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(384, 320), false, false, true, true)
+	_bind_model_display(m, "ND.screen", "nd", Vector2i(384, 320), false, false, true, true)
+	_bind_model_display(m, "uecam.screen", "eng", Vector2i(384, 304), false, false, true, true)
+	_bind_model_display(m, "lecam.screen", "ecam", Vector2i(384, 304), false, false, true, true)
+	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(384, 320), false, false, true, true)
+	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(384, 320), false, false, true, true)
+	_bind_model_display(m, "iesi_screen", "stby", Vector2i(224, 224), false, false, true, true)
+	_bind_model_display(m, "clock_display", "clock", Vector2i(224, 144), false, false, true, true)
+	_bind_model_display(m, "mcdu1.screen", "mcdu", Vector2i(288, 288), false, false, true, true)
+	_bind_model_display(m, "mcdu2.screen", "mcdu", Vector2i(288, 288), false, false, true, true)
 	# Initialize real EFIS filter annunciators from their default filter state.
 	for item in items:
 		var action := str(item.get("act", ""))
 		if action.begins_with("ndfilter:"): item["on"] = bool(nd_filter_state.get(action.substr(9), false))
 	_select_ecam_page(ecam_page)
 	_lights_in()
+	# A320neo GLB cabin has no crew meshes; add the seated crew models
+	# used by the other imported cockpits so tick() never indexes an empty array.
+	_pilots_glb()
 	_hud_root_hint = true
 
 var _hud_root_hint := false
@@ -986,9 +1018,11 @@ func _cockpit_surface_finish(top: Node) -> void:
 			if not metal and not rubber and not soft: continue
 			var mat := original.duplicate() as StandardMaterial3D
 			if metal:
-				mat.metallic = maxf(mat.metallic, 0.48)
-				mat.roughness = minf(maxf(mat.roughness, 0.24), 0.48)
-				mat.metallic_specular = 0.7
+				# Матовый алюминий и окрашенные панели B787: убираем чрезмерный
+				# металлический блеск, из-за которого интерьер визуально мерцал.
+				mat.metallic = minf(mat.metallic, 0.18)
+				mat.roughness = maxf(mat.roughness, 0.68)
+				mat.metallic_specular = 0.32
 			elif rubber:
 				mat.metallic = 0.0
 				mat.roughness = maxf(mat.roughness, 0.82)
@@ -1015,6 +1049,7 @@ func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport
 		ins.set("kind", kind)
 		ins.set("airbus", is_airbus)
 		ins.set("ecam_page", ecam_page)
+		ins.set("mcdu_page", mcdu_page)
 		ins.set("nd_filters", nd_filter_state.duplicate(true))
 		ins.modulate = Color(float(display_brightness.get(kind, 1.0)), float(display_brightness.get(kind, 1.0)), float(display_brightness.get(kind, 1.0)), 1.0)
 		sv.add_child(ins)
@@ -1028,7 +1063,7 @@ func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport
 
 # Привязывает показания к конкретной физической поверхности LCD внутри исходной GLB.
 # UV-остров экрана нормализуется до 0..1, чтобы viewport занимал всю матрицу дисплея.
-func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false, allow_main_panel := false, allow_first_surface := false, is_airbus_screen := false) -> bool:
+func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false, allow_main_panel := false, allow_first_surface := false, is_airbus_screen := false, flip_v := false, flip_h := false) -> bool:
 	var mi := m.find_child(node_name, true, false) as MeshInstance3D
 	if mi == null or mi.mesh == null:
 		push_warning("Cockpit display node not found: " + node_name)
@@ -1066,18 +1101,19 @@ func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2
 	var screen := _screen_view(kind, px, allow_main_panel or is_airbus_screen)
 	var source := mi.get_active_material(surface_index)
 	var mat := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
-	mat.uv1_scale = Vector3(1.0 / uv_size.x, 1.0 / uv_size.y, 1.0)
-	mat.uv1_offset = Vector3(-uv_min.x / uv_size.x, -uv_min.y / uv_size.y, 0.0)
+	mat.uv1_scale = Vector3((-1.0 if flip_h else 1.0) / uv_size.x, (-1.0 if flip_v else 1.0) / uv_size.y, 1.0)
+	mat.uv1_offset = Vector3((uv_max.x if flip_h else -uv_min.x) / uv_size.x, (uv_max.y if flip_v else -uv_min.y) / uv_size.y, 0.0)
 	mat.albedo_texture = screen.get_texture()
 	mat.albedo_color = Color.WHITE
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.roughness = 1.0
 	mat.metallic = 0.0
 	mat.emission_enabled = true
 	mat.emission = Color(0.72, 0.82, 1.0)
 	mat.emission_texture = screen.get_texture()
-	mat.emission_energy_multiplier = 0.45
+	mat.emission_energy_multiplier = 0.30
 	mi.set_surface_override_material(surface_index, mat)
 	if clickable:
 		var a := mi.mesh.get_aabb()
@@ -1688,7 +1724,36 @@ func swap_seat() -> void:
 	seat = 1 - seat; tyaw = 0.0; tpitch = def_pitch
 
 func eye_local() -> Vector3:
-	return ORIGIN + Vector3((SEAT_X if seat == 1 else -SEAT_X), EYE_Y, 0.0) + head_off()
+	return ORIGIN + Vector3((SEAT_X if seat == 1 else -SEAT_X), EYE_Y, 0.0) + head_off() + view_offset
+
+func _load_view_offset(pid: String) -> void:
+	# Не переносим смещение камеры с предыдущего самолёта, даже если файл повреждён.
+	view_offset = Vector3.ZERO
+	var camera_cfg := ConfigFile.new()
+	if camera_cfg.load("user://camera.cfg") != OK:
+		return
+	var key := "offset_" + pid
+	var saved_offset: Variant = camera_cfg.get_value("camera", key, Vector3.ZERO)
+	if saved_offset is Vector3:
+		view_offset = Vector3(clampf(saved_offset.x, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT), clampf(saved_offset.y, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT), clampf(saved_offset.z, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT))
+
+func _save_view_offset() -> void:
+	var camera_cfg := ConfigFile.new()
+	camera_cfg.load("user://camera.cfg")
+	camera_cfg.set_value("camera", "offset_" + cur_pid, view_offset)
+	var save_error := camera_cfg.save("user://camera.cfg")
+	if save_error != OK: push_warning("Could not save cockpit camera position: %s" % error_string(save_error))
+
+func adjust_view(axis: String, amount: float) -> void:
+	match axis:
+		"x": view_offset.x = clampf(view_offset.x + amount, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT)
+		"y": view_offset.y = clampf(view_offset.y + amount, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT)
+		"z": view_offset.z = clampf(view_offset.z + amount, -VIEW_OFFSET_LIMIT, VIEW_OFFSET_LIMIT)
+	_save_view_offset()
+
+func reset_view() -> void:
+	view_offset = Vector3.ZERO
+	_save_view_offset()
 
 # голова вращается вокруг шеи: глаза смещаются, появляется объём
 func head_off() -> Vector3:
@@ -1709,8 +1774,10 @@ func tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> vo
 	fov_now = lerpf(fov_now, (38.0 if zoom else 72.0) * pinch, minf(1.0, dt * 8.0))
 	cam.fov = fov_now
 	var ex := -SEAT_X if seat == 0 else SEAT_X
-	cam.transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0), EULER_ORDER_YXZ), Vector3(ex, EYE_Y, 0) + head_off())
-	pilots[0].visible = seat == 1; pilots[1].visible = seat == 0
+	cam.transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0), EULER_ORDER_YXZ), Vector3(ex, EYE_Y, 0) + head_off() + view_offset)
+	for pilot_index in range(mini(pilots.size(), 2)):
+		var pilot_node := pilots[pilot_index] as Node3D
+		if is_instance_valid(pilot_node): pilot_node.visible = (seat == 1) if pilot_index == 0 else (seat == 0)
 	# освещение по времени суток
 	var nk := clampf((world.light_k - 0.3) / 0.7, 0.0, 1.0)
 	env.ambient_light_energy = lerpf(0.95, 0.32, nk); light.light_energy = lerpf(0.7, 0.05, nk)
@@ -1776,14 +1843,21 @@ func _toggle_nd_filter(filter_name: String) -> void:
 			nd_instrument.set("nd_filters", nd_filter_state.duplicate(true))
 			nd_instrument.queue_redraw()
 
-func cycle_mcdu() -> void:
-	var current := MCDU_PAGES.find(mcdu_page)
-	mcdu_page = MCDU_PAGES[(current + 1) % MCDU_PAGES.size()]
+func _select_mcdu_page(page: String) -> void:
+	if not MCDU_PAGES.has(page): return
+	mcdu_page = page
+	for item in items:
+		var action := str(item.get("act", ""))
+		if action.begins_with("mcdu:"): item["on"] = action.substr(5) == page
 	if scr.has("mcdu"):
 		var display := scr["mcdu"].ins as Control
 		if is_instance_valid(display):
 			display.set("mcdu_page", mcdu_page)
 			display.queue_redraw()
+
+func cycle_mcdu() -> void:
+	var current := MCDU_PAGES.find(mcdu_page)
+	_select_mcdu_page(MCDU_PAGES[(current + 1) % MCDU_PAGES.size()])
 	if snd: snd.call("click", 900.0)
 
 func _select_ecam_page(page: String) -> void:
@@ -1932,11 +2006,10 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 				n.rotation.z = lerpf(n.rotation.z, tz, minf(1.0, dt * 14.0))
 	if mcpd.has("hdg"):
 		(mcpd["hdg"] as Label3D).text = "%03d" % (int(float(c.hdgSel)) if c.get("hdgSel") != null else int(round(float(s.hdg))))
-		# B787 MCP windows: simulator speed is stored in m/s; display km/h and metres.
-		(mcpd["spd"] as Label3D).text = ("%d" % int(round(float(c.spdSel) * 3.6))) if c.get("spdSel") != null else "АВТО"
-		(mcpd["alt"] as Label3D).text = "%d" % int(round(float(c.apAlt)))
-		# В/С на B787: выбранная уставка или фактическая вертикальная скорость, м/мин.
-		var vs_display := float(c.get("vsSel", 0.0)) * 0.3048 if bool(c.get("vsHold", false)) else float(s.vs) * 60.0
+		# Boeing MCP uses knots, feet and feet per minute; convert only the displayed values.
+		(mcpd["spd"] as Label3D).text = ("%d" % int(round(float(c.spdSel) * 1.943844))) if c.get("spdSel") != null else "АВТО"
+		(mcpd["alt"] as Label3D).text = "%d" % int(round(float(c.apAlt) * 3.28084))
+		var vs_display := float(c.get("vsSel", 0.0)) if bool(c.get("vsHold", false)) else float(s.vs) * 196.8504
 		if mcpd.has("vs"): (mcpd["vs"] as Label3D).text = "%+d" % int(round(vs_display)) if bool(c.apOn) else "----"
 	# автоторможение — ручка показывает режим
 	if mcp.has("abrk"):
@@ -2031,6 +2104,7 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 		"ndmode": (scr["nd"].ins as Control).call("cycle_mode") if scr.has("nd") else null
 		"dome": dome = bool(it["on"])
 		"chrono": chrono_running = not chrono_running
+		"chrono_reset": chrono_elapsed = 0.0
 		"seatbelt": world.get_parent().call("_seatbelt_sign", bool(it["on"])) if world.get_parent().has_method("_seatbelt_sign") else null
 		"fl":
 			var up: bool = true
@@ -2040,6 +2114,8 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 		_:
 			if act.begins_with("radioch:"):
 				pass
+			elif act.begins_with("mcdu:"):
+				_select_mcdu_page(act.substr(5))
 			elif act.begins_with("bright:"):
 				_brightness_action(act)
 			elif act.begins_with("ndfilter:"):
