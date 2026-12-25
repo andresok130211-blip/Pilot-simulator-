@@ -55,6 +55,9 @@ func _run_smoke_test() -> void:
 	if not cabin_source.contains("if b_exit.get_global_rect().has_point(e.position): _close(); return"):
 		_fail("The return-to-pilot-seat button does not handle touch input.")
 		return
+	if not cabin_source.contains("b_exit.pressed.connect(_close)") or not cabin_source.contains("b_exit.mouse_filter = Control.MOUSE_FILTER_STOP"):
+		_fail("The return-to-pilot-seat button does not handle standard GUI clicks.")
+		return
 	if not cabin_source.contains("if is_instance_valid(old_cam): old_cam.make_current()") or not cabin_source.contains("closed.emit()"):
 		_fail("Returning from the passenger cabin does not restore the pilot camera.")
 		return
