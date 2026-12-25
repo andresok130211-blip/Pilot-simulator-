@@ -279,7 +279,7 @@ func _hub():
 	_at(sb, Vector2(640, 330), Vector2(vs.x - 680, 84))
 	var sn := _lbl("Необязательные миссии с призами: на каждую свой самолёт", 17, Color(0.8, 0.9, 1.0, 0.85)); _at(sn, Vector2(644, 424), Vector2(vs.x - 690, 46))
 	var di = Sim.g("game_daily_info")
-	var dl := _btn("Испытание дня  ·  %s" % ("лучшая посадка %.2f м/с" % float(di.best) if di.best != null else "ещё не пройдено"), func(): close(); start_flight.emit("", "daily"), 20)
+	var dl := _btn("Испытание дня  ·  %s" % ("лучшая посадка %.2f м/с" % float(di.best) if di.best != null else "ещё не пройдено"), func(): start_flight.emit("", "daily"), 20)
 	_at(dl, Vector2(40, 424), Vector2(580, 46))
 	if upd_url != "":
 		var ub: Button = _btn("⬇ Вышло обновление (сборка %d). Нажмите — скачаю и предложу установить" % upd_num, func(): pass, 18)
@@ -607,7 +607,7 @@ func _pre():
 		var ice := CheckBox.new(); ice.text = "Заказать противообледенительную обработку (%s)" % _rub(pre.deiceCost); ice.button_pressed = bool(pf_i.get("deice", false)); ice.add_theme_font_size_override("font_size", 20); ice.custom_minimum_size = Vector2(0, 52)
 		ice.toggled.connect(func(v): pf_i.deice = v); b.add_child(ice)
 	var go := _btn("К ЗАПУСКУ ✈", func():
-		Sim.pf = JSON.stringify({"fuel": pre.fuels[fi], "cg": pre.cgs[ci], "flex": pf_i.flex, "deice": pf_i.get("deice", false)}); close(); start_flight.emit(sel_to, ""), 30)
+		Sim.pf = JSON.stringify({"fuel": pre.fuels[fi], "cg": pre.cgs[ci], "flex": pf_i.flex, "deice": pf_i.get("deice", false)}); start_flight.emit(sel_to, ""), 30)
 	go.disabled = bool(li.over) or int(pre.broken) > 0   # повреждённый самолёт не выпускаем
 	go.custom_minimum_size = Vector2(0, 72); go.set_meta("touch_down_action", true); b.add_child(go)
 	b.add_child(_lbl("Чек-лист можно отмечать для себя — он не блокирует начало рейса.", 16, Color(0.65, 0.85, 1.0)))
@@ -692,7 +692,7 @@ func _school():
 	b.add_child(_lbl("Отдельные упражнения", 26, Color(1, 1, 1)))
 	for e in l:
 		if str(e.id) == "l1": continue
-		var bb := _btn(("✔ " if e.done else "") + str(e.title), func(): close(); start_flight.emit("", "L:" + str(e.id)), 24)
+		var bb := _btn(("✔ " if e.done else "") + str(e.title), func(): start_flight.emit("", "L:" + str(e.id)), 24)
 		bb.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_child(bb)
 		b.add_child(_lbl(str(e.desc), 17, Color(0.6, 0.7, 0.85)))
 
@@ -746,12 +746,12 @@ func _story_m():
 	b.add_child(_lbl("Награда: %s%s" % [_rub(I.pay), ("   (повторно: %s)" % _rub(I.replay)) if bool(I.done) else ""], 28, Color(1, 0.9, 0.4)))
 	b.add_child(_lbl("Совет: " + str(I.hint), 19, Color(0.6, 0.75, 0.9)))
 	if not bool(I.final):
-		var go := _gold_btn("ЛЕТЕТЬ ✈", func(): close(); start_flight.emit("", "S:" + str(int(I.id))), 32); go.custom_minimum_size = Vector2(0, 76); b.add_child(go)
+		var go := _gold_btn("ЛЕТЕТЬ ✈", func(): start_flight.emit("", "S:" + str(int(I.id))), 32); go.custom_minimum_size = Vector2(0, 76); b.add_child(go)
 		return
 	var st = I.finalState
 	if st == null or str(st) == "safe":
 		if str(st) == "safe": b.add_child(_lbl("Вы уже сделали выбор в финале. Рейс можно повторять (награда 25%).", 20, Color(0.8, 0.9, 1)))
-		var go2 := _gold_btn("ЛЕТЕТЬ ✈", func(): close(); start_flight.emit("", "S:" + str(int(I.id))), 32); go2.custom_minimum_size = Vector2(0, 76); b.add_child(go2)
+		var go2 := _gold_btn("ЛЕТЕТЬ ✈", func(): start_flight.emit("", "S:" + str(int(I.id))), 32); go2.custom_minimum_size = Vector2(0, 76); b.add_child(go2)
 	else:
 		b.add_child(_lbl("Финал пройден: вы сделали свой выбор, и он необратим.", 22, Color(0.8, 0.9, 1)))
 
@@ -761,7 +761,7 @@ func _drill():
 	var b := _frame("Тренажёр ЧП", "hub")
 	b.add_child(_lbl("Выберите аварию — она случится в нужный момент короткого рейса. Деньги и опыт не начисляются. Самолёт: %s." % h.short, 20, Color(0.7, 0.8, 0.95)))
 	for e in l:
-		var bb := _btn("%s" % e.short, func(): var c = Sim.g("game_contracts"); close(); start_flight.emit("", e.id), 22)
+		var bb := _btn("%s" % e.short, func(): var c = Sim.g("game_contracts"); start_flight.emit("", e.id), 22)
 		bb.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_child(bb)
 		b.add_child(_lbl(str(e.desc), 17, Color(0.6, 0.7, 0.85)))
 
