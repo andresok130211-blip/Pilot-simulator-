@@ -125,6 +125,7 @@ func set_tod(tod: int):
 	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as OmniLight3D).visible = light_k > 0.5 and quality >= 2
 	for beacon in get_tree().get_nodes_in_group("airport_tower_beacons"): (beacon as Node3D).visible = light_k > 0.5 and _tower_beacon_on
 	for strip in get_tree().get_nodes_in_group("airport_shelter_lights"): (strip as Node3D).visible = light_k > 0.5
+	for strip in get_tree().get_nodes_in_group("airport_jetway_lights"): (strip as Node3D).visible = light_k > 0.5
 
 func _build_env(tod: int):
 	var we := WorldEnvironment.new(); env = Environment.new()
@@ -1734,6 +1735,29 @@ func _jetway(par: Node3D, o: Vector3, z_end: float) -> void:
 		_box(par, Vector3(w, 3.0, zl / secs * 0.92), Color(0.82, 0.84, 0.88), Vector3(o.x, 5.0 - t * 0.6, zc))
 		_box(par, Vector3(w + 0.1, 0.9, zl / secs * 0.92), Color(0.25, 0.4, 0.55), Vector3(o.x, 5.3 - t * 0.6, zc))
 		_box(par, Vector3(w + 0.2, 3.1, 0.12), Color(0.35, 0.37, 0.4), Vector3(o.x, 5.0 - t * 0.6, zc - zl / secs * 0.47))
+	# Две тонкие LED-линии вдоль крыши телетрапа — включаются вместе с ночным светом.
+	var led_mat := StandardMaterial3D.new()
+	led_mat.albedo_color = Color(0.48, 0.82, 1.0)
+	led_mat.emission_enabled = true
+	led_mat.emission = Color(0.22, 0.62, 1.0)
+	led_mat.emission_energy_multiplier = 1.25
+	led_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for side in [-1.0, 1.0]:
+		var roof_led := _box(par, Vector3(0.12, 0.07, absf(zl) * 0.90), Color(0.48, 0.82, 1.0), Vector3(o.x + side * 1.18, 6.58, (o.z + z_end) * 0.5))
+		roof_led.material_override = led_mat
+		roof_led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		roof_led.visible = light_k > 0.5
+		roof_led.add_to_group("airport_jetway_lights")
+	# Световые маркеры переходной секции у двери самолёта.
+	var door_marker := _box(par, Vector3(0.28, 0.34, 0.10), Color(0.18, 0.92, 0.52), Vector3(o.x, 5.15, z_end - 2.1))
+	var door_mat := StandardMaterial3D.new()
+	door_mat.albedo_color = Color(0.12, 0.72, 0.42)
+	door_mat.emission_enabled = true
+	door_mat.emission = Color(0.08, 0.95, 0.48)
+	door_mat.emission_energy_multiplier = 0.85
+	door_marker.material_override = door_mat
+	door_marker.visible = light_k > 0.5
+	door_marker.add_to_group("airport_jetway_lights")
 	_cyl(par, 1.9, 3.2, Color(0.7, 0.72, 0.76), Vector3(o.x, 4.4, z_end - 1.0))
 	_box(par, Vector3(0.6, 4.0, 0.6), Color(0.9, 0.8, 0.1), Vector3(o.x - 1.2, 2.0, z_end + 1.5))
 	_box(par, Vector3(0.6, 4.0, 0.6), Color(0.9, 0.8, 0.1), Vector3(o.x + 1.2, 2.0, z_end + 1.5))
