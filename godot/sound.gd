@@ -40,6 +40,16 @@ var reverse_level := 0.0
 var click_e := 0.0
 var click_f := 1800.0
 var boom := 0.0
+var airport_mix := 0.0
+var apu_target := 0.0
+var apu_mix := 0.0
+var starter_level := 0.0
+var shutdown_level := 0.0
+var starter_ph := 0.0
+var apu_ph := 0.0
+var electric_ph := 0.0
+var radio_envelope := 0.0
+var radio_freq := 1450.0
 
 func boom_now() -> void:
 	boom = 1.0
@@ -47,6 +57,10 @@ func boom_now() -> void:
 func click(f := 1800.0) -> void:
 	click_e = 1.0
 	click_f = f
+
+func radio_chirp(transmit := false) -> void:
+	radio_envelope = 1.0
+	radio_freq = 1720.0 if transmit else 1320.0
 
 func _ready() -> void:
 	pl = AudioStreamPlayer.new()
@@ -61,10 +75,15 @@ func _ready() -> void:
 func put(s: Dictionary) -> void:
 	thr = clampf(float(s.get("thr", 0.0)), 0.0, 1.0)
 	var engines = s.get("eng", [1.0, 1.0])
+	var previous_eng := eng
 	if engines.size() >= 2:
 		eng = clampf((float(engines[0]) + float(engines[1])) * 0.5, 0.0, 1.5)
 	elif engines.size() == 1:
 		eng = clampf(float(engines[0]), 0.0, 1.5)
+	if previous_eng < 0.035 and eng > 0.08:
+		starter_level = 1.0
+	elif previous_eng > 0.08 and eng < 0.035:
+		shutdown_level = 0.65
 	spd = maxf(0.0, float(s.get("ias", 0.0)))
 
 	var alerts = s.get("alerts", [])
@@ -86,6 +105,7 @@ func put(s: Dictionary) -> void:
 
 	var gnd := bool(s.get("onGround", true))
 	ground_ambience = 1.0 if gnd else 0.0
+	apu_target = 1.0 if gnd and (eng < 0.08 or bool(s.get("apu", false))) else 0.0
 	if gnd and not was_gnd:
 		thump = 1.0
 		squeal = clampf(spd / 90.0, 0.0, 1.0) * 0.7
@@ -104,6 +124,10 @@ func _process(d: float) -> void:
 	whine = maxf(0.0, whine - d)
 	thump = maxf(0.0, thump - d * 3.5)
 	squeal = maxf(0.0, squeal - d * 1.2)
+	starter_level = maxf(0.0, starter_level - d * 1.45)
+	shutdown_level = maxf(0.0, shutdown_level - d * 1.8)
+	apu_mix = move_toward(apu_mix, apu_target, d * 0.8)
+	radio_envelope = maxf(0.0, radio_envelope - d * 5.0)
 
 	var frames := pb.get_frames_available()
 	var engine_hz := 34.0 + 74.0 * thr
@@ -115,6 +139,9 @@ func _process(d: float) -> void:
 		var nz := randf() * 2.0 - 1.0
 		ph = fmod(ph + engine_hz / RATE, 1.0)
 		fan_ph = fmod(fan_ph + (engine_hz * 5.2 + 180.0 * thr) / RATE, 1.0)
+		starter_ph = fmod(starter_ph + (260.0 + 620.0 * (1.0 - starter_level)) / RATE, 1.0)
+		apu_ph = fmod(apu_ph + 49.0 / RATE, 1.0)
+		electric_ph = fmod(electric_ph + 96.0 / RATE, 1.0)
 
 		lp += (nz - lp) * (0.035 + 0.12 * thr)
 		wind_lp += (nz - wind_lp) * 0.012
@@ -135,9 +162,14 @@ func _process(d: float) -> void:
 			v += wind_lp * 0.045 * amb_vol * clampf(spd / 210.0, 0.0, 1.0)
 			v += nz * turbulence * 0.018 * amb_vol
 
-			# Дождь и далёкий низкочастотный фон перрона.
+			# Дождь, атмосфера аэропорта и мягкий шум терминала вблизи перрона.
 			v += (nz - rain_lp) * 0.025 * rain_ambience * amb_vol
 			v += (airport_lp * 0.012 + sin(t * TAU * 57.0) * 0.0025) * ground_ambience * amb_vol
+			var apron_gain := clampf(airport_mix, 0.0, 1.0) * amb_vol
+			v += (nz - airport_lp) * apron_gain * 0.018
+			v += sin(t * TAU * 0.43) * apron_gain * 0.0035
+			v += sin(electric_ph * TAU) * 0.0035 * sys_vol * active
+			v += (sin(apu_ph * TAU) * 0.60 + sin(apu_ph * TAU * 2.0) * 0.22 + nz * 0.18) * apu_mix * 0.025 * eng_vol * active
 
 			# Шум шин и качение по покрытию, усиливаются при высокой скорости.
 			v += (roll_lp * 0.30 + (nz - roll_lp) * 0.12) * roll_level * amb_vol * 0.11
@@ -146,6 +178,11 @@ func _process(d: float) -> void:
 			if reverse_level > 0.01:
 				v += sin(ph * TAU * 0.72) * reverse_level * engine_gain * 0.28
 
+		# Звук стартера, раскрутки турбины и затухания после выключения двигателей.
+		if starter_level > 0.001:
+			v += (sin(starter_ph * TAU) * 0.55 + nz * 0.28) * starter_level * 0.045 * eng_vol * active
+		if shutdown_level > 0.001:
+			v += (sin(ph * TAU * 0.38) * 0.45 + lp * 0.35) * shutdown_level * 0.035 * eng_vol * active
 		# Электромоторы шасси/закрылков и короткий щелчок переключения.
 		if whine > 0.0:
 			whine_ph = fmod(whine_ph + (390.0 + 210.0 * gear_v + 110.0 * flap_v) / RATE, 1.0)
@@ -165,6 +202,8 @@ func _process(d: float) -> void:
 		if click_e > 0.001:
 			click_e *= 0.9965
 			v += (nz * 0.45 + sin(fmod(t * click_f, 1.0) * TAU) * 0.65) * click_e * 0.12 * sys_vol
+		if radio_envelope > 0.001:
+			v += ((nz - wind_lp) * 0.62 + sin(fmod(t * radio_freq, 1.0) * TAU) * 0.38) * radio_envelope * 0.085 * sys_vol
 
 		if boom > 0.001:
 			boom *= 0.99992

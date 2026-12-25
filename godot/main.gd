@@ -439,6 +439,8 @@ func _atc_voice(s: Dictionary) -> void:
 			cur = line.substr(2).strip_edges(); speaker = "copilot"
 	if cur == "" or cur == last_atc: return
 	last_atc = cur
+	if snd != null and is_instance_valid(snd) and speaker != "copilot":
+		snd.radio_chirp(speaker == "pilot")
 	if not bool(_flight_opts.get("atcVoice", true)) or "--auto" in _user_args: return
 	# Второй пилот остаётся в субтитрах, чтобы не перегружать радиоэфир.
 	if speaker == "copilot": return
@@ -483,7 +485,27 @@ var rp_i := 0.0
 var rp_lb: Label
 var rp_speed := 1.0
 var snd_opt := true
+var airport_audio_clock := 0.0
+var airport_audio_mix := 0.0
 var taps := []   # отладка: --tap=x,y,t (касание), --drag=x,y,x2,y2,t
+
+func _update_airport_ambience(s: Dictionary, delta: float) -> void:
+	airport_audio_clock += maxf(delta, 0.0)
+	if airport_audio_clock >= 0.6:
+		airport_audio_clock = 0.0
+		var lat := float(s.get("lat", 0.0))
+		var lon := float(s.get("lon", 0.0))
+		var nearest_sq := 1.0e20
+		for ap in Sim.data.airports:
+			if not (ap is Dictionary): continue
+			var dx := (float(ap.lon) - lon) * 111320.0 * cos(deg_to_rad(lat))
+			var dz := (float(ap.lat) - lat) * 110574.0
+			nearest_sq = minf(nearest_sq, dx * dx + dz * dz)
+		var proximity := clampf(1.0 - sqrt(nearest_sq) / 7200.0, 0.0, 1.0)
+		var ground_factor := 1.0 if bool(s.get("onGround", false)) else 0.16 * clampf(1.0 - float(s.get("alt", 0.0)) / 2200.0, 0.0, 1.0)
+		airport_audio_mix = proximity * ground_factor
+	if snd != null and is_instance_valid(snd):
+		snd.airport_mix = airport_audio_mix
 
 func _process(delta: float) -> void:
 	if not ready_ok: return
@@ -525,6 +547,7 @@ func _process(delta: float) -> void:
 	hud.cockpit = world.cam_mode == 1
 	snd.on = snd_opt and not hud.paused
 	if world.crash_boom: world.crash_boom = false; snd.boom_now()
+	_update_airport_ambience(s, delta)
 	snd.put(s)
 	hud.update_state(s)
 	world.cockpit_tick(s, hud.thr, hud.roll, hud.stick, dt)

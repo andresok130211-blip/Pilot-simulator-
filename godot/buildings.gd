@@ -83,12 +83,18 @@ func update(lon: float, lat: float, alt: float, terrain_mat: ShaderMaterial, nig
 	# 5x5 ячеек вместо 11x11 сохраняют детали рядом с полосой и снижают очередь CPU.
 	for a in apts:
 		var adx := (float(a[0]) - lon) * 111320.0 * cos(deg_to_rad(lat)); var ady := (float(a[1]) - lat) * 110574.0
-		if adx * adx + ady * ady > 12000.0 * 12000.0: continue
+		var apt_d2 := adx * adx + ady * ady
+		if apt_d2 > 12000.0 * 12000.0: continue
 		var ax0 := int(floor(float(a[0]) / STEP)); var ay0 := int(floor(float(a[1]) / STEP))
-		for dx in range(-2, 3):
-			for dy in range(-2, 3):
+		var live_airport_ring: bool = apt_d2 <= 6000.0 * 6000.0
+		var ring_cells := 1 if live_airport_ring else 2
+		for dx in range(-ring_cells, ring_cells + 1):
+			for dy in range(-ring_cells, ring_cells + 1):
 				var kp := "%d_%d" % [ax0 + dx, ay0 + dy]
-				if not want.has(kp): want[kp] = false
+				if live_airport_ring:
+					want[kp] = true
+				elif not want.has(kp):
+					want[kp] = false
 	for k in want.keys():
 		var q := (k as String).split("_")
 		if not cells.has(k): _want(int(q[0]), int(q[1]), k, bool(want[k]))
@@ -181,8 +187,8 @@ func _bounds(k: String) -> Array:
 func _upgrade(x: int, y: int, k: String) -> void:
 	# клетка была только придуманной, а теперь рядом самолёт — запрашиваем настоящие здания
 	cells[k].net = true
-	if FileAccess.file_exists("user://bld/%d_%d.json" % [x, y]):
-		var f := FileAccess.open("user://bld/%d_%d.json" % [x, y], FileAccess.READ)
+	if FileAccess.file_exists("user://bld/%d_%d_airport_v2.json" % [x, y]):
+		var f := FileAccess.open("user://bld/%d_%d_airport_v2.json" % [x, y], FileAccess.READ)
 		var data = JSON.parse_string(f.get_as_text())
 		if data is Array and data.size() > 0: _queue(k, _from_real(k, data), true)
 		return
@@ -190,7 +196,7 @@ func _upgrade(x: int, y: int, k: String) -> void:
 
 func _want(x: int, y: int, k: String, net := true) -> void:
 	cells[k] = {"node": null, "real": false, "net": net}
-	var path := "user://bld/%d_%d.json" % [x, y]
+	var path := "user://bld/%d_%d_airport_v2.json" % [x, y]
 	if FileAccess.file_exists(path):
 		var f := FileAccess.open(path, FileAccess.READ)
 		var data = JSON.parse_string(f.get_as_text())
@@ -262,8 +268,11 @@ func _from_real(k: String, data: Array) -> Array:
 		for i in range(0, pts.size() - 1, 2): poly.append(Vector2((float(pts[i + 1]) - o_lon) * 111320.0 * cl, (o_lat - float(pts[i])) * 110574.0))
 		if poly.size() > 3 and poly[0].distance_to(poly[poly.size() - 1]) < 0.5: poly.remove_at(poly.size() - 1)
 		if poly.size() < 3: continue
-		if _in_apt_zone(float(pts[1]), float(pts[0])): continue
 		var style: Dictionary = e[2] if e.size() > 2 and e[2] is Dictionary else {}
+		var aeroway_kind := str(style.get("aeroway", ""))
+		var building_kind := str(style.get("type", ""))
+		var airport_structure: bool = aeroway_kind in ["terminal", "hangar", "tower", "fire_station", "maintenance", "fuel"] or building_kind in ["terminal", "hangar", "control_tower", "fire_station"] or str(style.get("man_made", "")) == "tower"
+		if _in_apt_zone(float(pts[1]), float(pts[0])) and not airport_structure: continue
 		out.append([float(e[0]), poly, style])
 	return out
 
@@ -275,7 +284,7 @@ func prefetch(lon: float, lat: float) -> void:
 		for dy in range(-2, 3):
 			var x := cx + dx; var y := cy + dy
 			var k := "%d_%d" % [x, y]
-			if FileAccess.file_exists("user://bld/%d_%d.json" % [x, y]) or net_q.has(k) or (cells.has(k) and cells[k].get("net", false)):
+			if FileAccess.file_exists("user://bld/%d_%d_airport_v2.json" % [x, y]) or net_q.has(k) or (cells.has(k) and cells[k].get("net", false)):
 				continue
 			cells[k] = {"node": null, "real": false, "net": true}
 			net_q.append(k)
@@ -413,6 +422,11 @@ func _height(tg: Dictionary, id: int) -> float:
 	if hh > 0.0: return hh
 	if tg.has("man_made"): return 40.0
 	var r := _hash(id % 9973, 7)
+	match str(tg.get("aeroway", "")):
+		"tower": return 38.0 + 18.0 * r
+		"terminal": return 14.0 + 12.0 * r
+		"hangar": return 8.0 + 5.0 * r
+		"fire_station", "maintenance": return 7.0 + 5.0 * r
 	match str(tg.get("building", "yes")):
 		"house", "detached", "semidetached_house", "bungalow", "cabin", "hut", "shed", "garage", "garages", "carport", "static_caravan": return 4.0 + 3.0 * r
 		"residential", "apartments", "dormitory": return 15.0 + 30.0 * r * r
@@ -427,7 +441,7 @@ func _fetch(k: String) -> void:
 	net_n += 1
 	var b := _bounds(k)
 	var bb := "(%f,%f,%f,%f)" % [b[0], b[1], b[2], b[3]]
-	var q := "[out:json][timeout:25];(way[\"building\"]%s;way[\"building:part\"]%s;way[\"man_made\"~\"^(tower|chimney|mast)$\"]%s;);out tags geom;" % [bb, bb, bb]
+	var q := "[out:json][timeout:25];(way[\"building\"]%s;way[\"building:part\"]%s;way[\"aeroway\"~\"^(terminal|hangar|tower|fire_station|maintenance|fuel)$\"]%s;way[\"man_made\"~\"^(tower|chimney|mast)$\"]%s;);out tags geom;" % [bb, bb, bb, bb]
 	var rq := HTTPRequest.new(); rq.timeout = 30.0; rq.body_size_limit = 24 * 1024 * 1024; add_child(rq)
 	var fail := func() -> void:
 		var n: int = fails.get(k, 0) + 1; fails[k] = n
@@ -446,7 +460,11 @@ func _fetch(k: String) -> void:
 			var pts := []
 			for g in el.geometry: pts.append(snappedf(float(g.lat), 0.000001)); pts.append(snappedf(float(g.lon), 0.000001))
 			var style := {
-				"type": str(tg.get("building", "yes")),
+				"type": str(tg.get("building", tg.get("aeroway", "yes"))),
+				"aeroway": str(tg.get("aeroway", "")),
+				"man_made": str(tg.get("man_made", "")),
+				"name": str(tg.get("name", "")),
+				"operator": str(tg.get("operator", "")),
 				"material": str(tg.get("building:material", "")),
 				"roof_material": str(tg.get("roof:material", "")),
 				"roof_shape": str(tg.get("roof:shape", "flat")),
@@ -458,7 +476,7 @@ func _fetch(k: String) -> void:
 			}
 			data.append([snappedf(hh, 0.1), pts, style])
 		var p := k.split("_")
-		var f := FileAccess.open("user://bld/%d_%d.json" % [int(p[0]), int(p[1])], FileAccess.WRITE)
+		var f := FileAccess.open("user://bld/%d_%d_airport_v2.json" % [int(p[0]), int(p[1])], FileAccess.WRITE)
 		if f: f.store_string(JSON.stringify(data))
 		fails.erase(k)
 		if cells.has(k): _queue(k, _from_real(k, data), true)
