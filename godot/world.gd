@@ -3234,9 +3234,35 @@ func _apron_micro_detail(parent: Node3D, len: float, tx0: float, tlen: float, dz
 	var case_transforms: Array[Transform3D] = []
 	var case_colors: Array[Color] = []
 	var gate_count := int(clampf(tlen / 62.0, 2.0, 8.0))
+	var gate_label_index := 0
 	for i in range(gate_count):
 		var gx := tx0 + 40.0 + float(i) * 62.0
 		if absf(gx - len * 0.45) < 50.0: continue
+		gate_label_index += 1
+		# Подсвеченный номер выхода размещён на фасаде над соответствующей стоянкой.
+		var gate_panel := MeshInstance3D.new()
+		var gate_panel_mesh := BoxMesh.new()
+		gate_panel_mesh.size = Vector3(8.0, 2.0, 0.22)
+		gate_panel.mesh = gate_panel_mesh
+		gate_panel.position = Vector3(gx, 13.5, 281.8 + dz - 0.42)
+		var gate_panel_mat := StandardMaterial3D.new()
+		gate_panel_mat.albedo_color = Color(0.025, 0.075, 0.11)
+		gate_panel_mat.emission_enabled = true
+		gate_panel_mat.emission = Color(0.025, 0.14, 0.20)
+		gate_panel_mat.emission_energy_multiplier = 0.55
+		gate_panel_mat.roughness = 0.72
+		gate_panel.material_override = gate_panel_mat
+		gate_panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(gate_panel)
+		var gate_label := Label3D.new()
+		gate_label.text = "GATE %02d" % gate_label_index
+		gate_label.font_size = 38
+		gate_label.pixel_size = 0.016
+		gate_label.modulate = Color(0.82, 0.96, 1.0)
+		gate_label.outline_size = 4
+		gate_label.outline_modulate = Color(0.01, 0.025, 0.04)
+		gate_label.position = Vector3(gx, 13.25, 281.8 + dz - 0.56)
+		parent.add_child(gate_label)
 		# Пара конусов и колодки у внешней стороны стоянки.
 		for side in [-1.0, 1.0]:
 			var cp := Vector3(gx + side * 13.0, 0.34, 232.0 + dz + 31.0)
@@ -3488,6 +3514,33 @@ func _airport_surround(n: Node3D, len: float, tx0: float, tlen: float, dz: float
 	# Низкие бордюры отделяют тротуар от проезжей части.
 	for side in [-1.0, 1.0]:
 		_box(n, Vector3(tlen + 120.0, 0.22, 0.38), Color(0.52, 0.54, 0.55), Vector3(tx0 + tlen * 0.5, 0.31, road_z + side * 6.15))
+	# Две крытые автобусные остановки у терминала: прозрачные панели, лавка и указатель.
+	var shelter_glass := StandardMaterial3D.new()
+	shelter_glass.albedo_color = Color(0.38, 0.62, 0.75, 0.28)
+	shelter_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shelter_glass.roughness = 0.16
+	shelter_glass.metallic = 0.18
+	for stop_i in range(2):
+		var sx := tx0 + tlen * (0.18 if stop_i == 0 else 0.82)
+		var sz := road_z + 12.0
+		_box(n, Vector3(8.6, 0.28, 3.4), Color(0.18, 0.22, 0.27), Vector3(sx, 3.05, sz))
+		_box(n, Vector3(8.0, 0.12, 3.0), Color(0.10, 0.14, 0.18), Vector3(sx, 3.24, sz))
+		_box(n, Vector3(7.8, 2.5, 0.10), Color(0.38, 0.62, 0.75), Vector3(sx, 1.65, sz + 1.48)).material_override = shelter_glass
+		_box(n, Vector3(0.10, 2.5, 2.9), Color(0.38, 0.62, 0.75), Vector3(sx - 3.9, 1.65, sz)).material_override = shelter_glass
+		_box(n, Vector3(0.10, 2.5, 2.9), Color(0.38, 0.62, 0.75), Vector3(sx + 3.9, 1.65, sz)).material_override = shelter_glass
+		for post_x in [-4.0, 4.0]:
+			for post_z in [-1.5, 1.5]:
+				_box(n, Vector3(0.16, 3.0, 0.16), Color(0.48, 0.52, 0.57), Vector3(sx + post_x, 1.5, sz + post_z))
+		_box(n, Vector3(6.6, 0.22, 0.72), Color(0.12, 0.18, 0.23), Vector3(sx, 0.72, sz + 0.55))
+		var stop_label := Label3D.new()
+		stop_label.text = "AIRPORT BUS"
+		stop_label.font_size = 28
+		stop_label.pixel_size = 0.018
+		stop_label.modulate = Color(0.82, 0.94, 1.0)
+		stop_label.outline_size = 4
+		stop_label.position = Vector3(sx, 2.35, sz - 1.56)
+		stop_label.rotation.y = PI
+		n.add_child(stop_label)
 	var lots: Array = []
 	_box(n, Vector3(tlen * 0.8, 0.25, 70.0), Color(0.27, 0.28, 0.3), Vector3(tx0 + tlen * 0.5, 0.18, zc + 92.0))
 	var cc := [Color(0.85, 0.85, 0.88), Color(0.15, 0.16, 0.2), Color(0.7, 0.12, 0.12), Color(0.2, 0.35, 0.65), Color(0.75, 0.75, 0.2)]
