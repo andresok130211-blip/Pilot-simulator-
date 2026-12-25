@@ -1225,49 +1225,106 @@ func _surf_plate(name_: String, kind: String, pos: Vector3, size: Vector3, side:
 	surf[name_] = {"n": piv, "kind": kind, "side": side, "base": pos, "d": size.z}
 
 func _build_tail_surfaces(vs: PackedVector3Array, L: float, hs: float, ymax: float) -> void:
-	# Хвостовые рули строятся независимо от поиска задней кромки крыла:
-	# у разных GLB крылья имеют разную топологию, но это не должно скрывать хвост.
-	var hx := 0.0
+	# Горизонтальный стабилизатор ищем в хвостовой зоне, отдельно от крыла.
+	# В GLB сетки редкие и вершины не всегда попадают в одну и ту же точку X,
+	# поэтому строим линию задней кромки по нескольким реальным сечениям.
+	var tail_points: Array[Vector3] = []
+	var tail_half_span: float = 0.0
+	var tail_z_min: float = L * 0.40
+	var tail_z_max: float = L * 0.56
 	for v in vs:
-		if v.z > L * 0.28 and v.y < ymax - maxf(0.08, L * 0.004):
-			hx = maxf(hx, absf(v.x))
-	hx = minf(hx, hs * 0.6)
-	if hx > 1.2:
-		for sx in [-1.0, 1.0]:
-			var sn := "L" if sx < 0.0 else "R"
-			var target_x: float = float(sx) * hx * 0.55
-			var best := Vector3(target_x, 0.0, -1e9)
-			for v in vs:
-				if v.z > L * 0.25 and v.z < L * 0.56 and absf(v.x - target_x) < maxf(hx * 0.07, 0.15) and v.y < ymax - maxf(0.06, L * 0.003):
-					if v.z > best.z: best = v
-			if best.z > -1e8:
-				var cd := clampf(hx * 0.22, 0.75, L * 0.07)
-				var panel_width := maxf(hx * 0.52, 0.7)
-				# Панель доходит до задней кромки стабилизатора, не выступая за неё.
-				_surf_plate("el" + sn, "el", Vector3(best.x, best.y - 0.02, best.z - cd), Vector3(panel_width, 0.05, cd), sx)
-	# Руль направления: высота и хорда определяются по центральной части киля.
-	var center_limit := maxf(0.55, hs * 0.035)
-	var fin_top := -1e9
+		if v.z <= tail_z_min or v.z >= tail_z_max:
+			continue
+		if v.y >= ymax - maxf(0.08, L * 0.004):
+			continue
+		tail_points.append(v)
+		tail_half_span = maxf(tail_half_span, absf(v.x))
+	if tail_points.size() >= 8 and tail_half_span > 1.2:
+		var bin_count: int = 12
+		for side_value in [-1.0, 1.0]:
+			var side: float = float(side_value)
+			var back_z := PackedFloat32Array()
+			var front_z := PackedFloat32Array()
+			var back_y := PackedFloat32Array()
+			back_z.resize(bin_count)
+			front_z.resize(bin_count)
+			back_y.resize(bin_count)
+			for bi in range(bin_count):
+				back_z[bi] = -1e9
+				front_z[bi] = 1e9
+				back_y[bi] = 0.0
+			for v in tail_points:
+				if v.x * side <= tail_half_span * 0.06:
+					continue
+				var bin_index: int = clampi(int(absf(v.x) / tail_half_span * float(bin_count)), 0, bin_count - 1)
+				if v.z > back_z[bin_index]:
+					back_z[bin_index] = v.z
+					back_y[bin_index] = v.y
+				front_z[bin_index] = minf(front_z[bin_index], v.z)
+			var fit_count: float = 0.0
+			var sum_x: float = 0.0
+			var sum_z: float = 0.0
+			var sum_xx: float = 0.0
+			var sum_xz: float = 0.0
+			var sum_y: float = 0.0
+			var sum_xy: float = 0.0
+			var chord_samples := PackedFloat32Array()
+			for bi in range(bin_count):
+				if back_z[bi] < -1e8:
+					continue
+				var sample_x: float = (float(bi) + 0.5) / float(bin_count) * tail_half_span
+				fit_count += 1.0
+				sum_x += sample_x
+				sum_z += back_z[bi]
+				sum_xx += sample_x * sample_x
+				sum_xz += sample_x * back_z[bi]
+				sum_y += back_y[bi]
+				sum_xy += sample_x * back_y[bi]
+				var sample_chord: float = back_z[bi] - front_z[bi]
+				if sample_chord > 0.35:
+					chord_samples.append(sample_chord)
+			if fit_count < 2.0:
+				continue
+			var fit_den: float = fit_count * sum_xx - sum_x * sum_x
+			var z_slope: float = (fit_count * sum_xz - sum_x * sum_z) / fit_den if absf(fit_den) > 1e-6 else 0.0
+			var z_intercept: float = (sum_z - z_slope * sum_x) / fit_count
+			var y_slope: float = (fit_count * sum_xy - sum_x * sum_y) / fit_den if absf(fit_den) > 1e-6 else 0.0
+			var y_intercept: float = (sum_y - y_slope * sum_x) / fit_count
+			if chord_samples.is_empty():
+				continue
+			chord_samples.sort()
+			var median_chord: float = chord_samples[chord_samples.size() / 2]
+			var panel_chord: float = clampf(median_chord * 0.34, 0.55, L * 0.06)
+			var target_x: float = tail_half_span * 0.62
+			var panel_span: float = tail_half_span * 0.54
+			var trailing_z: float = z_intercept + z_slope * target_x
+			var surface_y: float = y_intercept + y_slope * target_x
+			var sn: String = "L" if side < 0.0 else "R"
+			_surf_plate("el" + sn, "el",
+				Vector3(side * target_x, surface_y - 0.02, trailing_z - panel_chord),
+				Vector3(panel_span, 0.05, panel_chord), side)
+	# Руль направления: высоту и хорду измеряем в центральной части киля.
+	var center_limit: float = maxf(0.55, hs * 0.035)
+	var fin_top: float = -1e9
 	for v in vs:
 		if v.z > L * 0.22 and absf(v.x) < center_limit:
 			fin_top = maxf(fin_top, v.y)
 	if fin_top > -1e8:
-		var fin_bottom := 1e9
-		var fin_front := 1e9
-		var fin_back := -1e9
-		var fin_y_window := maxf(1.1, L * 0.16)
+		var fin_bottom: float = 1e9
+		var fin_front: float = 1e9
+		var fin_back: float = -1e9
+		var fin_y_window: float = maxf(1.1, L * 0.16)
 		for v in vs:
 			if v.z > L * 0.22 and absf(v.x) < center_limit and v.y >= fin_top - fin_y_window:
 				fin_bottom = minf(fin_bottom, v.y)
 				fin_front = minf(fin_front, v.z)
 				fin_back = maxf(fin_back, v.z)
-		var fin_height := fin_top - fin_bottom
+		var fin_height: float = fin_top - fin_bottom
 		if fin_height > 0.65 and fin_back > fin_front:
-			var panel_height := clampf(fin_height * 0.72, maxf(0.8, L * 0.02), L * 0.13)
-			var panel_top := fin_top - maxf(0.06, L * 0.003)
-			var panel_chord := clampf((fin_back - fin_front) * 0.34, 0.8, L * 0.06)
-			var panel_x := clampf(hs * 0.004, 0.045, 0.12)
-			# Панель занимает заднюю часть киля; её шарниры стоят у передней кромки.
+			var panel_height: float = clampf(fin_height * 0.72, maxf(0.8, L * 0.02), L * 0.13)
+			var panel_top: float = fin_top - maxf(0.06, L * 0.003)
+			var panel_chord: float = clampf((fin_back - fin_front) * 0.34, 0.8, L * 0.06)
+			var panel_x: float = clampf(hs * 0.004, 0.045, 0.12)
 			_surf_plate("rud", "rud", Vector3(0.0, panel_top - panel_height, fin_back - panel_chord),
 				Vector3(panel_x, panel_height, panel_chord), 0.0)
 
