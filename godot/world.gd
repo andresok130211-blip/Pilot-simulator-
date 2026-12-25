@@ -1404,7 +1404,7 @@ func _gear_bay_door_pair(parent: Node3D, center: Vector3, full_width: float, doo
 		hinge.position = Vector3(center.x + side * full_width * 0.5, center.y, center.z)
 		var open_angle: float = -side * deg_to_rad(72.0)
 		hinge.set_meta("open_angle", open_angle)
-		hinge.rotation.z = open_angle
+		hinge.rotation.z = 0.0
 		parent.add_child(hinge)
 
 		var panel := MeshInstance3D.new()
