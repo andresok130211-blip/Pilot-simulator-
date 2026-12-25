@@ -863,6 +863,139 @@ func _build_airframe_details(inst: Node3D, L: float) -> void:
 					Vector3(edge.x, edge.y, edge.z - 0.12 * span_k),
 					Vector3(90, 0, 0))
 
+# Визуальные детали лицевой части двигателя: кольцо воздухозаборника,
+# тёмный канал, направляющие лопатки и обтекатель вентилятора.
+# Геометрия ставится только если в GLB найдены вершины гондолы в ожидаемой зоне.
+var _engine_ring_mesh: ArrayMesh
+var _engine_rim_mat: StandardMaterial3D
+var _engine_dark_mat: StandardMaterial3D
+var _engine_blade_mat: StandardMaterial3D
+
+func _make_engine_ring_mesh() -> ArrayMesh:
+	if _engine_ring_mesh != null:
+		return _engine_ring_mesh
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var sectors := 32
+	for i in range(sectors):
+		var a0: float = TAU * float(i) / float(sectors)
+		var a1: float = TAU * float(i + 1) / float(sectors)
+		var p0 := Vector3(cos(a0) * 0.86, sin(a0) * 0.86, 0.0)
+		var p1 := Vector3(cos(a0), sin(a0), 0.0)
+		var p2 := Vector3(cos(a1), sin(a1), 0.0)
+		var p3 := Vector3(cos(a1) * 0.86, sin(a1) * 0.86, 0.0)
+		verts.append_array(PackedVector3Array([p0, p1, p2, p0, p2, p3]))
+		for j in 6:
+			norms.append(Vector3(0, 0, 1))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	_engine_ring_mesh = ArrayMesh.new()
+	_engine_ring_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return _engine_ring_mesh
+
+func _build_engine_intakes(inst: Node3D, L: float) -> void:
+	var model: String = str(MODELS.get(plane_id, ""))
+	if model == "A3ST":
+		return
+	var vs := _plane_verts(inst)
+	if vs.size() < 100:
+		return
+	if _engine_rim_mat == null:
+		_engine_rim_mat = StandardMaterial3D.new()
+		_engine_rim_mat.albedo_color = Color(0.62, 0.66, 0.70)
+		_engine_rim_mat.metallic = 0.72
+		_engine_rim_mat.roughness = 0.28
+		_engine_dark_mat = StandardMaterial3D.new()
+		_engine_dark_mat.albedo_color = Color(0.012, 0.018, 0.026)
+		_engine_dark_mat.roughness = 0.9
+		_engine_blade_mat = StandardMaterial3D.new()
+		_engine_blade_mat.albedo_color = Color(0.43, 0.48, 0.54)
+		_engine_blade_mat.metallic = 0.78
+		_engine_blade_mat.roughness = 0.3
+	var stations: Array = []
+	if model == "A388" or model == "B748":
+		for side in [-1.0, 1.0]:
+			stations.append(float(side) * L * 0.105)
+			stations.append(float(side) * L * 0.215)
+	else:
+		for side in [-1.0, 1.0]:
+			stations.append(float(side) * L * 0.125)
+	var radius: float = clampf(L * (0.027 if stations.size() == 4 else 0.036), 0.95, 2.0)
+	var target_y: float = -L * 0.035
+	for x_center_value in stations:
+		var x_center: float = float(x_center_value)
+		var z_front := -1e9
+		var hits := 0
+		for v in vs:
+			if absf(v.x - x_center) > radius * 1.45:
+				continue
+			if absf(v.y - target_y) > radius * 1.3:
+				continue
+			if absf(v.z) > L * 0.22:
+				continue
+			z_front = maxf(z_front, v.z)
+			hits += 1
+		if hits < 24 or z_front < -1e8:
+			continue
+		var y_min := 1e9
+		var y_max := -1e9
+		for v in vs:
+			if absf(v.x - x_center) > radius * 1.05:
+				continue
+			if absf(v.z - z_front) > radius * 0.24:
+				continue
+			if absf(v.y - target_y) > radius * 1.5:
+				continue
+			y_min = minf(y_min, v.y)
+			y_max = maxf(y_max, v.y)
+		var y_center: float = (y_min + y_max) * 0.5 if y_max >= y_min else target_y
+		var face_z: float = z_front - 0.035
+		var dark := MeshInstance3D.new()
+		var disc := CylinderMesh.new()
+		disc.top_radius = radius * 0.86
+		disc.bottom_radius = radius * 0.86
+		disc.height = 0.055
+		dark.mesh = disc
+		dark.material_override = _engine_dark_mat
+		dark.rotation_degrees = Vector3(90, 0, 0)
+		dark.position = Vector3(x_center, y_center, face_z - 0.045)
+		dark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plane.add_child(dark)
+		var ring := MeshInstance3D.new()
+		ring.mesh = _make_engine_ring_mesh()
+		ring.material_override = _engine_rim_mat
+		ring.scale = Vector3(radius, radius, 1.0)
+		ring.position = Vector3(x_center, y_center, face_z + 0.012)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plane.add_child(ring)
+		for blade_i in range(10):
+			var angle: float = TAU * float(blade_i) / 10.0
+			var blade := MeshInstance3D.new()
+			var blade_mesh := BoxMesh.new()
+			blade_mesh.size = Vector3(radius * 0.52, maxf(0.045, radius * 0.045), 0.035)
+			blade.mesh = blade_mesh
+			blade.material_override = _engine_blade_mat
+			blade.position = Vector3(
+				x_center + cos(angle) * radius * 0.43,
+				y_center + sin(angle) * radius * 0.43,
+				face_z + 0.004
+			)
+			blade.rotation.z = angle + deg_to_rad(18.0)
+			blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			plane.add_child(blade)
+		var spinner := MeshInstance3D.new()
+		var spinner_mesh := SphereMesh.new()
+		spinner_mesh.radius = radius * 0.24
+		spinner_mesh.height = radius * 0.58
+		spinner.mesh = spinner_mesh
+		spinner.material_override = _engine_rim_mat
+		spinner.scale = Vector3(1.0, 1.0, 0.65)
+		spinner.position = Vector3(x_center, y_center, face_z + 0.045)
+		spinner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plane.add_child(spinner)
+
 func _beluga_prepare(inst: Node3D) -> void:
 	# В текущей GLB у Beluga нет AnimationPlayer и анимаций люка:
 	# носовая створка Door_3 сохранена в открытом положении прямо в исходной геометрии.
@@ -908,6 +1041,7 @@ func build_plane(pid: String, color: Color):
 	gnd = float(plc.gnd)
 	_build_gear(L)
 	_build_surfaces(inst, L)
+	_build_engine_intakes(inst, L)
 	_build_airframe_details(inst, L)
 	if _user_args.has("--surfdbg"): _surf_dbg()
 	_build_lights(L)
@@ -1013,6 +1147,19 @@ func _build_surfaces(inst: Node3D, L: float) -> void:
 			var piv_z := tz - cd * (0.35 if kind != "spl" else 0.55)
 			var sz := Vector3((f1 - f0) * hs, 0.05, cd)
 			_surf_plate(kind + sn, kind, Vector3(t.x, t.y - 0.02, piv_z), sz, sx)
+		# Три сегмента предкрылка на каждой консоли. Они смещаются вперёд
+		# и немного отклоняются вниз вместе с выпуском закрылков.
+		for sl_def in [[0.16, 0.39], [0.43, 0.68], [0.72, 0.91]]:
+			var sf0: float = sl_def[0]
+			var sf1: float = sl_def[1]
+			var sfm: float = (sf0 + sf1) * 0.5
+			var sl_edge: Vector3 = te.call(sfm, sx, -L * 0.2, L * 0.28)
+			if sl_edge.z < -1e8: continue
+			var sl_chord: float = chord * 0.105 * (1.45 - sfm)
+			var sl_size := Vector3((sf1 - sf0) * hs, 0.045, sl_chord)
+			var sl_pivot_z: float = sl_edge.z - sl_chord * 0.72
+			_surf_plate("sl%d%s" % [int(sfm * 10.0), sn], "sl",
+				Vector3(sl_edge.x, sl_edge.y + 0.035, sl_pivot_z), sl_size, sx)
 	# горизонтальное оперение: самые дальние назад вершины
 	var hx := 0.0
 	for v in vs:
@@ -1059,6 +1206,11 @@ func _surf_tick(s: Dictionary, delta: float) -> void:
 			"fi", "fo":
 				ang = 38.0 * fl; show = fl > 0.04; shift = float(d.d) * 0.5 * fl
 				if gnd_roll: ang = 38.0 * fl + 6.0
+			"sl":
+				var slat_deploy: float = clampf(fl * 1.05, 0.0, 1.0)
+				ang = -8.0 * slat_deploy
+				show = slat_deploy > 0.04
+				shift = float(d.d) * 0.42 * slat_deploy
 			"ail":
 				ang = -sd * _sv_a * 22.0 + fl * 6.0
 				show = absf(ang) > 1.5
