@@ -37,8 +37,22 @@ func _run_smoke_test() -> void:
 		_fail("AI aircraft nose does not pitch down during descent.")
 		return
 
+	# From north to east is a right turn: the right wing (+X) must go down.
+	var right_bank: float = world._ai_visual_bank(0.0, -PI * 0.5)
+	var right_wing_after := Vector3.RIGHT.rotated(Vector3.BACK, right_bank)
+	if right_bank >= 0.0 or right_wing_after.y >= 0.0:
+		_fail("AI aircraft banks the wrong way in a right turn.")
+		return
+
+	# From east to north is a left turn: the right wing must go up.
+	var left_bank: float = world._ai_visual_bank(-PI * 0.5, 0.0)
+	var left_wing_after := Vector3.RIGHT.rotated(Vector3.BACK, left_bank)
+	if left_bank <= 0.0 or left_wing_after.y <= 0.0:
+		_fail("AI aircraft banks the wrong way in a left turn.")
+		return
+
 	world.free()
-	print("Airport AI orientation smoke test passed: taxi, pushback, climb and descent.")
+	print("Airport AI orientation smoke test passed: taxi, pushback, climb, descent and turn banking.")
 	quit(0)
 
 func _fail(message: String) -> void:
