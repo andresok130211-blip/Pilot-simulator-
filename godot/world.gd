@@ -124,6 +124,7 @@ func set_tod(tod: int):
 	for rl in get_tree().get_nodes_in_group("airport_runway_lights"): (rl as Node3D).visible = light_k > 0.5
 	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as OmniLight3D).visible = light_k > 0.5 and quality >= 2
 	for beacon in get_tree().get_nodes_in_group("airport_tower_beacons"): (beacon as Node3D).visible = light_k > 0.5 and _tower_beacon_on
+	for strip in get_tree().get_nodes_in_group("airport_shelter_lights"): (strip as Node3D).visible = light_k > 0.5
 
 func _build_env(tod: int):
 	var we := WorldEnvironment.new(); env = Environment.new()
@@ -178,6 +179,11 @@ func _build_terrain():
 
 # ---------- облака ----------
 var quality := 1
+# Общие ресурсы маячков наземной техники: один меш и один материал на весь аэродром.
+var _service_beacon_mesh: SphereMesh
+var _service_beacon_material: StandardMaterial3D
+var _service_beacon_clock := 0.0
+var _service_beacon_on := true
 var traffic: Array = []   # {n: Node3D, r, v, ph, cx, cz, dir}
 var airport_ops: Array = []
 var terminal_board_labels: Array[Label3D] = []
@@ -1759,6 +1765,7 @@ func _veh_fuel(par: Node3D, o: Vector3, gs: float) -> Node3D:
 	_cyl(v, 0.07, 6.0, Color(0.1, 0.1, 0.1), Vector3(-1.3, gs + 1.5, 1.0), Vector3(90, 0, 0))
 	_wheels(v, [-1.1, 1.1], [-3.0, 1.2, 2.9], 0.5, gs)
 	_box(v, Vector3(0.4, 0.15, 0.15), Color(1, 0.6, 0.1), Vector3(0, gs + 2.75, -3.1))
+	_add_service_beacon(v, Vector3(0.0, gs + 3.62, 1.1))
 	return v
 
 func _veh_tug(par: Node3D, o: Vector3, gs: float) -> Node3D:
@@ -1769,6 +1776,7 @@ func _veh_tug(par: Node3D, o: Vector3, gs: float) -> Node3D:
 	_box(v, Vector3(2.3, 0.08, 2.0), Color(0.2, 0.2, 0.22), Vector3(0, gs + 2.2, 0.7))
 	_wheels(v, [-1.0, 1.0], [-1.3, 1.3], 0.45, gs)
 	_box(v, Vector3(0.12, 0.12, 3.0), Color(0.2, 0.2, 0.22), Vector3(0, gs + 0.55, -3.2))
+	_add_service_beacon(v, Vector3(0.0, gs + 2.3, 0.7))
 	return v
 
 func _veh_tractor(par: Node3D, o: Vector3, gs: float, carts := 2) -> Node3D:
@@ -1784,6 +1792,7 @@ func _veh_tractor(par: Node3D, o: Vector3, gs: float, carts := 2) -> Node3D:
 		_wheels(v, [-0.8, 0.8], [z - 0.8, z + 0.8], 0.22, gs)
 		_box(v, Vector3(0.12, 0.12, 0.8), Color(0.2, 0.2, 0.22), Vector3(0, gs + 0.45, z + 1.6))
 		for q in range(3): _box(v, Vector3(0.6, 0.35, 0.45), Color.from_hsv(randf(), 0.5, 0.55), Vector3(-0.4 + q * 0.4, gs + 0.72, z + randf_range(-0.6, 0.6)))
+	_add_service_beacon(v, Vector3(0.0, gs + 1.68, 0.35))
 	return v
 
 func _veh_catering(par: Node3D, o: Vector3, gs: float) -> Node3D:
@@ -1794,6 +1803,7 @@ func _veh_catering(par: Node3D, o: Vector3, gs: float) -> Node3D:
 	_box(v, Vector3(2.4, 2.3, 3.6), Color(0.88, 0.9, 0.93), Vector3(0, gs + 2.0, 1.4))
 	_box(v, Vector3(2.5, 0.12, 3.7), Color(0.9, 0.2, 0.15), Vector3(0, gs + 3.2, 1.4))
 	_wheels(v, [-1.1, 1.1], [-2.1, 1.0, 2.4], 0.5, gs)
+	_add_service_beacon(v, Vector3(0.0, gs + 3.22, 1.4))
 	return v
 
 func _veh_bus(par: Node3D, o: Vector3, gs: float) -> Node3D:
@@ -1802,6 +1812,7 @@ func _veh_bus(par: Node3D, o: Vector3, gs: float) -> Node3D:
 	_box(v, Vector3(2.52, 0.9, 10.0), Color(0.2, 0.3, 0.4), Vector3(0, gs + 1.9, 0))
 	_box(v, Vector3(2.3, 0.1, 10.5), Color(0.95, 0.95, 0.95), Vector3(0, gs + 2.75, 0))
 	_wheels(v, [-1.1, 1.1], [-3.6, 3.6], 0.5, gs)
+	_add_service_beacon(v, Vector3(0.0, gs + 2.82, 0.0))
 	return v
 
 func _veh_stairs(par: Node3D, o: Vector3, gs: float) -> Node3D:
@@ -1811,6 +1822,7 @@ func _veh_stairs(par: Node3D, o: Vector3, gs: float) -> Node3D:
 	_box(v, Vector3(1.8, 0.12, 1.8), Color(0.55, 0.57, 0.6), Vector3(0, gs + 2.6, -0.6))
 	_box(v, Vector3(0.06, 0.9, 1.8), Color(0.9, 0.8, 0.1), Vector3(-0.85, gs + 3.0, -0.6)); _box(v, Vector3(0.06, 0.9, 1.8), Color(0.9, 0.8, 0.1), Vector3(0.85, gs + 3.0, -0.6))
 	_wheels(v, [-0.8, 0.8], [-1.0, 0.9], 0.4, gs)
+	_add_service_beacon(v, Vector3(0.0, gs + 3.5, -0.6))
 	return v
 
 func _walk(p: Dictionary, t: float, ph: float, amp := 0.7):
@@ -2626,6 +2638,30 @@ func _ground_bounds(node: Node, parent_xform: Transform3D, result: Dictionary) -
 			var child_xform: Transform3D = parent_xform * (child as Node3D).transform
 			_ground_bounds(child, child_xform, result)
 
+# Один общий материал и меш для мигающих янтарных маячков спецтехники.
+func _add_service_beacon(parent: Node3D, local_pos: Vector3, parent_scale: float = 1.0) -> void:
+	if _service_beacon_mesh == null:
+		_service_beacon_mesh = SphereMesh.new()
+		_service_beacon_mesh.radius = 0.5
+		_service_beacon_mesh.height = 1.0
+		_service_beacon_mesh.radial_segments = 8
+		_service_beacon_mesh.rings = 4
+	if _service_beacon_material == null:
+		_service_beacon_material = StandardMaterial3D.new()
+		_service_beacon_material.albedo_color = Color(1.0, 0.52, 0.08)
+		_service_beacon_material.emission_enabled = true
+		_service_beacon_material.emission = Color(1.0, 0.30, 0.025)
+		_service_beacon_material.emission_energy_multiplier = 2.1
+		_service_beacon_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var lamp := MeshInstance3D.new()
+	lamp.name = "GroundVehicleAmberBeacon"
+	lamp.mesh = _service_beacon_mesh
+	lamp.material_override = _service_beacon_material
+	lamp.scale = Vector3.ONE * (0.36 / maxf(parent_scale, 0.001))
+	lamp.position = local_pos
+	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(lamp)
+
 func _ground_model(parent: Node3D, model_id: String, pos: Vector3, yaw: float, target_length: float) -> Node3D:
 	var path := "res://assets/ground_services/%s.glb" % model_id
 	if not ResourceLoader.exists(path):
@@ -2653,6 +2689,8 @@ func _ground_model(parent: Node3D, model_id: String, pos: Vector3, yaw: float, t
 	model.rotation.y = yaw
 	model.set_meta("ground_yaw_offset", yaw)
 	model.position = pos - offset
+	# Маячок расположен по центру крыши; поправка учитывает масштаб исходного GLB.
+	_add_service_beacon(model, Vector3(center.x, bounds.position.y + bounds.size.y + 0.18 / maxf(scale_factor, 0.001), center.z), scale_factor)
 	var wheel_nodes: Array[Node3D] = []
 	var steering_nodes: Array[Node3D] = []
 	var stack: Array[Node] = [model]
@@ -3212,6 +3250,14 @@ func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> v
 	terminal_board_labels.append(board_label)
 
 func _process(delta: float) -> void:
+	# Мигающие маячки спецтехники используют общий материал, без обновления каждого объекта.
+	if _service_beacon_material != null:
+		_service_beacon_clock += maxf(delta, 0.0)
+		if _service_beacon_clock >= 0.24:
+			_service_beacon_clock = 0.0
+			_service_beacon_on = not _service_beacon_on
+			_service_beacon_material.albedo_color = Color(1.0, 0.58, 0.12) if _service_beacon_on else Color(0.22, 0.13, 0.045)
+			_service_beacon_material.emission_energy_multiplier = 2.3 if _service_beacon_on else 0.08
 	# Проблесковый огонь башни обновляется редко, а не каждый кадр.
 	_tower_beacon_clock += maxf(delta, 0.0)
 	if _tower_beacon_clock >= 0.28:
@@ -3658,6 +3704,15 @@ func _airport_surround(n: Node3D, len: float, tx0: float, tlen: float, dz: float
 		var sz := road_z + 12.0
 		_box(n, Vector3(8.6, 0.28, 3.4), Color(0.18, 0.22, 0.27), Vector3(sx, 3.05, sz))
 		_box(n, Vector3(8.0, 0.12, 3.0), Color(0.10, 0.14, 0.18), Vector3(sx, 3.24, sz))
+		var shelter_strip := _box(n, Vector3(7.2, 0.06, 0.10), Color(0.45, 0.78, 1.0), Vector3(sx, 3.16, sz - 1.42))
+		var shelter_strip_mat := StandardMaterial3D.new()
+		shelter_strip_mat.albedo_color = Color(0.45, 0.78, 1.0)
+		shelter_strip_mat.emission_enabled = true
+		shelter_strip_mat.emission = Color(0.22, 0.58, 1.0)
+		shelter_strip_mat.emission_energy_multiplier = 1.15
+		shelter_strip.material_override = shelter_strip_mat
+		shelter_strip.visible = light_k > 0.5
+		shelter_strip.add_to_group("airport_shelter_lights")
 		_box(n, Vector3(7.8, 2.5, 0.10), Color(0.38, 0.62, 0.75), Vector3(sx, 1.65, sz + 1.48)).material_override = shelter_glass
 		_box(n, Vector3(0.10, 2.5, 2.9), Color(0.38, 0.62, 0.75), Vector3(sx - 3.9, 1.65, sz)).material_override = shelter_glass
 		_box(n, Vector3(0.10, 2.5, 2.9), Color(0.38, 0.62, 0.75), Vector3(sx + 3.9, 1.65, sz)).material_override = shelter_glass
