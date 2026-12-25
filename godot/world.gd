@@ -2950,6 +2950,43 @@ func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> v
 		_box(parent, Vector3(0.08, 0.78, 1.35), Color(0.72, 0.76, 0.79), belt_pos + Vector3(-2.05, 0.15, 0))
 		_box(parent, Vector3(0.08, 0.78, 1.35), Color(0.72, 0.76, 0.79), belt_pos + Vector3(2.05, 0.15, 0))
 
+	# Небольшая кофейная зона у края зала ожидания: стойка, витрина и автоматы.
+	# Все элементы статические и используют уже имеющиеся примитивы — без новых draw-heavy систем.
+	var cafe_x := tx0 + 8.0
+	var cafe_z := z_front + 20.0
+	_box(parent, Vector3(7.2, 1.35, 2.0), Color(0.20, 0.25, 0.29), Vector3(cafe_x, 0.85, cafe_z))
+	_box(parent, Vector3(7.35, 0.16, 2.12), Color(0.48, 0.31, 0.19), Vector3(cafe_x, 1.58, cafe_z))
+	_box(parent, Vector3(2.6, 1.5, 0.12), Color(0.10, 0.16, 0.20), Vector3(cafe_x, 2.75, cafe_z - 0.96))
+	_box(parent, Vector3(2.25, 0.95, 0.08), Color(0.035, 0.075, 0.09), Vector3(cafe_x, 2.76, cafe_z - 0.88))
+	var cafe_sign := Label3D.new()
+	cafe_sign.text = "AIRPORT CAFE"
+	cafe_sign.font_size = 34
+	cafe_sign.pixel_size = 0.018
+	cafe_sign.modulate = Color(1.0, 0.78, 0.42)
+	cafe_sign.outline_size = 4
+	cafe_sign.position = Vector3(cafe_x, 3.75, cafe_z - 1.08)
+	parent.add_child(cafe_sign)
+	# Кофемашина, витрина с выпечкой и три небольших посадочных места.
+	_box(parent, Vector3(0.9, 0.9, 0.75), Color(0.18, 0.22, 0.25), Vector3(cafe_x - 2.2, 2.05, cafe_z))
+	_box(parent, Vector3(1.25, 0.55, 0.9), Color(0.72, 0.76, 0.78), Vector3(cafe_x + 2.0, 2.0, cafe_z))
+	_box(parent, Vector3(1.15, 0.08, 0.82), Color(0.72, 0.48, 0.22), Vector3(cafe_x + 2.0, 2.32, cafe_z))
+	for stool_i in range(3):
+		var stool_x := cafe_x - 2.2 + float(stool_i) * 2.2
+		_cyl(parent, 0.34, 0.18, Color(0.16, 0.20, 0.24), Vector3(stool_x, 0.95, cafe_z + 3.0))
+		_cyl(parent, 0.08, 0.82, Color(0.42, 0.46, 0.49), Vector3(stool_x, 0.48, cafe_z + 3.0))
+	# Два автомата с подсвеченными экранами на противоположном краю зоны.
+	for vending_i in range(2):
+		var vx := tx0 + tlen - 7.0 - float(vending_i) * 2.4
+		var vending := _box(parent, Vector3(1.7, 2.8, 1.0), Color(0.22, 0.27, 0.31), Vector3(vx, 1.45, cafe_z))
+		var screen := _box(parent, Vector3(1.25, 1.45, 0.08), Color(0.025, 0.10, 0.13), Vector3(vx, 1.72, cafe_z - 0.55))
+		var screen_mat := StandardMaterial3D.new()
+		screen_mat.albedo_color = Color(0.025, 0.10, 0.13)
+		screen_mat.emission_enabled = true
+		screen_mat.emission = Color(0.04, 0.28, 0.34)
+		screen_mat.emission_energy_multiplier = 0.65
+		screen.material_override = screen_mat
+		_box(parent, Vector3(1.1, 0.08, 0.12), Color(0.72, 0.78, 0.80), Vector3(vx, 0.62, cafe_z - 0.62))
+
 	# Две компактные линии досмотра после регистрации: рамки металлодетекторов и рентген багажа.
 	var security_count := mini(2, maxi(1, int(tlen / 150.0)))
 	for si in range(security_count):
