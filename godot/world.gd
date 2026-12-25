@@ -1613,6 +1613,16 @@ func _build_boarding(L: float):
 		var p := _person(Color(0.08, 0.12, 0.3) if crew else cols[i % cols.size()], crew, i % 3 == 1)
 		board.add_child(p.root); p["t0"] = 0.4 + i * 0.2 if crew else 1.6 + (i - 4) * 0.21; p["lane"] = randf_range(-0.8, 0.8); pax.append(p)
 	bd["pax"] = pax
+	# Автобусная доставка части пассажиров от терминала к стоянке самолёта.
+	var shuttle := Node3D.new()
+	shuttle.name = "PassengerShuttleBus"
+	board.add_child(shuttle)
+	if _ground_model(shuttle, "apron-passenger-bus-c46aef", Vector3(150.0, gs, 48.0), PI, 10.0) == null:
+		_veh_bus(shuttle, Vector3(150.0, gs, 48.0), PI)
+	bd["shuttle"] = shuttle
+	# Первая группа пассажиров выходит к трапу после прибытия автобуса.
+	for pi in range(mini(8, pax.size())):
+		pax[pi]["t0"] = float(pax[pi]["t0"]) + 4.0
 	# наземный персонал: регулировщик у носа, заправщик, багаж
 	var mar := _person(Color(1.0, 0.5, 0.1), false); board.add_child(mar.root); mar.root.position = Vector3(-3.5, gs, -L * 0.5 - 7); mar.root.rotation.y = PI; bd["mar"] = mar
 	var rmp := _person(Color(1.0, 0.5, 0.1), false); board.add_child(rmp.root); rmp.root.position = Vector3(9.5, gs, -L * 0.06); rmp.root.rotation.y = PI * 0.5; bd["rmp"] = rmp
@@ -2010,6 +2020,20 @@ func board_tick(on: bool, bt: float):
 		var gpu_route_progress := minf(gpu_progress, gpu_departure)
 		_drive_ground_vehicle(gpu, Vector3(150.0, gs, 12.0), Vector3(-12.0, gs, -board_L * 0.18), gpu_route_progress, Vector3(-45.0, 0.0, -4.0), frame_delta)
 	else: gpu.visible = false
+	# Автобус подъезжает к зоне высадки, ждёт пассажиров и уезжает по служебной полосе.
+	var shuttle: Node3D = bd.shuttle
+	if _board_service_enabled("boarding"):
+		var shuttle_phase := clampf(t / 18.0, 0.0, 1.0)
+		var shuttle_progress := 0.0
+		if shuttle_phase < 0.38:
+			shuttle_progress = _ai_smooth01(shuttle_phase / 0.38) * 0.72
+		elif shuttle_phase < 0.62:
+			shuttle_progress = 0.72
+		else:
+			shuttle_progress = lerpf(0.72, 1.0, _ai_smooth01((shuttle_phase - 0.62) / 0.38))
+		_drive_ground_vehicle(shuttle, Vector3(150.0, gs, 48.0), Vector3(20.0, gs, 31.0), shuttle_progress, Vector3(-45.0, 0.0, -5.0), frame_delta)
+	else:
+		shuttle.visible = false
 	_deice_tick(t, gs)
 	var door_x := -2.55; var base_x := -8.5
 	# Телетрап показывается только если заказан. Автотрап — отдельная служба.
