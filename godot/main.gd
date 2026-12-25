@@ -269,7 +269,7 @@ func _start(to := "", drill := ""):
 	await get_tree().process_frame
 	world.set_airports(r.aps, float(r.brg))
 	world.set_tod(int(r.tod) if tod < 0 else tod)
-	snd_opt = bool(_flight_opts.get("sound", true)); snd.on = snd_opt; snd.eng_vol = float(_flight_opts.get("engVol", 0.8)) / 0.8; snd.emg_vol = float(_flight_opts.get("emgVol", 0.8)) / 0.8; hud.set_pause(false); hud.set_lefty(bool(_flight_opts.get("lefty", false)))
+	snd_opt = bool(_flight_opts.get("sound", true)); snd.on = snd_opt; snd.eng_vol = float(_flight_opts.get("engVol", 0.8)) / 0.8; snd.emg_vol = float(_flight_opts.get("emgVol", 0.8)) / 0.8; snd.amb_vol = float(_flight_opts.get("ambVol", 0.8)) / 0.8; snd.sys_vol = float(_flight_opts.get("sysVol", 0.8)) / 0.8; hud.set_pause(false); hud.set_lefty(bool(_flight_opts.get("lefty", false)))
 	hud.mode = int(_flight_opts.get("mode", 0))
 	var qual: int = int(_flight_opts.get("quality", 1)) if not "--low" in _user_args else 0
 	if "--high" in _user_args: qual = 2
