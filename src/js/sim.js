@@ -113,7 +113,7 @@ export class Flight {
     this.thrAct = 0; this.thrA = [0, 0]; this.Ti = [0, 0]; this.gearPos = 1; this.flapAct = 2;
     this.onGround = true; this.airborneOnce = false;
     this.time = 0; this.simTime = 0; this.acc = 0;
-    this.c = { stick: 0, thr: 0, gear: true, flaps: 2, brake: true, rev: false, abrk: 0, split: false, t1: 0, t2: 0, apOn: false, apAlt: 1500, appr: false, atOn: false, warp: 1, roll: 0, nav: true, hdgM: false, hdgSel: null, spdSel: null, rud: 0, rudUse: !!o.rudUse };
+    this.c = { stick: 0, thr: 0, gear: true, flaps: 2, brake: true, rev: false, abrk: 0, split: false, t1: 0, t2: 0, apOn: false, apAlt: 1500, appr: false, atOn: false, warp: 1, roll: 0, nav: true, hdgM: false, hdgSel: null, spdSel: null, rud: 0, rudUse: !!o.rudUse, taxiAuto: false };
     this.apprCap = false; this.vsCmdS = 0; this.gHold = null;
     this.td = null; this.done = false; this.result = null;
     this.warnings = new Set(); this.incidents = []; this.msgs = []; this.track = []; this.marks = []; this._rec = -9; this.radio = []; this.atcDone = {}; this.trf = []; this.hold = null; this.trfId = 0; this.clrTo = true; this.trfPlan = {};
@@ -155,11 +155,11 @@ export class Flight {
     this.evq = planEvents(this, o.emerg ?? 0, o.force, this.rnd, !!o.force);
     if (o.extraEv && o.extraEv.length) this.evq = [...this.evq, ...planEvents(this, 0, o.extraEv, this.rnd, false)];
     this.fatigue = o.fatigue || 0; this.microT = 120 + this.rnd() * 120;
-    this.push = null;
+    this.push = null; this.pushbackRequested = false; this.pushbackDone = false;
     if (this.taxiOps && !this.cold) {
-      this.c.taxiAuto = !!this.assist.taxi;
+      this.c.taxiAuto = false;
       this.setRoute(this.buildOutRoute());
-      this.msg('Буксир отцепился. Отпустите тормоз и рулите на полосу');
+      this.msg('Маршрут руления готов. Управляйте самолётом вручную.');
     }
   }
 
@@ -208,12 +208,13 @@ export class Flight {
   }
   groundNav(dt) {
     const c = this.c;
+    // Автоматическое руление отключено: маршрут остаётся подсказкой, а управление — у пилота.
+    c.taxiAuto = false;
     if (!this.td && !this.airborneOnce) {
       this.lined = this.onRunway(this.x, this.yPos) && Math.abs(wrapPi(this.psi)) < 12 * DEG && Math.abs(this.yPos) < 20 && this.x > 20;
       if (this.lined && c.taxiAuto) { c.taxiAuto = false; c.brake = true; c.thr = c.t1 = c.t2 = 0; c.split = false; this.msg('Вы на полосе. Отпустите тормоз и дайте полный газ'); }
     } else if (this.td && this.td.onDest) {
       if (!this._inInit) { this._inInit = true; this.ri = 0; this._routeT = 0; }
-      if (this.v < 24 && this.assist.taxi && !this._inEngaged) { this._inEngaged = true; c.taxiAuto = true; }
       // пока на полосе — подбираем ближайший съезд
       this._routeT -= dt;
       if (this._routeT <= 0 && this.ri === 0 && this.onRunway(this.x, this.yPos) && this.v < 30) { this._routeT = 0.5; const ri = this.ri, old = this.inXc; this.setRoute(this.buildInRoute()); if (old === this.inXc) this.ri = ri; }
@@ -315,15 +316,15 @@ export class Flight {
     if (t > 5 && t <= 17) this.eng[1] = Math.min(1, (t - 5) / 12);
     if (t > 17 && t <= 29) { this.eng[1] = 1; this.eng[0] = Math.min(1, (t - 17) / 12); }
     // пушбэк: спецмашина толкает самолёт хвостом вперёд с гейта на рулёжку и разворачивает вдоль неё
-    if (this.taxiOps && this.tugService && !this.push) { const f = this.fr0; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: f.conn[0] < this.x ? Math.PI : 0 }; this.msg('Буксировка: тягач толкает самолёт назад'); }
-    if (this.taxiOps && !this.tugService && !this.push) this.msg('Буксировщик не заказан — начинайте руление от стоянки без pushback.');
+    if (this.taxiOps && this.pushbackRequested && !this.pushbackDone && !this.push) { const f = this.fr0; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: f.conn[0] < this.x ? Math.PI : 0 }; this.msg('Буксировщик начал pushback — самолёт толкают назад.'); }
     const pb = this.push;
     if (pb && !pb.done) {
       if (this.yPos > pb.y1 + 0.01) this.yPos = Math.max(pb.y1, this.yPos - Math.min(3, 0.6 + t * 0.5) * dt);
       else { pb.rot += dt / 6; const k = Math.min(1, pb.rot), e = k * k * (3 - 2 * k); this.psi = Math.PI / 2 + (pb.hf - Math.PI / 2) * e; if (k >= 1) { pb.done = true; this.psi = pb.hf; } }
     }
+    if (pb && pb.done && !this.pushbackDone) { this.pushbackDone = true; this.pushbackRequested = false; }
     if (t > 29) this.eng[0] = this.eng[1] = 1;
-    if (t > 29 && (!pb || pb.done)) { this.cold = false; this.msg('Оба двигателя запущены'); if (pb) this.msg('Тягач отцепился. Отпустите тормоз и рулите на полосу'); this.atc('rs', this.cs + ', запуск завершён, руление разрешено.'); if (this.taxiOps) { this.c.taxiAuto = !!this.assist.taxi; this.setRoute(this.buildOutRoute()); } }
+    if (t > 29 && (!pb || pb.done)) { this.cold = false; this.c.taxiAuto = false; this.msg('Оба двигателя запущены'); if (pb) this.msg('Тягач отцепился. Дальше рулите самостоятельно.'); this.atc('rs', this.cs + ', запуск завершён, руление разрешено.'); if (this.taxiOps) this.setRoute(this.buildOutRoute()); }
     else if (t > 5 && t < 5.2) this.msg('Запуск двигателя 2');
     else if (t > 17 && t < 17.2) this.msg('Запуск двигателя 1');
   }
