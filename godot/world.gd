@@ -1517,6 +1517,7 @@ var _gear_hub_mat: StandardMaterial3D
 var _gear_hub_dark_mat: StandardMaterial3D
 var _gear_bolt_mesh: SphereMesh
 var _gear_bolt_mat: StandardMaterial3D
+var _gear_brake_mat: StandardMaterial3D
 
 func _add_wheel_hubs(parent: Node3D, wheel_size: Vector3) -> void:
 	if _gear_hub_mat == null:
@@ -1528,10 +1529,27 @@ func _add_wheel_hubs(parent: Node3D, wheel_size: Vector3) -> void:
 		_gear_hub_dark_mat.albedo_color = Color(0.11, 0.13, 0.16)
 		_gear_hub_dark_mat.metallic = 0.35
 		_gear_hub_dark_mat.roughness = 0.62
+		_gear_brake_mat = StandardMaterial3D.new()
+		_gear_brake_mat.albedo_color = Color(0.38, 0.41, 0.44)
+		_gear_brake_mat.metallic = 0.86
+		_gear_brake_mat.roughness = 0.34
 	var radius: float = maxf(0.055, minf(wheel_size.y, wheel_size.z) * 0.25)
 	var face_offset: float = maxf(0.035, wheel_size.x * 0.5 + 0.012)
 	for side_value in [-1.0, 1.0]:
 		var side: float = float(side_value)
+		# Вентилируемый тормозной диск за ступицей: открытое кольцо видно
+		# по краю и оно вращается вместе с колесом, как и должно быть.
+		var rotor := MeshInstance3D.new()
+		var rotor_mesh := CylinderMesh.new()
+		rotor_mesh.top_radius = radius * 1.30
+		rotor_mesh.bottom_radius = radius * 1.30
+		rotor_mesh.height = 0.026
+		rotor.mesh = rotor_mesh
+		rotor.material_override = _gear_brake_mat
+		rotor.rotation_degrees = Vector3(0, 0, 90)
+		rotor.position = Vector3(side * (face_offset - 0.015), 0, 0)
+		rotor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(rotor)
 		var hub := MeshInstance3D.new()
 		var hub_mesh := CylinderMesh.new()
 		hub_mesh.top_radius = radius
