@@ -22,6 +22,8 @@ for p in a320 b738 b789 a359 a388; do
   run view_$p --view=$p --tod=$last_tod
   i=$((i + 1))
 done
+# Open the actual passenger cabin in-flight as a full runtime integration check.
+run cabin_a320 --plane=a320 --cam=1 --cabin
 run walk --screen=walk --tod=1
 # Explicit camera modes: exterior, tower, wing, tail, landing gear, overhead and side/rear.
 for c in 0 2 3 4 5 6 7; do run cam$c --cam=$c --tod=2; done
