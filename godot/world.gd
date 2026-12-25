@@ -421,11 +421,17 @@ func _airport_ops_tick(t: float) -> void:
 			var k := _ai_smooth01((phase - 305.0) / 40.0)
 			p = Vector3(lerpf(900.0, cx, k), ground_y, lerpf(0.0, taxi_z, k))
 			motion_hint = Vector3(cx - 900.0, 0.0, taxi_z)
-		elif phase >= 345.0 and phase < 400.0:
+		elif phase >= 345.0 and phase < 385.0:
 			bot_state = "taxi_in"
-			var k := _ai_smooth01((phase - 345.0) / 55.0)
-			p = Vector3(lerpf(cx, home.x, k), ground_y, lerpf(taxi_z, gate_z, k))
-			motion_hint = Vector3(home.x - cx, 0.0, gate_z - taxi_z)
+			# Сначала борт идёт вдоль рулёжки, затем поворачивает в гейт прямо.
+			var k := _ai_smooth01((phase - 345.0) / 40.0)
+			p = Vector3(lerpf(cx, home.x, k), ground_y, taxi_z)
+			motion_hint = Vector3(home.x - cx, 0.0, 0.0)
+		elif phase >= 385.0 and phase < 400.0:
+			bot_state = "taxi_in"
+			var k := _ai_smooth01((phase - 385.0) / 15.0)
+			p = Vector3(home.x, ground_y, lerpf(taxi_z, gate_z, k))
+			motion_hint = Vector3(0.0, 0.0, gate_z - taxi_z)
 
 		# Не дёргаем траекторию боковыми смещениями: при сближении с самолётом игрока бот ждёт на месте.
 		var airport_node := n.get_parent() as Node3D
@@ -444,7 +450,7 @@ func _airport_ops_tick(t: float) -> void:
 		var movement := p - previous_path
 		if movement.length_squared() < 0.01: movement = motion_hint
 		var target_yaw := _ai_visual_yaw(movement, pushing_back, n.rotation.y)
-		if bot_state == "parked": target_yaw = 0.0
+		if bot_state == "parked": target_yaw = PI
 		var target_pitch := 0.0
 		if bot_state == "takeoff" or bot_state == "departure_circuit" or bot_state == "final_approach":
 			target_pitch = _ai_visual_pitch(movement)
@@ -3544,7 +3550,7 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		# Первый гейт отводим под движущийся AI-борт, второй оставляем свободным
 		# как безопасный интервал для размаха крыла. Остальные стоянки статические.
 		if i == 0 or i >= 2:
-			ac_root = parked_plane(n, model_id, stand_position, 0.0)
+			ac_root = parked_plane(n, model_id, stand_position, PI)
 		# Наземное обслуживание у гейта: машины стоят сбоку от самолёта и не перекрывают телетрап.
 		var service := Node3D.new()
 		service.position = Vector3(gx, 0.0, 232.0 + dz + 23.0)
