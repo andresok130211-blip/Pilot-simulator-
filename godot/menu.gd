@@ -239,9 +239,9 @@ func _hub():
 	holiday.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42, 0.98))
 	holiday.add_theme_color_override("font_outline_color", Color(0.03, 0.08, 0.17, 0.9))
 	holiday.add_theme_constant_override("outline_size", 4)
-	holiday.position = Vector2(vs.x * 0.56, 14.0)
-	holiday.size = Vector2(vs.x * 0.36, 34.0)
-	holiday.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	holiday.position = Vector2(margin, 14.0)
+	holiday.size = Vector2(vs.x * 0.42, 34.0)
+	holiday.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	holiday.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(holiday)
 	_topbar(h)
