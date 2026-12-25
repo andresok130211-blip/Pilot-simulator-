@@ -282,7 +282,7 @@ jobs:
           if [ -z "$PERF_FILE" ]; then echo "Performance CSV was not produced"; exit 1; fi
           cp "$PERF_FILE" godot-perf-baseline.csv
 
-      - name: Render visual smoke suite (23 screenshots)
+      - name: Render visual smoke suite (24 screenshots)
         run: |
           mkdir -p "$GITHUB_WORKSPACE/qa-visual"
           GODOT="$GITHUB_WORKSPACE/godot-bin" bash tools/smoke.sh "$GITHUB_WORKSPACE/qa-visual"
