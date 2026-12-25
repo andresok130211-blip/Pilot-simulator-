@@ -922,36 +922,58 @@ func _build_engine_intakes(inst: Node3D, L: float) -> void:
 	else:
 		for side in [-1.0, 1.0]:
 			stations.append(float(side) * L * 0.125)
-	var radius: float = clampf(L * (0.027 if stations.size() == 4 else 0.036), 0.95, 2.0)
+	var search_radius: float = clampf(L * (0.027 if stations.size() == 4 else 0.036), 0.95, 2.0)
 	var target_y: float = -L * 0.035
+	var slice_width: float = clampf(L * 0.01, 0.35, 0.8)
 	for x_center_value in stations:
-		var x_center: float = float(x_center_value)
-		var z_front := -1e9
-		var hits := 0
-		for v in vs:
-			if absf(v.x - x_center) > radius * 1.45:
-				continue
-			if absf(v.y - target_y) > radius * 1.3:
-				continue
-			if absf(v.z) > L * 0.22:
-				continue
-			z_front = maxf(z_front, v.z)
-			hits += 1
-		if hits < 24 or z_front < -1e8:
+		var expected_x: float = float(x_center_value)
+		# Находим саму гондолу по поперечным сечениям GLB. У крыла сечение
+		# заметно тоньше, поэтому выбираем самый широкий участок двигателя.
+		var slices: Array = []
+		var best_area: float = 0.0
+		var z_scan: float = -L * 0.18
+		while z_scan < L * 0.18:
+			var x_min := 1e9
+			var x_max := -1e9
+			var y_min := 1e9
+			var y_max := -1e9
+			var hits := 0
+			for v in vs:
+				if absf(v.x - expected_x) > search_radius * 1.45:
+					continue
+				if absf(v.y - target_y) > search_radius * 1.3:
+					continue
+				if v.z < z_scan or v.z >= z_scan + slice_width:
+					continue
+				x_min = minf(x_min, v.x)
+				x_max = maxf(x_max, v.x)
+				y_min = minf(y_min, v.y)
+				y_max = maxf(y_max, v.y)
+				hits += 1
+			if hits >= 8:
+				var area: float = (x_max - x_min) * (y_max - y_min)
+				slices.append({"z": z_scan + slice_width * 0.5, "area": area, "hits": hits,
+					"x0": x_min, "x1": x_max, "y0": y_min, "y1": y_max})
+				best_area = maxf(best_area, area)
+			z_scan += slice_width
+		if best_area < 0.5:
 			continue
-		var y_min := 1e9
-		var y_max := -1e9
-		for v in vs:
-			if absf(v.x - x_center) > radius * 1.05:
+		var chosen: Dictionary = {}
+		var chosen_z := -1e9
+		for section in slices:
+			var slice: Dictionary = section
+			if float(slice.area) < best_area * 0.42 or int(slice.hits) < 8:
 				continue
-			if absf(v.z - z_front) > radius * 0.24:
-				continue
-			if absf(v.y - target_y) > radius * 1.5:
-				continue
-			y_min = minf(y_min, v.y)
-			y_max = maxf(y_max, v.y)
-		var y_center: float = (y_min + y_max) * 0.5 if y_max >= y_min else target_y
-		var face_z: float = z_front - 0.035
+			if float(slice.z) > chosen_z:
+				chosen = slice
+				chosen_z = float(slice.z)
+		if chosen.is_empty():
+			continue
+		var x_center: float = (float(chosen.x0) + float(chosen.x1)) * 0.5
+		var y_center: float = (float(chosen.y0) + float(chosen.y1)) * 0.5
+		var radius: float = clampf(minf(float(chosen.x1) - float(chosen.x0),
+			float(chosen.y1) - float(chosen.y0)) * 0.54, 0.72, search_radius * 1.2)
+		var face_z: float = chosen_z + slice_width * 0.5 - 0.025
 		var dark := MeshInstance3D.new()
 		var disc := CylinderMesh.new()
 		disc.top_radius = radius * 0.86
