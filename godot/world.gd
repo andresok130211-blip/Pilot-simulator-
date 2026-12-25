@@ -4229,6 +4229,7 @@ func _water_spray_tick(s: Dictionary) -> void:
 			water_mat.albedo_color = Color(0.68, 0.82, 0.92, 0.38)
 			water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			water_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			water_mat.vertex_color_use_as_albedo = true
 			water_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 			water_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 			quad.material = water_mat
