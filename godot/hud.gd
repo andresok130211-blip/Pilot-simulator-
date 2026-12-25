@@ -7,6 +7,8 @@ var topbar: Label
 var svcbar: VBoxContainer
 var wipers: Control
 var appanel: PanelContainer
+var ground_service_panel: PanelContainer
+var ground_service_button: Button
 var ap_lbl := {}
 var hint: Label
 var log_l: Label
@@ -244,6 +246,47 @@ func _svc(k: String) -> void:
 		sb.bg_color = Color(0.1, 0.45, 0.25, 0.92) if on else Color(0.09, 0.11, 0.2, 0.88)
 		for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sb)
 
+func _build_ground_service_panel() -> void:
+	ground_service_panel = PanelContainer.new()
+	ground_service_panel.name = "GroundServiceMenu"
+	ground_service_panel.set_anchors_preset(Control.PRESET_CENTER)
+	ground_service_panel.position = Vector2(-160, -178)
+	ground_service_panel.custom_minimum_size = Vector2(320, 356)
+	ground_service_panel.size = Vector2(320, 356)
+	ground_service_panel.z_index = 40
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.025, 0.045, 0.075, 0.96)
+	panel_style.border_color = Color(0.35, 0.57, 0.78, 0.85)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(14)
+	panel_style.content_margin_left = 12
+	panel_style.content_margin_right = 12
+	panel_style.content_margin_top = 10
+	panel_style.content_margin_bottom = 10
+	ground_service_panel.add_theme_stylebox_override("panel", panel_style)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	ground_service_panel.add_child(list)
+	var heading := _lbl(19)
+	heading.text = "НАЗЕМНОЕ ОБСЛУЖИВАНИЕ"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_color_override("font_color", Color(0.76, 0.9, 1.0))
+	list.add_child(heading)
+	for item in [
+		["ЗАПРАВКА  +1000 КГ", "service_refuel"],
+		["ЗАПРАВИТЬ ДО ПОЛНОГО", "service_refuel_full"],
+		["ПРОТИВООБЛЕДЕНИТЕЛЬНАЯ ОБРАБОТКА", "service_deice"],
+		["ВЫЗВАТЬ БУКСИРОВЩИК  •  PUSHBACK", "service_pushback"],
+		["ЗАКРЫТЬ", "service_close"]
+	]:
+		var action_button := _button(str(item[0]), str(item[1]), 286)
+		action_button.custom_minimum_size = Vector2(286, 49)
+		action_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		action_button.add_theme_font_size_override("font_size", 14 if str(item[1]) == "service_deice" else 16)
+		list.add_child(action_button)
+	ground_service_panel.visible = false
+	add_child(ground_service_panel)
+
 func toggle_checklist() -> void:
 	if checklist_panel != null and is_instance_valid(checklist_panel):
 		checklist_panel.visible = not checklist_panel.visible
@@ -398,6 +441,25 @@ func _on_act(a: String):
 		"resume": set_pause(false)
 		"exit": set_pause(false); exit_pressed.emit()
 		"skipboard": get_parent().board_left = 0.0
+		"services":
+			if ground_service_panel != null and not viewer and not paused:
+				ground_service_panel.visible = not ground_service_panel.visible
+		"service_close":
+			if ground_service_panel != null: ground_service_panel.visible = false
+		"service_refuel":
+			Sim.act("refuel")
+			if ground_service_panel != null: ground_service_panel.visible = false
+		"service_refuel_full":
+			Sim.act("refuel_full")
+			if ground_service_panel != null: ground_service_panel.visible = false
+		"service_deice":
+			Sim.act("deice")
+			if ground_service_panel != null: ground_service_panel.visible = false
+		"service_pushback":
+			var w = get_parent().world
+			w.board_services["tug"] = true
+			Sim.act("pushback")
+			if ground_service_panel != null: ground_service_panel.visible = false
 		"altp": toggle_alts()
 		"link": linked = not linked; _link_look()
 		"radio": toggle_radio()
@@ -446,7 +508,12 @@ func _ready():
 		var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 5); vb.position = bl[0]; rows.add_child(vb)
 		for rw in bl[1]:
 			var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 5); vb.add_child(hb)
-			for d in rw: var bt := _button(d[0], d[1], 74); btn[d[1]] = bt; hb.add_child(bt)
+			for d in rw:
+				var bt := _button(d[0], d[1], 74)
+				btn[d[1]] = bt
+				if d[1] == "services": ground_service_button = bt
+				hb.add_child(bt)
+	_build_ground_service_panel()
 	ckbar = HBoxContainer.new(); ckbar.add_theme_constant_override("separation", 4); ckbar.position = Vector2(1000, 4); ckbar.visible = false; add_child(ckbar)
 	for d in [["СБРОС\nГОЛОВЫ", "ck:fwd"], ["ДРУГОЙ\nПИЛОТ", "ck:other"], ["МЕСТО\nКАП/2П", "ck:seat"], ["ЗУМ", "ck:zoom"], ["MCDU", "mcdu"], ["ЧЕК", "checklist"], ["×1", "warp"], ["ЗАПАСН.", "altp"], ["ВИД", "view"], ["ПАУЗА", "pause"]]:
 		var kb := _button(d[0], d[1], 86); kb.add_theme_font_size_override("font_size", 13)
@@ -732,7 +799,10 @@ func _set_thr(i: int, p: Vector2):
 
 func _set_rud(p: Vector2) -> void:
 	var rr := rud_rect()
-	rud = clampf((p.x - rr.get_center().x) / (rr.size.x * 0.5 - 24.0), -1.0, 1.0)
+	var scale := 1.0
+	if not last_s.is_empty() and bool(last_s.get("onGround", false)):
+		scale = 0.48
+	rud = clampf((p.x - rr.get_center().x) / (rr.size.x * 0.5 - 24.0), -1.0, 1.0) * scale
 	Sim.ctl({"rud": rud}); pads.queue_redraw()
 
 func _set_yoke(d: Vector2):
@@ -776,6 +846,10 @@ func update_state(s: Dictionary):
 	if s.is_empty(): return
 	var c: Dictionary = s.c
 	last_s = s
+	if ground_service_button != null:
+		var services_allowed := bool(s.get("onGround", false)) and float(s.get("v", 0.0)) < 0.7 and not viewer and not paused
+		ground_service_button.visible = services_allowed
+		if not services_allowed and ground_service_panel != null: ground_service_panel.visible = false
 	if cockpit != _ck_prev: _ck_prev = cockpit; pads.queue_redraw()
 	instr.put(s, mode, cockpit)
 	info.visible = false
