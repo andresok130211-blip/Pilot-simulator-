@@ -181,6 +181,7 @@ var terminal_board_labels: Array[Label3D] = []
 var terminal_board_clock := 0.0
 var terminal_board_cycle := 0
 var terminal_people_groups: Array[Dictionary] = []
+var terminal_queue_groups: Array[Dictionary] = []
 var terminal_people_clock := 0.0
 const AI_DECISION_STEP := 0.05
 const AIRPORT_AI_CYCLE := 480.0
@@ -2865,6 +2866,53 @@ func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> v
 		checkin_label.position = counter_pos + Vector3(0, 2.9, -0.82)
 		parent.add_child(checkin_label)
 
+		# Сотрудник за стойкой и короткая организованная очередь из трёх пассажиров.
+		var staff_parts := _person(Color(0.10, 0.22, 0.34), true)
+		var staff_root: Node3D = staff_parts["root"]
+		staff_root.position = Vector3(cx, 0.0, z_front + 19.2)
+		staff_root.rotation.y = PI
+		parent.add_child(staff_root)
+		var queue_body := MultiMesh.new()
+		queue_body.transform_format = MultiMesh.TRANSFORM_3D
+		queue_body.use_colors = true
+		queue_body.mesh = body_mesh
+		var queue_head := MultiMesh.new()
+		queue_head.transform_format = MultiMesh.TRANSFORM_3D
+		queue_head.use_colors = true
+		queue_head.mesh = head_mesh
+		var queue_origins: Array[Transform3D] = []
+		for qi in range(3):
+			var qpos := Vector3(cx + (0.0 if qi == 0 else (0.85 if qi % 2 == 1 else -0.85)), 3.0, z_front + 30.0 + float(qi) * 3.0)
+			var qbasis := Basis(Vector3.UP, PI)
+			queue_origins.append(Transform3D(qbasis, qpos))
+		queue_body.instance_count = queue_origins.size()
+		queue_head.instance_count = queue_origins.size()
+		for qi in range(queue_origins.size()):
+			queue_body.set_instance_transform(qi, queue_origins[qi])
+			queue_head.set_instance_transform(qi, Transform3D(queue_origins[qi].basis, queue_origins[qi].origin + Vector3(0, 0.95, 0)))
+			queue_body.set_instance_color(qi, clothes[(ci + qi + 1) % clothes.size()])
+			queue_head.set_instance_color(qi, Color(0.72, 0.55, 0.42))
+		var queue_bodies := MultiMeshInstance3D.new()
+		queue_bodies.multimesh = queue_body
+		queue_bodies.material_override = body_mat
+		queue_bodies.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(queue_bodies)
+		var queue_heads := MultiMeshInstance3D.new()
+		queue_heads.multimesh = queue_head
+		queue_heads.material_override = head_mat
+		queue_heads.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(queue_heads)
+		terminal_queue_groups.append({"body": queue_body, "head": queue_head, "origins": queue_origins, "phase": float(ci) * 0.9})
+
+		# Компактная багажная лента рядом со стойкой: движущаяся тёмная лента и ролики.
+		var belt_pos := Vector3(cx + 7.0, 0.72, z_front + 24.0)
+		_box(parent, Vector3(4.2, 0.42, 1.25), Color(0.16, 0.19, 0.22), belt_pos)
+		_box(parent, Vector3(3.8, 0.08, 0.92), Color(0.035, 0.045, 0.055), belt_pos + Vector3(0, 0.25, 0))
+		for roller_i in range(5):
+			_cyl(parent, 0.10, 0.94, Color(0.42, 0.46, 0.50), belt_pos + Vector3(-1.55 + float(roller_i) * 0.78, -0.12, 0), Vector3(90, 0, 0))
+		_box(parent, Vector3(0.08, 0.78, 1.35), Color(0.72, 0.76, 0.79), belt_pos + Vector3(-2.05, 0.15, 0))
+		_box(parent, Vector3(0.08, 0.78, 1.35), Color(0.72, 0.76, 0.79), belt_pos + Vector3(2.05, 0.15, 0))
+
 	# Экран табло с меняющимися рейсами. Текст обновляется редко, не каждый кадр.
 	var board_pos := Vector3(x_center, 10.0, z_front + 3.0)
 	var board := _box(parent, Vector3(minf(tlen * 0.42, 46.0), 5.2, 0.42), Color(0.015, 0.035, 0.055), board_pos)
@@ -2906,6 +2954,15 @@ func _process(delta: float) -> void:
 				var basis := Basis(Vector3.UP, yaw)
 				body_mm.set_instance_transform(pi, Transform3D(basis, base.origin + offset))
 				head_mm.set_instance_transform(pi, Transform3D(basis, base.origin + offset + Vector3(0, 0.95, 0)))
+		for group in terminal_queue_groups:
+			var body_mm: MultiMesh = group["body"]
+			var head_mm: MultiMesh = group["head"]
+			var origins: Array = group["origins"]
+			for qi in range(origins.size()):
+				var base: Transform3D = origins[qi]
+				var bob := absf(sin(walk_time * 1.7 + float(qi) * 0.8 + float(group["phase"]))) * 0.025
+				body_mm.set_instance_transform(qi, Transform3D(base.basis, base.origin + Vector3(0, bob, 0)))
+				head_mm.set_instance_transform(qi, Transform3D(base.basis, base.origin + Vector3(0, bob + 0.95, 0)))
 	if terminal_board_labels.is_empty(): return
 	terminal_board_clock += maxf(delta, 0.0)
 	if terminal_board_clock < 18.0: return
@@ -2921,7 +2978,7 @@ func _process(delta: float) -> void:
 			var pick := posmod(terminal_board_cycle * 3 + row * 2, destinations.size())
 			var flight_no := 110 + posmod(terminal_board_cycle * 7 + row * 31, 870)
 			var gate := char(65 + posmod(row + terminal_board_cycle, 4)) + "%02d" % (1 + posmod(terminal_board_cycle + row * 3, 24))
-			var status: String = statuses[posmod(terminal_board_cycle + row, statuses.size())]
+			var status: String = str(statuses[posmod(terminal_board_cycle + row, statuses.size())])
 			rows.append("%s %03d  %-17s %-5s  %s" % [codes[pick], flight_no, destinations[pick], gate, status])
 		board.text = "\n".join(rows)
 
