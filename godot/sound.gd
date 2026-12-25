@@ -8,6 +8,8 @@ var thr := 0.0
 var eng := 0.0
 var spd := 0.0
 var warn := false
+var alarm_mode := ""
+var alarm_clock := 0.0
 var on := true
 var eng_vol := 1.0
 var emg_vol := 1.0
@@ -99,9 +101,33 @@ func put(s: Dictionary) -> void:
 		shutdown_level = 0.65
 	spd = maxf(0.0, float(s.get("ias", 0.0)))
 
-	var alerts = s.get("alerts", [])
-	var warnings = s.get("warnings", [])
-	warn = not alerts.is_empty() or not warnings.is_empty()
+	var alerts: Array = s.get("alerts", [])
+	var warnings: Array = s.get("warnings", [])
+	var next_alarm := ""
+	for item in alerts:
+		var alert_text := str(item).to_lower()
+		if alert_text.contains("fire") or alert_text.contains("пожар") or alert_text.contains("smoke") or alert_text.contains("дым"):
+			next_alarm = "fire"
+			break
+	if next_alarm == "":
+		if warnings.has("pullup") or warnings.has("terrain") or warnings.has("sink"):
+			next_alarm = "gpws"
+		elif warnings.has("stall"):
+			next_alarm = "stall"
+		elif warnings.has("over"):
+			next_alarm = "overspeed"
+		elif warnings.has("gear") or warnings.has("flaps"):
+			next_alarm = "gear"
+		elif warnings.has("fuel0") or warnings.has("lowfuel"):
+			next_alarm = "fuel"
+		elif not alerts.is_empty():
+			next_alarm = "master"
+		elif not warnings.is_empty():
+			next_alarm = "caution"
+	if next_alarm != alarm_mode:
+		alarm_mode = next_alarm
+		alarm_clock = 0.0
+	warn = alarm_mode != ""
 
 	var wx: Dictionary = s.get("wx", {})
 	rain_ambience = clampf(float(wx.get("rain", 0.0)), 0.0, 1.0)
@@ -135,6 +161,7 @@ func _process(d: float) -> void:
 	if pb == null:
 		return
 
+	alarm_clock += d if on and warn else 0.0
 	whine = maxf(0.0, whine - d)
 	thump = maxf(0.0, thump - d * 3.5)
 	squeal = maxf(0.0, squeal - d * 1.2)
@@ -248,9 +275,37 @@ func _process(d: float) -> void:
 			v += sin(fmod(t * 1400.0, 1.0) * TAU) * 0.035 * squeal * emg_vol * active
 
 		if warn and on:
-			var pulse := fmod(t * 2.5, 1.0) < 0.5
-			if pulse:
-				v += sin(fmod(t * 880.0, 1.0) * TAU) * 0.045 * emg_vol
+			var alarm_t := alarm_clock + float(i) / RATE
+			var beat := fposmod(alarm_t, 1.0)
+			var pulse := 0.0
+			var alarm_hz := 880.0
+			match alarm_mode:
+				"gpws":
+					pulse = 1.0 if beat < 0.19 or (beat > 0.28 and beat < 0.47) else 0.0
+					alarm_hz = 920.0 + 180.0 * sin(alarm_t * TAU * 1.7)
+				"stall":
+					pulse = 1.0 if fposmod(alarm_t, 0.30) < 0.17 else 0.0
+					alarm_hz = 1480.0 if int(alarm_t / 0.15) % 2 == 0 else 1860.0
+				"fire":
+					pulse = 1.0 if beat < 0.12 or (beat > 0.22 and beat < 0.34) or (beat > 0.46 and beat < 0.58) else 0.0
+					alarm_hz = 1120.0
+				"overspeed":
+					pulse = 1.0 if fposmod(alarm_t, 0.72) < 0.24 else 0.0
+					alarm_hz = 1040.0
+				"gear":
+					pulse = 1.0 if fposmod(alarm_t, 1.2) < 0.18 else 0.0
+					alarm_hz = 760.0
+				"fuel":
+					pulse = 1.0 if beat < 0.11 or (beat > 0.2 and beat < 0.34) else 0.0
+					alarm_hz = 680.0
+				"master":
+					pulse = 1.0 if alarm_t < 0.24 or (alarm_t > 0.38 and alarm_t < 0.62) else 0.0
+					alarm_hz = 880.0 if alarm_t < 0.24 else 660.0
+				"caution":
+					pulse = 1.0 if alarm_t < 0.32 else 0.0
+					alarm_hz = 720.0
+			if pulse > 0.0:
+				v += (sin(fposmod(alarm_t * alarm_hz, 1.0) * TAU) * 0.78 + sin(fposmod(alarm_t * alarm_hz * 2.01, 1.0) * TAU) * 0.22) * pulse * 0.038 * emg_vol
 
 		if click_e > 0.001:
 			click_e *= 0.9965
