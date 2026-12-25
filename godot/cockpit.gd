@@ -931,6 +931,9 @@ func _build_a320neo() -> void:
 		if action.begins_with("ndfilter:"): item["on"] = bool(nd_filter_state.get(action.substr(9), false))
 	_select_ecam_page(ecam_page)
 	_lights_in()
+	# A320neo GLB cabin has no crew meshes; add the seated crew models
+	# used by the other imported cockpits so tick() never indexes an empty array.
+	_pilots_glb()
 	_hud_root_hint = true
 
 var _hud_root_hint := false
