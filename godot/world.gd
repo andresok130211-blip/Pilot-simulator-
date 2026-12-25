@@ -1427,6 +1427,8 @@ const GEAR_T := {
 var _tyre_mat: StandardMaterial3D
 var _gear_hub_mat: StandardMaterial3D
 var _gear_hub_dark_mat: StandardMaterial3D
+var _gear_bolt_mesh: SphereMesh
+var _gear_bolt_mat: StandardMaterial3D
 
 func _add_wheel_hubs(parent: Node3D, wheel_size: Vector3) -> void:
 	if _gear_hub_mat == null:
@@ -1464,6 +1466,32 @@ func _add_wheel_hubs(parent: Node3D, wheel_size: Vector3) -> void:
 		cap.position = Vector3(side * (face_offset + 0.012), 0, 0)
 		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(cap)
+
+		# Восемь крепёжных болтов по окружности ступицы; они вращаются вместе с колесом.
+		if _gear_bolt_mesh == null:
+			_gear_bolt_mesh = SphereMesh.new()
+			_gear_bolt_mesh.radius = 1.0
+			_gear_bolt_mesh.height = 2.0
+			_gear_bolt_mat = StandardMaterial3D.new()
+			_gear_bolt_mat.albedo_color = Color(0.76, 0.79, 0.83)
+			_gear_bolt_mat.metallic = 0.9
+			_gear_bolt_mat.roughness = 0.24
+		var bolt_radius: float = clampf(radius * 0.055, 0.014, 0.032)
+		var bolt_ring: float = radius * 0.70
+		for bolt_index in range(8):
+			var bolt_angle: float = TAU * float(bolt_index) / 8.0
+			var bolt := MeshInstance3D.new()
+			bolt.name = "WheelHubBolt_%d" % bolt_index
+			bolt.mesh = _gear_bolt_mesh
+			bolt.material_override = _gear_bolt_mat
+			bolt.scale = Vector3(bolt_radius * 0.48, bolt_radius, bolt_radius)
+			bolt.position = Vector3(
+				side * (face_offset + 0.024),
+				cos(bolt_angle) * bolt_ring,
+				sin(bolt_angle) * bolt_ring
+			)
+			bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(bolt)
 
 func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, k: float) -> Node3D:
 	var d: Array = GEAR_T[kind]
