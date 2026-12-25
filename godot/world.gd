@@ -1855,6 +1855,41 @@ func _gear_bay_door_pair(parent: Node3D, center: Vector3, full_width: float, doo
 		panel.material_override = _gear_bay_material
 		panel.position = Vector3(-side * leaf_width * 0.5, 0.0, 0.0)
 		hinge.add_child(panel)
+
+		# Внутренние продольные рёбра жёсткости и отбортовка створки.
+		# Они являются частью панели и открываются вместе с ней.
+		var rib_material := _gear_bay_inside_material
+		for rib_index in range(2):
+			var rib := MeshInstance3D.new()
+			var rib_mesh := BoxMesh.new()
+			rib_mesh.size = Vector3(maxf(0.035, leaf_width * 0.055), 0.045, door_length * 0.78)
+			rib.mesh = rib_mesh
+			rib.material_override = rib_material
+			rib.position = Vector3(-side * leaf_width * (0.28 + 0.34 * float(rib_index)), -0.043, 0.0)
+			rib.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			panel.add_child(rib)
+		var edge_lip := MeshInstance3D.new()
+		var lip_mesh := BoxMesh.new()
+		lip_mesh.size = Vector3(leaf_width * 0.94, 0.035, 0.055)
+		edge_lip.mesh = lip_mesh
+		edge_lip.material_override = _gear_hub_mat
+		edge_lip.position = Vector3(-side * leaf_width * 0.5, -0.038, door_length * 0.47)
+		edge_lip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		panel.add_child(edge_lip)
+
+		# Три шарнирные втулки вдоль задней кромки каждой створки.
+		for hinge_index in range(3):
+			var knuckle := MeshInstance3D.new()
+			var knuckle_mesh := CylinderMesh.new()
+			knuckle_mesh.top_radius = 0.052
+			knuckle_mesh.bottom_radius = 0.052
+			knuckle_mesh.height = door_length * 0.12
+			knuckle.mesh = knuckle_mesh
+			knuckle.material_override = _gear_hub_mat
+			knuckle.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+			knuckle.position = Vector3(0.0, 0.012, (float(hinge_index) - 1.0) * door_length * 0.34)
+			knuckle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			hinge.add_child(knuckle)
 		out.append(hinge)
 	return out
 
