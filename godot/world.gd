@@ -2973,11 +2973,11 @@ func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, 
 		# Въезд на стоянку плавно отходит от параллельной рулёжной линии.
 		var stand_path := _bezier_points(Vector2(stand_x - 18.0, z1 - 0.82), Vector2(stand_x - 5.0, z1 - 0.82), Vector2(stand_x, z0 + 48.0), Vector2(stand_x, z0 + 16.0), 16)
 		_line_strip(st, stand_path, 0.36, 0.36, yellow)
-		_quad(st, stand_x - 10.0, stand_x + 10.0, z0 + 80.0, z0 + 80.35, 0.37, white)
-		_quad(st, stand_x - 22.0, stand_x - 21.7, z0 + 38.0, z0 + 80.0, 0.35, white)
-		_quad(st, stand_x + 21.7, stand_x + 22.0, z0 + 38.0, z0 + 80.0, 0.35, white)
+		_quad(st, stand_x - 20.0, stand_x + 20.0, z0 + 80.0, z0 + 80.35, 0.37, white)
+		_quad(st, stand_x - 43.0, stand_x - 42.7, z0 + 38.0, z0 + 80.0, 0.35, white)
+		_quad(st, stand_x + 42.7, stand_x + 43.0, z0 + 38.0, z0 + 80.0, 0.35, white)
 		# Поперечная граница зоны остановки и короткие направляющие штрихи.
-		_quad(st, stand_x - 10.0, stand_x + 10.0, z0 + 37.5, z0 + 38.0, 0.365, white)
+		_quad(st, stand_x - 20.0, stand_x + 20.0, z0 + 37.5, z0 + 38.0, 0.365, white)
 		for dash in range(4):
 			var dash_z := z0 + 43.0 + float(dash) * 8.0
 			_quad(st, stand_x - 0.12, stand_x + 0.12, dash_z, dash_z + 3.2, 0.365, yellow)
@@ -2987,7 +2987,7 @@ func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, 
 			for edge_dash in range(5):
 				var edge_z := z0 + 42.0 + float(edge_dash) * 7.0
 				_quad(st, edge_x - 0.10, edge_x + 0.10, edge_z, edge_z + 3.0, 0.355, Color(0.82, 0.18, 0.14))
-		stand_x += 62.0
+		stand_x += 92.0
 
 # Разметка соединительной рулёжной дорожки: осевая и стоп-линия перед ВПП.
 func _taxiway_connector(st: SurfaceTool, x: float, z0: float, z1: float, width: float) -> void:
@@ -3158,24 +3158,24 @@ func _light_node(len: float, xia := false) -> Node3D:
 			if int(ax / 30.0) % 2 == 0: pts.append([Vector3(ax, 0.72, 263.0), G])
 			ax += 30.0
 	while tx < len + 40.0 and not xia:
-		pts.append([Vector3(tx, 0.6, 106.0 - 18.0), B]); pts.append([Vector3(tx, 0.6, 106.0 + 18.0), B])
+		pts.append([Vector3(tx, 0.6, 135.0 - 18.0), B]); pts.append([Vector3(tx, 0.6, 135.0 + 18.0), B])
 		# Зелёные огни осевой линии рулёжки между синими боковыми огнями.
 		if int((tx + 40.0) / 45.0) % 2 == 0:
-			pts.append([Vector3(tx, 0.72, 106.0), G])
+			pts.append([Vector3(tx, 0.72, 135.0), G])
 		tx += 45.0
 	if xia: pass
 	elif len >= 3600.0:
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
-			_append_taxiway_connector_lights(pts, len * float(f) + 15.0, 22.5, 106.0, 30.0)
+			_append_taxiway_connector_lights(pts, len * float(f) + 15.0, 22.5, 135.0, 30.0)
 		for k in range(10): pts.append([Vector3(len * 0.2 + k * len * 0.05, 12.0, 345.0), W])
 		var bx := len * 0.2
 		while bx <= len * 0.7:
-			pts.append([Vector3(bx, 0.6, 196.0 - 18.0), B]); pts.append([Vector3(bx, 0.6, 196.0 + 18.0), B])
-			if int(bx / 45.0) % 2 == 0: pts.append([Vector3(bx, 0.72, 196.0), G])
+			pts.append([Vector3(bx, 0.6, 225.0 - 18.0), B]); pts.append([Vector3(bx, 0.6, 225.0 + 18.0), B])
+			if int(bx / 45.0) % 2 == 0: pts.append([Vector3(bx, 0.72, 225.0), G])
 			bx += 45.0
 	else:
 		for f in [0.06, 0.5, 0.93]:
-			_append_taxiway_connector_lights(pts, len * float(f) + 9.0, 22.5, 106.0, 24.0)
+			_append_taxiway_connector_lights(pts, len * float(f) + 9.0, 22.5, 135.0, 24.0)
 		for k in range(8): pts.append([Vector3(len * 0.28 + k * len * 0.045, 12.0, 235.0), W])
 	var qm := QuadMesh.new(); qm.size = Vector2(0.013, 0.013)
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
