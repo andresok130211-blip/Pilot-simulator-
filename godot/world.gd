@@ -3171,12 +3171,25 @@ func _fighters_tick(s: Dictionary, delta: float) -> void:
 		var base := Vector3(sd * (36.0 + 6.0 * float(i)) * sp, 5.5 + 1.5 * sin(tt * 0.7 + float(i)), -26.0 * sp + 10.0 * float(i))
 		var off := Vector3(sd * 140.0 * (1.0 - k), 40.0 * (1.0 - k), 400.0 * (1.0 - k) * (1.0 - k))   # подходят сзади и сбоку
 		var pos := base + off
-		var roll := sin(tt * (1.1 + 0.2 * float(i))) * 6.0 + (22.0 * sin(clampf(a - 9.0, 0.0, 3.0) * 2.1) if a < 12.0 else 0.0) * sd   # «покачивание крыльями»
-		if lv >= 0.0:   # уходят: отворот и разгон
+		var roll := sin(tt * (1.1 + 0.2 * float(i))) * 2.0 + (8.0 * sin(clampf(a - 9.0, 0.0, 3.0) * 2.1) if a < 12.0 else 0.0) * sd
+		if lv >= 0.0:   # уходят: плавный расхожденный разворот строя
 			var q := lv / 14.0
 			pos += Vector3(sd * 400.0 * q * q, 80.0 * q * q, -900.0 * q)
-			roll = sd * 50.0 * minf(q * 3.0, 1.0)
-		fn.position = pos; fn.rotation_degrees = Vector3(0, 0, roll)
+			roll = sd * 28.0 * minf(q * 3.0, 1.0)
+
+		# Поворачиваем модель вслед за её фактическим перемещением.
+		# Это визуальная анимация эскорта, не влияет на самолёт игрока или его физику.
+		var previous_pos: Vector3 = fn.get_meta("fighter_previous_position", pos)
+		var movement := pos - previous_pos
+		if movement.length_squared() < 0.0001:
+			movement = Vector3(0.0, 0.0, -1.0)
+		var horizontal := Vector2(movement.x, movement.z).length()
+		var target_yaw := atan2(movement.x, -movement.z)
+		var target_pitch := clampf(atan2(movement.y, maxf(horizontal, 0.1)), -0.12, 0.12)
+		var target_rotation := Vector3(target_pitch, target_yaw, deg_to_rad(roll))
+		fn.position = pos
+		fn.rotation = fn.rotation.lerp(target_rotation, clampf(delta * 2.8, 0.0, 1.0))
+		fn.set_meta("fighter_previous_position", pos)
 	# предупредительная очередь трассерами, если игрок игнорирует перехват
 	var shoot := (a > 100.0 or int((ic as Dictionary).get("hj", 0)) == 1) and lv < 0.0
 	if shoot and tracers.is_empty():
