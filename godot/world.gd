@@ -3529,23 +3529,14 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		var gx := tx0 + 40.0 + i * 62.0
 		if absf(gx - len * 0.45) < 50.0: continue
 		if tstyle != "small": _jetway(n, Vector3(gx + 6.0, 0.0, 281.0 + dz), 252.0 + dz)
-		var ac_root := Node3D.new(); n.add_child(ac_root)
 		var pick := posmod(abs(hash(id)) + i * 7, airport_plane_types.size())
 		var model_id := airport_plane_types[pick]
-		var acs := load("res://assets/planes/%s_nologo.glb" % model_id) as PackedScene
-		if acs == null:
-			model_id = "A320"
-			acs = load("res://assets/planes/A320_nologo.glb") as PackedScene
-		if acs == null:
-			ac_root.queue_free()
-			continue
-		var ac: Node3D = acs.instantiate(); ac_root.add_child(ac)
-		var model_scale := 1.0 if REAL_SIZE.has(model_id) else 36.0 / float(MODEL_LEN.get(model_id, 37.7))
-		ac.scale = Vector3.ONE * model_scale; ac.rotation_degrees = Vector3(0, -90.0, 0); ac.position = Vector3.ZERO
-		var livery := airport_liveries[posmod(abs(hash(id)) + i * 5, airport_liveries.size())]
-		_polish_plane(ac, livery)
-		_liv_text(ac_root, _liv_metrics(ac), livery)
-		ac_root.position = Vector3(gx, 3.0, 232.0 + dz)
+		var ac_root: Node3D = null
+		var stand_position := Vector3(gx, 0.0, 232.0 + dz)
+		# Первый гейт отводим под движущийся AI-борт, второй оставляем свободным
+		# как безопасный интервал для размаха крыла. Остальные стоянки статические.
+		if i == 0 or i >= 2:
+			ac_root = parked_plane(n, model_id, stand_position, 0.0)
 		# Наземное обслуживание у гейта: машины стоят сбоку от самолёта и не перекрывают телетрап.
 		var service_z := 232.0 + dz + 23.0
 		var service := Node3D.new(); service.position = Vector3(gx, 0.0, service_z); n.add_child(service)
@@ -3573,12 +3564,9 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 			_ground_model(service, "pushback-tug-8eab46", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
 		if i == 2:
 			_ground_model(service, "towbarless-pushback-tug-989602", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
-		if i == 0 or i == 2:
-			if airport_ops.size() < 6:
-				var airport_slot := 0
-				for existing_op in airport_ops:
-					if str(existing_op.get("airport_id", "")) == id: airport_slot += 1
-				airport_ops.append({"n": ac_root, "service": service, "home": Vector3(gx, 3.0, 232.0 + dz), "len": len, "taxi_z": 196.0 if big else 106.0, "gate_z": 232.0 + dz, "airport_id": id, "offset": float(airport_slot) * 120.0})
+		if i == 0 and is_instance_valid(ac_root) and airport_ops.size() < 6:
+			var home_pos: Vector3 = ac_root.position
+			airport_ops.append({"n": ac_root, "service": service, "home": home_pos, "len": len, "taxi_z": 225.0 if big else 135.0, "gate_z": 232.0 + dz, "airport_id": id, "start_time": Time.get_ticks_msec() / 1000.0})
 	# Движение транспорта по отдельной служебной полосе позади стоянок.
 	# Маршруты ограничены перроном и не пересекают ВПП или места стоянки самолётов.
 	if tlen > 75.0:
@@ -5403,6 +5391,9 @@ func update_state(s: Dictionary, delta: float):
 		var y := float(a.elev) - airport_distance * airport_distance / (2.0 * R_E)
 		a.node.position = Vector3(l.x, y, l.y)
 		a.node.visible = runway_distance < 120000.0
+		var detail_root := a.node.get_meta("airport_detail_root") as Node3D if a.node.has_meta("airport_detail_root") else null
+		if is_instance_valid(detail_root):
+			detail_root.visible = quality >= 1 and runway_distance < 36000.0
 	_proximity_clock += maxf(delta, 0.0)
 	if _proximity_refresh or _proximity_clock >= 0.35:
 		_proximity_clock = 0.0
