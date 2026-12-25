@@ -5322,6 +5322,9 @@ func _refresh_proximity(lat: float, lon: float) -> void:
 	mat.set_shader_parameter("cty_n", cty_n)
 
 func update_state(s: Dictionary, delta: float):
+	# Буксировщик показывается только во время реального pushback у самолёта игрока.
+	if push_tug != null and is_instance_valid(push_tug):
+		push_tug.visible = int(s.get("push", 0)) > 0
 	_wreck_check(s, delta)
 	_crash_check(s)
 	var deice_requested := int((s.get("fx", {}) as Dictionary).get("deice", 0)) == 1
