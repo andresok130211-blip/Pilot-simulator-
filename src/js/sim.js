@@ -881,7 +881,9 @@ export class Flight {
         if (this.v < 0) this.v = 0;
       }
     }
-    const steer = this.steerAng = this.taxiOps && c.taxiAuto && !(this.td && !this.td.onDest) ? this.autoSteer : (c.rudUse ? (c.rud || 0) : (c.roll || 0));
+    const manualSteer = c.rudUse ? (c.rud || 0) : (c.roll || 0);
+    // На земле даём более плавный отклик рулевого управления; в полёте вход не меняется.
+    const steer = this.steerAng = this.taxiOps && c.taxiAuto && !(this.td && !this.td.onDest) ? this.autoSteer : (this.onGround ? manualSteer * 0.5 : manualSteer);
     if (this.taxiOps) {
       if (this.v > 0.8) {
         const sc = Math.abs(steer) > 0.04 ? steer : 0;
