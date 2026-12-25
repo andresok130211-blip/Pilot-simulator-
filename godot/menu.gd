@@ -572,36 +572,50 @@ func _chips(b: VBoxContainer, title: String, names: Array, key: String):
 	for i in range(names.size()):
 		var bb := _btn(("● " if pf_i[key] == i else "○ ") + str(names[i]), func(): pf_i[key] = i; _render(), 19); bb.custom_minimum_size = Vector2(0, 50); r.add_child(bb)
 
+func _preflight_recover(b: VBoxContainer, message: String) -> void:
+	b.add_child(_lbl(message, 21, Color(1, 0.68, 0.48)))
+	var hub: Dictionary = Sim.g("game_hub")
+	var reachable := sel_to != "" and _leg_ok(str(hub.get("loc", "")), sel_to)
+	if reachable:
+		b.add_child(_btn("ПОВТОРИТЬ РАСЧЁТ", func():
+			pre = Sim.g("game_preflight", JSON.stringify(sel_to))
+			if not (pre is Dictionary): pre = {}
+			scr = "pre"
+			_render(), 22))
+		b.add_child(_gold_btn("НАЧАТЬ РЕЙС БЕЗ БРИФИНГА", func():
+			# Запасной запуск использует штатный расчёт рейса; физика полёта не меняется.
+			Sim.pf = ""
+			start_flight.emit(sel_to, ""), 24))
+	else:
+		b.add_child(_gold_btn("К ВЫБОРУ РЕЙСА", func():
+			route_plan = []; _save_plan(); sel_chain = []; sel_to = ""
+			scr = "select"; _render(), 26))
+
 func _pre():
 	var b := _frame("Предполётная подготовка", "select")
 	# Не допускаем пустой экран, если маршрут устарел или симулятор не вернул брифинг.
 	if not (pre is Dictionary) or pre.is_empty():
 		var report = get_parent().get_node_or_null("Report") if get_parent() != null else null
 		if report != null: report.note("Предполётная подготовка: нет данных для маршрута %s" % str(sel_to))
-		b.add_child(_lbl("Не удалось получить данные выбранного рейса. Возможно, сохранённый маршрут больше недоступен для этого самолёта.", 21, Color(1, 0.68, 0.48)))
-		b.add_child(_gold_btn("К ВЫБОРУ РЕЙСА", func():
-			route_plan = []; _save_plan(); sel_chain = []; sel_to = ""; scr = "select"; _render(), 26))
+		_preflight_recover(b, "Не удалось получить брифинг выбранного рейса. Можно повторить расчёт или начать доступный участок без брифинга.")
 		return
-	var fi: int = 1
-	if not (pf_i is Dictionary): pf_i = {"f": 1, "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}
+	if not (pf_i is Dictionary) or not (pf_i.get("ck", []) is Array) or pf_i.get("ck", []).size() != CKL.size():
+		pf_i = {"f": 1, "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}
 	var raw_loads: Variant = pre.get("loads", null)
-	if not (raw_loads is Array) or raw_loads.size() <= fi:
-		b.add_child(_lbl("Не удалось рассчитать загрузку самолёта для этого рейса.", 21, Color(1, 0.68, 0.48)))
-		b.add_child(_gold_btn("К ВЫБОРУ РЕЙСА", func():
-			route_plan = []; _save_plan(); sel_chain = []; sel_to = ""; scr = "select"; _render(), 26))
+	var raw_fuels: Variant = pre.get("fuels", null)
+	var raw_cgs: Variant = pre.get("cgs", null)
+	if not (raw_loads is Array) or raw_loads.is_empty() or not (raw_fuels is Array) or raw_fuels.is_empty() or not (raw_cgs is Array) or raw_cgs.is_empty():
+		_preflight_recover(b, "Расчёт топлива и загрузки неполный. Повторите расчёт или используйте обычный запуск рейса.")
 		return
+	var fi: int = clampi(int(pf_i.get("f", 1)), 0, mini(raw_loads.size(), raw_fuels.size()) - 1)
 	var row_loads: Variant = raw_loads[fi]
 	if not (row_loads is Array) or row_loads.is_empty():
-		b.add_child(_lbl("Расчёт загрузки рейса вернул пустой результат.", 21, Color(1, 0.68, 0.48)))
-		b.add_child(_gold_btn("К ВЫБОРУ РЕЙСА", func():
-			route_plan = []; _save_plan(); sel_chain = []; sel_to = ""; scr = "select"; _render(), 26))
+		_preflight_recover(b, "Не удалось рассчитать загрузку самолёта для этого рейса.")
 		return
-	var ci: int = clampi(int(pf_i.get("c", 1)), 0, row_loads.size() - 1)
+	var ci: int = clampi(int(pf_i.get("c", 1)), 0, mini(row_loads.size(), raw_cgs.size()) - 1)
 	pf_i.c = ci
 	if not (row_loads[ci] is Dictionary):
-		b.add_child(_lbl("Не удалось прочитать расчёт загрузки рейса.", 21, Color(1, 0.68, 0.48)))
-		b.add_child(_gold_btn("К ВЫБОРУ РЕЙСА", func():
-			route_plan = []; _save_plan(); sel_chain = []; sel_to = ""; scr = "select"; _render(), 26))
+		_preflight_recover(b, "Не удалось прочитать расчёт загрузки рейса.")
 		return
 	var li: Dictionary = row_loads[ci]
 	if int(pre.broken) > 0:
@@ -630,7 +644,8 @@ func _pre():
 	if pre.flexOk:
 		var cb := CheckBox.new(); cb.text = "FLEX — пониженная тяга (−14%, меньше износ)"; cb.button_pressed = pf_i.flex; cb.add_theme_font_size_override("font_size", 20)
 		cb.toggled.connect(func(v): pf_i.flex = v); b.add_child(cb)
-	var seen: Array = pre.defects
+	var raw_defects: Variant = pre.get("defects", [])
+	var seen: Array = raw_defects if raw_defects is Array else []
 	if seen.size() > 0:
 		b.add_child(_lbl("Замечания по технике (износ %d%%): %s. В полёте это может отказать." % [int(pre.wear), "; ".join(seen)], 18, Color(1, 0.7, 0.4)))
 		b.add_child(_btn("Вызвать ТО (%d ₽, −30%% износа)" % int(pre.mtCost), func(): if Sim.g("game_maint"): Sim.persist(); pre.defects = []; walk_found = []; _render(), 20))
