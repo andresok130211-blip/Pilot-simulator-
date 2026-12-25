@@ -109,8 +109,18 @@ func put(s: Dictionary) -> void:
 		if alert_text.contains("fire") or alert_text.contains("пожар") or alert_text.contains("smoke") or alert_text.contains("дым"):
 			next_alarm = "fire"
 			break
-	if next_alarm == "" and (warnings.has("fire") or warnings.has("smoke")):
-		next_alarm = "fire"
+	if next_alarm == "":
+		var fire_state: Variant = s.get("fire")
+		if fire_state is Dictionary and int(fire_state.get("side", -1)) >= 0 and not bool(fire_state.get("ext", false)):
+			next_alarm = "fire"
+		elif warnings.has("fire") or warnings.has("smoke"):
+			next_alarm = "fire"
+	if next_alarm == "":
+		for item in alerts:
+			var alert_text := str(item).to_lower()
+			if alert_text.contains("tcas") or alert_text.contains("traffic") or alert_text.contains("сближение"):
+				next_alarm = "tcas"
+				break
 	if next_alarm == "":
 		if warnings.has("pullup") or warnings.has("terrain") or warnings.has("sink"):
 			next_alarm = "gpws"
