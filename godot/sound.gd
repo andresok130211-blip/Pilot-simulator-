@@ -130,8 +130,14 @@ func put(s: Dictionary) -> void:
 			next_alarm = "overspeed"
 		elif warnings.has("gear") or warnings.has("flaps"):
 			next_alarm = "gear"
-		elif warnings.has("fuel0") or warnings.has("lowfuel"):
+		elif warnings.has("fuel0") or warnings.has("lowfuel") or warnings.has("fuelpump"):
 			next_alarm = "fuel"
+		elif warnings.has("elec"):
+			next_alarm = "elec"
+		elif warnings.has("hydpress"):
+			next_alarm = "hyd"
+		elif warnings.has("bleed") or warnings.has("cabin_alt"):
+			next_alarm = "cabin"
 		elif warnings.has("tcas") or warnings.has("traffic") or warnings.has("ra"):
 			next_alarm = "tcas"
 		elif not alerts.is_empty():
@@ -309,6 +315,15 @@ func _process(d: float) -> void:
 				"gear":
 					pulse = 1.0 if fposmod(alarm_t, 1.2) < 0.18 else 0.0
 					alarm_hz = 760.0
+				"hyd":
+					pulse = 1.0 if beat < 0.16 or (beat > 0.3 and beat < 0.46) else 0.0
+					alarm_hz = 820.0
+				"cabin":
+					pulse = 1.0 if beat < 0.12 or (beat > 0.2 and beat < 0.32) or (beat > 0.4 and beat < 0.52) else 0.0
+					alarm_hz = 1080.0
+				"elec":
+					pulse = 1.0 if fposmod(alarm_t, 0.9) < 0.5 else 0.0
+					alarm_hz = 560.0
 				"fuel":
 					pulse = 1.0 if beat < 0.11 or (beat > 0.2 and beat < 0.34) else 0.0
 					alarm_hz = 680.0
