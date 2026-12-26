@@ -113,7 +113,7 @@ export class Flight {
     this.thrAct = 0; this.thrA = [0, 0]; this.Ti = [0, 0]; this.gearPos = 1; this.flapAct = 2;
     this.onGround = true; this.airborneOnce = false;
     this.time = 0; this.simTime = 0; this.acc = 0;
-    this.c = { stick: 0, thr: 0, gear: true, flaps: 2, brake: true, rev: false, abrk: 0, split: false, t1: 0, t2: 0, apOn: false, apAlt: 1500, appr: false, atOn: false, warp: 1, roll: 0, nav: true, hdgM: false, hdgSel: null, spdSel: null, rud: 0, rudUse: !!o.rudUse, taxiAuto: false };
+    this.c = { stick: 0, thr: 0, gear: true, flaps: 2, brake: true, rev: false, abrk: 0, split: false, t1: 0, t2: 0, apOn: false, apAlt: 1500, appr: false, vsHold: false, vsSel: 0, atOn: false, warp: 1, roll: 0, nav: true, hdgM: false, hdgSel: null, spdSel: null, rud: 0, rudUse: !!o.rudUse, taxiAuto: false };
     this.apprCap = false; this.vsCmdS = 0; this.gHold = null;
     this.td = null; this.done = false; this.result = null;
     this.warnings = new Set(); this.incidents = []; this.msgs = []; this.crewStageDone = {}; this.crewDialogue = null; this.ecamPrevious = new Set(); this.ecamChanges = []; this.track = []; this.marks = []; this._rec = -9; this.radio = []; this.atcDone = {}; this.trf = []; this.hold = null; this.trfId = 0; this.clrTo = true; this.trfPlan = {};
@@ -1150,7 +1150,9 @@ export class Flight {
       this.dev = dev;
     } else {
       const err = c.apAlt - this.h;
-      vsCmd = clamp(0.12 * err, this.emDescent ? -26 : -10, 13);
+      // MCP V/S is selected in feet per minute; convert to the model's metres per second.
+      // This changes only the autopilot vertical guidance, not the aerodynamic flight model.
+      vsCmd = c.vsHold && !c.appr ? clamp(Number(c.vsSel || 0) / 196.8504, this.emDescent ? -26 : -10, 13) : clamp(0.12 * err, this.emDescent ? -26 : -10, 13);
       if (c.appr && !this.apprCap && this.dist < 40000 && this.dist > 3500 && this.h < 3200 && c.apAlt <= APPR_ALT + 50 && Math.abs(this.yPos) < 500) {
         const gsH = glideH(this.D + AIM_OFFSET - this.x);
         if (this.h > gsH + 40) vsCmd = Math.min(vsCmd, clamp(0.08 * (gsH - 25 - this.h), -8, 0));
