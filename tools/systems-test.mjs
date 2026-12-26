@@ -113,6 +113,59 @@ f.systems.air.outflowOpen = false;
 f.systemsTick(1);
 assert(f.systems.air.cabinAlt < 3000, 'pressurization must drive cabin altitude toward the selected target');
 
+// RAT emergency power, automatic deployment and emergency blue hydraulics.
+const ratFlight = makeFlight();
+ratFlight.onGround = false;
+ratFlight.airborneOnce = true;
+ratFlight.h = 4500;
+ratFlight.ias = 70;
+ratFlight.v = 70;
+ratFlight.elec.battery = false;
+ratFlight.elec.engineGen1 = false;
+ratFlight.elec.engineGen2 = false;
+ratFlight.elec.apuGen = false;
+ratFlight.elec.externalPower = false;
+ratFlight.elec.avionics = true;
+ratFlight.systems.hyd.electricPump = true;
+ratFlight.systems.hyd.yellowElectricPump = true;
+ratFlight.systemsTick(4.5);
+assert(ratFlight.elec.ratDeployed, 'loss of all normal generators in flight must automatically deploy RAT');
+assert(ratFlight.elec.ratReady && ratFlight.elec.emergencyPower, 'RAT must supply emergency power after spin-up');
+assert(ratFlight.elec.dcBus && ratFlight.elec.essentialBus && !ratFlight.elec.acBus, 'RAT must energize essential DC without pretending the normal AC bus is restored');
+assert(ratFlight.elec.loadShed, 'RAT emergency mode must shed non-essential electrical loads');
+assert(ratFlight.systems.hyd.blue > 1800 && ratFlight.systems.hyd.ratAvailable, 'RAT must pressurize the emergency BLUE hydraulic circuit');
+assert(ratFlight.systems.hyd.yellow === 0, 'non-essential YELLOW electric pump must be shed during RAT operation');
+ratFlight.elec.engineGen1 = true;
+ratFlight.systemsTick(1);
+assert(!ratFlight.elec.emergencyPower && !ratFlight.elec.loadShed, 'normal generator restoration must leave emergency load shedding');
+assert(ratFlight.elec.ratDeployed, 'RAT remains deployed until the aircraft is on the ground');
+
+// RAT must not auto-deploy on the ground.
+const groundPowerLoss = makeFlight();
+groundPowerLoss.elec.battery = false;
+groundPowerLoss.elec.engineGen1 = false;
+groundPowerLoss.elec.engineGen2 = false;
+groundPowerLoss.systemsTick(5);
+assert(!groundPowerLoss.elec.ratDeployed, 'RAT must not auto-deploy while the aircraft is on the ground');
+
+// Hydraulic accumulator reserves pressure for emergency gear and flap actuation.
+const reserveGear = makeFlight();
+reserveGear.onGround = false;
+reserveGear.ias = 0;
+reserveGear.hyd = true;
+reserveGear.c.gear = false;
+reserveGear.systems.hyd.accumulatorPressure = 2400;
+assert(reserveGear.setGear(true), 'charged hydraulic accumulator must permit emergency gear extension');
+assert(reserveGear.systems.hyd.accumulatorPressure < 2400, 'emergency gear extension must consume accumulator reserve');
+const reserveFlaps = makeFlight();
+reserveFlaps.onGround = false;
+reserveFlaps.ias = 0;
+reserveFlaps.hyd = true;
+reserveFlaps.c.flaps = 2;
+reserveFlaps.systems.hyd.accumulatorPressure = 2400;
+assert(reserveFlaps.setFlaps(3), 'charged hydraulic accumulator must permit emergency flap movement');
+assert(reserveFlaps.systems.hyd.accumulatorPressure < 2400, 'emergency flap movement must consume accumulator reserve');
+
 // APU fuel consumption and automatic shutdown on fuel starvation.
 const apuFuel = makeFlight();
 apuFuel.apu = true;
