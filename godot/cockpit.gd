@@ -1396,7 +1396,7 @@ func _overhead() -> void:
 	_tog(ov, Vector3(0.62, 0.3, 0), "YAW DAMP", "", true)
 	sec.call("FUEL", Vector2(-0.58, 0.18), Vector2(0.34, 0.16))
 	for i in range(6): _push(ov, Vector3(-(-0.7 + i * 0.05), 0.2, 0), Vector2(0.034, 0.03), Color(0.22, 0.24, 0.27), "", ["L FWD", "L AFT", "R FWD", "R AFT", "CTR L", "CTR R"][i], Color(0.3, 1, 0.5), true)
-	_tog(ov, Vector3(0.52, 0.14, 0), "X-FEED", "", false)
+	_tog(ov, Vector3(0.52, 0.14, 0), "X-FEED", "xfeed", false)
 	_tog(ov, Vector3(0.58, 0.14, 0), "FUEL TEST", "", false)
 	sec.call("ELECTRICAL", Vector2(-0.6, 0.0), Vector2(0.32, 0.2))
 	_tog(ov, Vector3(0.72, -0.04, 0), "BAT", "battery", true)
