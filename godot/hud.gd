@@ -121,6 +121,30 @@ func _ecam_add_card(parent: Container, title_text: String, raw_value: Variant, m
 		gauge.add_theme_stylebox_override("fill", fill_style)
 		content.add_child(gauge)
 
+func _ecam_add_flow_row(parent: VBoxContainer, source_text: String, destination_text: String, active: bool, detail: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(row)
+	var source := _lbl(12)
+	source.text = source_text
+	source.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(source)
+	var route := _lbl(14)
+	route.text = "━━━━▶" if active else "┄┄┄○"
+	route.add_theme_color_override("font_color", Color(0.20, 0.88, 0.48) if active else Color(0.48, 0.52, 0.58))
+	row.add_child(route)
+	var destination := _lbl(12)
+	destination.text = destination_text
+	destination.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	destination.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(destination)
+	var state := _lbl(10)
+	state.text = detail
+	state.add_theme_color_override("font_color", Color(0.35, 0.88, 0.52) if active else Color(0.62, 0.65, 0.70))
+	state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(state)
+
 func _ecam_add_bar(parent: VBoxContainer, title_text: String, raw_value: Variant, max_value: float, unit: String, fill_color: Color) -> void:
 	var numeric := float(raw_value) if raw_value is int or raw_value is float else -1.0
 	var row := VBoxContainer.new()
@@ -245,6 +269,26 @@ func toggle_radio():
 		for card_data in page_cards:
 			if card_data is Array and card_data.size() >= 5:
 				_ecam_add_card(card_row, str(card_data[0]), card_data[1], float(card_data[2]), str(card_data[3]), card_data[4])
+	if ecam_page == "FUEL":
+		var flow_title := _lbl(14)
+		flow_title.text = "ТОПЛИВНЫЕ МАРШРУТЫ / ТЕКУЩЕЕ СОСТОЯНИЕ"
+		v.add_child(flow_title)
+		var left_pressure: float = float(fuel_data.get("pressureL", 0.0)) if fuel_data.has("pressureL") else -1.0
+		var right_pressure: float = float(fuel_data.get("pressureR", 0.0)) if fuel_data.has("pressureR") else -1.0
+		var left_transfer: float = float(fuel_data.get("transferL", 0.0)) if fuel_data.has("transferL") else -1.0
+		var right_transfer: float = float(fuel_data.get("transferR", 0.0)) if fuel_data.has("transferR") else -1.0
+		_ecam_add_flow_row(v, "ЛЕВЫЙ БАК", "ДВИГАТЕЛЬ 1", left_pressure > 0.0, "Давление: " + (str(left_pressure) + " ед. модели" if left_pressure >= 0.0 else "НЕТ ДАННЫХ"))
+		_ecam_add_flow_row(v, "ПРАВЫЙ БАК", "ДВИГАТЕЛЬ 2", right_pressure > 0.0, "Давление: " + (str(right_pressure) + " ед. модели" if right_pressure >= 0.0 else "НЕТ ДАННЫХ"))
+		_ecam_add_flow_row(v, "ЦЕНТРАЛЬНЫЙ БАК", "ЛЕВЫЙ БАК", left_transfer > 0.0, "Перекачка: " + (str(left_transfer) if left_transfer >= 0.0 else "НЕТ ДАННЫХ") + " / насос " + ("ВКЛ" if bool(fuel_data.get("centerL", false)) else ("ВЫКЛ" if fuel_data.has("centerL") else "НЕТ ДАННЫХ")))
+		_ecam_add_flow_row(v, "ЦЕНТРАЛЬНЫЙ БАК", "ПРАВЫЙ БАК", right_transfer > 0.0, "Перекачка: " + (str(right_transfer) if right_transfer >= 0.0 else "НЕТ ДАННЫХ") + " / насос " + ("ВКЛ" if bool(fuel_data.get("centerR", false)) else ("ВЫКЛ" if fuel_data.has("centerR") else "НЕТ ДАННЫХ")))
+		var xfeed_state := _lbl(12)
+		xfeed_state.text = "CROSSFEED: " + ("ВКЛ — положение переключателя" if bool(last_s.get("xfeed", false)) else "ВЫКЛ — положение переключателя")
+		xfeed_state.add_theme_color_override("font_color", Color(0.95, 0.72, 0.22) if bool(last_s.get("xfeed", false)) else Color(0.62, 0.65, 0.70))
+		v.add_child(xfeed_state)
+		var flow_note := _lbl(10)
+		flow_note.text = "Зелёная стрелка означает ненулевое давление подачи или активную перекачку. CROSSFEED показывается только как положение переключателя: фактический поток через него модель отдельно не передаёт."
+		flow_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(flow_note)
 	var page_note := _lbl(11); page_note.text = "Только чтение. НЕТ ДАННЫХ означает, что параметр не передан; это не норма."; page_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_note)
 	var options := [["ATIS / погода", "atis", true], ["Доклад о местоположении", "position", true], ["Запрос руления", "taxi", gnd], ["Запрос взлёта", "to", gnd], ["Запрос эшелона выше", "climb", air], ["Запрос посадки", "land", air], ["Запрос стоянки", "stand", gnd and bool(last_s.get("tut", {}).get("td", false))], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]
 	var crew: Dictionary = last_s.get("crewDialogue", {}) if last_s.get("crewDialogue", null) is Dictionary else {}
