@@ -348,14 +348,29 @@ export class Flight {
     const enginePower = !!(e.engineGen1 || e.engineGen2);
     const apuPower = !!(this.apu && e.apuGen);
     const external = !!e.externalPower;
+    const fuelPumpCount = [fuel.pumpLF, fuel.pumpLA, fuel.pumpRF, fuel.pumpRA, fuel.centerL, fuel.centerR].filter(Boolean).length;
+    // Условная нагрузка бортовой сети: базовые цепи, авионика, насосы и электрообогрев.
+    // Это влияет только на электропитание и запас аккумулятора, не на лётную динамику.
+    const electricalLoad = 0.35
+      + (e.avionics ? 0.65 : 0.10)
+      + fuelPumpCount * 0.16
+      + (hyd.electricPump ? 0.85 : 0)
+      + (sys.anti.probe ? 0.22 : 0)
+      + (sys.anti.window ? 0.38 : 0)
+      + (this.apuRequested ? 0.90 : 0);
+    e.loadUnits = Math.round(electricalLoad * 100) / 100;
+    e.loadPct = Math.min(100, Math.round(electricalLoad / 4.5 * 100));
     const dc = this.hasElectricalPower();
+    const ac = enginePower || apuPower || external;
     e.dcBus = dc;
-    e.acBus = enginePower || apuPower || external;
-    e.voltage = !dc ? 0 : (enginePower || apuPower || external ? 28.0 : 24.5);
+    e.acBus = ac;
+    e.voltage = !dc ? 0 : ac
+      ? Math.max(26.0, 28.0 - Math.max(0, electricalLoad - 4.5) * 0.18)
+      : Math.max(20.0, 25.2 - electricalLoad * 0.42);
 
-    // Battery charge drains only when the aircraft has no external or generator supply.
+    // Battery consumption rises with the connected electrical load.
     if (e.battery && !enginePower && !apuPower && !external) {
-      e.batteryCharge = Math.max(0, e.batteryCharge - dt / 4200.0);
+      e.batteryCharge = Math.max(0, e.batteryCharge - dt * electricalLoad / 4200.0);
       if (e.batteryCharge <= 0) {
         e.battery = false;
         e.avionics = false;
@@ -434,8 +449,17 @@ export class Flight {
     const cabinTargetTemp = air.packFlow > 0 ? 22.0 : ambientTemp;
     air.cabinTemp += clamp(cabinTargetTemp - air.cabinTemp, -dt * 0.035, dt * 0.035);
 
-    // Ice-protection circuits report their actual switch state and electrical demand.
-    air.antiActive = !!(sys.anti.engine1 || sys.anti.engine2 || sys.anti.wing || sys.anti.probe || sys.anti.window);
+    // A selected anti-ice switch is active only when its real energy source is available.
+    // Engine and wing anti-ice use bleed air; probe and window heat use electrical buses.
+    air.antiStatus = {
+      engine1: !!sys.anti.engine1 && bleed1,
+      engine2: !!sys.anti.engine2 && bleed2,
+      wing: !!sys.anti.wing && bleedAvailable,
+      probe: !!sys.anti.probe && dc,
+      window: !!sys.anti.window && e.acBus
+    };
+    air.antiActive = Object.values(air.antiStatus).some(Boolean);
+    air.antiUnavailable = Object.keys(sys.anti).some(key => !!sys.anti[key] && !air.antiStatus[key]);
     if (air.oxygenOn && air.cabinAlt >= 4267.0) air.oxygenDeployed = true;
   }
   startTick(dt) {
@@ -1308,6 +1332,7 @@ export class Flight {
     if (this.hyd) a.add('ОТКАЗ ГИДРАВЛИКИ');
     if (this.airborneOnce && this.systems.air.cabinAlt > 3000) a.add('ВЫСОТА В КАБИНЕ — КИСЛОРОД');
     if (this.airborneOnce && this.systems.air.packFlow <= 0 && this.h + this.elev > 3000) a.add('НЕТ ПОДАЧИ ВОЗДУХА В САЛОН');
+    if (this.systems.air.antiUnavailable) a.add('ПРОТИВООБЛЕДЕНИТЕЛЬ: НЕТ НУЖНОГО ИСТОЧНИКА ПИТАНИЯ ИЛИ ВОЗДУХА');
     if (this.airborneOnce && !this.vecLeg && !this.done && Math.abs(this.yPos) > 15000) a.add('УХОД С МАРШРУТА ' + Math.round(Math.abs(this.yPos) / 1000) + ' КМ');
     if (this.apLock > 0) a.add('ОТКАЗ АВТОПИЛОТА');
     if (this.atLock > 0) a.add('ОТКАЗ АВТОМАТА ТЯГИ');
