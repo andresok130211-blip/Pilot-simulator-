@@ -83,14 +83,35 @@ var last_s := {}
 func toggle_radio():
 	if radio_p and radio_p.visible: radio_p.visible = false; return
 	if radio_p: radio_p.queue_free()
-	radio_p = PanelContainer.new(); radio_p.position = Vector2(480, 110); add_child(radio_p)
-	var v := VBoxContainer.new(); radio_p.add_child(v)
+	radio_p = PanelContainer.new()
+	radio_p.position = Vector2(420, 72)
+	radio_p.custom_minimum_size = Vector2(440, 0)
+	add_child(radio_p)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 5); radio_p.add_child(v)
+	var title := _lbl(21); title.text = "РАДИОСВЯЗЬ / ATC"; v.add_child(title)
 	var gnd: bool = bool(last_s.get("onGround", true)) and not bool(last_s.get("air", false))
 	var air: bool = bool(last_s.get("air", false)) and not bool(last_s.get("onGround", false))
-	for d in [["Руление", "taxi", gnd], ["Взлёт", "to", gnd], ["Эшелон выше", "climb", air], ["Посадка", "land", air], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]:
+	var phase := "ЗЕМЛЯ" if gnd else ("ПОЛЁТ" if air else "ПОСЛЕ ПОСАДКИ")
+	var phase_label := _lbl(14); phase_label.text = "Фаза: " + phase + "   •   121.900 / игровая частота"; v.add_child(phase_label)
+	var options := [["ATIS / погода", "atis", true], ["Доклад о местоположении", "position", true], ["Запрос руления", "taxi", gnd], ["Запрос взлёта", "to", gnd], ["Запрос эшелона выше", "climb", air], ["Запрос посадки", "land", air], ["Запрос стоянки", "stand", gnd and bool(last_s.get("td", false))], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]
+	for d in options:
 		if d[2]:
-			var b := _button(d[0], "radio:" + d[1], 220)
-			b.pressed.connect(func(): radio_p.visible = false); v.add_child(b)
+			var b := _button(d[0], "radio:" + d[1], 390)
+			b.custom_minimum_size = Vector2(390, 42)
+			b.pressed.connect(func(): radio_p.visible = false)
+			v.add_child(b)
+	var history_title := _lbl(16); history_title.text = "ПОСЛЕДНИЕ ПЕРЕГОВОРЫ"; v.add_child(history_title)
+	var history := _lbl(13); history.custom_minimum_size = Vector2(390, 72); history.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var history_lines: Array = []
+	for raw in last_s.get("radioMsgs", []):
+		if raw is Dictionary:
+			var line := str(raw.get("text", ""))
+			if line.begins_with("📻") or line.begins_with("🧑‍✈️"):
+				history_lines.append(line)
+	history.text = "\\n".join(history_lines.slice(maxi(0, history_lines.size() - 5)))
+	if history.text.is_empty(): history.text = "Переговоров пока нет."
+	v.add_child(history)
+	var close := _button("ЗАКРЫТЬ", "radio_close", 390); close.custom_minimum_size = Vector2(390, 40); v.add_child(close)
 
 func _link_look():
 	var b: Button = get_node("link"); b.text = "СВЯЗАНЫ" if linked else "РАЗДЕЛЬНО"
@@ -607,7 +628,7 @@ func _on_act(a: String):
 			if ground_service_panel != null: ground_service_panel.visible = false
 		"altp": toggle_alts()
 		"link": linked = not linked; _link_look()
-		"radio": toggle_radio()
+		"radio": toggle_radio()\n		"radio_close":\n			if radio_p != null: radio_p.visible = false
 		"mcdu": get_parent().world.ckp.cycle_mcdu()
 		"checklist": toggle_checklist()
 		_:
