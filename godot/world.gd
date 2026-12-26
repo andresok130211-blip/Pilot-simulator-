@@ -641,6 +641,7 @@ func _mk(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO) -> MeshInsta
 const MODELS := {"ssj": "CRJ200", "crj2": "CRJ200", "e190": "A320", "e175": "CRJ200", "mc21": "A321", "t204": "TU204", "a320": "A320", "b738": "B737",
 	"a223": "A320", "a321": "A321", "b763": "B767", "a333": "A330", "b789": "B787", "a359": "A350", "b77w": "B77W", "b748": "B748", "a388": "A388", "a3st": "A3ST"}
 const AP := preload("res://airport_profiles.gd")
+const AR := preload("res://airport_layout_data.gd")
 const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4,
 	"A321": 44.51, "TU204": 46.14, "CRJ200": 26.77, "A330": 63.69, "B767": 54.94, "B77W": 73.86, "B748": 76.3, "A388": 72.72, "A3ST": 56.16}
 const REAL_SIZE := ["A321", "TU204", "CRJ200", "A330", "B767", "B77W", "B748", "A388", "A3ST"]   # модели уже в метрах, в натуральную величину
@@ -3230,23 +3231,96 @@ func _runway_markings(st: SurfaceTool, rl: float, width := 45.0) -> void:
 			if tx + 22.0 < rl - 120.0:
 				_quad(st, tx, tx + 22.0, zc - 1.0, zc + 1.0, 0.412, white)
 
-func _airport_mesh(len: float) -> ArrayMesh:
+func _airport_ll_to_local(lat: float, lon: float, origin_lat: float, origin_lon: float, airport_hd: float) -> Vector2:
+	# Перевод реальных координат ВПП в локальную систему аэропорта:
+	# +X — направление выбранной основной ВПП, +Z — правая сторона.
+	var mean_lat := deg_to_rad((lat + origin_lat) * 0.5)
+	var east := (lon - origin_lon) * 111320.0 * cos(mean_lat)
+	var north := (lat - origin_lat) * 110574.0
+	var hd := deg_to_rad(airport_hd)
+	return Vector2(east * sin(hd) + north * cos(hd), east * cos(hd) - north * sin(hd))
+
+func _airport_quad_rotated(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, center: Vector2, angle: float, y: float, col: Color) -> void:
+	st.set_color(col)
+	var corners: Array[Vector2] = [
+		Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1),
+		Vector2(x0, z0), Vector2(x1, z1), Vector2(x0, z1)
+	]
+	for corner in corners:
+		var p := center + corner.rotated(angle)
+		st.add_vertex(Vector3(p.x, y, p.y))
+
+func _airport_draw_real_runway(st: SurfaceTool, row: Array, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
+	var runway_len: float = float(row[1])
+	var runway_width: float = maxf(float(row[2]), 8.0)
+	var surface_type := str(row[3]).to_upper()
+	var le := _airport_ll_to_local(float(row[4]), float(row[5]), origin_lat, origin_lon, airport_hd)
+	var he := _airport_ll_to_local(float(row[7]), float(row[8]), origin_lat, origin_lon, airport_hd)
+	var center := (le + he) * 0.5
+	var direction := he - le
+	if direction.length_squared() < 1.0:
+		direction = Vector2.RIGHT
+	var angle := atan2(direction.y, direction.x)
+	var shoulder := Color(0.13, 0.14, 0.15)
+	var pavement := Color(0.19, 0.20, 0.22)
+	var unpaved := "GRASS" in surface_type or "TURF" in surface_type or "GRVL" in surface_type or "DIRT" in surface_type
+	if unpaved:
+		shoulder = Color(0.22, 0.25, 0.18)
+		pavement = Color(0.30, 0.34, 0.23)
+	_airport_quad_rotated(st, -runway_len * 0.5, runway_len * 0.5, -runway_width * 0.5 - 7.5, runway_width * 0.5 + 7.5, center, angle, 0.34, shoulder)
+	_airport_quad_rotated(st, -runway_len * 0.5, runway_len * 0.5, -runway_width * 0.5, runway_width * 0.5, center, angle, 0.36, pavement)
+	if unpaved:
+		return
+	var white := Color(0.94, 0.94, 0.92)
+	var half := runway_width * 0.5
+	# Кромочные линии.
+	_airport_quad_rotated(st, -runway_len * 0.5, runway_len * 0.5, -half + 1.0, -half + 1.8, center, angle, 0.405, white)
+	_airport_quad_rotated(st, -runway_len * 0.5, runway_len * 0.5, half - 1.8, half - 1.0, center, angle, 0.405, white)
+	# Пороговые полосы на обоих направлениях.
+	var stripe_count := 8 if runway_width >= 45.0 else (6 if runway_width >= 30.0 else 4)
+	var stripe_step := runway_width / float(stripe_count + 1)
+	var stripe_len := 28.0 if runway_len >= 2400.0 else 18.0
+	for i in range(stripe_count):
+		var z := -half + stripe_step * float(i + 1)
+		_airport_quad_rotated(st, -runway_len * 0.5 + 8.0, -runway_len * 0.5 + 8.0 + stripe_len, z - 0.75, z + 0.75, center, angle, 0.41, white)
+		_airport_quad_rotated(st, runway_len * 0.5 - 8.0 - stripe_len, runway_len * 0.5 - 8.0, z - 0.75, z + 0.75, center, angle, 0.41, white)
+	# Осевая линия и точки прицеливания.
+	var dash_x := -runway_len * 0.5 + 65.0
+	while dash_x < runway_len * 0.5 - 95.0:
+		_airport_quad_rotated(st, dash_x, dash_x + 30.0, -0.55, 0.55, center, angle, 0.412, white)
+		dash_x += 50.0
+	var aim := 300.0 if runway_len >= 2400.0 else 150.0
+	var aim_len := 45.0 if runway_len >= 2400.0 else 30.0
+	var aim_width := 10.0 if runway_width >= 45.0 else 6.0
+	for side in [-1.0, 1.0]:
+		var zc: float = float(side) * half * 0.48
+		for threshold_sign in [-1.0, 1.0]:
+			var aim_start := -runway_len * 0.5 + aim if threshold_sign < 0.0 else runway_len * 0.5 - aim - aim_len
+			_airport_quad_rotated(st, aim_start, aim_start + aim_len, zc - aim_width * 0.5, zc + aim_width * 0.5, center, angle, 0.413, white)
+
+func _airport_mesh(len: float, airport_id: String = "", origin_lat: float = 0.0, origin_lon: float = 0.0, airport_hd: float = 0.0) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var shoulder := Color(0.13, 0.14, 0.15)
 	var asph := Color(0.19, 0.20, 0.22)
-	# Асфальт остаётся только на ВПП и её обочинах; рулёжки и перрон — бетонные плиты.
-	_quad(st, -60, len + 60, -30, 30, 0.34, shoulder)
-	_quad(st, 0, len, -22.5, 22.5, 0.36, asph)
-	_runway_markings(st, len, 45.0)
+	# Для реальных аэропортов все активные ВПП строятся по координатам обоих торцов.
+	# Шаблонная полоса остаётся только для вымышленных/непокрытых профилей.
+	var real_runways: Array = AR.DATA.get(airport_id, [])
+	if real_runways.is_empty():
+		_quad(st, -60, len + 60, -30, 30, 0.34, shoulder)
+		_quad(st, 0, len, -22.5, 22.5, 0.36, asph)
+		_runway_markings(st, len, 45.0)
+	else:
+		for runway_row in real_runways:
+			_airport_draw_real_runway(st, runway_row, origin_lat, origin_lon, airport_hd)
 	var tz := 135.0; var gz := 205.0
 	if len >= 3600.0:
-		# Параллельные рулёжные дорожки шириной 30 м и соединительные съезды.
+		# Параллельные рулёжные дорожки и перрон пока сохраняют существующий производительный шаблон;
+		# положение и геометрия каждой ВПП уже берутся из опубликованных координат торцов.
 		var tz2 := 225.0; var gzb := 305.0
 		_taxiway_concrete_rect(st, -40, len + 40, tz - 15, tz + 15, 0.30)
 		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
 			var cx_big: float = len * f + 15.0
-			# Покрытие и осевая линия съезда строятся кривой в _taxiway_connector().
 			_taxiway_connector(st, cx_big, 22.5, tz, 30.0)
 		_taxiway_concrete_rect(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 15, tz2 + 15, 0.30)
 		for f in [0.2, 0.45, 0.7]:
@@ -3255,34 +3329,25 @@ func _airport_mesh(len: float) -> ArrayMesh:
 		var gxp := len * 0.2 + 40.0
 		while gxp < len * 0.7 - 20.0:
 			_quad(st, gxp - 0.35, gxp + 0.35, tz2 + 15, gzb, 0.36, Color(0.96, 0.76, 0.12)); gxp += 60.0
-		# Эта соединительная полоса лежит поверх перрона: она также должна быть бетонной, а не асфальтовой.
 		_taxiway_concrete_rect(st, len * 0.45 - 20, len * 0.45 + 20, tz2 + 15, gzb, 0.34)
 		_quad(st, len * 0.45 - 0.5, len * 0.45 + 0.5, tz2 + 15, gzb, 0.37, Color(0.96, 0.76, 0.12))
 		_quad(st, len * 0.2, len * 0.7, tz2 - 0.35, tz2 + 0.35, 0.36, Color(0.96, 0.76, 0.12))
 	else:
-		# Компактный аэропорт: рулёжная дорожка 24 м, съезды 18 м.
 		_taxiway_concrete_rect(st, -40, len + 40, tz - 12, tz + 12, 0.30)
 		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.06, 0.5, 0.93]:
 			var cx_small: float = len * f + 9.0
-			# Не перекрываем скруглённый съезд прямоугольной плитой.
 			_taxiway_connector(st, cx_small, 22.5, tz, 24.0)
 		_apron_detail(st, len * 0.28, len * 0.62, tz + 12, 235, len * 0.30 + 40.0)
-		# Центральный заезд к стоянкам больше не перекрывает бетонный перрон асфальтовой полосой.
 		_taxiway_concrete_rect(st, len * 0.45 - 12, len * 0.45 + 12, tz + 12, gz, 0.33)
 		_quad(st, len * 0.45 - 0.4, len * 0.45 + 0.4, tz + 12, gz, 0.36, Color(0.96, 0.76, 0.12))
 	var m := st.commit()
-	# Один лёгкий tiled-слой асфальта применяется на всех пресетах; tire-mark decals
-	# остаются только на Ultra. Это сохраняет разрешение исходных текстур и детализацию покрытия.
 	var gm := ShaderMaterial.new()
 	gm.shader = load("res://shaders/airport_ground.gdshader")
 	gm.set_shader_parameter("detail", load("res://assets/tex/asphalt.jpg"))
 	gm.set_shader_parameter("concrete_detail", load("res://assets/tex/concrete.jpg"))
 	m.surface_set_material(0, gm)
 	ground_mats.append(gm)
-	# терминал
-	var tb := BoxMesh.new(); tb.size = Vector3(len * 0.16, 14, 40)
-	var tmi := MeshInstance3D.new(); tmi.mesh = tb
 	return m
 
 func _light_node(len: float, xia := false) -> Node3D:
@@ -3497,7 +3562,7 @@ func set_airports(aps: Array, route_brg: float):
 		if str(a.id) == "XIA":
 			_xia_airport(n, a, route_brg)
 			continue
-		var mi := MeshInstance3D.new(); mi.mesh = _airport_mesh(float(a.len)); n.add_child(mi)
+		var mi := MeshInstance3D.new(); mi.mesh = _airport_mesh(float(a.len), str(a.id), float(a.lat), float(a.lon), float(a.hd)); n.add_child(mi)
 		if ultra_on:
 			var tsh: Shader = load("res://shaders/packs/airport_ground_pbr_pack_10/rubber_tire_marks_decal.gdshader"); var ttx: Texture2D = load("res://assets/tex/tire_marks.png")
 			for e in [0, 1]:
@@ -4884,12 +4949,13 @@ func _profile_runway_lights(par: Node3D, rl: float) -> void:
 func _airport_profile(n: Node3D, id: String, len: float) -> void:
 	var pr: Dictionary = AP.P.get(id, {})
 	var k := 0
-	for r in pr.get("rw", []):
-		var rl := float(r[1]); var rot := float(r[3])
-		var holder := Node3D.new(); holder.position = Vector3(len * 0.5 + float(r[2]), 0.03 * (1.0 + float(k)), float(r[0])); holder.rotation_degrees = Vector3(0, -rot, 0); n.add_child(holder)
-		var mi := MeshInstance3D.new(); mi.mesh = _rwy_mesh(rl); mi.position = Vector3(-rl * 0.5, 0, 0); holder.add_child(mi)
-		_profile_runway_lights(holder, rl)
-		k += 1
+	if not AR.DATA.has(id):
+		for r in pr.get("rw", []):
+			var rl := float(r[1]); var rot := float(r[3])
+			var holder := Node3D.new(); holder.position = Vector3(len * 0.5 + float(r[2]), 0.03 * (1.0 + float(k)), float(r[0])); holder.rotation_degrees = Vector3(0, -rot, 0); n.add_child(holder)
+			var mi := MeshInstance3D.new(); mi.mesh = _rwy_mesh(rl); mi.position = Vector3(-rl * 0.5, 0, 0); holder.add_child(mi)
+			_profile_runway_lights(holder, rl)
+			k += 1
 	var ex: Array = pr.get("ex", [])
 	var dz := 73.0 if len >= 3600.0 else -27.0
 	if "beach" in ex:
