@@ -143,14 +143,14 @@ export class Flight {
         transferL: 0, transferR: 0
       },
       hyd: {
-        pumpGreen: systemsAuto, pumpYellow: systemsAuto, electricPump: false, ptu: true,
+        pumpGreen: systemsAuto, pumpYellow: systemsAuto, electricPump: false, ptu: systemsAuto,
         green: 0, yellow: 0, blue: 0
       },
       air: {
         bleed1: systemsAuto, bleed2: systemsAuto, apuBleed: false,
-        pack1: systemsAuto, pack2: systemsAuto, pressAuto: true, outflowOpen: false,
+        pack1: systemsAuto, pack2: systemsAuto, pressAuto: systemsAuto, outflowOpen: false,
         cabinAlt: 0, cabinTemp: 22, cabinDiff: 0, pressTarget: 2200,
-        landingAlt: 0, bleedPressure: 0, packFlow: 0, oxygenOn: !this.cold
+        landingAlt: Number(this.toAp && this.toAp.elev) || 0, bleedPressure: 0, packFlow: 0, oxygenOn: !this.cold
       },
       anti: { engine1: false, engine2: false, wing: false, probe: false, window: false }
     };
@@ -361,6 +361,8 @@ export class Flight {
         e.avionics = false;
         this.msg('АККУМУЛЯТОР РАЗРЯЖЕН — отключение электросистем');
       }
+    } else if (e.battery && (enginePower || apuPower || external)) {
+      e.batteryCharge = Math.min(1.0, e.batteryCharge + dt / 2100.0);
     }
     if (!dc) e.avionics = false;
 
@@ -421,14 +423,16 @@ export class Flight {
     const bleedAvailable = bleed1 || bleed2 || apuBleed;
     air.packFlow = (air.pack1 && bleedAvailable ? 0.5 : 0.0) + (air.pack2 && bleedAvailable ? 0.5 : 0.0);
     const aircraftAltitude = Math.max(0, this.h + this.elev);
-    const pressurized = air.packFlow > 0 && air.pressAuto && !air.outflowOpen;
-    const cabinTarget = pressurized ? Math.min(air.pressTarget, aircraftAltitude) : aircraftAltitude;
-    const cabinRate = pressurized ? 7.0 : 42.0;
+    const approachFactor = clamp(1.0 - this.dist / 60000.0, 0.0, 1.0);
+    const scheduledCabinTarget = air.pressTarget + (air.landingAlt - air.pressTarget) * approachFactor;
+    const pressurized = !this.onGround && air.packFlow > 0 && air.pressAuto && !air.outflowOpen;
+    const cabinTarget = pressurized ? Math.min(scheduledCabinTarget, aircraftAltitude) : aircraftAltitude;
+    const cabinRate = pressurized ? 2.2 : 18.0;
     air.cabinAlt += clamp(cabinTarget - air.cabinAlt, -dt * cabinRate, dt * cabinRate);
-    air.cabinDiff = Math.max(0, aircraftAltitude - air.cabinAlt) * 0.00006;
+    air.cabinDiff = Math.max(0, aircraftAltitude - air.cabinAlt) * 0.000075;
     const ambientTemp = Number(this.wxNow && this.wxNow.temp != null ? this.wxNow.temp : 14);
     const cabinTargetTemp = air.packFlow > 0 ? 22.0 : ambientTemp;
-    air.cabinTemp += clamp(cabinTargetTemp - air.cabinTemp, -dt * 0.08, dt * 0.08);
+    air.cabinTemp += clamp(cabinTargetTemp - air.cabinTemp, -dt * 0.035, dt * 0.035);
 
     // Ice-protection circuits report their actual switch state and electrical demand.
     air.antiActive = !!(sys.anti.engine1 || sys.anti.engine2 || sys.anti.wing || sys.anti.probe || sys.anti.window);
