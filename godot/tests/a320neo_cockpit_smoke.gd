@@ -36,6 +36,29 @@ func _run_smoke_test() -> void:
 		instance.free()
 		quit(1)
 		return
+	if not cockpit_source.contains("func _needs_avionics_power(act: String) -> bool:") or not cockpit_source.contains("func _can_operate_action(act: String) -> bool:"):
+		push_error("Cockpit does not separate electrical-bus and avionics power checks.")
+		instance.free()
+		quit(1)
+		return
+	var avionics_gate_start := cockpit_source.find("func _needs_avionics_power(act: String) -> bool:")
+	var avionics_gate_end := cockpit_source.find("\\nfunc _can_operate_action", avionics_gate_start)
+	if avionics_gate_start < 0 or avionics_gate_end <= avionics_gate_start:
+		push_error("Cockpit avionics dependency list is malformed.")
+		instance.free()
+		quit(1)
+		return
+	var avionics_gate_source := cockpit_source.substr(avionics_gate_start, avionics_gate_end - avionics_gate_start)
+	if avionics_gate_source.contains("light:") or avionics_gate_source.contains("anti_engine") or avionics_gate_source.contains("hyd_green"):
+		push_error("Non-avionics cockpit systems were incorrectly locked behind AVIONICS.")
+		instance.free()
+		quit(1)
+		return
+	if not cockpit_source.contains("maxf(half.x, 0.010)"):
+		push_error("A320neo mobile touch targets have not been enlarged.")
+		instance.free()
+		quit(1)
+		return
 
 	var world_source := FileAccess.get_file_as_string("res://world.gd")
 	if not world_source.contains("cam.make_current()"):
