@@ -382,6 +382,18 @@ func _pfd_airbus(sz: Vector2i) -> void:
 		if ay > tape_y + 4 and ay < tape_y + tape_h - 4:
 			draw_line(Vector2(w - 47, ay), Vector2(w - 41, ay), Color.WHITE, 1.0)
 			_t(Vector2(w - 39, ay + 4), "%d" % int(av), 10, Color(0.9, 0.95, 1))
+	# Airbus altitude trend marker: projected ten-second vertical movement.
+	var trend_vs := float(s.get("vs", 0.0))
+	var trend_y := clampf(center.y - trend_vs * 10.0 * 0.15, tape_y + 5.0, tape_y + tape_h - 5.0)
+	if absf(trend_y - center.y) > 2.0:
+		var trend_color := Color(0.35, 0.9, 1.0)
+		draw_line(Vector2(w - 4.0, center.y), Vector2(w - 4.0, trend_y), trend_color, 2.0)
+		var trend_sign := -1.0 if trend_y < center.y else 1.0
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(w - 7.0, trend_y - trend_sign * 4.0),
+			Vector2(w - 1.0, trend_y - trend_sign * 4.0),
+			Vector2(w - 4.0, trend_y + trend_sign * 1.0)
+		]), trend_color)
 	draw_rect(Rect2(4, center.y - 10, 44, 20), Color(0.0, 0.0, 0.0, 0.95))
 	draw_rect(Rect2(w - 48, center.y - 10, 44, 20), Color(0.0, 0.0, 0.0, 0.95))
 	_t(Vector2(8, center.y + 4), "%d" % int(speed), 11, fg)
