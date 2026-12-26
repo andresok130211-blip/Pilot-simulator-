@@ -105,11 +105,12 @@ const LAMPS := [
 	["АККУМУЛЯТОР", "battery"], ["ВСУ", "apu"], ["ГЕНЕРАТОР\nВСУ", "apu_gen"], ["АВИОНИКА", "avionics"], ["GPU\nНАЗЕМНОЕ ПИТАНИЕ", "external_power"],
 	["НАСОСЫ\nЛЕВОГО БАКА", "fuel_pump_left"], ["НАСОСЫ\nПРАВОГО БАКА", "fuel_pump_right"], ["ЦЕНТР. БАК L", "fuel_center_l"], ["ЦЕНТР. БАК R", "fuel_center_r"], ["ГИДР. GREEN", "hyd_green"],
 	["ГИДР. YELLOW", "hyd_yellow"], ["ЭЛЕКТРОНАСОС BLUE", "hyd_blue"], ["PTU", "hyd_ptu"], ["PACK 1", "pack_1"], ["PACK 2", "pack_2"],
-	["BLEED 1", "bleed_1"], ["BLEED 2", "bleed_2"], ["APU BLEED", "apu_bleed"], ["АВТО НАДДУВА", "press_auto"], ["OUTFLOW", "outflow"]
+	["BLEED 1", "bleed_1"], ["BLEED 2", "bleed_2"], ["APU BLEED", "apu_bleed"], ["АВТО НАДДУВА", "press_auto"], ["OUTFLOW", "outflow"],
+	["КИСЛОРОД", "cabin_oxy"]
 ]
 func _build_lightp() -> void:
 	lightp = Control.new(); lightp.visible = false; lightp.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(lightp)
-	var bg := Panel.new(); bg.position = Vector2(130, 62); bg.size = Vector2(1020, 588); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := Panel.new(); bg.position = Vector2(130, 30); bg.size = Vector2(1020, 660); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.03, 0.04, 0.06, 0.82); sb.set_corner_radius_all(150); sb.border_color = Color(0.96, 0.94, 0.88, 0.95); sb.set_border_width_all(6); bg.add_theme_stylebox_override("panel", sb); lightp.add_child(bg)
 	var t := _lbl(22); t.text = "СИСТЕМЫ САМОЛЁТА — питание, топливо, гидравлика и кондиционирование"; t.position = Vector2(225, 82); lightp.add_child(t)
 	for i in range(LAMPS.size()):
@@ -120,6 +121,14 @@ func _build_lightp() -> void:
 		var sbb := StyleBoxFlat.new(); sbb.bg_color = Color(0.08, 0.1, 0.16, 0.95); sbb.set_corner_radius_all(54); sbb.border_color = Color(0.96, 0.94, 0.88, 0.9); sbb.set_border_width_all(4)
 		for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sbb)
 		lightp.add_child(b); lamp_btn[str(LAMPS[i][1])] = b
+	var press_actions := [["press_alt_down", "CAB ALT −"], ["press_alt_up", "CAB ALT +"], ["press_land_down", "LDG ALT −"], ["press_land_up", "LDG ALT +"]]
+	for i in range(press_actions.size()):
+		var action := str(press_actions[i][0])
+		var press_button := _button(str(press_actions[i][1]), action, 150)
+		press_button.custom_minimum_size = Vector2(150, 68); press_button.size = Vector2(150, 68)
+		press_button.position = Vector2(185 + (i + 1) * 172, 603)
+		press_button.add_theme_font_size_override("font_size", 13)
+		lightp.add_child(press_button); lamp_btn[action] = press_button
 	for k in ["land", "strobe", "nav", "beacon"]: lamp_on[k] = false; _lamp_look(k, false)
 
 func _lamp_look(k: String, on: bool) -> void:
@@ -159,11 +168,16 @@ func _sync_power_buttons() -> void:
 		"bleed_2": bool(air.get("bleed2", false)),
 		"apu_bleed": bool(air.get("apuBleed", false)),
 		"press_auto": bool(air.get("pressAuto", false)),
-		"outflow": bool(air.get("outflowOpen", false))
+		"outflow": bool(air.get("outflowOpen", false)),
+		"cabin_oxy": bool(air.get("oxygenOn", false))
 	}
 	for key in values:
 		lamp_on[key] = values[key]
 		_lamp_look(key, values[key])
+	if lamp_btn.has("press_alt_down"): (lamp_btn["press_alt_down"] as Button).text = "CAB ALT −\n%d M" % int(air.get("pressTarget", 2200))
+	if lamp_btn.has("press_alt_up"): (lamp_btn["press_alt_up"] as Button).text = "CAB ALT +\n%d M" % int(air.get("pressTarget", 2200))
+	if lamp_btn.has("press_land_down"): (lamp_btn["press_land_down"] as Button).text = "LDG ALT −\n%d M" % int(air.get("landingAlt", 0))
+	if lamp_btn.has("press_land_up"): (lamp_btn["press_land_up"] as Button).text = "LDG ALT +\n%d M" % int(air.get("landingAlt", 0))
 
 var _power_ui_refresh := 0.0
 func _process(delta: float) -> void:
@@ -174,7 +188,7 @@ func _process(delta: float) -> void:
 		_sync_power_buttons()
 
 func _lamp(k: String) -> void:
-	var system_actions := ["battery", "apu", "apu_gen", "avionics", "!start", "external_power", "fuel_pump_left", "fuel_pump_right", "fuel_center_l", "fuel_center_r", "hyd_green", "hyd_yellow", "hyd_blue", "hyd_ptu", "pack_1", "pack_2", "bleed_1", "bleed_2", "apu_bleed", "press_auto", "outflow"]
+	var system_actions := ["battery", "apu", "apu_gen", "avionics", "!start", "external_power", "fuel_pump_left", "fuel_pump_right", "fuel_center_l", "fuel_center_r", "hyd_green", "hyd_yellow", "hyd_blue", "hyd_ptu", "pack_1", "pack_2", "bleed_1", "bleed_2", "apu_bleed", "press_auto", "outflow", "cabin_oxy"]
 	if k in system_actions:
 		Sim.act("start" if k == "!start" else k)
 		_sync_power_buttons()
