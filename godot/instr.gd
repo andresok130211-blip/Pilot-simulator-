@@ -409,6 +409,7 @@ func _ecam_elec(sz: Vector2i) -> void:
 	_t(Vector2(12, 148), "GEN 1  %s     GEN 2  %s" % ["ON" if elec.get("engineGen1", false) else "OFF", "ON" if elec.get("engineGen2", false) else "OFF"], 12, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 178), "APU GEN  %s" % ("ON" if elec.get("apuGen", false) else "OFF"), 12, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 205), "EXT PWR  %s" % ("ON" if elec.get("externalPower", false) else "OFF"), 11, Color(0.8, 0.9, 0.95))
+	_t(Vector2(12, 232), "NETWORK LOAD  %d%%  (%.2f units)" % [int(elec.get("loadPct", 0)), float(elec.get("loadUnits", 0.0))], 11, Color(0.45, 1.0, 0.62) if int(elec.get("loadPct", 0)) < 85 else Color(1.0, 0.72, 0.25))
 
 func _ecam_bleed(sz: Vector2i) -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
@@ -421,6 +422,18 @@ func _ecam_bleed(sz: Vector2i) -> void:
 	_t(Vector2(12, 139), "PACK 1  " + ("ON" if air.get("pack1", false) else "OFF") + "    PACK 2  " + ("ON" if air.get("pack2", false) else "OFF"), 12, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 170), "BLEED PRESSURE  %.0f PSI" % float(air.get("bleedPressure", 0.0)), 12, Color(0.45, 1.0, 0.62) if float(air.get("bleedPressure", 0.0)) > 0 else Color(1.0, 0.72, 0.25))
 	_t(Vector2(12, 199), "PACK FLOW  %.0f%%" % (float(air.get("packFlow", 0.0)) * 100.0), 12, Color(0.8, 0.9, 0.95))
+	var anti: Dictionary = air.get("antiStatus", {})
+	var anti_bleed := "ENG1 %s  ENG2 %s  WING %s" % [
+		"ACTIVE" if anti.get("engine1", false) else "OFF",
+		"ACTIVE" if anti.get("engine2", false) else "OFF",
+		"ACTIVE" if anti.get("wing", false) else "OFF"
+	]
+	var anti_electric := "PROBE %s  WINDOW %s" % [
+		"ACTIVE" if anti.get("probe", false) else "OFF",
+		"ACTIVE" if anti.get("window", false) else "OFF"
+	]
+	_t(Vector2(12, 226), anti_bleed, 10, Color(0.45, 1.0, 0.62) if air.get("antiActive", false) else Color(0.8, 0.9, 0.95))
+	_t(Vector2(12, 245), anti_electric, 10, Color(0.45, 1.0, 0.62) if anti.get("probe", false) or anti.get("window", false) else Color(0.8, 0.9, 0.95))
 
 func _ecam_press(sz: Vector2i) -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
