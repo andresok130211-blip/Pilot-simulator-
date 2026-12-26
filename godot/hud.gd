@@ -9,6 +9,10 @@ var wipers: Control
 var appanel: PanelContainer
 var ground_service_panel: PanelContainer
 var ground_service_button: Button
+var cockpit_service_button: Button
+var cockpit_power_button: Button
+var power_panel: PanelContainer
+var power_status_label: Label
 var ap_lbl := {}
 var hint: Label
 var log_l: Label
@@ -568,6 +572,9 @@ func _lamp(k: String) -> void:
 
 func set_viewer(on: bool) -> void:
 	viewer = on
+	if on:
+		if ground_service_panel != null: ground_service_panel.visible = false
+		if power_panel != null: power_panel.visible = false
 	if on and checklist_panel != null and is_instance_valid(checklist_panel): checklist_panel.visible = false
 	pads.visible = not on
 	for k2 in ["c_warp"]: btn[k2].visible = not on
@@ -668,6 +675,11 @@ func _ap_update(s: Dictionary, c: Dictionary) -> void:
 
 func _svc(k: String) -> void:
 	var w = get_parent().world
+	if w.board == null:
+		_toast("Наземные службы ещё не загружены.")
+		return
+	w.svc_manual = true
+	w.board.visible = true
 	w.svc_toggle(k)
 	if svcbar == null: return
 	# При переключении телетрапа/автотрапа обновляем оба состояния кнопок.
@@ -683,42 +695,106 @@ func _build_ground_service_panel() -> void:
 	ground_service_panel = PanelContainer.new()
 	ground_service_panel.name = "GroundServiceMenu"
 	ground_service_panel.set_anchors_preset(Control.PRESET_CENTER)
-	ground_service_panel.position = Vector2(-160, -178)
-	ground_service_panel.custom_minimum_size = Vector2(320, 356)
-	ground_service_panel.size = Vector2(320, 356)
+	ground_service_panel.position = Vector2(-190, -245)
+	ground_service_panel.custom_minimum_size = Vector2(380, 490)
+	ground_service_panel.size = Vector2(380, 490)
 	ground_service_panel.z_index = 40
 	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.025, 0.045, 0.075, 0.96)
-	panel_style.border_color = Color(0.35, 0.57, 0.78, 0.85)
+	panel_style.bg_color = Color(0.025, 0.045, 0.075, 0.97)
+	panel_style.border_color = Color(0.35, 0.57, 0.78, 0.9)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(14)
+	panel_style.content_margin_left = 10
+	panel_style.content_margin_right = 10
+	panel_style.content_margin_top = 9
+	panel_style.content_margin_bottom = 9
+	ground_service_panel.add_theme_stylebox_override("panel", panel_style)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 5)
+	ground_service_panel.add_child(outer)
+	var heading := _lbl(19)
+	heading.text = "НАЗЕМНОЕ ОБСЛУЖИВАНИЕ"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_color_override("font_color", Color(0.76, 0.9, 1.0))
+	outer.add_child(heading)
+	var note := _lbl(11)
+	note.text = "Вызов служб доступен на земле при полной остановке."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	outer.add_child(note)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outer.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 4)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for item in [
+		["ТЕЛЕТРАП", "service_visual:jet"],
+		["ПАССАЖИРСКИЙ ТРАП", "service_visual:stairs"],
+		["ТОПЛИВОЗАПРАВЩИК", "service_visual:fuel"],
+		["КЕЙТЕРИНГ", "service_visual:cat"],
+		["НАЗЕМНОЕ ПИТАНИЕ GPU", "service_visual:gpu"],
+		["БУКСИРОВЩИК У НОСОВОЙ СТОЙКИ", "service_visual:tug"],
+		["ЗАПРАВКА  +1000 КГ", "service_refuel"],
+		["ЗАПРАВИТЬ ДО ПОЛНОГО", "service_refuel_full"],
+		["ПРОТИВООБЛЕДЕНИТЕЛЬНАЯ ОБРАБОТКА", "service_deice"],
+		["ЗАПРОСИТЬ PUSHBACK", "service_pushback"],
+		["В КАБИНУ", "service_return_cockpit"],
+		["ЗАКРЫТЬ", "service_close"]
+	]:
+		var action_button := _button(str(item[0]), str(item[1]), 344)
+		action_button.custom_minimum_size = Vector2(344, 39)
+		action_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		action_button.add_theme_font_size_override("font_size", 13 if str(item[1]).begins_with("service_visual:") else 14)
+		list.add_child(action_button)
+	ground_service_panel.visible = false
+	add_child(ground_service_panel)
+
+func _build_power_panel() -> void:
+	power_panel = PanelContainer.new()
+	power_panel.name = "CockpitPowerMenu"
+	power_panel.set_anchors_preset(Control.PRESET_CENTER)
+	power_panel.position = Vector2(-180, -170)
+	power_panel.custom_minimum_size = Vector2(360, 340)
+	power_panel.size = Vector2(360, 340)
+	power_panel.z_index = 42
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.025, 0.045, 0.075, 0.97)
+	panel_style.border_color = Color(0.38, 0.68, 0.86, 0.9)
 	panel_style.set_border_width_all(2)
 	panel_style.set_corner_radius_all(14)
 	panel_style.content_margin_left = 12
 	panel_style.content_margin_right = 12
 	panel_style.content_margin_top = 10
 	panel_style.content_margin_bottom = 10
-	ground_service_panel.add_theme_stylebox_override("panel", panel_style)
+	power_panel.add_theme_stylebox_override("panel", panel_style)
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 6)
-	ground_service_panel.add_child(list)
+	power_panel.add_child(list)
 	var heading := _lbl(19)
-	heading.text = "НАЗЕМНОЕ ОБСЛУЖИВАНИЕ"
+	heading.text = "ЭЛЕКТРОПИТАНИЕ КАБИНЫ"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_color_override("font_color", Color(0.76, 0.9, 1.0))
 	list.add_child(heading)
+	power_status_label = _lbl(13)
+	power_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	list.add_child(power_status_label)
 	for item in [
-		["ЗАПРАВКА  +1000 КГ", "service_refuel"],
-		["ЗАПРАВИТЬ ДО ПОЛНОГО", "service_refuel_full"],
-		["ПРОТИВООБЛЕДЕНИТЕЛЬНАЯ ОБРАБОТКА", "service_deice"],
-		["ВЫЗВАТЬ БУКСИРОВЩИК  •  PUSHBACK", "service_pushback"],
-		["ЗАКРЫТЬ", "service_close"]
+		["АККУМУЛЯТОР", "battery"],
+		["АВИОНИКА / ЭКРАНЫ", "avionics"],
+		["ЗАПУСК / ОСТАНОВКА ВСУ", "apu"],
+		["ГЕНЕРАТОР ВСУ", "apu_gen"],
+		["ГЕНЕРАТОР ДВИГАТЕЛЯ 1", "engine_gen_1"],
+		["ГЕНЕРАТОР ДВИГАТЕЛЯ 2", "engine_gen_2"],
+		["ЗАКРЫТЬ", "power_close"]
 	]:
-		var action_button := _button(str(item[0]), str(item[1]), 286)
-		action_button.custom_minimum_size = Vector2(286, 49)
+		var action_button := _button(str(item[0]), str(item[1]), 330)
+		action_button.custom_minimum_size = Vector2(330, 37)
 		action_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		action_button.add_theme_font_size_override("font_size", 14 if str(item[1]) == "service_deice" else 16)
+		action_button.add_theme_font_size_override("font_size", 14)
 		list.add_child(action_button)
-	ground_service_panel.visible = false
-	add_child(ground_service_panel)
+	power_panel.visible = false
+	add_child(power_panel)
 
 func toggle_checklist() -> void:
 	if checklist_panel != null and is_instance_valid(checklist_panel):
@@ -884,10 +960,45 @@ func reset_checklist() -> void:
 			button.text = "□  " + str(button.get_meta("check_label", key))
 	_refresh_checklist_progress()
 
+func _layout_quickbar() -> void:
+	if ckbar == null or not is_instance_valid(ckbar): return
+	var total := 0.0
+	var count := 0
+	for child in ckbar.get_children():
+		var control := child as Control
+		if control.visible:
+			total += control.custom_minimum_size.x
+			count += 1
+	if count > 1: total += float(count - 1) * 4.0
+	ckbar.position.x = maxf(8.0, get_viewport().get_visible_rect().size.x - total - 8.0)
+
 func _toast(t: String) -> void:
 	toast.text = t; toast_t = 3.5
 
+func _show_last_sim_message() -> void:
+	var state: Dictionary = Sim.state()
+	var messages: Array = state.get("msgs", [])
+	if not messages.is_empty():
+		_toast(str(messages[messages.size() - 1]))
+
 func _on_act(a: String):
+	if a.begins_with("service_visual:"):
+		var key := a.get_slice(":", 1)
+		var service_world = get_parent().world
+		if not bool(last_s.get("onGround", false)) or float(last_s.get("v", 0.0)) >= 0.7:
+			_toast("Наземные службы можно вызвать только на земле после полной остановки.")
+			return
+		if service_world.board == null:
+			_toast("Модель наземных служб ещё не загружена.")
+			return
+		service_world.svc_manual = true
+		service_world.svc_toggle(key)
+		service_world.cam_mode = 0
+		service_world.board.visible = true
+		var service_enabled := float(service_world.svc_goal.get(key, 0.0)) > 0.5
+		var service_names := {"jet": "Телетрап", "stairs": "Пассажирский трап", "fuel": "Топливозаправщик", "cat": "Кейтеринг", "gpu": "Наземное питание GPU", "tug": "Буксировщик"}
+		_toast(str(service_names.get(key, "Служба")) + (" вызвана." if service_enabled else " убрана."))
+		return
 	if a.begins_with("cl:"):
 		var key := a.substr(3)
 		if key in CHECKLIST_AUTO_KEYS:
@@ -940,22 +1051,33 @@ func _on_act(a: String):
 		"services":
 			if ground_service_panel != null and not viewer and not paused:
 				ground_service_panel.visible = not ground_service_panel.visible
+				if power_panel != null: power_panel.visible = false
+		"power":
+			if power_panel != null and not viewer and not paused:
+				power_panel.visible = not power_panel.visible
+				if ground_service_panel != null: ground_service_panel.visible = false
+		"power_close":
+			if power_panel != null: power_panel.visible = false
 		"service_close":
+			if ground_service_panel != null: ground_service_panel.visible = false
+		"service_return_cockpit":
+			var return_world = get_parent().world
+			return_world.cam_mode = 1
 			if ground_service_panel != null: ground_service_panel.visible = false
 		"service_refuel":
 			Sim.act("refuel")
-			if ground_service_panel != null: ground_service_panel.visible = false
+			_show_last_sim_message()
 		"service_refuel_full":
 			Sim.act("refuel_full")
-			if ground_service_panel != null: ground_service_panel.visible = false
+			_show_last_sim_message()
 		"service_deice":
 			Sim.act("deice")
-			if ground_service_panel != null: ground_service_panel.visible = false
+			_show_last_sim_message()
 		"service_pushback":
-			var w = get_parent().world
-			w.board_services["tug"] = true
+			var push_world = get_parent().world
+			push_world.board_services["tug"] = true
 			Sim.act("pushback")
-			if ground_service_panel != null: ground_service_panel.visible = false
+			_show_last_sim_message()
 		"altp": toggle_alts()
 		"link": linked = not linked; _link_look()
 		"radio": toggle_radio()
@@ -965,7 +1087,10 @@ func _on_act(a: String):
 		"checklist": toggle_checklist()
 		_:
 			if a.begins_with("lamp:"): _lamp(a.substr(5))
-			else: Sim.act(a)
+			else:
+				Sim.act(a)
+				if a in ["battery", "avionics", "apu", "apu_gen", "engine_gen_1", "engine_gen_2"]:
+					_show_last_sim_message()
 
 func _ready():
 	instr = Control.new(); instr.set_script(load("res://instr.gd")); add_child(instr)
@@ -1012,10 +1137,13 @@ func _ready():
 				if d[1] == "services": ground_service_button = bt
 				hb.add_child(bt)
 	_build_ground_service_panel()
+	_build_power_panel()
 	ckbar = HBoxContainer.new(); ckbar.add_theme_constant_override("separation", 4); ckbar.position = Vector2(1000, 4); ckbar.visible = false; add_child(ckbar)
-	for d in [["СБРОС\nГОЛОВЫ", "ck:fwd"], ["ДРУГОЙ\nПИЛОТ", "ck:other"], ["МЕСТО\nКАП/2П", "ck:seat"], ["ЗУМ", "ck:zoom"], ["MCDU", "mcdu"], ["ЧЕК", "checklist"], ["×1", "warp"], ["ЗАПАСН.", "altp"], ["ВИД", "view"], ["ПАУЗА", "pause"]]:
+	for d in [["СБРОС\nГОЛОВЫ", "ck:fwd"], ["ДРУГОЙ\nПИЛОТ", "ck:other"], ["МЕСТО\nКАП/2П", "ck:seat"], ["ЗУМ", "ck:zoom"], ["MCDU", "mcdu"], ["ЧЕК", "checklist"], ["×1", "warp"], ["ЗАПАСН.", "altp"], ["СЛУЖБЫ", "services"], ["ПИТАНИЕ", "power"], ["ВИД", "view"], ["ПАУЗА", "pause"]]:
 		var kb := _button(d[0], d[1], 86); kb.add_theme_font_size_override("font_size", 13)
 		if d[1] in ["warp", "altp", "mcdu", "checklist"]: btn["c_" + d[1]] = kb
+		if d[1] == "services": cockpit_service_button = kb; cockpit_service_button.visible = false
+		if d[1] == "power": cockpit_power_button = kb; cockpit_power_button.visible = false
 		if d[1] in ["ck:other", "ck:seat", "ck:zoom", "altp", "ck:fwd"]: kb.visible = false
 		ckbar.add_child(kb)
 	var camera_btn := _button("КАМЕРА", "ck:adjust", 86)
@@ -1346,6 +1474,18 @@ func update_state(s: Dictionary):
 		var services_allowed := bool(s.get("onGround", false)) and float(s.get("v", 0.0)) < 0.7 and not viewer and not paused
 		ground_service_button.visible = services_allowed
 		if not services_allowed and ground_service_panel != null: ground_service_panel.visible = false
+		if cockpit_service_button != null:
+			cockpit_service_button.visible = cockpit and not viewer and not paused and services_allowed
+		if cockpit_power_button != null:
+			cockpit_power_button.visible = cockpit and not viewer and not paused
+		var electrical_state: Dictionary = s.get("elec", {})
+		if cockpit_power_button != null:
+			cockpit_power_button.text = "ПИТАНИЕ ✓" if bool(electrical_state.get("available", false)) and bool(electrical_state.get("avionics", false)) else "ПИТАНИЕ !"
+		if power_status_label != null:
+			var has_power := bool(electrical_state.get("available", false))
+			var avionics_on := bool(electrical_state.get("avionics", false))
+			power_status_label.text = ("ШИНА ПИТАНИЯ: ЕСТЬ" if has_power else "ШИНА ПИТАНИЯ: НЕТ") + "\nАВИОНИКА: " + ("ВКЛЮЧЕНА" if avionics_on else "ВЫКЛЮЧЕНА") + "\nЕсли экраны тёмные: включите аккумулятор, затем авионику; при необходимости запустите ВСУ."
+		_layout_quickbar()
 	if cockpit != _ck_prev: _ck_prev = cockpit; pads.queue_redraw()
 	instr.put(s, mode, cockpit)
 	info.visible = false
