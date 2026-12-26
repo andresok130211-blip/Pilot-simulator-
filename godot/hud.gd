@@ -115,7 +115,7 @@ func toggle_radio():
 			for item in ecam_items:
 				if item is Dictionary:
 					var ecam_line := _lbl(13)
-					ecam_line.text = "⚠ " + str(item.get("source", "SYS")) + " / " + str(item.get("code", "СООБЩЕНИЕ")) + "\\n" + str(item.get("text", "Требуется проверка."))
+					ecam_line.text = "⚠ " + str(item.get("source", "SYS")) + " / " + str(item.get("code", "СООБЩЕНИЕ")) + "\n" + str(item.get("text", "Требуется проверка."))
 					ecam_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 					v.add_child(ecam_line)
 		options.append(["✓ Подтвердить проверку", "crew_confirm", true])
