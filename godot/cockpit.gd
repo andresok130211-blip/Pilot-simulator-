@@ -1367,7 +1367,7 @@ func _glareshield() -> void:
 		var it := _push(gs, Vector3(x, 0.0, 0), Vector2(0.034, 0.016), Color(0.22, 0.23, 0.26), str(mode_l[i][1]), str(mode_l[i][0]), Color(0.3, 1.0, 0.4))
 		it["hot"] = i
 	_tog(gs, Vector3(-0.43, 0.036, 0), "A/T", "at", true, Color(0.85, 0.85, 0.88), true)
-	_tog(gs, Vector3(-0.395, 0.036, 0), "F/D", "", true, Color(0.85, 0.85, 0.88), true)
+	_tog(gs, Vector3(-0.395, 0.036, 0), "F/D", "fd", true, Color(0.85, 0.85, 0.88), true)
 	_push(gs, Vector3(0.40, 0.034, 0), Vector2(0.036, 0.02), Color(0.2, 0.25, 0.3), "ap", "CMD A", Color(0.3, 1, 0.4))
 	_push(gs, Vector3(0.40, -0.012, 0), Vector2(0.036, 0.02), Color(0.2, 0.25, 0.3), "ap", "CMD B", Color(0.3, 1, 0.4))
 	_push(gs, Vector3(0.44, 0.034, 0), Vector2(0.036, 0.02), Color(0.25, 0.25, 0.28), "", "CWS A")
@@ -1942,7 +1942,7 @@ func _world_light_state(kind: String) -> bool:
 		return bool(state.get("nav", false)) and bool(state.get("logo", false))
 	return bool(state.get(kind, false))
 func _needs_electrical_power(act: String) -> bool:
-	return act.begins_with("light:") or act.begins_with("mcdu:") or act.begins_with("ecam:") or act.begins_with("bright:") or act.begins_with("ndfilter:") or act.begins_with("radioch:") or act in ["ap", "fd", "at", "appr", "nav", "hdgm", "hdg+", "hdg-", "spd+", "spd-", "spda", "altu", "altd", "dome", "chrono", "chrono_reset", "seatbelt", "anti", "xfeed", "ndrange", "ndmode", "qnh+", "qnh-", "qnhstd"]
+	return act.begins_with("light:") or act.begins_with("mcdu:") or act.begins_with("ecam:") or act.begins_with("bright:") or act.begins_with("ndfilter:") or act.begins_with("radioch:") or act in ["radio", "mcdu", "ap", "fd", "at", "appr", "nav", "hdgm", "hdg+", "hdg-", "spd+", "spd-", "spda", "altu", "altd", "dome", "chrono", "chrono_reset", "seatbelt", "anti", "xfeed", "ndrange", "ndmode", "qnh+", "qnh-", "qnhstd"]
 
 func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 	var elec: Dictionary = s.get("elec", {})
