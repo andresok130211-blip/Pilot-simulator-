@@ -241,7 +241,7 @@ func toggle_radio():
 			page_lines.append("СУММАРНЫЙ РАСХОД ДВИГАТЕЛЕЙ: " + str(last_s.get("fuelFlowKgH", "НЕТ ДАННЫХ")) + " кг/ч")
 			var tanks: Array = last_s.get("fuelTanks", []) if last_s.get("fuelTanks", []) is Array else []
 			for i in range(tanks.size()):
-				var tank_name := ["ЛЕВЫЙ БАК", "ПРАВЫЙ БАК", "ЦЕНТРАЛЬНЫЙ БАК"][i] if i < 3 else "БАК " + str(i + 1)
+				var tank_name: String = ["ЛЕВЫЙ БАК", "ПРАВЫЙ БАК", "ЦЕНТРАЛЬНЫЙ БАК"][i] if i < 3 else "БАК " + str(i + 1)
 				page_cards.append([tank_name, tanks[i], 0.0, " кг", [Color(0.25, 0.72, 0.95), Color(0.34, 0.82, 0.62), Color(0.92, 0.70, 0.30)][i % 3]])
 			var pump_names := {"pumpLF": "Левый насос 1", "pumpLA": "Левый насос 2", "pumpRF": "Правый насос 1", "pumpRA": "Правый насос 2", "centerL": "Перекачка центр → левый", "centerR": "Перекачка центр → правый"}
 			for key in ["pumpLF", "pumpLA", "pumpRF", "pumpRA", "centerL", "centerR"]:
