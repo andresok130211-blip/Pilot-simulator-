@@ -846,6 +846,23 @@ func _radar(c: Vector2, R: float):
 		var gs_state := "GS CAP" if bool(ils.get("gsCaptured", false)) else "GS ---"
 		_t(Vector2(8, 34), "NAV1 %.2f / %.2f  %s" % [nav_freq, station_freq, receiver_state], 9, Color(0.35, 1.0, 0.55) if bool(ils.get("tuned", false)) and bool(ils.get("inRange", false)) else Color(1.0, 0.72, 0.25))
 		_t(Vector2(8, 46), "%s   %s   LOC %+.0fM GS %+.0fM" % [loc_state, gs_state, float(ils.get("locDevM", 0.0)), float(ils.get("gsDevM", 0.0))], 9, Color(0.35, 1.0, 0.55) if bool(ils.get("captured", false)) else Color(1.0, 0.72, 0.25))
+		if bool(ils.get("inRange", false)):
+			var wx_data: Dictionary = s.get("wx", {})
+			var wind_from: float = float(wx_data.get("dir", 0.0))
+			var wind_speed_now: float = float(wx_data.get("spd", 0.0))
+			var wind_gust_now: float = maxf(wind_speed_now, float(wx_data.get("gust", 0.0)))
+			var runway_course: float = float(ils.get("runwayCourse", 0.0))
+			var wind_relative: float = deg_to_rad(wind_from - runway_course)
+			var head_component: int = int(round(wind_speed_now * cos(wind_relative)))
+			var cross_component: int = int(round(absf(wind_speed_now * sin(wind_relative))))
+			var head_gust: int = int(round(wind_gust_now * cos(wind_relative)))
+			var cross_gust: int = int(round(absf(wind_gust_now * sin(wind_relative))))
+			var head_label: String = "HW" if head_component >= 0 else "TW"
+			var cross_side: String = "R" if sin(wind_relative) >= 0.0 else "L"
+			var wind_runway_text: String = "%s %d  XW %s%d" % [head_label, abs(head_component), cross_side, cross_component]
+			if wind_gust_now > wind_speed_now:
+				wind_runway_text += "  G %d/%d" % [abs(head_gust), cross_gust]
+			_t(Vector2(8, 58), wind_runway_text, 9, Color(0.45, 0.9, 1.0))
 	if kind == "nd" and bool(nd_filters.get("vor", false)): _t(Vector2(8, 46), "VOR: NO LIVE DATA", 9, Color(1.0, 0.72, 0.25))
 	var tb := _rp(c, 1.0, float(s.D), 0.0, px, pz, cs, sn)
 	var ang := rad_to_deg(atan2(tb.x - c.x, -(tb.y - c.y)))
