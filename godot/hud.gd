@@ -298,6 +298,35 @@ func toggle_radio():
 		flow_note.text = "Стрелка к двигателю показывает ненулевое модельное давление подачи, а не измеренный расход топлива. Стрелка от бака 3 показывает активность модельной перекачки. Давление указано в условных единицах модели. CROSSFEED отображается только как положение переключателя: отдельный фактический поток через него модель не передаёт."
 		flow_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(flow_note)
+	if ecam_page == "HYD":
+		var hyd_title := _lbl(14)
+		hyd_title.text = "ГИДРАВЛИЧЕСКИЕ МАРШРУТЫ / ИСТОЧНИКИ ДАВЛЕНИЯ"
+		v.add_child(hyd_title)
+		var engine_values: Array = last_s.get("eng", []) if last_s.get("eng", []) is Array else []
+		var engine_one_running := engine_values.size() > 0 and float(engine_values[0]) > 0.65
+		var engine_two_running := engine_values.size() > 1 and float(engine_values[1]) > 0.65
+		var green_pressure: float = float(hyd_data.get("green", 0.0)) if hyd_data.has("green") else -1.0
+		var yellow_pressure: float = float(hyd_data.get("yellow", 0.0)) if hyd_data.has("yellow") else -1.0
+		var blue_pressure: float = float(hyd_data.get("blue", 0.0)) if hyd_data.has("blue") else -1.0
+		var accumulator_pressure: float = float(hyd_data.get("accumulatorPressure", 0.0)) if hyd_data.has("accumulatorPressure") else -1.0
+		var green_pump := _ecam_switch_text(hyd_data, "pumpGreen")
+		var yellow_pump := _ecam_switch_text(hyd_data, "pumpYellow")
+		var yellow_electric := _ecam_switch_text(hyd_data, "yellowElectricPump")
+		var blue_electric := _ecam_switch_text(hyd_data, "electricPump")
+		var ptu_state := _ecam_switch_text(hyd_data, "ptu")
+		_ecam_add_flow_row(v, "ДВИГАТЕЛЬ 1", "GREEN", green_pressure > 0.0, "Насос: " + green_pump + " · двигатель: " + ("РАБОТАЕТ" if engine_one_running else "НЕ РАБОТАЕТ"))
+		_ecam_add_flow_row(v, "ДВИГАТЕЛЬ 2", "YELLOW", yellow_pressure > 0.0, "Насос: " + yellow_pump + " · двигатель: " + ("РАБОТАЕТ" if engine_two_running else "НЕ РАБОТАЕТ"))
+		_ecam_add_flow_row(v, "ЭЛЕКТРОНАСОС YELLOW", "YELLOW", yellow_pressure > 0.0 and yellow_electric == "ВКЛ", "Состояние: " + yellow_electric)
+		var rat_available = hyd_data.get("ratAvailable", null)
+		var blue_source := "RAT" if rat_available == true else "ЭЛЕКТРОНАСОС BLUE"
+		_ecam_add_flow_row(v, blue_source, "BLUE", blue_pressure > 0.0, "RAT: " + _ecam_switch_text(hyd_data, "ratAvailable") + " · насос BLUE: " + blue_electric)
+		var ptu_active := ptu_state == "ВКЛ" and green_pressure >= 0.0 and yellow_pressure >= 0.0 and absf(green_pressure - yellow_pressure) > 450.0
+		_ecam_add_flow_row(v, "GREEN", "YELLOW / PTU", ptu_active, "PTU: " + ptu_state + " · контуры не смешиваются")
+		_ecam_add_flow_row(v, "ГИДРОАККУМУЛЯТОР", "РЕЗЕРВ", hyd_data.get("accumulatorActive", false) == true, "Давление: " + (str(accumulator_pressure) + " ед. модели" if accumulator_pressure >= 0.0 else "НЕТ ДАННЫХ"))
+		var hyd_note := _lbl(10)
+		hyd_note.text = "Стрелки показывают состояние модельных источников и давление в контурах. Давление дано в условных единицах модели, не в PSI или bar. PTU передаёт давление между GREEN и YELLOW без смешивания жидкости. BLUE может получать давление от электронасоса или RAT."
+		hyd_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(hyd_note)
 	var page_note := _lbl(11); page_note.text = "Только чтение. НЕТ ДАННЫХ означает, что параметр не передан; это не норма."; page_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_note)
 	var options := [["ATIS / погода", "atis", true], ["Доклад о местоположении", "position", true], ["Запрос руления", "taxi", gnd], ["Запрос взлёта", "to", gnd], ["Запрос эшелона выше", "climb", air], ["Запрос посадки", "land", air], ["Запрос стоянки", "stand", gnd and bool(last_s.get("tut", {}).get("td", false))], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]
 	var crew: Dictionary = last_s.get("crewDialogue", {}) if last_s.get("crewDialogue", null) is Dictionary else {}
