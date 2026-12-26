@@ -1989,6 +1989,12 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 		# состояние из симулятора
 		match act:
 			"gear": it["on"] = bool(c.gear)
+			"battery": it["on"] = bool(s.get("elec", {}).get("battery", false))
+			"apu": it["on"] = bool(s.get("elec", {}).get("apu", false))
+			"apu_gen": it["on"] = bool(s.get("elec", {}).get("apuGen", false))
+			"engine_gen_1": it["on"] = bool(s.get("elec", {}).get("engineGen1", false))
+			"engine_gen_2": it["on"] = bool(s.get("elec", {}).get("engineGen2", false))
+			"avionics": it["on"] = bool(s.get("elec", {}).get("avionics", false))
 			"ap": it["on"] = bool(c.apOn)
 			"fd": it["on"] = bool(c.get("fdOn", false))
 			"at": it["on"] = bool(c.atOn)
