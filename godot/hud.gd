@@ -239,7 +239,7 @@ func toggle_radio():
 			page_lines.append("Перекачка из центра влево: " + ("АКТИВНА" if float(fuel_data.get("transferL", 0.0)) > 0.0 else ("НЕ АКТИВНА" if fuel_data.has("transferL") else "НЕТ ДАННЫХ")))
 			page_lines.append("Перекачка из центра вправо: " + ("АКТИВНА" if float(fuel_data.get("transferR", 0.0)) > 0.0 else ("НЕ АКТИВНА" if fuel_data.has("transferR") else "НЕТ ДАННЫХ")))
 			page_lines.append("CROSSFEED: " + ("ВКЛ — состояние переключателя" if bool(last_s.get("xfeed", false)) else "ВЫКЛ — состояние переключателя"))
-			page_lines.append("Схема: ЛЕВЫЙ БАК → левый двигатель; ПРАВЫЙ БАК → правый двигатель; ЦЕНТРАЛЬНЫЙ БАК → левый/правый бак при активной перекачке.")
+			page_lines.append("Схема модели: БАК 1 питает двигатель 1; БАК 2 питает двигатель 2; БАК 3 — центральный, перекачка идёт в баки 1 и 2.")
 			page_lines.append("Примечание: crossfeed показывается как состояние переключателя; отдельный фактический расход через него в модели не передаётся.")
 		"ANTI-ICE":
 			for key in ["engine1", "engine2", "wing", "probe", "window"]:
@@ -290,7 +290,7 @@ func toggle_radio():
 		xfeed_state.add_theme_color_override("font_color", Color(0.95, 0.72, 0.22) if bool(last_s.get("xfeed", false)) else Color(0.62, 0.65, 0.70))
 		v.add_child(xfeed_state)
 		var flow_note := _lbl(10)
-		flow_note.text = "Зелёная стрелка означает ненулевое давление подачи или активную перекачку. CROSSFEED показывается только как положение переключателя: фактический поток через него модель отдельно не передаёт."
+		flow_note.text = "Стрелка к двигателю показывает ненулевое модельное давление подачи, а не измеренный расход топлива. Стрелка от бака 3 показывает активность модельной перекачки. Давление указано в условных единицах модели. CROSSFEED отображается только как положение переключателя: отдельный фактический поток через него модель не передаёт."
 		flow_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(flow_note)
 	var page_note := _lbl(11); page_note.text = "Только чтение. НЕТ ДАННЫХ означает, что параметр не передан; это не норма."; page_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_note)
