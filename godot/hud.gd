@@ -278,6 +278,42 @@ func toggle_radio():
 		for card_data in page_cards:
 			if card_data is Array and card_data.size() >= 5:
 				_ecam_add_card(card_row, str(card_data[0]), card_data[1], float(card_data[2]), str(card_data[3]), card_data[4])
+	if ecam_page == "HYD":
+		var hyd_flow_title := _lbl(14)
+		hyd_flow_title.text = "ГИДРАВЛИЧЕСКИЕ МАРШРУТЫ / ПО ДАННЫМ МОДЕЛИ"
+		v.add_child(hyd_flow_title)
+		var engine_values: Array = last_s.get("eng", []) if last_s.get("eng", []) is Array else []
+		var engine1_running := engine_values.size() > 0 and float(engine_values[0]) > 0.65
+		var engine2_running := engine_values.size() > 1 and float(engine_values[1]) > 0.65
+		var hydraulic_failure := bool(last_s.get("hyd", false))
+		var green_route_known := hyd_data.has("pumpGreen") and engine_values.size() > 0 and last_s.has("hyd")
+		var yellow_route_known := hyd_data.has("pumpYellow") and engine_values.size() > 1 and last_s.has("hyd")
+		_ecam_add_flow_row(v, "ДВИГАТЕЛЬ 1 / PUMP GREEN", "GREEN", green_route_known and bool(hyd_data.get("pumpGreen", false)) and engine1_running and not hydraulic_failure, "Источник: двигатель 1; насос GREEN: " + _ecam_switch_text(hyd_data, "pumpGreen") + ("; двигатель работает" if engine1_running else "; двигатель не работает"))
+		_ecam_add_flow_row(v, "ДВИГАТЕЛЬ 2 / PUMP YELLOW", "YELLOW", yellow_route_known and bool(hyd_data.get("pumpYellow", false)) and engine2_running and not hydraulic_failure, "Источник: двигатель 2; насос YELLOW: " + _ecam_switch_text(hyd_data, "pumpYellow") + ("; двигатель работает" if engine2_running else "; двигатель не работает"))
+		var electrical_known := elec_data.has("available")
+		var electrical_available := bool(elec_data.get("available", false))
+		var yellow_electric_known := hyd_data.has("yellowElectricPump") and electrical_known
+		_ecam_add_flow_row(v, "ЭЛЕКТРОПИТАНИЕ / YELLOW ELEC", "YELLOW", yellow_electric_known and bool(hyd_data.get("yellowElectricPump", false)) and electrical_available and not hydraulic_failure, "Электронасос YELLOW: " + _ecam_switch_text(hyd_data, "yellowElectricPump") + "; питание: " + ("ДОСТУПНО" if electrical_available else "НЕТ"))
+		var blue_electric_known := hyd_data.has("electricPump") and electrical_known and elec_data.has("ratPowerPct")
+		var rat_power := float(elec_data.get("ratPowerPct", 0.0)) if elec_data.has("ratPowerPct") else 0.0
+		var rat_active := bool(hyd_data.get("ratAvailable", false)) and rat_power > 0.0
+		var blue_electric_active := blue_electric_known and bool(hyd_data.get("electricPump", false)) and electrical_available and not rat_active and not hydraulic_failure
+		_ecam_add_flow_row(v, "ЭЛЕКТРОПИТАНИЕ / BLUE ELEC", "BLUE", blue_electric_active, "Электронасос BLUE: " + _ecam_switch_text(hyd_data, "electricPump") + "; питание: " + ("ДОСТУПНО" if electrical_available else "НЕТ"))
+		var rat_known := hyd_data.has("ratAvailable") and elec_data.has("ratPowerPct")
+		_ecam_add_flow_row(v, "RAT / АВАРИЙНЫЙ ИСТОЧНИК", "BLUE", rat_known and rat_active and not hydraulic_failure, "RAT: " + _ecam_switch_text(hyd_data, "ratAvailable") + "; мощность: " + (str(roundi(rat_power)) + "%" if rat_known else "НЕТ ДАННЫХ"))
+		var green_pressure := float(hyd_data.get("green", 0.0)) if hyd_data.has("green") else -1.0
+		var yellow_pressure := float(hyd_data.get("yellow", 0.0)) if hyd_data.has("yellow") else -1.0
+		var ptu_known := hyd_data.has("ptu") and green_pressure >= 0.0 and yellow_pressure >= 0.0 and last_s.has("hyd")
+		var ptu_active := ptu_known and bool(hyd_data.get("ptu", false)) and not hydraulic_failure and absf(green_pressure - yellow_pressure) > 450.0
+		var ptu_source := "GREEN" if green_pressure > yellow_pressure else "YELLOW"
+		var ptu_target := "YELLOW" if green_pressure > yellow_pressure else "GREEN"
+		_ecam_add_flow_row(v, "PTU: " + ptu_source, ptu_target, ptu_active, "PTU: " + _ecam_switch_text(hyd_data, "ptu") + "; направление выравнивания по разнице давления")
+		var accumulator_known := hyd_data.has("accumulatorActive") and hyd_data.has("accumulatorPressure")
+		_ecam_add_flow_row(v, "ГИДРОАККУМУЛЯТОР", "РЕЗЕРВ ДАВЛЕНИЯ", accumulator_known and bool(hyd_data.get("accumulatorActive", false)), "Состояние: " + _ecam_switch_text(hyd_data, "accumulatorActive") + "; давление: " + (str(roundi(float(hyd_data.get("accumulatorPressure", 0.0)))) + " ед. модели" if accumulator_known else "НЕТ ДАННЫХ"))
+		var hyd_note := _lbl(11)
+		hyd_note.text = "Стрелки показывают активные источники/направление выравнивания в упрощённой модели. Они не обозначают физическую прокладку труб или отдельные исполнительные механизмы."
+		hyd_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(hyd_note)
 	if ecam_page == "FUEL":
 		var flow_title := _lbl(14)
 		flow_title.text = "ТОПЛИВНЫЕ МАРШРУТЫ / ТЕКУЩЕЕ СОСТОЯНИЕ"
