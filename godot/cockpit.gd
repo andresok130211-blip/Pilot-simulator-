@@ -1937,7 +1937,16 @@ func _world_light_state(kind: String) -> bool:
 	if kind == "navlogo":
 		return bool(state.get("nav", false)) and bool(state.get("logo", false))
 	return bool(state.get(kind, false))
+func _needs_electrical_power(act: String) -> bool:
+	return act.begins_with("light:") or act.begins_with("mcdu:") or act.begins_with("ecam:") or act.begins_with("bright:") or act.begins_with("ndfilter:") or act.begins_with("radioch:") or act in ["ap", "fd", "at", "appr", "nav", "hdgm", "hdg+", "hdg-", "spd+", "spd-", "spda", "altu", "altd", "dome", "chrono", "chrono_reset", "seatbelt", "anti", "xfeed", "ndrange", "ndmode", "qnh+", "qnh-", "qnhstd"]
+
 func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
+	var elec: Dictionary = s.get("elec", {})
+	var screens_powered := bool(elec.get("available", false)) and bool(elec.get("avionics", false))
+	for display_data in scr.values():
+		if display_data is Dictionary and display_data.has("ins"):
+			var display_control := display_data["ins"] as Control
+			if is_instance_valid(display_control): display_control.visible = screens_powered
 	var tt := Time.get_ticks_msec() * 0.001
 	var warn: bool = s.alerts.size() > 0 or s.warnings.size() > 0
 	if chrono_running: chrono_elapsed += maxf(0.0, dt)
@@ -2116,6 +2125,12 @@ func _hit(pos: Vector2) -> Dictionary:
 func _activate(it: Dictionary, pos: Vector2) -> void:
 	var act: String = it.act
 	var kind: String = it.kind
+	if _needs_electrical_power(act):
+		var live_state: Dictionary = Sim.state()
+		var live_elec: Dictionary = live_state.get("elec", {})
+		if not bool(live_elec.get("available", false)) or not bool(live_elec.get("avionics", false)):
+			if hud != null and is_instance_valid(hud): hud.call("_toast", "Нет питания авионики. Включите аккумулятор или генератор и авионику.")
+			return
 	if kind == "mthrottle":
 		hud.call("_step_3d_throttle", int(it.get("index", 0)), 1)
 	if kind == "mlever" and act == "fl":
