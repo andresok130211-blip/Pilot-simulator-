@@ -806,6 +806,20 @@ func _radar(c: Vector2, R: float):
 	if kind == "nd":
 		_t(Vector2(c.x - 12, r.position.y + 13), "N" if nd_mode == 2 else "HDG %03d" % int(round(float(s.hdg))) , 10, Color(1, 0.72, 0.3))
 		_t(Vector2(r.position.x + 5, r.end.y - 5), "RNG %d KM" % int(round(rng / 1000.0)), 10, Color(0.7, 1, 0.8))
+		# Ветер отображается относительно ориентации ND: в PLAN — относительно севера.
+		var wind_data: Dictionary = s.get("wx", {})
+		var wind_dir: float = float(wind_data.get("dir", 0.0))
+		var wind_speed: int = int(round(float(wind_data.get("spd", 0.0))))
+		var wind_ref: float = 0.0 if nd_mode == 2 else float(s.get("hdg", 0.0))
+		var wind_angle: float = deg_to_rad(wind_dir - wind_ref)
+		var wind_pos := Vector2(r.end.x - 28.0, r.position.y + 42.0)
+		var wind_tip: Vector2 = wind_pos + Vector2(0.0, -13.0).rotated(wind_angle)
+		var wind_color := Color(0.45, 0.9, 1.0)
+		draw_line(wind_pos, wind_tip, wind_color, 2.0)
+		var wind_side: Vector2 = Vector2(0.0, -5.0).rotated(wind_angle)
+		draw_line(wind_tip, wind_tip - wind_side.rotated(0.55), wind_color, 1.5)
+		draw_line(wind_tip, wind_tip - wind_side.rotated(-0.55), wind_color, 1.5)
+		_t(Vector2(r.end.x - 74.0, r.position.y + 63.0), "W %03d/%02d" % [int(round(wind_dir)) % 360, wind_speed], 9, wind_color)
 		var cross_track_km := float(s.get("y", 0.0)) / 1000.0
 		var crosstrack_text := "XTK %+.1f KM" % cross_track_km
 		_t(Vector2(r.position.x + 5, r.position.y + 27), crosstrack_text, 10, Color(1.0, 0.78, 0.35) if absf(cross_track_km) > 1.0 else Color(0.55, 1.0, 0.7))
