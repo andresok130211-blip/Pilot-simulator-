@@ -755,9 +755,9 @@ func _build_power_panel() -> void:
 	power_panel = PanelContainer.new()
 	power_panel.name = "CockpitPowerMenu"
 	power_panel.set_anchors_preset(Control.PRESET_CENTER)
-	power_panel.position = Vector2(-180, -170)
-	power_panel.custom_minimum_size = Vector2(360, 340)
-	power_panel.size = Vector2(360, 340)
+	power_panel.position = Vector2(-180, -210)
+	power_panel.custom_minimum_size = Vector2(360, 420)
+	power_panel.size = Vector2(360, 420)
 	power_panel.z_index = 42
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.025, 0.045, 0.075, 0.97)
