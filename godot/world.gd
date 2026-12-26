@@ -4036,7 +4036,6 @@ func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> v
 	board_label.outline_size = 2
 	board_label.outline_modulate = Color(0.0, 0.02, 0.04)
 	board_label.position = board_pos + Vector3(0, -0.10, -0.23)
-	board_label.set_meta("airport_id", id)
 	# Label3D faces -Z by default, toward the apron through the glass facade.
 	parent.add_child(board_label)
 	terminal_board_labels.append(board_label)
