@@ -711,7 +711,10 @@ func _radar(c: Vector2, R: float):
 	var r := Rect2(c - Vector2(R, R), Vector2(R, R) * 2.0)
 	sweep = fmod(sweep + 0.06, TAU)
 	draw_circle(c, R + 6, Color(0.55, 0.9, 0.85, 0.9)); draw_circle(c, R, Color(0.03, 0.14, 0.12, 0.92))
-	for q in [0.33, 0.66]: draw_arc(c, R * q, 0, TAU, 48, Color(0.35, 0.65, 0.4, 0.7), 1.5)
+	for q in [0.33, 0.66]:
+		draw_arc(c, R * q, 0, TAU, 48, Color(0.35, 0.65, 0.4, 0.7), 1.5)
+		if kind == "nd":
+			_t(c + Vector2(5, -R * q + 12), "%d KM" % int(round(rng * q / 1000.0)), 9, Color(0.55, 0.78, 0.62))
 	var gcol := Color(0.3, 0.55, 0.35, 0.45)
 	for g in range(-3, 4):
 		var gx := g * R / 3.2; var hl := sqrt(maxf(R * R - gx * gx, 0.0)) - 1.0
@@ -742,12 +745,7 @@ func _radar(c: Vector2, R: float):
 			for i in range(n):
 				var p0 := a + u * (i * 14.0); var p1 := p0 + u * 8.0
 				if p0.distance_to(c) < R - 3.0 and p1.distance_to(c) < R - 3.0: draw_line(p0, p1, Color(0.55, 0.9, 1, 0.95), 2.5)
-		if show_cstr:
-			for fx in [[25000.0, "IAF", Color(0.75, 0.5, 1)], [12000.0, "FAF", Color(0.45, 1, 0.9)]]:
-				var fp := b - u * (float(fx[0]) * k)
-				if fp.distance_to(c) < R - 12.0:
-					draw_rect(Rect2(fp - Vector2(7, 7), Vector2(14, 14)), Color(0.4, 1, 0.5, 0.35)); draw_rect(Rect2(fp - Vector2(7, 7), Vector2(14, 14)), Color(0.4, 1, 0.5), false, 2.0)
-					_t(fp + Vector2(10, 2), str(fx[1]), 14, fx[2])
+		# Процедурные IAF/FAF не рисуем: в текущем плане нет координат этих точек.
 	if show_wpts:
 		if b.distance_to(c) < R: _t(b + Vector2(8, -8), str(s.rw1.id), 17, Color.WHITE)
 		if a.distance_to(c) < R: draw_circle(a, 4, Color(0.5, 1, 0.6)); _t(a + Vector2(6, -6), str(s.rw0.id), 13, Color(0.5, 1, 0.6))
@@ -781,12 +779,21 @@ func _radar(c: Vector2, R: float):
 			draw_arc(cl, 6, 0, TAU, 14, oc, 2.0); draw_line(cl - Vector2(4, 0), cl + Vector2(4, 0), oc, 1.5); draw_line(cl - Vector2(0, 4), cl + Vector2(0, 4), oc, 1.5)
 			_t(cl + Vector2(9, 4), str(al[2]) + ("" if inside else " ▸"), 12, oc)
 		# север: метка «С» на кольце
-	var na := -deg_to_rad(float(s.hdg))
-	_t(c + Vector2(0, -(R - 14)).rotated(na) + Vector2(-5, 5), "С", 15, Color(1, 0.5, 0.3))
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -17), c + Vector2(11, 14), c + Vector2(0, 8), c + Vector2(-11, 14)]), Color.WHITE)
-	_t(c + Vector2(-R * 0.12, R * 0.8), "%d км" % (rng / 1000.0), 14 if R > 80 else 11, Color(0.7, 1, 0.8))
-	if kind == "nd" and bool(nd_filters.get("ils", false)): _t(Vector2(8, 34), "ILS DATA NOT AVAILABLE", 9, Color(1.0, 0.72, 0.25))
-	if kind == "nd" and bool(nd_filters.get("vor", false)): _t(Vector2(8, 46), "VOR DATA NOT AVAILABLE", 9, Color(1.0, 0.72, 0.25))
+	var heading_rad := deg_to_rad(float(s.hdg))
+	var ownship := PackedVector2Array([
+		c + Vector2(0, -13).rotated(heading_rad),
+		c + Vector2(-8, 9).rotated(heading_rad),
+		c + Vector2(0, 5).rotated(heading_rad),
+		c + Vector2(8, 9).rotated(heading_rad)
+	])
+	draw_colored_polygon(ownship, Color(1.0, 0.9, 0.25))
+	if kind == "nd":
+		_t(Vector2(c.x - 12, r.position.y + 13), "N" if nd_mode == 2 else "HDG %03d" % int(round(float(s.hdg))) , 10, Color(1, 0.72, 0.3))
+		_t(Vector2(r.position.x + 5, r.end.y - 5), "RNG %d KM" % int(round(rng / 1000.0)), 10, Color(0.7, 1, 0.8))
+	else:
+		_t(c + Vector2(-R * 0.12, R * 0.8), "%d км" % (rng / 1000.0), 14 if R > 80 else 11, Color(0.7, 1, 0.8))
+	if kind == "nd" and bool(nd_filters.get("ils", false)): _t(Vector2(8, 34), "ILS: NO LIVE DATA", 9, Color(1.0, 0.72, 0.25))
+	if kind == "nd" and bool(nd_filters.get("vor", false)): _t(Vector2(8, 46), "VOR: NO LIVE DATA", 9, Color(1.0, 0.72, 0.25))
 	var tb := _rp(c, 1.0, float(s.D), 0.0, px, pz, cs, sn)
 	var ang := rad_to_deg(atan2(tb.x - c.x, -(tb.y - c.y)))
 	if absf(ang) > 2.0: _t(r.position + Vector2(R * 0.5, 26), "%s %d°" % ["ВПРАВО" if ang > 0 else "ВЛЕВО", int(absf(ang))], 20 if R > 80 else 11, Color(1, 0.75, 0.3))
