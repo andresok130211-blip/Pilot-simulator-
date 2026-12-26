@@ -144,7 +144,7 @@ export class Flight {
         transferL: 0, transferR: 0
       },
       hyd: {
-        pumpGreen: systemsAuto, pumpYellow: systemsAuto, electricPump: false, ptu: systemsAuto,
+        pumpGreen: systemsAuto, pumpYellow: systemsAuto, yellowElectricPump: false, electricPump: false, ptu: systemsAuto,
         green: 0, yellow: 0, blue: 0
       },
       air: {
@@ -356,6 +356,7 @@ export class Flight {
       + (e.avionics ? 0.65 : 0.10)
       + fuelPumpCount * 0.16
       + (hyd.electricPump ? 0.85 : 0)
+      + (hyd.yellowElectricPump ? 0.55 : 0)
       + (sys.anti.probe ? 0.22 : 0)
       + (sys.anti.window ? 0.38 : 0)
       + (this.apuRequested ? 0.90 : 0);
@@ -446,7 +447,7 @@ export class Flight {
     // Three hydraulic circuits: engine-driven green/yellow and electric blue.
     const hydRate = 720.0 * dt;
     const greenTarget = !this.hyd && hyd.pumpGreen && this.eng[0] > 0.65 ? 3000.0 : 0.0;
-    const yellowTarget = !this.hyd && hyd.pumpYellow && this.eng[1] > 0.65 ? 3000.0 : 0.0;
+    const yellowTarget = !this.hyd && ((hyd.pumpYellow && this.eng[1] > 0.65) || (hyd.yellowElectricPump && dc)) ? 3000.0 : 0.0;
     const blueTarget = !this.hyd && hyd.electricPump && dc ? 3000.0 : 0.0;
     hyd.green += clamp(greenTarget - hyd.green, -hydRate, hydRate);
     hyd.yellow += clamp(yellowTarget - hyd.yellow, -hydRate, hydRate);
