@@ -3234,14 +3234,11 @@ func _airport_mesh(len: float) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var shoulder := Color(0.13, 0.14, 0.15)
 	var asph := Color(0.19, 0.20, 0.22)
-	var concrete := Color(0.60, 0.62, 0.64)
-	var white := Color(0.94, 0.94, 0.92)
 	# Асфальт остаётся только на ВПП и её обочинах; рулёжки и перрон — бетонные плиты.
 	_quad(st, -60, len + 60, -30, 30, 0.34, shoulder)
 	_quad(st, 0, len, -22.5, 22.5, 0.36, asph)
 	_runway_markings(st, len, 45.0)
 	var tz := 135.0; var gz := 205.0
-	var tw := concrete
 	if len >= 3600.0:
 		# Параллельные рулёжные дорожки шириной 30 м и соединительные съезды.
 		var tz2 := 225.0; var gzb := 305.0
