@@ -411,6 +411,7 @@ function serviceSnapshot(id) {
 }
 const etaMin = km => Math.round(km / 760 * 60 + 22);
 export function game_load(json) {
+  // Обычная прогрессия: самолёты и улучшения открываются штатным игровым путём.
   try { Object.assign(save, JSON.parse(json || '{}')); } catch (e) { }
   save.fuel = save.fuel && typeof save.fuel === 'object' ? save.fuel : {};
   save.nextServices = save.nextServices && typeof save.nextServices === 'object' ? save.nextServices : {};
