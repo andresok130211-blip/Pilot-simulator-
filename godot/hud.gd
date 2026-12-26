@@ -556,8 +556,8 @@ func _lamp(k: String) -> void:
 	if k != "!start":
 		var state := Sim.state()
 		var elec: Dictionary = state.get("elec", {}) if state is Dictionary else {}
-		if not bool(elec.get("available", false)) or not bool(elec.get("avionics", false)):
-			_toast("Нет электропитания. Включите аккумулятор или генератор и авионику.")
+		if not bool(elec.get("available", false)):
+			_toast("Нет электропитания. Включите аккумулятор, GPU или генератор.")
 			return
 	var on: bool = not bool(lamp_on.get(k, false)); lamp_on[k] = on
 	_lamp_look(k, on)
