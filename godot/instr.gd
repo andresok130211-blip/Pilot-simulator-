@@ -231,6 +231,21 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 		if alt_y > tape_y + 13 and alt_y < tape_bottom - 4 and alt_mark >= 0:
 			draw_line(Vector2(w - tape_width - 5, alt_y), Vector2(w - tape_width + 1, alt_y), Color.WHITE, 1.0)
 			_t(Vector2(w - tape_width + 4, alt_y + 3), "%d" % int(alt_mark), 9, muted)
+	# Altitude trend cue: six-second projection from current vertical speed.
+	# Instrument-only indication; aircraft motion and physics are untouched.
+	var vertical_speed_fpm := float(s.get("vs", 0.0)) * 196.8504
+	var trend_delta_ft := vertical_speed_fpm * 0.1
+	var trend_y := clampf(center.y - trend_delta_ft * 0.17, tape_y + 15.0, tape_bottom - 5.0)
+	var trend_x := w - 7.0
+	if absf(trend_y - center.y) > 2.0:
+		var trend_color := Color(0.35, 0.9, 1.0)
+		draw_line(Vector2(trend_x, center.y), Vector2(trend_x, trend_y), trend_color, 2.0)
+		var trend_sign := -1.0 if trend_y < center.y else 1.0
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(trend_x - 3.0, trend_y - trend_sign * 4.0),
+			Vector2(trend_x + 3.0, trend_y - trend_sign * 4.0),
+			Vector2(trend_x, trend_y + trend_sign * 1.0)
+		]), trend_color)
 	draw_rect(Rect2(3, center.y - 11, tape_width + 3, 22), Color(0.005, 0.008, 0.012))
 	draw_rect(Rect2(3, center.y - 11, tape_width + 3, 22), Color(0.88, 0.94, 0.98), false, 1.0)
 	_t(Vector2(8, center.y + 4), "%d" % int(round(speed)), 11, fg)
