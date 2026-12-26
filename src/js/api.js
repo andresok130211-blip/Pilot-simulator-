@@ -550,13 +550,17 @@ export function game_preflight(to) {
   if (!from || !p || !destination || !game_leg_ok(from.id, to)) return null;
   // Помимо контрактов из списка разрешаем подготовку для любого выбранного
   // на карте аэропорта, если текущий самолёт может выполнить этот участок.
-  const c = game_contracts_raw().find(x => x.to === to) || makeContract(p, from, destination, Math.random);
+  let c = game_contracts_raw().find(x => x.to === to) || makeContract(p, from, destination, Math.random);
   const brg = bearing(from, AP_BY[to]), wx = applyWeatherSettings(makeWeather(Math.random, save.wxLvl, brg, save.season), brg);
   const w = wearOf(p.id), n = w >= 85 ? 2 : (w >= 60 && Math.random() < 0.6) || (w >= 40 && Math.random() < 0.25) ? 1 : 0, defects = [];
   while (defects.length < n) { const d = DEFECTS[Math.floor(Math.random() * DEFECTS.length)]; if (!defects.includes(d)) defects.push(d); }
-  pend = { to, wx, defects, c };
   const tank = tankOf(p.id);
-  const required = Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230) + p.burnHr * 0.25);
+  const required = Math.min(p.fuelCap, Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230) + p.burnHr * 0.25));
+  // Дальний рейс: если топливо для него не помещается по весу, берём меньше пассажиров,
+  // иначе «К ЗАПУСКУ» нельзя было бы нажать даже с полными баками.
+  const fit = Math.max(0, Math.floor((p.mtow - p.oew - required) / PAX_KG)), offload = Math.max(0, c.pax - fit);
+  if (offload) c = Object.assign({}, c, { pax: fit, revenue: Math.round(c.revenue * fit / c.pax) });
+  pend = { to, wx, defects, c };
   // Топливо, которое можно загрузить с полной расчётной пассажирской загрузкой,
   // ограничиваем MTOW. Не загруженное в этот рейс топливо остаётся в баке.
   const maxFuelByMass = Math.max(0, Math.floor(p.mtow - p.oew - c.pax * PAX_KG));
@@ -567,7 +571,7 @@ export function game_preflight(to) {
   const massBase = p.oew + c.pax * PAX_KG;
   const cgAuto = 0.22 + ((c.km * 7) % 7) / 100, wc = windComp(wx, brg);
   const bk = game_broken(p.id);
-  return { broken: bk ? bk.cost : 0, plane: p.id, frost: frostOn(wx), deiceCost: deiceCostOf(p), metarDep: wx.level ? metarText(from, wx, 'dep') : '', metarDst: wx.level ? metarText(AP_BY[to], wx, 'dst') : '', head: Math.round(wc.head), cross: Math.round(Math.abs(wc.cross)), vis: Math.min(wx.vis, wx.visD || wx.vis),
+  return { offload, pax: c.pax, broken: bk ? bk.cost : 0, plane: p.id, frost: frostOn(wx), deiceCost: deiceCostOf(p), metarDep: wx.level ? metarText(from, wx, 'dep') : '', metarDst: wx.level ? metarText(AP_BY[to], wx, 'dst') : '', head: Math.round(wc.head), cross: Math.round(Math.abs(wc.cross)), vis: Math.min(wx.vis, wx.visD || wx.vis),
     icao: [ICAO[from.id] || '', ICAO[to] || ''],
     fuels, fuelCurrent: tank, fuelCap: p.fuelCap, fuelRequired: required,
     maxLoadFuel, massBase, fuelUnload: Math.max(0, tank - maxLoadFuel), fuelEnough: maxLoadFuel >= required,

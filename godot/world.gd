@@ -3699,7 +3699,7 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 	_airport_surround(n, len, tx0, tlen, dz)
 	_apron_micro_detail(n, len, tx0, tlen, dz)
 	_airport_wayfinding(n, tx0, tlen, dz)
-	_terminal_interior(n, tx0, tlen, dz)
+	_terminal_interior(n, tx0, tlen, dz, id)
 	_cyl(n, 0.12, 9.0, Color(0.85, 0.85, 0.88), Vector3(len * 0.12, 4.5, -70))   # ветроуказатель
 	var ws := CylinderMesh.new(); ws.top_radius = 0.2; ws.bottom_radius = 0.6; ws.height = 3.5
 	var wi := MeshInstance3D.new(); wi.mesh = ws; wi.material_override = _m(Color(1.0, 0.45, 0.1)); wi.position = Vector3(len * 0.12 + 1.8, 8.6, -70); wi.rotation_degrees = Vector3(0, 0, 90); n.add_child(wi)
@@ -3753,7 +3753,7 @@ func _airport_wayfinding(parent: Node3D, tx0: float, tlen: float, dz: float) -> 
 
 # Интерьер виден сквозь фасад: ожидание пассажиров, кресла и информационное табло.
 # Повторяющиеся пассажиры и кресла собраны в MultiMesh для мобильной производительности.
-func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> void:
+func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float, id := "") -> void:
 	if tlen < 100.0: return
 	var z_front := 300.0 + dz - 18.2
 	var x_center := tx0 + tlen * 0.5

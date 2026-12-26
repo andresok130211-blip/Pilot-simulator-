@@ -211,8 +211,9 @@ func _tile(glyph: String, text: String, cb: Callable, gfs := 38, lfs := 19) -> B
 
 func _gold_btn(text: String, cb: Callable, fs := 32) -> Button:
 	var b := Button.new(); b.text = text; b.add_theme_font_size_override("font_size", fs); b.mouse_filter = Control.MOUSE_FILTER_PASS; b.pressed.connect(cb)
-	var g := UI.gold(); for n in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(n, g)
-	b.add_theme_color_override("font_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_pressed_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_disabled_color", Color(0.1, 0.07, 0.0, 0.6))
+	var g := UI.gold(); for n in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(n, g)
+	b.add_theme_stylebox_override("disabled", UI.glass(Color(0.3, 0.32, 0.38, 0.85), 18))
+	b.add_theme_color_override("font_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_pressed_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_disabled_color", Color(0.75, 0.78, 0.84))
 	return b
 
 func _hub():
@@ -369,6 +370,12 @@ func _select():
 	route_plan = (h.opts.get("routePlan", []) as Array).duplicate()
 	while not route_plan.is_empty() and str(route_plan[0]) == str(h.loc): route_plan.pop_front(); _save_plan()
 	var b := _frame("Рейсы из %s" % h.city, "hub", "select")
+	# Без выбранного рейса «ЛЕТЕТЬ» молча не работала: выбираем первый рейс из списка сами.
+	if route_plan.is_empty() and sel_chain.is_empty() and not c.list.is_empty():
+		var listed := false
+		for it in c.list:
+			if str(it.to) == sel_to: listed = true
+		if not listed: sel_to = str(c.list[0].to)
 	var target := ""
 	if not route_plan.is_empty(): target = str(route_plan[0])
 	elif not sel_chain.is_empty(): target = str(sel_chain[0])
@@ -378,7 +385,9 @@ func _select():
 	var mb := _btn("Свой маршрут ✎", func(): scr = "routemap"; _render(), 21); mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(mb)
 	var go := _gold_btn("ЛЕТЕТЬ ✈", func():
 		if route_plan.is_empty() and not sel_chain.is_empty(): route_plan = sel_chain.duplicate(); _save_plan()
-		sel_to = target; pre = Sim.g("game_preflight", JSON.stringify(target)); pf_i = {"f": 2, "fuel": int(pre.get("maxLoadFuel", pre.get("fuelCurrent", 0))), "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; scr = "pre"; _render(), 28)
+		sel_to = target; pre = Sim.g("game_preflight", JSON.stringify(target))
+		if not (pre is Dictionary): pre = {}   # иначе кнопка «не нажимается»: экран восстановления покажет причину
+		pf_i = {"f": 2, "fuel": int(pre.get("maxLoadFuel", pre.get("fuelCurrent", 0))), "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}; walk_found = []; real_metar = ""; scr = "pre"; _render(), 28)
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL; go.custom_minimum_size = Vector2(0, 62); go.disabled = target == ""; go.set_meta("touch_down_action", true); top.add_child(go)
 	b.add_child(_btn("НАЗЕМНЫЕ СЛУЖБЫ И ЗАПРАВКА", func(): services_back = "select"; service_notice = ""; scr = "services"; _render(), 20))
 	b.add_child(_lbl("%s: до %d пассажиров, дальность ≈ %d км, полоса от %d м. Топливо хранится в баках самолёта." % [c.plane, int(c.seats), int(c.range), int(c.minRwy)], 18, Color(0.7, 0.8, 0.95)))
@@ -718,6 +727,8 @@ func _pre():
 		var launch_fuel := clampi(int(pf_i.get("fuel", chosen_fuel)), 0, max_load_fuel)
 		Sim.pf = JSON.stringify({"fuel": launch_fuel, "cg": pre.cgs[ci], "flex": pf_i.flex, "deice": pf_i.get("deice", false)}); start_flight.emit(sel_to, ""), 30)
 	go.custom_minimum_size = Vector2(0, 72); go.set_meta("touch_down_action", true); b.add_child(go)
+	var why := _lbl("", 18, Color(1, 0.62, 0.4)); b.add_child(why)   # серая кнопка должна объяснять причину
+	if int(pre.get("offload", 0)) > 0: b.add_child(_lbl("Дальний рейс: чтобы взять нужное топливо, летим с %d пассажирами (на %d меньше)." % [int(pre.pax), int(pre.offload)], 18, Color(0.65, 0.85, 1)))
 	var update_fuel := func(value: float) -> void:
 		var amount := clampi(int(round(value)), 0, max_load_fuel)
 		pf_i.fuel = amount
@@ -740,6 +751,12 @@ func _pre():
 		else:
 			fuel_status.add_theme_color_override("font_color", Color(0.65, 0.9, 0.75))
 		go.disabled = bool(selected_li.get("over", true)) or amount < int(pre.fuelRequired) or int(pre.broken) > 0
+		why.text = ""
+		if int(pre.broken) > 0: why.text = "Сначала отремонтируйте самолёт (кнопка выше)."
+		elif int(pre.fuelCurrent) < int(pre.fuelRequired): why.text = "В баке не хватает топлива: нажмите «ЗАПРАВКА И НАЗЕМНЫЕ СЛУЖБЫ» ниже."
+		elif amount < int(pre.fuelRequired): why.text = "Добавьте топливо ползунком: нужно не меньше %s кг." % _num(pre.fuelRequired)
+		elif bool(selected_li.get("over", true)): why.text = "Перегруз: уменьшите топливо."
+		why.visible = why.text != ""
 	fuel_slider.value_changed.connect(update_fuel)
 	fuel_slider.drag_ended.connect(func(changed: bool): if changed: _render())
 	update_fuel.call(float(chosen_fuel))
