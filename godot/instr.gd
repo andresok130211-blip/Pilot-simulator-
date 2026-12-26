@@ -767,6 +767,8 @@ func _radar(c: Vector2, R: float):
 		var vend := vp if vd.length() < R - 8.0 else c + vd.normalized() * (R - 8.0)
 		draw_dashed_line(c, vend, Color(1, 0.4, 1), 2.5, 8.0)
 		draw_rect(Rect2(vend - Vector2(6, 6), Vector2(12, 12)), Color(1, 0.4, 1), false, 2.5)
+		if kind == "nd":
+			_t(vend + Vector2(9, -8), "VECT", 10, Color(1, 0.55, 1))
 	# запасные аэродромы: значок, код и расстояние (серые — недоступны)
 	if show_wpts:
 		for al in s.get("alts", []):
@@ -790,6 +792,11 @@ func _radar(c: Vector2, R: float):
 	if kind == "nd":
 		_t(Vector2(c.x - 12, r.position.y + 13), "N" if nd_mode == 2 else "HDG %03d" % int(round(float(s.hdg))) , 10, Color(1, 0.72, 0.3))
 		_t(Vector2(r.position.x + 5, r.end.y - 5), "RNG %d KM" % int(round(rng / 1000.0)), 10, Color(0.7, 1, 0.8))
+		var cross_track_km := float(s.get("y", 0.0)) / 1000.0
+		var crosstrack_text := "XTK %+.1f KM" % cross_track_km
+		_t(Vector2(r.position.x + 5, r.position.y + 27), crosstrack_text, 10, Color(1.0, 0.78, 0.35) if absf(cross_track_km) > 1.0 else Color(0.55, 1.0, 0.7))
+		var remaining_km := maxf(0.0, float(s.get("D", 0.0)) - float(s.get("x", 0.0))) / 1000.0
+		_t(Vector2(r.position.x + 5, r.end.y - 19), "%s  %.1f KM" % [str(s.rw1.id), remaining_km], 10, Color(0.75, 0.9, 1.0))
 	else:
 		_t(c + Vector2(-R * 0.12, R * 0.8), "%d км" % (rng / 1000.0), 14 if R > 80 else 11, Color(0.7, 1, 0.8))
 	if kind == "nd" and bool(nd_filters.get("ils", false)): _t(Vector2(8, 34), "ILS: NO LIVE DATA", 9, Color(1.0, 0.72, 0.25))
