@@ -102,7 +102,7 @@ func _link_look():
 const LAMPS := [
 	["Посадочные\nогни", "land"], ["Рулёжные\nогни", "taxi"], ["Стробы", "strobe"], ["Навигац.\nогни", "nav"], ["ЗАПУСК\nДВИГАТЕЛЕЙ", "!start"],
 	["Табло\nремни", "!belt"], ["Маяк", "beacon"], ["Логотип", "logo"], ["Плафон", "!dome"], ["Дворники", "!wipers"],
-	["АККУМУЛЯТОР", "battery"], ["ВСУ", "apu"], ["ГЕНЕРАТОР\nВСУ", "apu_gen"], ["АВИОНИКА", "avionics"], ["GPU\nНАЗЕМНОЕ ПИТАНИЕ", "external_power"],
+	["АККУМУЛЯТОР", "battery"], ["ВСУ", "apu"], ["ГЕНЕРАТОР\nВСУ", "apu_gen"], ["ГЕНЕРАТОР\nДВИГАТЕЛЯ 1", "engine_gen_1"], ["ГЕНЕРАТОР\nДВИГАТЕЛЯ 2", "engine_gen_2"], ["АВИОНИКА", "avionics"], ["GPU\nНАЗЕМНОЕ ПИТАНИЕ", "external_power"],
 	["НАСОСЫ\nЛЕВОГО БАКА", "fuel_pump_left"], ["НАСОСЫ\nПРАВОГО БАКА", "fuel_pump_right"], ["ЦЕНТР. БАК L", "fuel_center_l"], ["ЦЕНТР. БАК R", "fuel_center_r"], ["ГИДР. GREEN", "hyd_green"],
 	["ГИДР. YELLOW", "hyd_yellow"], ["ЭЛЕКТРОНАСОС BLUE", "hyd_blue"], ["PTU", "hyd_ptu"], ["PACK 1", "pack_1"], ["PACK 2", "pack_2"],
 	["BLEED 1", "bleed_1"], ["BLEED 2", "bleed_2"], ["APU BLEED", "apu_bleed"], ["АВТО НАДДУВА", "press_auto"], ["OUTFLOW", "outflow"],
@@ -114,9 +114,9 @@ func _build_lightp() -> void:
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.03, 0.04, 0.06, 0.82); sb.set_corner_radius_all(150); sb.border_color = Color(0.96, 0.94, 0.88, 0.95); sb.set_border_width_all(6); bg.add_theme_stylebox_override("panel", sb); lightp.add_child(bg)
 	var t := _lbl(22); t.text = "СИСТЕМЫ САМОЛЁТА — питание, топливо, гидравлика и кондиционирование"; t.position = Vector2(225, 82); lightp.add_child(t)
 	for i in range(LAMPS.size()):
-		var col := i % 5; var row := i / 5
-		var b := _button(str(LAMPS[i][0]), "lamp:" + str(LAMPS[i][1]), 150)
-		b.custom_minimum_size = Vector2(150, 68); b.size = Vector2(150, 68); b.position = Vector2(185 + col * 172, 135 + row * 78)
+		var col := i % 6; var row := i / 6
+		var b := _button(str(LAMPS[i][0]), "lamp:" + str(LAMPS[i][1]), 138)
+		b.custom_minimum_size = Vector2(138, 68); b.size = Vector2(138, 68); b.position = Vector2(185 + col * 152, 135 + row * 78)
 		b.add_theme_font_size_override("font_size", 13)
 		var sbb := StyleBoxFlat.new(); sbb.bg_color = Color(0.08, 0.1, 0.16, 0.95); sbb.set_corner_radius_all(54); sbb.border_color = Color(0.96, 0.94, 0.88, 0.9); sbb.set_border_width_all(4)
 		for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sbb)
@@ -151,6 +151,8 @@ func _sync_power_buttons() -> void:
 		"battery": bool(elec.get("battery", false)),
 		"apu": bool(elec.get("apu", false)),
 		"apu_gen": bool(elec.get("apuGen", false)),
+		"engine_gen_1": bool(elec.get("engineGen1", false)),
+		"engine_gen_2": bool(elec.get("engineGen2", false)),
 		"avionics": bool(elec.get("avionics", false)),
 		"!start": bool(state.get("startReq", false)) or both_engines_running,
 		"external_power": bool(elec.get("externalPower", false)),
@@ -188,7 +190,7 @@ func _process(delta: float) -> void:
 		_sync_power_buttons()
 
 func _lamp(k: String) -> void:
-	var system_actions := ["battery", "apu", "apu_gen", "avionics", "!start", "external_power", "fuel_pump_left", "fuel_pump_right", "fuel_center_l", "fuel_center_r", "hyd_green", "hyd_yellow", "hyd_blue", "hyd_ptu", "pack_1", "pack_2", "bleed_1", "bleed_2", "apu_bleed", "press_auto", "outflow", "cabin_oxy"]
+	var system_actions := ["battery", "apu", "apu_gen", "engine_gen_1", "engine_gen_2", "avionics", "!start", "external_power", "fuel_pump_left", "fuel_pump_right", "fuel_center_l", "fuel_center_r", "hyd_green", "hyd_yellow", "hyd_blue", "hyd_ptu", "pack_1", "pack_2", "bleed_1", "bleed_2", "apu_bleed", "press_auto", "outflow", "cabin_oxy"]
 	if k in system_actions:
 		Sim.act("start" if k == "!start" else k)
 		_sync_power_buttons()
