@@ -3574,6 +3574,9 @@ func set_airports(aps: Array, route_brg: float):
 				n.add_child(tm)
 		n.add_child(_light_node(float(a.len)))   # терминал, башня и ангары строит _airport_details
 		_airport_details(n, float(a.len), str(a.id))
+		n.set_meta("airport_origin_lat", float(a.lat))
+		n.set_meta("airport_origin_lon", float(a.lon))
+		n.set_meta("airport_heading", float(a.hd) if a.has("hd") and a.hd != null else route_brg)
 		_taxiway_signs(n, float(a.len))
 		_airport_profile(n, str(a.id), float(a.len))
 		var avoid := _profile_avoid(str(a.id), float(a.len))
@@ -4946,10 +4949,107 @@ func _profile_runway_lights(par: Node3D, rl: float) -> void:
 	lights.add_to_group("airport_runway_lights")
 	par.add_child(lights)
 
+func _real_secondary_runway_lights(parent: Node3D, row: Array, origin_lat: float, origin_lon: float, airport_hd: float, index: int) -> void:
+	var runway_len := float(row[1])
+	var runway_width := maxf(float(row[2]), 8.0)
+	var le := _airport_ll_to_local(float(row[4]), float(row[5]), origin_lat, origin_lon, airport_hd)
+	var he := _airport_ll_to_local(float(row[7]), float(row[8]), origin_lat, origin_lon, airport_hd)
+	var center := (le + he) * 0.5
+	var direction := he - le
+	if direction.length_squared() < 1.0:
+		return
+	var angle := atan2(direction.y, direction.x)
+	var holder := Node3D.new()
+	holder.name = "Runway_%s_Lights" % str(row[0]).replace("/", "_")
+	holder.position = Vector3(center.x, 0.035 * float(index + 1), center.y)
+	holder.rotation.y = -angle
+	parent.add_child(holder)
+	var points: Array[Vector3] = []
+	var colors: Array[Color] = []
+	var half := runway_len * 0.5
+	var side := runway_width * 0.5 + 2.5
+	var px := -half
+	while px <= half:
+		var edge_color := Color(0.95, 0.96, 1.0)
+		if px < -half + 600.0 or px > half - 600.0:
+			edge_color = Color(1.0, 0.72, 0.18)
+		points.append(Vector3(px, 0.82, -side))
+		colors.append(edge_color)
+		points.append(Vector3(px, 0.82, side))
+		colors.append(edge_color)
+		px += 60.0
+	# Двухцветные пороговые/концевые огни на обоих торцах.
+	for end_sign in [-1.0, 1.0]:
+		for k in range(-5, 6):
+			var z := float(k) * minf(5.0, runway_width / 12.0)
+			points.append(Vector3(end_sign * half, 0.88, z))
+			colors.append(Color(0.08, 0.95, 0.34))
+			points.append(Vector3(end_sign * (half - 1.2), 0.88, z))
+			colors.append(Color(1.0, 0.12, 0.08))
+	# Огни захода за обоими торцами; поперечные планки через 300 м.
+	for approach_sign in [-1.0, 1.0]:
+		for step in range(1, 31):
+			var distance := float(step) * 30.0
+			var ax := approach_sign * (half + distance)
+			points.append(Vector3(ax, 0.72, 0.0))
+			colors.append(Color(0.96, 0.98, 1.0))
+			if step % 10 == 0:
+				for cross in range(-4, 5):
+					points.append(Vector3(ax, 0.72, float(cross) * 4.5))
+					colors.append(Color(0.96, 0.98, 1.0))
+	# PAPI-планка с четырьмя лампами у каждого торца.
+	for q in range(4):
+		var papi_color := Color(1.0, 0.18, 0.12) if q < 2 else Color(1.0, 0.98, 0.88)
+		points.append(Vector3(-half + 300.0, 0.94, -side - 5.0 - float(q) * 3.5))
+		colors.append(papi_color)
+		points.append(Vector3(half - 300.0, 0.94, side + 5.0 + float(q) * 3.5))
+		colors.append(papi_color)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var bulb := SphereMesh.new()
+	bulb.radius = 0.68
+	bulb.height = 1.36
+	bulb.radial_segments = 6
+	bulb.rings = 3
+	mm.mesh = bulb
+	mm.instance_count = points.size()
+	for i in range(points.size()):
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, points[i]))
+		mm.set_instance_color(i, colors[i])
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.albedo_color = Color.WHITE
+	material.emission_enabled = true
+	material.emission = Color(0.72, 0.82, 0.95)
+	material.emission_energy_multiplier = 1.25
+	var lights := MultiMeshInstance3D.new()
+	lights.name = "Runway_%s_LightArray" % str(row[0]).replace("/", "_")
+	lights.multimesh = mm
+	lights.material_override = material
+	lights.custom_aabb = AABB(Vector3(-half - 950.0, -3.0, -side - 100.0), Vector3(runway_len + 1900.0, 8.0, runway_width + 200.0))
+	lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lights.visible = light_k > 0.5
+	lights.add_to_group("airport_runway_lights")
+	holder.add_child(lights)
+
 func _airport_profile(n: Node3D, id: String, len: float) -> void:
 	var pr: Dictionary = AP.P.get(id, {})
 	var k := 0
-	if not AR.DATA.has(id):
+	if AR.DATA.has(id):
+		var rows: Array = AR.DATA[id]
+		var main_index := 0
+		var longest := -1.0
+		for row_index in range(rows.size()):
+			var row: Array = rows[row_index]
+			if float(row[1]) > longest:
+				longest = float(row[1])
+				main_index = row_index
+		for row_index in range(rows.size()):
+			if row_index == main_index:
+				continue
+			_real_secondary_runway_lights(n, rows[row_index], float(n.get_meta("airport_origin_lat", 0.0)), float(n.get_meta("airport_origin_lon", 0.0)), float(n.get_meta("airport_heading", 0.0)), row_index)
+	else:
 		for r in pr.get("rw", []):
 			var rl := float(r[1]); var rot := float(r[3])
 			var holder := Node3D.new(); holder.position = Vector3(len * 0.5 + float(r[2]), 0.03 * (1.0 + float(k)), float(r[0])); holder.rotation_degrees = Vector3(0, -rot, 0); n.add_child(holder)
@@ -4969,7 +5069,6 @@ func _airport_profile(n: Node3D, id: String, len: float) -> void:
 			var cm := CylinderMesh.new(); cm.top_radius = 0.1; cm.bottom_radius = 1.8; cm.height = 0.8; cm.radial_segments = 8
 			var um := MeshInstance3D.new(); um.mesh = cm; um.material_override = _m(uc); um.position = bp + Vector3(0, 2.4, 0); n.add_child(um)
 			_cyl(n, 0.05, 2.4, Color(0.8, 0.8, 0.8), bp + Vector3(0, 1.2, 0)); _box(n, Vector3(0.5, 1.6, 0.4), Color(0.8, 0.6, 0.45), bp + Vector3(1.4, 0.8, 0.6))
-		_box(n, Vector3(0.4, 3.0, 240), Color(0.5, 0.5, 0.55), Vector3(-4, 1.5, 0))
 	if "road" in ex:
 		var rx := len * 0.62
 		_box(n, Vector3(14, 0.1, 180), Color(0.12, 0.12, 0.14), Vector3(rx, 0.43, 55))
