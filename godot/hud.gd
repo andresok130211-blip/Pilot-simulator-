@@ -94,6 +94,12 @@ func toggle_radio():
 	var phase := "ЗЕМЛЯ" if gnd else ("ПОЛЁТ" if air else "ПОСЛЕ ПОСАДКИ")
 	var phase_label := _lbl(14); phase_label.text = "Фаза: " + phase + "   •   121.900 / игровая частота"; v.add_child(phase_label)
 	var options := [["ATIS / погода", "atis", true], ["Доклад о местоположении", "position", true], ["Запрос руления", "taxi", gnd], ["Запрос взлёта", "to", gnd], ["Запрос эшелона выше", "climb", air], ["Запрос посадки", "land", air], ["Запрос стоянки", "stand", gnd and bool(last_s.get("tut", {}).get("td", false))], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]
+	var crew: Dictionary = last_s.get("crewDialogue", {}) if last_s.get("crewDialogue", null) is Dictionary else {}
+	if not crew.is_empty():
+		var crew_title := _lbl(16); crew_title.text = "ВТОРОЙ ПИЛОТ / " + str(crew.get("title", "ПРОВЕРКА")).to_upper(); v.add_child(crew_title)
+		var crew_question := _lbl(14); crew_question.text = str(crew.get("question", "")); crew_question.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(crew_question)
+		options.append(["✓ Подтвердить проверку", "crew_confirm", true])
+		options.append(["Пока не готово — проверить", "crew_unable", true])
 	var pending: Dictionary = last_s.get("pendingReadback", {}) if last_s.get("pendingReadback", null) is Dictionary else {}
 	if not pending.is_empty():
 		var rb_title := _lbl(16); rb_title.text = "ТРЕБУЕТСЯ ПОДТВЕРЖДЕНИЕ"; v.add_child(rb_title)
