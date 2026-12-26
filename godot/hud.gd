@@ -144,6 +144,7 @@ func toggle_radio():
 			page_bars.append(["Заряд аккумулятора", elec_data.get("batteryCharge", null), 100.0, "%", Color(0.20, 0.78, 0.88)])
 			page_bars.append(["Нагрузка электросистемы", elec_data.get("loadPct", null), 100.0, "%", Color(0.35, 0.68, 0.92)])
 			page_bars.append(["Мощность RAT", elec_data.get("ratPowerPct", null), 100.0, "%", Color(0.72, 0.58, 0.92)])
+			page_bars.append(["Запуск APU", elec_data.get("apuStartProgress", null), 100.0, "%", Color(0.30, 0.76, 0.62)])
 			page_lines.append("Напряжение: " + str(elec_data.get("voltage", "НЕТ ДАННЫХ")) + " В")
 			page_lines.append("Аккумулятор: " + str(elec_data.get("batteryCharge", "НЕТ ДАННЫХ")) + "%")
 			for key in ["battery", "externalPower", "apuGen", "engineGen1", "engineGen2", "dcBus", "acBus", "essentialBus", "emergencyPower", "ratDeployed", "loadShed"]:
@@ -162,7 +163,6 @@ func toggle_radio():
 			for key in ["pressureL", "pressureR", "transferL", "transferR"]:
 				page_lines.append(key + ": " + str(fuel_data.get(key, "НЕТ ДАННЫХ")))
 		"AIR":
-			page_bars.append(["Запуск APU", elec_data.get("apuStartProgress", null), 100.0, "%", Color(0.30, 0.76, 0.62)])
 			for key in ["cabinAlt", "cabinTemp", "cabinDiff", "pressTarget", "landingAlt", "bleedPressure", "packFlow"]:
 				page_lines.append(key + ": " + str(air_data.get(key, "НЕТ ДАННЫХ")))
 			for key in ["bleed1", "bleed2", "apuBleed", "pack1", "pack2", "pressAuto", "outflowOpen", "oxygenOn", "oxygenDeployed"]:
@@ -170,7 +170,7 @@ func toggle_radio():
 		_:
 			var warning_list: Array = last_s.get("warnings", []) if last_s.get("warnings", []) is Array else []
 			var alert_list: Array = last_s.get("alerts", []) if last_s.get("alerts", []) is Array else []
-						if not warning_list.is_empty():
+			if not warning_list.is_empty():
 				var warn_banner := _lbl(14); warn_banner.text = "⚠ АКТИВНЫЕ ПРЕДУПРЕЖДЕНИЯ"; warn_banner.add_theme_color_override("font_color", Color(1.0, 0.28, 0.22)); v.add_child(warn_banner)
 			page_lines.append("Активные WARN: " + (str(warning_list) if not warning_list.is_empty() else "нет"))
 			page_lines.append("Активные ECAM: " + (str(alert_list) if not alert_list.is_empty() else "нет"))
