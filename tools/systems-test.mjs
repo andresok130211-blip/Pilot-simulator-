@@ -248,4 +248,4 @@ for (let index = 0; index < 301 && completeStart.startReq; index++) completeStar
 assert(!completeStart.startReq && !completeStart.cold, 'valid services must allow the start sequence to complete');
 assert(completeStart.eng[0] === 1 && completeStart.eng[1] === 1, 'both engines must reach idle after a successful start');
 
-console.log('PASS: electrical buses/load, APU fuel, starter interlocks, hydraulics, fuel pumps, bleed air, anti-ice and cabin pressurization.');
+console.log('PASS: electrical buses/load, APU fuel, starter interlocks, RAT emergency power/airflow, hydraulic accumulator gear/flap reserve, fuel pumps, bleed air, anti-ice and cabin pressurization.');
