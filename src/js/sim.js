@@ -315,29 +315,44 @@ export class Flight {
   }
   minVis() { const ap = this.toAp, cat = ap.rwy >= 3500 ? 3 : ap.rwy >= 2500 ? 2 : 1; return { cat, need: [0, 800, 350, 120][cat] }; }
   radioReq(k) {
-    const cs = this.cs, say = t => { this.msgs.push({ t: this.time, text: '📻 ' + t }); if (this.msgs.length > 6) this.msgs.shift(); this.radio.push(t); if (this.radio.length > 4) this.radio.shift(); };
-    this.msgs.push({ t: this.time, text: '🧑‍✈️ ' + ({ taxi: 'Запрашиваю руление', to: 'Запрашиваю взлёт', climb: 'Прошу эшелон выше', land: 'Запрашиваю посадку', pan: 'PAN-PAN, PAN-PAN, PAN-PAN', may: 'MAYDAY, MAYDAY, MAYDAY' }[k] || k) });
-    if (k === 'taxi') { if (this.onGround && !this.airborneOnce) say(cs + ', руление разрешено, держите связь.'); else say(cs + ', отказ, вы в воздухе.'); }
+    const cs = this.cs;
+    const say = t => { this.msgs.push({ t: this.time, text: '📻 ' + t }); if (this.msgs.length > 6) this.msgs.shift(); this.radio.push(t); if (this.radio.length > 4) this.radio.shift(); };
+    const grant = (reply, phrase) => { this.pendingReadback = { phrase, kind: k }; say(reply + ' Повторите разрешение.'); };
+    this.msgs.push({ t: this.time, text: '🧑‍✈️ ' + ({ taxi: 'Запрашиваю руление', to: 'Запрашиваю взлёт', climb: 'Прошу эшелон выше', land: 'Запрашиваю посадку', stand: 'Запрашиваю стоянку', atis: 'Запрашиваю ATIS', position: 'Докладываю местоположение', pan: 'PAN-PAN, PAN-PAN, PAN-PAN', may: 'MAYDAY, MAYDAY, MAYDAY' }[k] || k) });
+    if (k === 'readback') {
+      if (!this.pendingReadback) { say(cs + ', повторять нечего.'); return; }
+      this.msgs.push({ t: this.time, text: '🧑‍✈️ ' + this.pendingReadback.phrase });
+      say(cs + ', повторение верное, принято.');
+      this.pendingReadback = null;
+      return;
+    }
+    if (k === 'readback_wrong') {
+      if (!this.pendingReadback) { say(cs + ', активного разрешения для повтора нет.'); return; }
+      this.msgs.push({ t: this.time, text: '🧑‍✈️ Неверное подтверждение разрешения' });
+      say(cs + ', повторите разрешение полностью, проверьте номер полосы и условия.');
+      return;
+    }
+    if (k === 'taxi') { if (this.onGround && !this.airborneOnce) grant(cs + ', руление разрешено, держите связь.', 'Руление разрешено.'); else say(cs + ', отказ, вы в воздухе.'); }
     else if (k === 'to') {
       if (!this.onGround || this.airborneOnce) say(cs + ', отказ.');
       else if (this.rwyBusy('land0') || (this.externalRunway && this.externalRunway.depBusy)) say(cs + ', ожидайте, полоса занята.');
-      else { this.clrTo = true; say(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ', взлёт разрешён.'); }
+      else { this.clrTo = true; grant(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ', взлёт разрешён.', 'Взлёт разрешён.'); }
     } else if (k === 'climb') {
       if (!this.airborneOnce || this.onGround || this.dist < 150000 || this.ev) say(cs + ', эшелон сейчас недоступен.');
       else if (this.c.apAlt >= this.ceilLim - 600) say(cs + ', выше набрать нельзя, это ваш потолок.');
-      else { this.c.apAlt = Math.min(this.ceilLim - 400, Math.round((this.c.apAlt + 1200) / 100) * 100); say(cs + ', набор разрешён до ' + this.c.apAlt + ' метров.'); }
+      else { this.c.apAlt = Math.min(this.ceilLim - 400, Math.round((this.c.apAlt + 1200) / 100) * 100); grant(cs + ', набор разрешён до ' + this.c.apAlt + ' метров.', 'Набор разрешён до ' + this.c.apAlt + ' метров.'); }
     } else if (k === 'land') {
       if (this.dist > 25000 || this.onGround) say(cs + ', доложите на дальности двадцать.');
       else if (this.rwyBusy('land1') || (this.externalRunway && this.externalRunway.arrBusy)) say(cs + ', ожидайте, полоса занята другим бортом.');
-      else say(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ' ' + Math.round((this.wx && this.wx.spd) || 0) + ' м/с, посадку разрешаю.');
+      else grant(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ' ' + Math.round((this.wx && this.wx.spd) || 0) + ' м/с, посадку разрешаю.', 'Посадку разрешили.');
     } else if (k === 'atis') {
       const wx = this.wx || {};
-      say(cs + ', информация игрового ATIS: ветер ' + Math.round(wx.dir || 0) + ' градусов, ' + Math.round(wx.spd || 0) + ' метров в секунду, QNH ' + Math.round(wx.qnh || 1013) + '. Подтвердите получение.');
+      grant(cs + ', информация игрового ATIS: ветер ' + Math.round(wx.dir || 0) + ' градусов, ' + Math.round(wx.spd || 0) + ' метров в секунду, QNH ' + Math.round(wx.qnh || 1013) + '.', 'Информация ATIS принята.');
     } else if (k === 'position') {
       const phase = this.onGround ? (this.td ? 'после посадки на земле' : 'на земле') : 'в воздухе';
       say(cs + ', ваше положение принято: ' + phase + ', высота ' + Math.round(this.h || 0) + ' метров, до пункта назначения ' + Math.round((this.dist || 0) / 1000) + ' километров.');
     } else if (k === 'stand') {
-      if (this.onGround && this.td) say(cs + ', следуйте к стоянке по рулёжной дорожке. Доложите о прибытии.');
+      if (this.onGround && this.td) grant(cs + ', следуйте к стоянке по рулёжной дорожке. Доложите о прибытии.', 'Следуем к стоянке.');
       else say(cs + ', запрос стоянки пока недоступен.');
     } else if (k === 'pan' || k === 'may') {
       if (this.ev && !this.declared) {
