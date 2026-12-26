@@ -681,10 +681,13 @@ func _pfd(o: Vector2, r: float):
 	if bool(ils.get("available", false)):
 		var loc_dev := float(ils.get("locDevM", 0.0))
 		var gs_dev := float(ils.get("gsDevM", 0.0))
-		var loc_text := "APP LOC %+.0f M" % loc_dev
-		var gs_text := "APP GS %+.0f M" % gs_dev
+		var loc_text := "LOC %+.0f M" % loc_dev
+		var gs_text := "GS %+.0f M" % gs_dev
+		var loc_state := "LOC*" if bool(ils.get("locCaptured", false)) else "LOC"
+		var gs_state := "GS*" if bool(ils.get("gsCaptured", false)) else "GS"
 		var ils_color := Color(0.35, 1.0, 0.55) if bool(ils.get("captured", false)) else Color(1.0, 0.78, 0.3)
-		_t(Vector2(c.x - 75, bot + 70), loc_text + "   " + gs_text, 15, ils_color)
+		_t(Vector2(c.x - 92, bot + 70), loc_state + " " + loc_text + "   " + gs_state + " " + gs_text, 13, ils_color)
+		_t(Vector2(c.x - 55, bot + 88), "SIM GUIDANCE  %.1f KM" % float(ils.get("rangeKm", 0.0)), 10, Color(0.65, 0.78, 0.9))
 	else:
 		_t(Vector2(c.x - 40, bot + 70), "APP — НЕТ ДАННЫХ", 13, Color(0.65, 0.7, 0.75))
 	if cockpit: return
