@@ -5,34 +5,40 @@ __m.data = (function(){
 
 const AIRPORTS = [
   { id: 'SVO', city: 'Москва', name: 'Шереметьево', lat: 55.9726, lon: 37.4146, rwy: 3700, elev: 190 },
-  { id: 'DME', city: 'Москва', name: 'Домодедово', lat: 55.4088, lon: 37.9063, rwy: 3800, elev: 179 },
+  { id: 'DME', city: 'Москва', name: 'Домодедово', lat: 55.4088, lon: 37.9063, rwy: 3500, elev: 179 },
   { id: 'LED', city: 'Санкт-Петербург', name: 'Пулково', lat: 59.8003, lon: 30.2625, rwy: 3780, elev: 24 },
-  { id: 'AER', city: 'Сочи', name: 'Адлер', lat: 43.4499, lon: 39.9566, rwy: 2890, elev: 27 },
-  { id: 'KRR', city: 'Краснодар', name: 'Пашковский', lat: 45.0347, lon: 39.1705, rwy: 3000, elev: 36 },
+  { id: 'AER', city: 'Сочи', name: 'Адлер', lat: 43.4499, lon: 39.9566, rwy: 2895, elev: 27 },
+  { id: 'KRR', city: 'Краснодар', name: 'Пашковский', lat: 45.0347, lon: 39.1705, rwy: 2998, elev: 36 },
   { id: 'KZN', city: 'Казань', name: 'Казань', lat: 55.6062, lon: 49.2787, rwy: 3750, elev: 125 },
   { id: 'GOJ', city: 'Нижний Новгород', name: 'Стригино', lat: 56.2301, lon: 43.7841, rwy: 3000, elev: 78 },
-  { id: 'UFA', city: 'Уфа', name: 'Уфа', lat: 54.5575, lon: 55.8744, rwy: 3760, elev: 137 },
-  { id: 'SVX', city: 'Екатеринбург', name: 'Кольцово', lat: 56.7431, lon: 60.8027, rwy: 3016, elev: 233 },
-  { id: 'OVB', city: 'Новосибирск', name: 'Толмачёво', lat: 55.0126, lon: 82.6507, rwy: 3600, elev: 111 },
+  { id: 'UFA', city: 'Уфа', name: 'Уфа', lat: 54.5575, lon: 55.8744, rwy: 3761, elev: 137 },
+  { id: 'SVX', city: 'Екатеринбург', name: 'Кольцово', lat: 56.7431, lon: 60.8027, rwy: 3025, elev: 233 },
+  { id: 'OVB', city: 'Новосибирск', name: 'Толмачёво', lat: 55.0126, lon: 82.6507, rwy: 3602, elev: 111 },
   { id: 'KJA', city: 'Красноярск', name: 'Емельяново', lat: 56.1729, lon: 92.4933, rwy: 3700, elev: 277 },
-  { id: 'IKT', city: 'Иркутск', name: 'Иркутск', lat: 52.268, lon: 104.389, rwy: 3560, elev: 511 },
+  { id: 'IKT', city: 'Иркутск', name: 'Иркутск', lat: 52.268, lon: 104.389, rwy: 3565, elev: 511 },
   { id: 'KHV', city: 'Хабаровск', name: 'Новый', lat: 48.528, lon: 135.188, rwy: 4000, elev: 74 },
   { id: 'VVO', city: 'Владивосток', name: 'Кневичи', lat: 43.399, lon: 132.148, rwy: 3500, elev: 10 },
   { id: 'KGD', city: 'Калининград', name: 'Храброво', lat: 54.89, lon: 20.5926, rwy: 3350, elev: 13 },
   { id: 'MMK', city: 'Мурманск', name: 'Мурманск', lat: 68.7817, lon: 32.7508, rwy: 2500, elev: 81 },
-  { id: 'MSQ', city: 'Минск', name: 'Минск-2', lat: 53.8825, lon: 28.0307, rwy: 3600, elev: 204 },
+  { id: 'MSQ', city: 'Минск', name: 'Минск-2', lat: 53.8825, lon: 28.0307, rwy: 3700, elev: 204 },
   { id: 'IST', city: 'Стамбул', name: 'Стамбул', lat: 41.2753, lon: 28.7519, rwy: 4100, elev: 99 },
-  { id: 'DXB', city: 'Дубай', name: 'Дубай', lat: 25.2528, lon: 55.3644, rwy: 4450, elev: 19 },
-  { id: 'CDG', city: 'Париж', name: 'Шарль-де-Голль', lat: 49.0097, lon: 2.5479, rwy: 4200, elev: 119 },
+  { id: 'DXB', city: 'Дубай', name: 'Дубай', lat: 25.2528, lon: 55.3644, rwy: 4447, elev: 19 },
+  { id: 'CDG', city: 'Париж', name: 'Шарль-де-Голль', lat: 49.0097, lon: 2.5479, rwy: 4215, elev: 119 },
   { id: 'FRA', city: 'Франкфурт', name: 'Франкфурт', lat: 50.0379, lon: 8.5622, rwy: 4000, elev: 111 },
-  { id: 'LHR', city: 'Лондон', name: 'Хитроу', lat: 51.47, lon: -0.4543, rwy: 3900, elev: 25 },
+  { id: 'LHR', city: 'Лондон', name: 'Хитроу', lat: 51.47, lon: -0.4543, rwy: 3901, elev: 25 },
   { id: 'PEK', city: 'Пекин', name: 'Столичный', lat: 40.0799, lon: 116.6031, rwy: 3800, elev: 35 },
   { id: 'HND', city: 'Токио', name: 'Ханэда', lat: 35.5494, lon: 139.7798, rwy: 3360, elev: 6 },
-  { id: 'JFK', city: 'Нью-Йорк', name: 'Кеннеди', lat: 40.6413, lon: -73.7781, rwy: 4400, elev: 4 },
+  { id: 'ACY', city: 'Атлантик-Сити', name: 'Атлантик-Сити Интернэшнл', lat: 39.456201, lon: -74.577511, rwy: 3048, elev: 22.9 },
+  { id: 'MHT', city: 'Манчестер', name: 'Манчестер — Бостон', lat: 42.932598, lon: -71.435699, rwy: 2819, elev: 81.1 },
+  { id: 'BOS', city: 'Бостон', name: 'Логан Интернэшнл', lat: 42.36197, lon: -71.0079, rwy: 3073, elev: 6.1 },
+  { id: 'PGD', city: 'Пунта-Горда', name: 'Пунта-Горда', lat: 26.9202, lon: -81.990501, rwy: 2192, elev: 7.9 },
+  { id: 'PHL', city: 'Филадельфия', name: 'Филадельфия Интернэшнл', lat: 39.871899, lon: -75.241096, rwy: 3658, elev: 11 },
+  { id: 'EWR', city: 'Ньюарк', name: 'Ньюарк Либерти', lat: 40.6894, lon: -74.170545, rwy: 3353, elev: 5.5 },
+  { id: 'JFK', city: 'Нью-Йорк', name: 'Кеннеди', lat: 40.6413, lon: -73.7781, rwy: 4423, elev: 4 },
   { id: 'INN', city: 'Инсбрук', name: 'Инсбрук (горы)', lat: 47.2602, lon: 11.344, rwy: 2000, elev: 581 },
-  { id: 'ZQN', city: 'Куинстаун', name: 'Куинстаун (горы)', lat: -45.0211, lon: 168.739, rwy: 1900, elev: 357 },
-  { id: 'GIB', city: 'Гибралтар', name: 'Гибралтар (короткая)', lat: 36.1512, lon: -5.3497, rwy: 1700, elev: 5 },
-  { id: 'FNC', city: 'Фуншал', name: 'Мадейра (над морем)', lat: 32.6979, lon: -16.7745, rwy: 2781, elev: 56 },
+  { id: 'ZQN', city: 'Куинстаун', name: 'Куинстаун (горы)', lat: -45.0211, lon: 168.739, rwy: 1891, elev: 357 },
+  { id: 'GIB', city: 'Гибралтар', name: 'Гибралтар (короткая)', lat: 36.1512, lon: -5.3497, rwy: 1829, elev: 5 },
+  { id: 'FNC', city: 'Фуншал', name: 'Мадейра (над морем)', lat: 32.6979, lon: -16.7745, rwy: 2777, elev: 56 },
   { id: 'SXM', city: 'Синт-Мартен', name: 'Принцесса Джулиана', lat: 18.041, lon: -63.1089, rwy: 2300, elev: 4 },
   { id: 'MRV', city: 'Минеральные Воды', name: 'Минеральные Воды', lat: 44.2251, lon: 43.0819, rwy: 3900, elev: 320 },
   { id: 'GDZ', city: 'Геленджик', name: 'Геленджик', lat: 44.5656, lon: 38.0124, rwy: 3100, elev: 30 },
@@ -40,14 +46,48 @@ const AIRPORTS = [
   { id: 'YKS', city: 'Якутск', name: 'Якутск', lat: 62.0933, lon: 129.7706, rwy: 3400, elev: 100 },
   { id: 'LXA', city: 'Лхаса', name: 'Гонггар (высокогорье)', lat: 29.2978, lon: 90.9119, rwy: 4000, elev: 3570 },
   { id: 'LPB', city: 'Ла-Пас', name: 'Эль-Альто (высокогорье)', lat: -16.5133, lon: -68.1923, rwy: 4000, elev: 4061 },
-  { id: 'UIO', city: 'Кито', name: 'Марискаль-Сукре', lat: -0.1292, lon: -78.3575, rwy: 4100, elev: 2400 },
-  { id: 'DEN', city: 'Денвер', name: 'Денвер', lat: 39.8561, lon: -104.6737, rwy: 4800, elev: 1655 },
-  { id: 'MEX', city: 'Мехико', name: 'Бенито-Хуарес', lat: 19.4363, lon: -99.0721, rwy: 3900, elev: 2230 },
-  { id: 'JNB', city: 'Йоханнесбург', name: 'О. Р. Тамбо', lat: -26.1392, lon: 28.246, rwy: 4400, elev: 1694 },
+  { id: 'UIO', city: 'Кито', name: 'Марискаль-Сукре', lat: -0.1292, lon: -78.3575, rwy: 4098, elev: 2400 },
+  { id: 'DEN', city: 'Денвер', name: 'Денвер', lat: 39.8561, lon: -104.6737, rwy: 4877, elev: 1655 },
+  { id: 'MEX', city: 'Мехико', name: 'Бенито-Хуарес', lat: 19.4363, lon: -99.0721, rwy: 3952, elev: 2230 },
+  { id: 'JNB', city: 'Йоханнесбург', name: 'О. Р. Тамбо', lat: -26.1392, lon: 28.246, rwy: 4418, elev: 1694 },
   { id: 'SIN', city: 'Сингапур', name: 'Чанги', lat: 1.3644, lon: 103.9915, rwy: 4000, elev: 7 },
   { id: 'SYD', city: 'Сидней', name: 'Кингсфорд-Смит', lat: -33.9399, lon: 151.1753, rwy: 3962, elev: 6 },
   { id: 'LAX', city: 'Лос-Анджелес', name: 'Лос-Анджелес', lat: 33.9425, lon: -118.4081, rwy: 3930, elev: 38 },
   { id: 'GRU', city: 'Сан-Паулу', name: 'Гуарульюс', lat: -23.4356, lon: -46.4731, rwy: 3700, elev: 750 },
+  // Дополнительные реальные международные аэропорты. Координаты в градусах,
+  // высота в метрах MSL, длина ВПП — наибольшая используемая полоса (округлено).
+  { id: 'ATL', city: 'Атланта', name: 'Хартсфилд — Джексон', lat: 33.6407, lon: -84.4277, rwy: 3776, elev: 313 },
+  { id: 'ORD', city: 'Чикаго', name: "О'Хара", lat: 41.9742, lon: -87.9073, rwy: 3962, elev: 204 },
+  { id: 'SFO', city: 'Сан-Франциско', name: 'Сан-Франциско', lat: 37.6213, lon: -122.3790, rwy: 3618, elev: 4 },
+  { id: 'SEA', city: 'Сиэтл', name: 'Такома', lat: 47.4502, lon: -122.3088, rwy: 3627, elev: 132 },
+  { id: 'IAD', city: 'Вашингтон', name: 'Даллес', lat: 38.9531, lon: -77.4565, rwy: 3505, elev: 95 },
+  { id: 'MIA', city: 'Майами', name: 'Майами', lat: 25.7959, lon: -80.2870, rwy: 3967, elev: 2 },
+  { id: 'YYZ', city: 'Торонто', name: 'Пирсон', lat: 43.6777, lon: -79.6248, rwy: 3389, elev: 173 },
+  { id: 'AMS', city: 'Амстердам', name: 'Схипхол', lat: 52.3105, lon: 4.7683, rwy: 3800, elev: -3 },
+  { id: 'MAD', city: 'Мадрид', name: 'Барахас', lat: 40.4983, lon: -3.5676, rwy: 4350, elev: 609 },
+  { id: 'BCN', city: 'Барселона', name: 'Эль-Прат', lat: 41.2974, lon: 2.0833, rwy: 3353, elev: 4 },
+  { id: 'FCO', city: 'Рим', name: 'Фьюмичино', lat: 41.8003, lon: 12.2389, rwy: 3902, elev: 13 },
+  { id: 'MUC', city: 'Мюнхен', name: 'Мюнхен', lat: 48.3538, lon: 11.7861, rwy: 4000, elev: 448 },
+  { id: 'ZRH', city: 'Цюрих', name: 'Цюрих', lat: 47.4581, lon: 8.5555, rwy: 3700, elev: 432 },
+  { id: 'CPH', city: 'Копенгаген', name: 'Каструп', lat: 55.6180, lon: 12.6560, rwy: 3600, elev: 5 },
+  { id: 'HEL', city: 'Хельсинки', name: 'Вантаа', lat: 60.3172, lon: 24.9633, rwy: 3500, elev: 55 },
+  { id: 'LIS', city: 'Лиссабон', name: 'Умберту Делгаду', lat: 38.7742, lon: -9.1342, rwy: 3810, elev: 114 },
+  { id: 'ATH', city: 'Афины', name: 'Элефтериос Венизелос', lat: 37.9364, lon: 23.9445, rwy: 4000, elev: 94 },
+  { id: 'CAI', city: 'Каир', name: 'Каир', lat: 30.1219, lon: 31.4056, rwy: 4000, elev: 116 },
+  { id: 'ICN', city: 'Сеул', name: 'Инчхон', lat: 37.4602, lon: 126.4407, rwy: 4000, elev: 7 },
+  { id: 'HKG', city: 'Гонконг', name: 'Чхеклапкок', lat: 22.3080, lon: 113.9185, rwy: 3800, elev: 9 },
+  { id: 'DOH', city: 'Доха', name: 'Хамад', lat: 25.2731, lon: 51.6081, rwy: 4850, elev: 4 },
+  { id: 'DEL', city: 'Дели', name: 'Индира Ганди', lat: 28.5562, lon: 77.1000, rwy: 4430, elev: 237 },
+  { id: 'BKK', city: 'Бангкок', name: 'Суварнабхуми', lat: 13.6900, lon: 100.7501, rwy: 4000, elev: 2 },
+  { id: 'KUL', city: 'Куала-Лумпур', name: 'Куала-Лумпур', lat: 2.7456, lon: 101.7072, rwy: 4124, elev: 21 },
+  { id: 'TPE', city: 'Тайбэй', name: 'Таоюань', lat: 25.0797, lon: 121.2342, rwy: 3660, elev: 33 },
+  { id: 'NRT', city: 'Токио', name: 'Нарита', lat: 35.7720, lon: 140.3929, rwy: 4000, elev: 43 },
+  { id: 'MNL', city: 'Манила', name: 'Ниной Акино', lat: 14.5086, lon: 121.0198, rwy: 3737, elev: 23 },
+  { id: 'CPT', city: 'Кейптаун', name: 'Кейптаун', lat: -33.9700, lon: 18.6021, rwy: 3201, elev: 46 },
+  { id: 'ADD', city: 'Аддис-Абеба', name: 'Боле', lat: 8.9779, lon: 38.7993, rwy: 3800, elev: 2325 },
+  { id: 'SCL', city: 'Сантьяго', name: 'Артуро Мерино Бенитес', lat: -33.3930, lon: -70.7858, rwy: 3750, elev: 474 },
+  { id: 'EZE', city: 'Буэнос-Айрес', name: 'Министро Пистарини', lat: -34.8222, lon: -58.5358, rwy: 3300, elev: 21 },
+  { id: 'AKL', city: 'Окленд', name: 'Окленд', lat: -37.0082, lon: 174.7850, rwy: 3635, elev: 23 },
   // вымышленный большой международный аэропорт: целиком 3D-модель (godot/assets/props/big_airport.scn), две ВПП, пирсы с телетрапами
   { id: 'XIA', city: 'Приволжск', name: 'Международный аэропорт (вымышленный)', lat: 51.4, lon: 46.3, rwy: 2800, elev: 110, model: true },
 ];
@@ -209,12 +249,25 @@ function makeWeather(rnd, level, brg, season) {
   const w = makeWeather0(rnd, level, brg);
   if (!L) return w;
   const winter = season === 2 || (!season && rnd() < 0.3);
-  if (winter) { w.winter = true; w.temp = Math.round(-26 + rnd() * 28); w.snow = true; w.snowG = true; if (w.temp > 1) w.temp = 1; }
+  if (winter) {
+    w.winter = true; w.snow = true; w.snowD = true; w.snowG = true;
+    w.cloud = Math.max(Number(w.cloud || 0), 0.58);
+    w.cloudD = Math.max(Number(w.cloudD || 0), 0.58);
+    w.temp = Math.round(-26 + rnd() * 28); if (w.temp > 1) w.temp = 1;
+    w.tempD = Math.min(1, Math.round(w.temp + (rnd() - 0.5) * 10));
+  }
+  w.cloudD = w.cloudD == null ? w.cloud : w.cloudD;
+  w.stormD = w.stormD == null ? !!w.storm : w.stormD;
+  w.fogD = w.fogD == null ? !!w.fog : w.fogD;
+  w.snowD = w.snowD == null ? !!w.snow : w.snowD;
+  w.tempD = w.tempD == null ? w.temp : w.tempD;
   return w;
 }
 function makeWeather0(rnd, level, brg) {
   const L = level | 0;
-  if (L <= 0) return { dir: brg || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0, temp: 14, qnh: 1013, level: 0 };
+  if (L <= 0) return { dir: brg || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0,
+    cloud: 0.08, cloudD: 0.08, storm: false, stormD: false, fog: false, fogD: false,
+    snow: false, snowD: false, temp: 14, tempD: 14, qnh: 1013, level: 0 };
   const cfg = L === 1 ? { s: [2, 8], g: [0, 4], bad: 0.15, rain: 0.2 } : { s: [6, 13], g: [3, 8], bad: 0.45, rain: 0.5 };
   let spd = cfg.s[0] + rnd() * (cfg.s[1] - cfg.s[0]), gust = cfg.g[0] + rnd() * (cfg.g[1] - cfg.g[0]);
   const rel = (rnd() * 2 - 1) * 100;
@@ -222,7 +275,17 @@ function makeWeather0(rnd, level, brg) {
   if (cw > 9) { const k = 9 / cw; spd *= k; gust *= k; }
   const vis = () => (rnd() < cfg.bad ? 700 + rnd() * 3300 : 6000 + rnd() * 4000);
   const rn = () => (rnd() < cfg.rain ? 0.3 + rnd() * 0.7 : 0);
-  return { dir: ((brg || 0) + rel + 360) % 360, spd, gust, vis: vis(), visD: vis(), rain: rn(), rainD: rn(), temp: Math.round(-12 + rnd() * 47), qnh: Math.round(1000 + rnd() * 25), level: L, jet: Math.round((rnd() < 0.5 ? -1 : 1) * (6 + rnd() * (L > 1 ? 18 : 10))) };
+  const vis0 = vis(), vis1 = vis(), rain0 = rn(), rain1 = rn();
+  const cloud0 = L === 1 ? 0.16 + rnd() * 0.62 : 0.34 + rnd() * 0.64;
+  const cloud1 = Math.max(0.04, Math.min(1.0, cloud0 + (rnd() - 0.5) * 0.52));
+  const storm = L > 1 && rain0 > 0.82 && rnd() < 0.16;
+  const stormD = L > 1 && rain1 > 0.82 && rnd() < 0.16;
+  const temp = Math.round(-12 + rnd() * 47);
+  const tempD = Math.max(-30, Math.min(45, temp + Math.round((rnd() - 0.5) * 12)));
+  return { dir: ((brg || 0) + rel + 360) % 360, spd, gust, vis: vis0, visD: vis1, rain: rain0, rainD: rain1,
+    cloud: cloud0, cloudD: cloud1, storm, stormD, fog: vis0 < 1200, fogD: vis1 < 1200, snow: false, snowD: false,
+    temp, tempD, qnh: Math.round(1000 + rnd() * 25), level: L,
+    jet: Math.round((rnd() < 0.5 ? -1 : 1) * (6 + rnd() * (L > 1 ? 18 : 10))) };
 }
 // текст метеосводки для брифинга; headwind > 0 — встречный, cross > 0 — ветер справа
 function metarText(ap, wx, which) {
@@ -264,8 +327,9 @@ function applyMetar(wx, live, which) {
 return {AIRPORTS,AP_BY,PLANES,PL_BY,distKm,bearing,PAX_KG,FUEL_PRICE,reserveFuel,tripFuel,maxRangeKm,recommendedCruise,makeContract,contractsFor,fmtRub,frostOn,WX_NAMES,makeWeather,metarText,windComp,fetchMetar,applyMetar};
 })();
 __m.rwydata = (function(){
-// Настоящие ВПП (OurAirports, общественное достояние): центр и истинный курс самой длинной полосы [lat, lon, курс одного конца]
-const RWY = {"SVO":[55.9714,37.415,75.0],"DME":[55.40809,37.88773,145.6],"LED":[59.79515,30.2506,106.3],"AER":[43.44505,39.9422,64.9],"KRR":[45.0342,39.1885,52.5],"KZN":[55.6075,49.27545,124.4],"GOJ":[56.23055,43.78595,191.5],"UFA":[54.55845,55.86354,150.8],"SVX":[56.74145,60.80365,94.0],"OVB":[55.03333,82.59833,170.2],"KJA":[56.17295,92.4933,113.2],"IKT":[52.268,104.3915,113.4],"KHV":[48.528,135.191,41.9],"VVO":[43.3991,132.1555,61.2],"KGD":[54.89163,20.5986,65.7],"MMK":[68.7817,32.7508,146.2],"MSQ":[53.8928,28.05185,138.8],"IST":[41.28037,28.7274,179.2],"DXB":[25.24438,55.37963,121.5],"CDG":[48.99725,2.58146,85.3],"FRA":[50.03885,8.5608,69.6],"LHR":[51.47759,-0.46133,89.7],"PEK":[40.07587,116.61495,353.2],"HND":[35.55279,139.79585,150.0],"JFK":[40.63815,-73.79415,120.9],"INN":[47.2602,11.34395,81.0],"ZQN":[-45.01828,168.74664,77.5],"GIB":[36.15117,-5.34984,87.5],"FNC":[32.6979,-16.7744,44.5],"SXM":[18.04093,-63.10896,81.4],"MRV":[44.22505,43.0819,122.3],"GDZ":[44.582,38.013,13.9],"NSK":[69.30872,87.32776,32.3],"YKS":[62.0941,129.7765,36.8],"LXA":[29.29807,90.91226,89.0],"LPB":[-16.5133,-68.19225,91.9],"UIO":[-0.12413,-78.35442,177.5],"DEN":[39.87385,-104.6965,181.0],"MEX":[19.43665,-99.07435,59.3],"JNB":[-26.12715,28.2403,15.7],"SIN":[1.34546,103.992,22.8],"SYD":[-33.94685,151.1765,167.9],"LAX":[33.93772,-118.40094,83.0],"GRU":[-23.42955,-46.46588,73.6]};
+// Центры и истинные курсы основных ВПП из OurAirports (общественное достояние).
+// Длина каждой ВПП берётся из AIRPORTS[].rwy; направление выбрано по самой длинной пригодной полосе.
+const RWY = {"SVO":[55.971399,37.414999,75],"DME":[55.4080905,37.887726,146],"LED":[59.7951508,30.2505999,106.4],"AER":[43.4450493,39.9421997,58],"KRR":[45.0342007,39.1885014,53],"KZN":[55.6075005,49.2754495,126],"GOJ":[56.2305508,43.7859497,191],"UFA":[54.558445,55.8635445,151],"SVX":[56.7414513,60.8036499,94.1],"OVB":[55.0333347,82.5983315,170],"KJA":[56.1729507,92.4932976,113.1],"IKT":[52.2679996,104.3915024,113.6],"KHV":[48.5280018,135.1910019,42],"VVO":[43.3990993,132.1555023,61.1],"KGD":[54.8916264,20.5986032,66],"MMK":[68.7817,32.7508015,146],"MSQ":[53.8927994,28.0518503,138],"IST":[41.2803745,28.7273998,174],"DXB":[25.2443781,55.3796291,121],"CDG":[48.9972496,2.58146,85],"FRA":[50.0388508,8.5608048,69.6],"LHR":[51.4775855,-0.461333,90],"PEK":[40.075874,116.614948,353],"HND":[35.5527955,139.7958445,150],"JFK":[40.638149,-73.7941515,121],"INN":[47.2602165,11.343975,81],"ZQN":[-45.018282,168.746643,76],"GIB":[36.151171,-5.3498385,88],"FNC":[32.6978989,-16.7743998,44.7],"SXM":[18.0409265,-63.108958,96],"MRV":[44.22505,43.0818995,122],"GDZ":[44.582001,38.0130005,14],"NSK":[69.3087235,87.327763,32],"YKS":[62.094101,129.7765045,36.9],"LXA":[29.298067,90.912258,89],"LPB":[-16.5132999,-68.1922493,91.9],"UIO":[-0.1241335,-78.3544159,180],"DEN":[39.8738445,-104.6962935,181],"MEX":[19.4366503,-99.0743484,59.4],"JNB":[-26.1271496,28.2403002,14],"SIN":[1.345465,103.992001,23],"SYD":[-33.946805,151.176118,168],"LAX":[33.9377185,-118.4009415,83],"GRU":[-23.429551,-46.4658755,74],"ATL":[33.634702,-84.427632,90],"ORD":[41.9690514,-87.9076004,90],"SFO":[37.62114,-122.375285,118],"SEA":[47.4474985,-122.307999,180],"IAD":[38.9548492,-77.4595489,1],"MIA":[25.7869005,-80.295097,87],"YYZ":[43.6846655,-79.6488385,47],"AMS":[52.3456516,4.7103848,183],"MAD":[40.512199,-3.57474,181],"BCN":[41.2994895,2.085501,66],"FCO":[41.8292007,12.2685003,163],"MUC":[48.364851,11.7944002,83.4],"ZRH":[47.4605005,8.54634,155],"CPH":[55.604372,12.622355,41],"HEL":[60.3200795,24.9557175,48],"LIS":[38.7814955,-9.135839,22],"ATH":[37.9379501,23.9568501,36.6],"CAI":[30.1089163,31.4347506,49.2],"ICN":[37.458086,126.428664,145],"HKG":[22.316,113.9135017,71],"DOH":[25.2757502,51.6177998,156],"DEL":[28.54245,77.0875095,103],"BKK":[13.6742055,100.7564315,14],"KUL":[2.762835,101.7120015,146],"TPE":[25.0836878,121.2296906,49.3],"NRT":[35.7588555,140.3795155,150],"MNL":[14.5061498,121.0149994,60.3],"CPT":[-33.9737511,18.6044502,346],"ADD":[8.9771004,38.8001003,73.6],"SCL":[-33.393,-70.7859495,178],"EZE":[-34.8222504,-58.5358505,102.3],"AKL":[-37.0118785,174.78637,72],"EWR":[40.688981,-74.170813,26],"ACY":[39.45785,-74.575352,118.1],"MHT":[42.930149,-71.432697,157],"BOS":[42.364449,-71.004749,135],"PGD":[26.918841,-81.986773,29],"PHL":[39.864936,-75.254505,76]};
 
 return {RWY};
 })();
@@ -2060,11 +2124,11 @@ const IDLE = 0.06;
 const wrapPi = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const FLARE_H = 14;
 
-// Схема аэродрома в системе «ось X вдоль полосы, Z вправо от оси»: рулёжная дорожка z=106,
+// Схема аэродрома в системе «ось X вдоль полосы, Z вправо от оси»: рулёжная дорожка z=135,
 // три съезда, перрон и стоянка (гейт) перед терминалом.
-const TAXI_Z = 106, GATE_Z = 205;
+const TAXI_Z = 135, GATE_Z = 205;
 // большие аэропорты (длинная полоса): 5 съездов, вторая рулёжка «Браво», связки и большой перрон с дальним гейтом
-const BIG_LEN = 3600, TAXI_Z2 = 196, GATE_Z_BIG = 305;
+const BIG_LEN = 3600, TAXI_Z2 = 225, GATE_Z_BIG = 305;
 // вымышленный аэропорт XIA целиком из 3D-модели: рулёжки, съезды и гейт взяты из самой модели
 // (система: X вдоль полосы от торца, Z вправо; модель сдвинута на +1500 по X и +640 по Z)
 const XIA_RECTS = (() => {
@@ -2132,6 +2196,8 @@ class Flight {
   constructor(o) {
     this.p = o.plane;
     this.fromAp = o.from; this.toAp = o.to;
+    // Игровой учебный канал ILS, не реальная опубликованная частота аэродрома.
+    this.ilsFreq = 108.10 + (Array.from(String(o.to.id || '')).reduce((n, ch) => n + ch.charCodeAt(0), 0) % 78) * 0.05;
     this.distM = o.distM;
     this.D = o.distM; // порог ВПП назначения
     this.rwy0 = { s: 0, e: o.from.rwy };
@@ -2139,7 +2205,7 @@ class Flight {
     this.elev = o.from.elev; this.elevA = o.from.elev;
     this.pax = o.pax;
     this.payload = o.pax * PAX_KG;
-    this.fuel = o.fuelKg; this.fuel0 = o.fuelKg; this.tk = [o.fuelKg / 2, o.fuelKg / 2]; this.xfeed = false; this.leak = 0; this.leakSide = 0;
+    this.fuel = o.fuelKg; this.fuel0 = o.fuelKg; this.tk = [o.fuelKg * 0.35, o.fuelKg * 0.35, o.fuelKg * 0.30]; this.xfeed = false; this.leak = 0; this.leakSide = 0;
     this.K = 1 / (Math.PI * this.p.e * this.p.ar);
     this.assist = Object.assign({ auto: true, config: true, hints: true }, o.assist || {});
     this.tod = o.tod || 0; // 0 день, 1 сумерки, 2 ночь
@@ -2153,10 +2219,10 @@ class Flight {
     this.thrAct = 0; this.thrA = [0, 0]; this.Ti = [0, 0]; this.gearPos = 1; this.flapAct = 2;
     this.onGround = true; this.airborneOnce = false;
     this.time = 0; this.simTime = 0; this.acc = 0;
-    this.c = { stick: 0, thr: 0, gear: true, flaps: 2, brake: true, rev: false, abrk: 0, split: false, t1: 0, t2: 0, apOn: false, apAlt: 1500, appr: false, atOn: false, warp: 1, roll: 0, nav: true, hdgM: false, hdgSel: null, spdSel: null, rud: 0, rudUse: !!o.rudUse };
+    this.c = { stick: 0, thr: 0, gear: true, flaps: 2, brake: true, rev: false, abrk: 0, split: false, t1: 0, t2: 0, apOn: false, apAlt: 1500, appr: false, nav1Freq: 110.30, vsHold: false, vsSel: 0, atOn: false, warp: 1, roll: 0, nav: true, hdgM: false, hdgSel: null, spdSel: null, rud: 0, rudUse: !!o.rudUse, taxiAuto: false };
     this.apprCap = false; this.vsCmdS = 0; this.gHold = null;
     this.td = null; this.done = false; this.result = null;
-    this.warnings = new Set(); this.incidents = []; this.msgs = []; this.track = []; this.marks = []; this._rec = -9; this.radio = []; this.atcDone = {}; this.trf = []; this.hold = null; this.trfId = 0; this.clrTo = true; this.trfPlan = {};
+    this.warnings = new Set(); this.incidents = []; this.msgs = []; this.crewStageDone = {}; this.crewDialogue = null; this.ecamPrevious = new Set(); this.ecamChanges = []; this.track = []; this.marks = []; this._rec = -9; this.radio = []; this.atcDone = {}; this.trf = []; this.hold = null; this.trfId = 0; this.clrTo = true; this.trfPlan = {};
     { const r = o.rnd || Math.random; this.starOff = (r() < 0.5 ? -1 : 1) * (5000 + r() * 7000); const lv = (o.wx && o.wx.level) || 0;
       this.holdPlan = !o.force && !o.drill && r() < 0.12 + 0.1 * lv; this.aheadPlan = !o.force && !o.drill && r() < 0.4; this.holdTo = !o.force && !o.drill && o.taxi !== false && r() < 0.3; this.cruiseTrf = !o.force && !o.drill && r() < 0.6; }
     this.thk = 0; this.trackHold = o.trackHold !== false; this.driftK = o.driftK == null ? 0.5 : o.driftK; this.copilot = !!o.copilot; this.cs = (o.callsign || ('RA' + (100 + Math.floor((o.km || 500) * 7) % 900)));
@@ -2168,6 +2234,35 @@ class Flight {
     // аварийные ситуации
     this.dISA = o.wx && o.wx.level ? Math.max(-25, Math.min(25, o.wx.temp - (15 - 0.0065 * o.from.elev))) : 0; this.m0 = 0; this.scN = 0;
     this.cold = !!o.cold; this.startReq = false; this.startT = 0; this.apu = false; this.flex = !!o.flex; this.cg = o.cg || 0.25;
+    this.cockpitLevel = Math.max(0, Math.min(2, Math.round(Number(o.cockpitLevel) || 0)));
+    this.apuRequested = false; this.apuStartT = 0;
+    this.apuFuelFlowKgH = 0; this.apuFuelUsedKg = 0;
+    this.elec = {
+      battery: !this.cold, batteryCharge: 1.0, externalPower: false,
+      apuGen: false, engineGen1: !this.cold, engineGen2: !this.cold,
+      avionics: !this.cold, dcBus: !this.cold, acBus: !this.cold, voltage: this.cold ? 0 : 28,
+      ratDeployed: false, ratSpool: 0, ratReady: false, ratPowerPct: 0,
+      emergencyPower: false, emergencyAcBus: false, essentialBus: !this.cold, loadShed: false
+    };
+    const systemsAuto = !this.cold;
+    this.systems = {
+      fuel: {
+        pumpLF: systemsAuto, pumpLA: systemsAuto, pumpRF: systemsAuto, pumpRA: systemsAuto,
+        centerL: systemsAuto, centerR: systemsAuto, pressureL: 0, pressureR: 0,
+        transferL: 0, transferR: 0
+      },
+      hyd: {
+        pumpGreen: systemsAuto, pumpYellow: systemsAuto, yellowElectricPump: false, electricPump: false, ptu: systemsAuto,
+        green: 0, yellow: 0, blue: 0, accumulatorPressure: systemsAuto ? 2800 : 0, accumulatorActive: false, ratAvailable: false
+      },
+      air: {
+        bleed1: systemsAuto, bleed2: systemsAuto, apuBleed: false,
+        pack1: systemsAuto, pack2: systemsAuto, pressAuto: systemsAuto, outflowOpen: false,
+        cabinAlt: 0, cabinTemp: 22, cabinDiff: 0, pressTarget: 2200,
+        landingAlt: Number(this.toAp && this.toAp.elev) || 0, bleedPressure: 0, packFlow: 0, oxygenOn: !this.cold, oxygenDeployed: false
+      },
+      anti: { engine1: false, engine2: false, wing: false, probe: false, window: false }
+    };
     this.tugService = o.tugService !== false;
     this.eng = o.cold ? [0, 0] : [1, 1]; this.fire = null; this.hyd = false; this.altGear = false; this.apLock = 0; this.atLock = 0;
     this.comfort = 100; this.comfortMsg = 0; this.declared = null; this.gate = { board: 0, fuel: 0, bags: 0, done: !(o.cold && o.taxi !== false) }; this.closedIds = new Set(); this.emDescent = false; this.rwyBlocked = false; this.ga = false; this.gaCount = 0; this.fade = 0; this.fadeText = ''; this.diverted = false;
@@ -2179,7 +2274,10 @@ class Flight {
     this.ev = null; this.evLog = []; this.alerts = new Set(); this.drill = !!o.drill;
     this.rnd = o.rnd || Math.random;
     this.wx = o.wx || { dir: o.bearing || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0, temp: 14, qnh: 1013 };
-    this.wl = { x: 0, z: 0 }; this.gustF = 0; this.wxNow = { vis: 10000, rain: 0 };
+    this.wl = { x: 0, z: 0 }; this.gustF = 0;
+    this.wxNow = { vis: this.wx.vis, visVisual: this.wx.vis, rain: this.wx.rain, rainVisual: this.wx.rain, cloud: this.wx.cloud == null ? 0.35 : this.wx.cloud,
+      storm: this.wx.storm ? 1 : 0, fog: this.wx.fog ? 1 : 0, snow: this.wx.snow ? 1 : 0,
+      temp: this.wx.temp == null ? 14 : this.wx.temp };
     this.origTo = o.to; this.divTo = null; this.tfA = 0;
     this.tf = { a: 0, c: 1, s: 0, ox: 0, oz: 0 };
     this.hd0 = o.hd0 == null ? null : o.hd0; this.hd1 = o.hd1 == null ? null : o.hd1; this.real = this.hd0 != null && this.hd1 != null; this.rebased = false; this.arrDone = false;
@@ -2192,11 +2290,11 @@ class Flight {
     this.evq = planEvents(this, o.emerg ?? 0, o.force, this.rnd, !!o.force);
     if (o.extraEv && o.extraEv.length) this.evq = [...this.evq, ...planEvents(this, 0, o.extraEv, this.rnd, false)];
     this.fatigue = o.fatigue || 0; this.microT = 120 + this.rnd() * 120;
-    this.push = null;
+    this.push = null; this.pushbackRequested = false; this.pushbackDone = false;
     if (this.taxiOps && !this.cold) {
-      this.c.taxiAuto = !!this.assist.taxi;
+      this.c.taxiAuto = false;
       this.setRoute(this.buildOutRoute());
-      this.msg('Буксир отцепился. Отпустите тормоз и рулите на полосу');
+      this.msg('Маршрут руления готов. Управляйте самолётом вручную.');
     }
   }
 
@@ -2231,26 +2329,27 @@ class Flight {
         continue;
       }
       if (ax >= -60 && ax <= f.len + 60 && Math.abs(y) <= 40) return true;
-      if (ax >= -40 && ax <= f.len + 40 && y >= 86 && y <= 126) return true;
-      if (y >= 30 && y <= 100) for (const c of f.conn) if (Math.abs(x - c) <= 22) return true;
+      if (ax >= -40 && ax <= f.len + 40 && y >= 115 && y <= 155) return true;
+      if (y >= 30 && y <= 150) for (const c of f.conn) if (Math.abs(x - c) <= 22) return true;
       if (f.big) {
         if (ax >= f.len * 0.2 - 11 && ax <= f.len * 0.7 + 11 && y >= f.tz2 - 18 && y <= f.tz2 + 18) return true;
         for (const l of f.links) if (Math.abs(x - l) <= 18 && y >= f.tz && y <= f.tz2) return true;
         if (ax >= f.len * 0.2 && ax <= f.len * 0.7 && y >= f.tz2 && y <= 345) return true;
         continue;
       }
-      if (ax >= f.len * 0.28 && ax <= f.len * 0.62 && y >= 116 && y <= 235) return true;
+      if (ax >= f.len * 0.28 && ax <= f.len * 0.62 && y >= 145 && y <= 235) return true;
     }
     return false;
   }
   groundNav(dt) {
     const c = this.c;
+    // Автоматическое руление отключено: маршрут остаётся подсказкой, а управление — у пилота.
+    c.taxiAuto = false;
     if (!this.td && !this.airborneOnce) {
       this.lined = this.onRunway(this.x, this.yPos) && Math.abs(wrapPi(this.psi)) < 12 * DEG && Math.abs(this.yPos) < 20 && this.x > 20;
       if (this.lined && c.taxiAuto) { c.taxiAuto = false; c.brake = true; c.thr = c.t1 = c.t2 = 0; c.split = false; this.msg('Вы на полосе. Отпустите тормоз и дайте полный газ'); }
     } else if (this.td && this.td.onDest) {
       if (!this._inInit) { this._inInit = true; this.ri = 0; this._routeT = 0; }
-      if (this.v < 24 && this.assist.taxi && !this._inEngaged) { this._inEngaged = true; c.taxiAuto = true; }
       // пока на полосе — подбираем ближайший съезд
       this._routeT -= dt;
       if (this._routeT <= 0 && this.ri === 0 && this.onRunway(this.x, this.yPos) && this.v < 30) { this._routeT = 0.5; const ri = this.ri, old = this.inXc; this.setRoute(this.buildInRoute()); if (old === this.inXc) this.ri = ri; }
@@ -2322,21 +2421,84 @@ class Flight {
   }
   minVis() { const ap = this.toAp, cat = ap.rwy >= 3500 ? 3 : ap.rwy >= 2500 ? 2 : 1; return { cat, need: [0, 800, 350, 120][cat] }; }
   radioReq(k) {
-    const cs = this.cs, say = t => { this.msgs.push({ t: this.time, text: '📻 ' + t }); if (this.msgs.length > 6) this.msgs.shift(); this.radio.push(t); if (this.radio.length > 4) this.radio.shift(); };
-    this.msgs.push({ t: this.time, text: '🧑‍✈️ ' + ({ taxi: 'Запрашиваю руление', to: 'Запрашиваю взлёт', climb: 'Прошу эшелон выше', land: 'Запрашиваю посадку', pan: 'PAN-PAN, PAN-PAN, PAN-PAN', may: 'MAYDAY, MAYDAY, MAYDAY' }[k] || k) });
-    if (k === 'taxi') { if (this.onGround && !this.airborneOnce) say(cs + ', руление разрешено, держите связь.'); else say(cs + ', отказ, вы в воздухе.'); }
+    const cs = this.cs;
+    const say = t => { this.msgs.push({ t: this.time, text: '📻 ' + t }); if (this.msgs.length > 6) this.msgs.shift(); this.radio.push(t); if (this.radio.length > 4) this.radio.shift(); };
+    const grant = (reply, phrase) => { const readbackPhrase = String(phrase || '').replace(/[.\s]+$/, '') + ', ' + cs + '.'; this.pendingReadback = { phrase: readbackPhrase, kind: k }; say(reply + ' Повторите разрешение, включая позывной.'); };
+    this.msgs.push({ t: this.time, text: '🧑‍✈️ ' + ({ clearance: 'Запрашиваю разрешение на вылет', push: 'Запрашиваю выталкивание и запуск', taxi: 'Запрашиваю руление', ready: 'Докладываю готовность к вылету', to: 'Запрашиваю взлёт', climb: 'Прошу эшелон выше', descent: 'Запрашиваю снижение', land: 'Запрашиваю посадку', goaround: 'Докладываю уход на второй круг', vacated: 'Докладываю освобождение ВПП', taxi_in: 'Запрашиваю руление к стоянке', stand: 'Запрашиваю стоянку', atis: 'Запрашиваю ATIS', position: 'Докладываю местоположение', pan: 'PAN-PAN, PAN-PAN, PAN-PAN', may: 'MAYDAY, MAYDAY, MAYDAY' }[k] || k) });
+    if (k === 'crew_confirm') {
+      if (!this.crewDialogue) { say(cs + ', активного пункта экипажа нет.'); return; }
+      const d = this.crewDialogue;
+      this.msgs.push({ t: this.time, text: '🧑‍✈️ ' + d.confirm });
+      say('Второй пилот: Принято. ' + d.response);
+      this.crewStageDone[d.key] = true;
+      this.crewDialogue = null;
+      return;
+    }
+    if (k === 'crew_unable') {
+      if (!this.crewDialogue) { say(cs + ', активного пункта экипажа нет.'); return; }
+      this.msgs.push({ t: this.time, text: '🧑‍✈️ Пункт пока не подтверждён: ' + this.crewDialogue.title });
+      say('Второй пилот: Понял. Проверим этот пункт перед подтверждением.');
+      return;
+    }
+    if (k === 'readback') {
+      if (!this.pendingReadback) { say(cs + ', повторять нечего.'); return; }
+      this.msgs.push({ t: this.time, text: '🧑‍✈️ ' + this.pendingReadback.phrase });
+      say(cs + ', повторение верное, принято.');
+      this.pendingReadback = null;
+      return;
+    }
+    if (k === 'readback_wrong') {
+      if (!this.pendingReadback) { say(cs + ', активного разрешения для повтора нет.'); return; }
+      this.msgs.push({ t: this.time, text: '🧑‍✈️ Неверное подтверждение разрешения' });
+      say(cs + ', повторите разрешение полностью, проверьте номер полосы и условия.');
+      return;
+    }
+    if (k === 'clearance') {
+      if (this.onGround && !this.airborneOnce) grant(cs + ', разрешён вылет по загруженному плану. Сверьте маршрут и ограничения.', 'Вылет разрешён по загруженному плану.');
+      else say(cs + ', разрешение на вылет запрашивается только до начала полёта.');
+    } else if (k === 'push') {
+      if (this.onGround && !this.airborneOnce && this.cold && !this.startReq && this.gate && this.gate.done && !this.pushbackDone) grant(cs + ', выталкивание и запуск разрешены. Направление подтвердите с наземной службой.', 'Выталкивание и запуск разрешены.');
+      else say(cs + ', выталкивание сейчас недоступно: проверьте стоянку, двигатели и готовность борта.');
+    } else if (k === 'ready') {
+      if (this.onGround && !this.airborneOnce && this.lined) say(cs + ', готовность к вылету принята. Ожидайте отдельного разрешения на взлёт.');
+      else say(cs + ', доложите готовность после занятия предварительного старта.');
+    } else if (k === 'taxi') { if (this.onGround && !this.airborneOnce) grant(cs + ', руление разрешено, держите связь.', 'Руление разрешено.'); else say(cs + ', отказ, вы в воздухе.'); }
     else if (k === 'to') {
       if (!this.onGround || this.airborneOnce) say(cs + ', отказ.');
       else if (this.rwyBusy('land0') || (this.externalRunway && this.externalRunway.depBusy)) say(cs + ', ожидайте, полоса занята.');
-      else { this.clrTo = true; say(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ', взлёт разрешён.'); }
+      else { this.clrTo = true; grant(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ', взлёт разрешён.', 'Взлёт разрешён.'); }
     } else if (k === 'climb') {
       if (!this.airborneOnce || this.onGround || this.dist < 150000 || this.ev) say(cs + ', эшелон сейчас недоступен.');
       else if (this.c.apAlt >= this.ceilLim - 600) say(cs + ', выше набрать нельзя, это ваш потолок.');
-      else { this.c.apAlt = Math.min(this.ceilLim - 400, Math.round((this.c.apAlt + 1200) / 100) * 100); say(cs + ', набор разрешён до ' + this.c.apAlt + ' метров.'); }
+      else { this.c.apAlt = Math.min(this.ceilLim - 400, Math.round((this.c.apAlt + 1200) / 100) * 100); grant(cs + ', набор разрешён до ' + this.c.apAlt + ' метров.', 'Набор разрешён до ' + this.c.apAlt + ' метров.'); }
+    } else if (k === 'descent') {
+      if (!this.airborneOnce || this.onGround || this.h < 1200) say(cs + ', снижение по запросу пока недоступно.');
+      else {
+        const target = Math.max(300, Math.round((Math.max(0, this.h - 800)) / 100) * 100);
+        grant(cs + ', снижение разрешено до ' + target + ' метров. Контролируйте ограничения маршрута.', 'Снижение разрешено до ' + target + ' метров.');
+      }
     } else if (k === 'land') {
       if (this.dist > 25000 || this.onGround) say(cs + ', доложите на дальности двадцать.');
       else if (this.rwyBusy('land1') || (this.externalRunway && this.externalRunway.arrBusy)) say(cs + ', ожидайте, полоса занята другим бортом.');
-      else say(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ' ' + Math.round((this.wx && this.wx.spd) || 0) + ' м/с, посадку разрешаю.');
+      else grant(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ' ' + Math.round((this.wx && this.wx.spd) || 0) + ' м/с, посадку разрешаю.', 'Посадку разрешили.');
+    } else if (k === 'goaround') {
+      if (!this.airborneOnce || this.onGround) say(cs + ', сообщение об уходе на второй круг принято только в полёте.');
+      else say(cs + ', уход на второй круг принят. Выполняйте опубликованную схему, ожидайте дальнейших указаний.');
+    } else if (k === 'vacated') {
+      if (this.onGround && this.td) grant(cs + ', освобождение ВПП принято. Доложите о занятии безопасной рулёжной дорожки.', 'ВПП освобождена, продолжаем по рулёжной дорожке.');
+      else say(cs + ', освобождение ВПП пока не подтверждено.');
+    } else if (k === 'taxi_in') {
+      if (this.onGround && this.td) grant(cs + ', рулите к назначенной стоянке по свободной рулёжной дорожке.', 'Руление к назначенной стоянке разрешено.');
+      else say(cs + ', руление к стоянке доступно после посадки.');
+    } else if (k === 'atis') {
+      const wx = this.wx || {};
+      grant(cs + ', информация игрового ATIS: ветер ' + Math.round(wx.dir || 0) + ' градусов, ' + Math.round(wx.spd || 0) + ' метров в секунду, QNH ' + Math.round(wx.qnh || 1013) + '.', 'Информация ATIS принята.');
+    } else if (k === 'position') {
+      const phase = this.onGround ? (this.td ? 'после посадки на земле' : 'на земле') : 'в воздухе';
+      say(cs + ', ваше положение принято: ' + phase + ', высота ' + Math.round(this.h || 0) + ' метров, до пункта назначения ' + Math.round((this.dist || 0) / 1000) + ' километров.');
+    } else if (k === 'stand') {
+      if (this.onGround && this.td) grant(cs + ', следуйте к стоянке по рулёжной дорожке. Доложите о прибытии.', 'Следуем к стоянке.');
+      else say(cs + ', запрос стоянки пока недоступен.');
     } else if (k === 'pan' || k === 'may') {
       if (this.ev && !this.declared) {
         this.declared = k; this.trf = []; this.hold = null; this.starOff = 0; this.clrTo = true; this.holdTo = false;
@@ -2345,22 +2507,248 @@ class Flight {
       else { this.incident('false', 'Ложная тревога по радио', 5, 9999); say(cs + ', уточните характер аварии. Вы не в аварийной ситуации?'); }
     }
   }
+  hasElectricalPower() {
+    return !!this.elec && (
+      this.elec.externalPower ||
+      (this.elec.battery && this.elec.batteryCharge > 0) ||
+      this.elec.engineGen1 || this.elec.engineGen2 ||
+      (this.apu && this.elec.apuGen) || this.elec.ratReady
+    );
+  }
+  systemsTick(dt) {
+    const e = this.elec, sys = this.systems, hyd = sys.hyd, air = sys.air, fuel = sys.fuel;
+    const enginePower = !!(e.engineGen1 || e.engineGen2);
+    const apuPower = !!(this.apu && e.apuGen);
+    const external = !!e.externalPower;
+    const normalGeneration = enginePower || apuPower || external;
+
+    // RAT is deployed automatically after loss of all normal generators in flight.
+    // Its electrical output is available only after a short spin-up and sufficient airflow.
+    if (!this.onGround && !normalGeneration && !e.ratDeployed) {
+      e.ratDeployed = true;
+      e.ratSpool = 0;
+      this.msg('ОТКАЗ ГЕНЕРАТОРОВ — RAT автоматически выпущена.');
+    }
+    if (e.ratDeployed && !this.onGround) {
+      e.ratSpool = Math.min(4.0, e.ratSpool + Math.max(0, dt));
+      // Emergency generator output becomes usable only near normal RAT operating speed.
+      const airflow = clamp((this.ias - 51.4) / 18.6, 0.0, 1.0);
+      e.ratPowerPct = Math.round(airflow * 100);
+      e.ratReady = e.ratSpool >= 4.0 && airflow >= 0.15;
+    } else {
+      e.ratReady = false;
+      e.ratPowerPct = 0;
+    }
+    e.emergencyPower = !!e.ratReady && !normalGeneration;
+    e.emergencyAcBus = !!e.ratReady;
+    e.loadShed = !!e.emergencyPower;
+
+    const fuelPumpCount = Number(!!fuel.pumpLF) + Number(!!fuel.pumpLA) + Number(!!fuel.pumpRF) + Number(!!fuel.pumpRA) + Number(!!fuel.centerL) + Number(!!fuel.centerR);
+    // RAT operation uses a reduced essential-load profile; non-essential electric pumps and heaters are shed.
+    const normalLoad = 0.35 + (e.avionics ? 0.65 : 0.10) + fuelPumpCount * 0.16
+      + (hyd.electricPump ? 0.85 : 0) + (hyd.yellowElectricPump ? 0.55 : 0)
+      + (sys.anti.probe ? 0.22 : 0) + (sys.anti.window ? 0.38 : 0) + (this.apuRequested ? 0.90 : 0);
+    const electricalLoad = e.emergencyPower ? 0.70 + (e.avionics ? 0.35 : 0.10) + (sys.anti.probe ? 0.12 : 0) : normalLoad;
+    e.loadUnits = Math.round(electricalLoad * 100) / 100;
+    e.loadPct = Math.min(100, Math.round(electricalLoad / 4.5 * 100));
+    const dc = this.hasElectricalPower();
+    const ac = enginePower || apuPower || external;
+    e.essentialBus = dc;
+    e.dcBus = dc;
+    e.acBus = ac;
+    e.voltage = !dc ? 0 : e.ratReady && !ac
+      ? 26.0 + 1.2 * (e.ratPowerPct / 100.0)
+      : ac ? Math.max(26.0, 28.0 - Math.max(0, electricalLoad - 4.5) * 0.18)
+      : Math.max(20.0, 25.2 - electricalLoad * 0.42);
+
+    // Battery consumption rises with the connected electrical load.
+    if (e.battery && !normalGeneration && !e.ratReady) {
+      e.batteryCharge = Math.max(0, e.batteryCharge - dt * electricalLoad / 4200.0);
+      if (e.batteryCharge <= 0) {
+        e.battery = false;
+        if (!e.ratDeployed) e.avionics = false;
+        this.msg('АККУМУЛЯТОР РАЗРЯЖЕН — отключение электросистем');
+      }
+    } else if (e.battery && (enginePower || apuPower || external)) {
+      e.batteryCharge = Math.min(1.0, e.batteryCharge + dt / 2100.0);
+    }
+    if (!dc && !e.ratDeployed) e.avionics = false;
+
+    // APU uses the battery for its starter; it reaches stable speed after a short spool-up.
+    if (this.apuRequested && !this.apu) {
+      if (!e.battery && !external) {
+        this.apuRequested = false; this.apuStartT = 0;
+        this.msg('ЗАПУСК ВСУ ПРЕРВАН — нет электропитания');
+      } else {
+        this.apuStartT += dt;
+        if (this.apuStartT >= 8.0) {
+          this.apu = true; this.apuRequested = false; this.apuStartT = 8.0;
+          this.msg('ВСУ вышла на рабочий режим');
+          if (this.cockpitLevel < 2) {
+            e.apuGen = true; e.avionics = true; air.apuBleed = true;
+          }
+        }
+      }
+    }
+
+    // The APU continuously draws fuel while running. The model distributes
+    // this small auxiliary demand across the available tanks and stops the APU
+    // cleanly when no usable fuel remains.
+    this.apuFuelFlowKgH = this.apu ? 115.0 : 0.0;
+    if (this.apu && dt > 0) {
+      let remainingApuFuel = this.apuFuelFlowKgH * dt / 3600.0;
+      let burnedApuFuel = 0.0;
+      for (const tankIndex of [0, 2, 1]) {
+        const available = Math.max(0.0, Number(this.tk[tankIndex]) || 0.0);
+        const take = Math.min(available, remainingApuFuel);
+        this.tk[tankIndex] = available - take;
+        remainingApuFuel -= take;
+        burnedApuFuel += take;
+        if (remainingApuFuel <= 1e-8) break;
+      }
+      this.apuFuelUsedKg += burnedApuFuel;
+      if (remainingApuFuel > 1e-6) {
+        this.apu = false;
+        this.apuRequested = false;
+        this.apuStartT = 0;
+        e.apuGen = false;
+        air.apuBleed = false;
+        this.apuFuelFlowKgH = 0.0;
+        this.msg('ВСУ ОСТАНОВЛЕНА: в баках закончилось топливо.');
+      }
+    }
+
+    // Fuel boost pumps and center-tank transfer pumps are independent circuits.
+    const normalElectricLoads = dc && !e.emergencyPower;
+    const leftBoost = (fuel.pumpLF || fuel.pumpLA) && normalElectricLoads;
+    const rightBoost = (fuel.pumpRF || fuel.pumpRA) && normalElectricLoads;
+    fuel.pressureL = leftBoost ? 4.0 : (this.eng[0] > 0.5 && this.tk[0] > 0 ? 1.2 : 0.0);
+    fuel.pressureR = rightBoost ? 4.0 : (this.eng[1] > 0.5 && this.tk[1] > 0 ? 1.2 : 0.0);
+    fuel.transferL = fuel.centerL && normalElectricLoads && this.tk[2] > 0 ? 1.0 : 0.0;
+    fuel.transferR = fuel.centerR && normalElectricLoads && this.tk[2] > 0 ? 1.0 : 0.0;
+    if (fuel.transferL > 0 && this.tk[0] < this.p.fuelCap * 0.42) {
+      const moved = Math.min(this.tk[2], dt * 0.35);
+      this.tk[2] -= moved; this.tk[0] += moved;
+    }
+    if (fuel.transferR > 0 && this.tk[1] < this.p.fuelCap * 0.42) {
+      const moved = Math.min(this.tk[2], dt * 0.35);
+      this.tk[2] -= moved; this.tk[1] += moved;
+    }
+    this.fuel = Math.max(0, this.tk[0] + this.tk[1] + this.tk[2]);
+
+    // Three hydraulic circuits: engine-driven green/yellow and electric blue.
+    const hydRate = 720.0 * dt;
+    const greenTarget = !this.hyd && hyd.pumpGreen && this.eng[0] > 0.65 ? 3000.0 : 0.0;
+    const yellowTarget = !this.hyd && ((hyd.pumpYellow && this.eng[1] > 0.65) || (hyd.yellowElectricPump && normalElectricLoads)) ? 3000.0 : 0.0;
+    const ratBlueTarget = e.ratReady ? 2500.0 * (e.ratPowerPct / 100.0) : 0.0;
+    const blueTarget = ratBlueTarget > 0 ? ratBlueTarget : (!this.hyd && hyd.electricPump && normalElectricLoads ? 3000.0 : 0.0);
+    hyd.ratAvailable = !!e.ratReady;
+    hyd.green += clamp(greenTarget - hyd.green, -hydRate, hydRate);
+    hyd.yellow += clamp(yellowTarget - hyd.yellow, -hydRate, hydRate);
+    hyd.blue += clamp(blueTarget - hyd.blue, -hydRate, hydRate);
+    // PTU transfers pressure between green and yellow without mixing their fluid.
+    if (hyd.ptu && !this.hyd && Math.abs(hyd.green - hyd.yellow) > 450.0) {
+      const transfer = Math.min(Math.abs(hyd.green - hyd.yellow) - 450.0, dt * 620.0);
+      if (hyd.green < hyd.yellow) hyd.green += transfer;
+      else hyd.yellow += transfer;
+    }
+    const mainHydraulicPressure = Math.max(hyd.green, hyd.yellow, hyd.blue);
+    if (!this.hyd && mainHydraulicPressure > 700.0) {
+      hyd.accumulatorPressure = Math.min(3000.0, hyd.accumulatorPressure + dt * 180.0);
+    } else {
+      hyd.accumulatorPressure = Math.max(0.0, hyd.accumulatorPressure - dt * 75.0);
+    }
+    hyd.accumulatorActive = mainHydraulicPressure < 700.0 && hyd.accumulatorPressure > 700.0;
+
+    // Bleed air, packs and cabin pressurisation are tied to the available air sources.
+    const bleed1 = air.bleed1 && this.eng[0] > 0.65;
+    const bleed2 = air.bleed2 && this.eng[1] > 0.65;
+    const apuBleed = air.apuBleed && this.apu;
+    air.bleedPressure = bleed1 || bleed2 || apuBleed ? (bleed1 || bleed2 ? 42.0 : 35.0) : 0.0;
+    const bleedAvailable = bleed1 || bleed2 || apuBleed;
+    air.pack1Flow = air.pack1 && bleedAvailable ? 0.5 : 0.0;
+    air.pack2Flow = air.pack2 && bleedAvailable ? 0.5 : 0.0;
+    air.packFlow = air.pack1Flow + air.pack2Flow;
+    air.bleedSource = bleed1 || bleed2 ? (apuBleed ? "ENGINES + APU" : "ENGINES") : (apuBleed ? "APU" : "NONE");
+    air.pack1Available = !!(air.pack1 && bleedAvailable);
+    air.pack2Available = !!(air.pack2 && bleedAvailable);
+    const aircraftAltitude = Math.max(0, this.h + this.elev);
+    const approachFactor = clamp(1.0 - this.dist / 60000.0, 0.0, 1.0);
+    const scheduledCabinTarget = air.pressTarget + (air.landingAlt - air.pressTarget) * approachFactor;
+    const pressurized = !this.onGround && air.packFlow > 0 && air.pressAuto && !air.outflowOpen;
+    const cabinTarget = pressurized ? Math.min(scheduledCabinTarget, aircraftAltitude) : aircraftAltitude;
+    const cabinRate = pressurized ? 2.2 : 18.0;
+    air.cabinAlt += clamp(cabinTarget - air.cabinAlt, -dt * cabinRate, dt * cabinRate);
+    air.cabinDiff = Math.max(0, aircraftAltitude - air.cabinAlt) * 0.000075;
+    const ambientTemp = Number(this.wxNow && this.wxNow.temp != null ? this.wxNow.temp : 14);
+    const cabinTargetTemp = air.packFlow > 0 ? 22.0 : ambientTemp;
+    air.cabinTemp += clamp(cabinTargetTemp - air.cabinTemp, -dt * 0.035, dt * 0.035);
+
+    // A selected anti-ice switch is active only when its real energy source is available.
+    // Engine and wing anti-ice use bleed air; probe and window heat use electrical buses.
+    air.antiStatus = {
+      engine1: !!sys.anti.engine1 && bleed1,
+      engine2: !!sys.anti.engine2 && bleed2,
+      wing: !!sys.anti.wing && bleedAvailable,
+      probe: !!sys.anti.probe && dc,
+      window: !!sys.anti.window && e.acBus
+    };
+    air.antiActive = air.antiStatus.engine1 || air.antiStatus.engine2 || air.antiStatus.wing || air.antiStatus.probe || air.antiStatus.window;
+    air.antiUnavailable =
+      (sys.anti.engine1 && !air.antiStatus.engine1) ||
+      (sys.anti.engine2 && !air.antiStatus.engine2) ||
+      (sys.anti.wing && !air.antiStatus.wing) ||
+      (sys.anti.probe && !air.antiStatus.probe) ||
+      (sys.anti.window && !air.antiStatus.window);
+    if (air.oxygenOn && air.cabinAlt >= 4267.0) air.oxygenDeployed = true;
+  }
   startTick(dt) {
     if (!this.startReq) return;
     this.startT += dt; const t = this.startT;
-    if (t > 0.1 && !this.apu) { this.apu = true; this.msg('ВСУ запущена'); }
+    // Keep the starter sequence tied to live services: DC power, APU bleed air,
+    // and boost-pump pressure for the engine currently being started.
+    const startingEngine = t <= 17 ? 1 : 0;
+    const fuelPressure = startingEngine === 1 ? this.systems.fuel.pressureR : this.systems.fuel.pressureL;
+    const hasStarterAir = this.apu && this.systems.air.apuBleed;
+    const hasStarterPower = this.hasElectricalPower();
+    if (!hasStarterPower || !hasStarterAir || (t > 5 && fuelPressure < 2.0)) {
+      this.eng[startingEngine] = 0;
+      this.startReq = false;
+      this.startT = 0;
+      const reason = !hasStarterPower ? 'нет электропитания стартера'
+        : !hasStarterAir ? 'нет подачи воздуха от ВСУ'
+        : 'нет давления топлива от подкачивающего насоса';
+      this.msg('ЗАПУСК ДВИГАТЕЛЯ ' + (startingEngine + 1) + ' ПРЕРВАН: ' + reason + '.');
+      return;
+    }
     if (t > 5 && t <= 17) this.eng[1] = Math.min(1, (t - 5) / 12);
     if (t > 17 && t <= 29) { this.eng[1] = 1; this.eng[0] = Math.min(1, (t - 17) / 12); }
+    // На лёгком и среднем уровнях генераторы двигателей подключаются автоматически.
+    // На PRO пилот подключает GEN 1 и GEN 2 отдельными переключателями.
+    if (this.cockpitLevel < 2) {
+      if (this.eng[0] > 0.5) this.elec.engineGen1 = true;
+      if (this.eng[1] > 0.5) this.elec.engineGen2 = true;
+    }
     // пушбэк: спецмашина толкает самолёт хвостом вперёд с гейта на рулёжку и разворачивает вдоль неё
-    if (this.taxiOps && this.tugService && !this.push) { const f = this.fr0; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: f.conn[0] < this.x ? Math.PI : 0 }; this.msg('Буксировка: тягач толкает самолёт назад'); }
-    if (this.taxiOps && !this.tugService && !this.push) this.msg('Буксировщик не заказан — начинайте руление от стоянки без pushback.');
+    if (this.taxiOps && this.pushbackRequested && !this.pushbackDone && !this.push) { const f = this.fr0; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: f.conn[0] < this.x ? Math.PI : 0 }; this.msg('Буксировщик начал pushback — самолёт толкают назад.'); }
     const pb = this.push;
     if (pb && !pb.done) {
       if (this.yPos > pb.y1 + 0.01) this.yPos = Math.max(pb.y1, this.yPos - Math.min(3, 0.6 + t * 0.5) * dt);
       else { pb.rot += dt / 6; const k = Math.min(1, pb.rot), e = k * k * (3 - 2 * k); this.psi = Math.PI / 2 + (pb.hf - Math.PI / 2) * e; if (k >= 1) { pb.done = true; this.psi = pb.hf; } }
     }
+    if (pb && pb.done && !this.pushbackDone) { this.pushbackDone = true; this.pushbackRequested = false; }
     if (t > 29) this.eng[0] = this.eng[1] = 1;
-    if (t > 29 && (!pb || pb.done)) { this.cold = false; this.msg('Оба двигателя запущены'); if (pb) this.msg('Тягач отцепился. Отпустите тормоз и рулите на полосу'); this.atc('rs', this.cs + ', запуск завершён, руление разрешено.'); if (this.taxiOps) { this.c.taxiAuto = !!this.assist.taxi; this.setRoute(this.buildOutRoute()); } }
+    if (t > 29 && (!pb || pb.done)) {
+      this.cold = false; this.startReq = false; this.c.taxiAuto = false;
+      this.msg('Оба двигателя запущены');
+      if (pb) this.msg('Тягач отцепился. Дальше рулите самостоятельно.');
+      if (this.cockpitLevel < 2) {
+        this.elec.engineGen1 = true; this.elec.engineGen2 = true;
+        this.systems.air.bleed1 = true; this.systems.air.bleed2 = true;
+      }
+      this.atc('rs', this.cs + ', запуск завершён, руление разрешено.');
+      if (this.taxiOps) this.setRoute(this.buildOutRoute());
+    }
     else if (t > 5 && t < 5.2) this.msg('Запуск двигателя 2');
     else if (t > 17 && t < 17.2) this.msg('Запуск двигателя 1');
   }
@@ -2389,9 +2777,225 @@ class Flight {
     if (this.airborneOnce && !this.onGround && (fx.turb || 0) > 0.35) this.pa('tb' + Math.floor(this.time / 240), 'Самолёт входит в зону турбулентности. Просим всех оставаться на местах.');
     if (this.td && this.td.onDest && this.v < 25) this.pa('ar', 'Добро пожаловать в ' + this.toAp.city + '. Температура за бортом ' + Math.round((this.wx && this.wx.level ? this.wx.temp : 14)) + ' градусов. Благодарим за полёт!');
   }
+  crewAudit(key) {
+    const c = this.c || {}, sys = this.systems || {}, air = sys.air || {};
+    const checks = [], ecam = [];
+    const engines = Array.isArray(this.eng) ? this.eng : [];
+    const enginesRunning = engines.length >= 2 && engines[0] > 0.5 && engines[1] > 0.5;
+    const gearDown = !!c.gear && (this.gearPos || 0) > 0.9;
+    const gearUp = !c.gear && (this.gearPos || 0) < 0.1;
+    const warningKeys = this.warnings instanceof Set ? [...this.warnings] : [];
+    const alertLines = this.alerts instanceof Set ? [...this.alerts] : [];
+    const add = (ok, good, bad) => checks.push({ ok: !!ok, text: ok ? good : bad });
+    const warningInfo = {
+      stall: ['STALL', 'Скорость близка к режиму сваливания: проверьте скорость и энергетику полёта.'],
+      over: ['OVERSPEED', 'Скорость выше допустимого ограничения модели.'],
+      sink: ['SINK RATE', 'Слишком высокая вертикальная скорость снижения на малой высоте.'],
+      pullup: ['PULL UP', 'Критически малая высота при быстром снижении; предупреждение требует немедленного внимания.'],
+      gear: ['GEAR', 'На малой высоте перед посадкой шасси не подтверждено выпущенным.'],
+      flaps: ['FLAPS', 'Конфигурация закрылков не соответствует текущему условию предупреждения.'],
+      terrain: ['TERRAIN', 'Система обнаружила опасное сближение с рельефом.'],
+      lowfuel: ['LOW FUEL', 'Остаток топлива ниже расчётного порога резерва модели.'],
+      fuel0: ['FUEL 0', 'Топливо закончилось, доступная тяга может быть потеряна.'],
+      elec: ['ELEC', 'Нет доступного нормального электропитания.'],
+      elec_dc: ['DC BUS', 'Шина постоянного тока не запитана от доступных источников.'],
+      elec_ac: ['AC BUS', 'Шина переменного тока не запитана от доступных источников.'],
+      battery_low: ['BAT LOW', 'Заряд аккумулятора низкий, нормальный источник питания отсутствует.'],
+      rat_low: ['RAT', 'Аварийная турбина выпущена, но ещё не обеспечивает требуемую мощность.'],
+      rat_deployed: ['RAT DEPLOYED', 'Аварийная турбина выпущена; проверьте конфигурацию аварийного электропитания.'],
+      hydreserve: ['HYD RESERVE', 'Используется резерв давления гидроаккумулятора.'],
+      hydpress: ['HYD PRESS', 'Давление гидросистемы ниже порога предупреждения.'],
+      bleed: ['BLEED', 'Нет подачи воздуха от двигателей/ВСУ к системе кондиционирования.'],
+      cabin_alt: ['CAB ALT', 'Высота в кабине превышает порог предупреждения.'],
+      oxy: ['OXY', 'Высота в кабине требует кислородной системы, но она не включена.'],
+      fuelpump: ['FUEL PUMP', 'Давление топлива на одном из работающих двигателей недостаточно.']
+    };
+    const alertInfo = [
+      ['ПОЖАР ДВИГАТЕЛЯ', 'Пожарная сигнализация двигателя активна.'],
+      ['РАЗГЕРМЕТИЗАЦИЯ', 'Событие разгерметизации активно; проверьте страницу герметизации и сообщения события.'],
+      ['ПОЛОСА ЗАНЯТА', 'ВПП занята: не занимайте полосу и следуйте указаниям ATC.'],
+      ['ОТКАЗ ГИДРАВЛИКИ', 'Зафиксирован отказ гидравлики; доступность шасси и механизации может быть ограничена.'],
+      ['ВЫСОТА В КАБИНЕ', 'Высота в кабине повышена; проверьте герметизацию и кислородную систему.'],
+      ['НЕТ ПОДАЧИ ВОЗДУХА', 'Нет потока воздуха в салон; проверьте PACK и источники bleed air.'],
+      ['ПРОТИВООБЛЕДЕНИТЕЛЬ', 'Система противообледенения не имеет необходимого источника питания или воздуха.'],
+      ['УХОД С МАРШРУТА', 'Самолёт значительно отклонился от маршрута.'],
+      ['ОТКАЗ АВТОПИЛОТА', 'Автопилот отключён из-за отказа/блокировки.'],
+      ['ОТКАЗ АВТОМАТА ТЯГИ', 'Автомат тяги отключён из-за отказа/блокировки.'],
+      ['АВАРИЙНОЕ ПИТАНИЕ', 'Электросеть перешла на аварийную схему с ограниченной доступной нагрузкой.'],
+      ['RAT ВЫПУЩЕНА', 'RAT выпущена, но требуемая мощность ещё не достигнута.'],
+      ['ДИСБАЛАНС ТОПЛИВА', 'Обнаружена разница топлива в баках; требуется контроль распределения.'],
+      ['ДВИГАТЕЛЬ', 'Один из двигателей не работает.'],
+      ['ОБА ДВИГАТЕЛЯ', 'Оба двигателя не работают.']
+    ];
+    for (const keyName of warningKeys) {
+      const info = warningInfo[keyName];
+      ecam.push({ source: 'WARN', code: info ? info[0] : String(keyName).toUpperCase(), text: info ? info[1] : 'Активно предупреждение симулятора: ' + keyName + '.' });
+    }
+    for (const line of alertLines) {
+      const info = alertInfo.find(([prefix]) => line.includes(prefix));
+      ecam.push({ source: 'ECAM', code: line, text: info ? info[1] : 'Активно сообщение системы: ' + line });
+    }
+    // Снимок фактических системных показаний для разбора экипажем.
+    // Это диагностические данные, а не новые аварийные пороги или команды управления.
+    const addData = (code, value, unit, note = '') => {
+      const shown = value == null || (typeof value !== 'string' && !Number.isFinite(Number(value))) ? 'НЕТ ДАННЫХ' : String(value) + (unit || '');
+      ecam.push({ source: 'DATA', code, text: shown + (note ? ' — ' + note : '') });
+    };
+    addData('ЭЛЕКТРОПИТАНИЕ', this.elec && this.elec.voltage != null ? this.elec.voltage : null, ' В',
+      this.elec ? (this.hasElectricalPower() ? 'доступно' : 'доступность ограничена/отсутствует') : 'состояние шины не передано');
+    addData('АККУМУЛЯТОР', this.elec && this.elec.batteryCharge != null ? Math.round(this.elec.batteryCharge * 100) : null, '%',
+      this.elec ? (this.elec.battery ? 'включён' : 'выключен') : '');
+    if (sys.hyd) {
+      addData('ГИДРАВЛИКА GREEN', sys.hyd.green, '');
+      addData('ГИДРАВЛИКА YELLOW', sys.hyd.yellow, '');
+      addData('ГИДРАВЛИКА BLUE', sys.hyd.blue, '',
+        sys.hyd.accumulatorActive ? 'активен резерв гидроаккумулятора' : '');
+    } else addData('ГИДРАВЛИКА', null, '', 'данные системы не переданы');
+    if (sys.fuel) {
+      addData('ДАВЛЕНИЕ ТОПЛИВА L/R', sys.fuel.pressureL != null && sys.fuel.pressureR != null
+        ? Math.round(sys.fuel.pressureL) + ' / ' + Math.round(sys.fuel.pressureR) : null, '');
+      addData('ПЕРЕКАЧКА ТОПЛИВА L/R', sys.fuel.transferL != null && sys.fuel.transferR != null
+        ? Math.round(sys.fuel.transferL) + ' / ' + Math.round(sys.fuel.transferR) : null, '');
+    }
+    if (air) {
+      addData('ВЫСОТА В КАБИНЕ', air.cabinAlt, ' м');
+      addData('ПЕРЕПАД ДАВЛЕНИЯ', air.cabinDiff, '');
+      addData('PACK FLOW', air.packFlow, '');
+      addData('BLEED 1 / 2', air.bleed1 != null && air.bleed2 != null
+        ? (air.bleed1 ? 'ON' : 'OFF') + ' / ' + (air.bleed2 ? 'ON' : 'OFF') : null, '');
+      addData('PACK 1 / 2', air.pack1 != null && air.pack2 != null
+        ? (air.pack1 ? 'ON' : 'OFF') + ' / ' + (air.pack2 ? 'ON' : 'OFF') : null, '');
+    }
+    addData('ДВИГАТЕЛИ', engines.length >= 2
+      ? (engines[0] > 0.5 ? '№1 работает' : '№1 остановлен') + ' / ' + (engines[1] > 0.5 ? '№2 работает' : '№2 остановлен')
+      : null, '');
+    addData('ШАССИ', this.gearPos, '', c.gear ? 'команда выпуска' : 'команда уборки');
+    addData('ЗАКРЫЛКИ', this.flapAct, '', 'фактическое положение; команда ' + String(c.flaps));
+    if (key === 'preflight' || key === 'pushback' || key === 'pushbackDone') {
+      add(engines.length >= 2, 'Данные обоих двигателей доступны.', 'Нет полных данных по двум двигателям.');
+      add((this.fuel || 0) > 0, 'Топливо присутствует: ' + Math.round(this.fuel) + ' кг.', 'Топливо отсутствует или данные недоступны.');
+      add(!warningKeys.includes('fuel0'), 'Нет предупреждения FUEL 0.', 'Есть предупреждение FUEL 0.');
+      add(!!(sys.elec && sys.elec.battery), 'Аккумулятор включён.', 'Аккумулятор выключен.');
+    } else if (key === 'taxi' || key === 'lineup') {
+      add(enginesRunning, 'Оба двигателя работают.', 'Проверьте запуск обоих двигателей.');
+      add(!!c.brake || this.v < 1, 'Тормоза включены / самолёт почти неподвижен.', 'Самолёт движется, а тормоза не отмечены включёнными.');
+      add(Number(c.flaps) > 0, 'Закрылки выпущены на ' + c.flaps + '.', 'Закрылки не выпущены.');
+      add(gearDown, 'Шасси выпущено.', 'Положение шасси не подтверждено выпущенным.');
+    } else if (key === 'initialClimb' || key === 'climb') {
+      add(enginesRunning, 'Оба двигателя работают.', 'Проверьте показания двигателей.');
+      add(gearUp, 'Шасси убрано.', 'Шасси не подтверждено убранным.');
+    } else if (key === 'cruise') {
+      add(enginesRunning, 'Оба двигателя работают.', 'Проверьте показания двигателей.');
+      add((this.fuel || 0) > (this.p ? this.p.fuelCap * 0.05 : 0), 'Остаток топлива: ' + Math.round(this.fuel) + ' кг.', 'Остаток топлива очень мал или данные недоступны.');
+      add(!!air.pressAuto, 'Автоматическое управление давлением включено.', 'Автоматическое управление давлением выключено.');
+      add(!!air.pack1 && !!air.pack2, 'PACK 1 и PACK 2 включены.', 'Проверьте PACK 1 / PACK 2.');
+    } else if (key === 'descent' || key === 'approach') {
+      add(enginesRunning, 'Оба двигателя работают.', 'Проверьте показания двигателей.');
+      add(!!air.pressAuto, 'Автоматическое управление давлением включено.', 'Автоматическое управление давлением выключено.');
+      add(!warningKeys.includes('fuel0') && !warningKeys.includes('lowfuel'), 'Нет предупреждения о низком топливе.', 'Есть предупреждение о низком топливе.');
+      if (key === 'approach') add(gearDown || !c.gear, gearDown ? 'Шасси выпущено.' : 'Шасси пока убрано; сверяйте момент выпуска с процедурой.', 'Шасси не выпущено.');
+    } else if (key === 'landing' || key === 'taxiIn' || key === 'parking') {
+      add(!!this.onGround, 'Самолёт находится на земле.', 'Самолёт ещё не подтверждён на земле.');
+      add((this.v || 0) < 35, 'Скорость снижена: ' + Math.round(this.v || 0) + ' м/с.', 'Скорость ещё высокая для завершения наземных процедур.');
+    }
+    if (air && this.airborneOnce) {
+      if (air.cabinAlt > 3000) ecam.push({ source: 'ECAM', code: 'CABIN ALTITUDE', text: 'Высота в кабине ' + Math.round(air.cabinAlt) + ' м превышает порог 3000 м.' });
+      if (air.packFlow <= 0 && (this.h + this.elev) > 3000) ecam.push({ source: 'ECAM', code: 'PACK FLOW', text: 'Поток воздуха в салон отсутствует на высоте более 3000 м.' });
+      if (air.antiUnavailable) ecam.push({ source: 'ECAM', code: 'ANTI-ICE', text: 'Противообледенение недоступно: нет требуемого источника воздуха или питания.' });
+    }
+    if (sys.hyd && this.airborneOnce && sys.hyd.accumulatorActive) ecam.push({ source: 'ECAM', code: 'HYD RESERVE', text: 'Работает резерв гидроаккумулятора.' });
+    // Подсказки экипажу: причина, соответствующая страница/группа индикации
+    // и что именно сверить. Никакие переключатели автоматически не меняются.
+    const guidance = [
+      { match: /ПОЖАР ДВИГАТЕЛЯ|ДВИГАТЕЛЬ|ОБА ДВИГАТЕЛЯ|ENGINE|FUEL PUMP/i, page: 'ENG / FIRE', cause: 'Сигнал связан с двигателем или его подачей топлива.', inspect: 'Сверьте индикацию обоих двигателей, топливное давление и сообщения системы.' },
+      { match: /РАЗГЕРМЕТИЗАЦИЯ|ВЫСОТА В КАБИНЕ|CABIN ALT|OXY|PACK FLOW|BLEED|НЕТ ПОДАЧИ ВОЗДУХА|PACK 1|PACK 2/i, page: 'AIR / PRESS', cause: 'Возможна проблема с подачей воздуха или поддержанием давления в кабине.', inspect: 'Сверьте CAB ALT, перепад давления, PACK 1/2, BLEED и состояние кислородной системы.' },
+      { match: /ГИДРАВЛИК|HYD|RAT/i, page: 'HYD / ELEC', cause: 'Сообщение относится к давлению гидросистемы или резервному питанию.', inspect: 'Сверьте GREEN, YELLOW, BLUE, давление аккумулятора и статус RAT.' },
+      { match: /ЭЛЕКТРО|ELEC|DC BUS|AC BUS|BAT LOW|АВАРИЙНОЕ ПИТАНИЕ/i, page: 'ELEC', cause: 'Возможна потеря нормального источника питания или отключение шины.', inspect: 'Сверьте напряжение, заряд батареи, генераторы, DC/AC BUS и аварийную шину.' },
+      { match: /ТОПЛИВ|FUEL|ДИСБАЛАНС/i, page: 'FUEL', cause: 'Сообщение связано с остатком, давлением или распределением топлива.', inspect: 'Сверьте общий остаток, баки, давление насосов и баланс топлива.' },
+      { match: /ANTI-ICE|ПРОТИВООБЛЕДЕНИТЕЛЬ/i, page: 'ANTI-ICE / AIR', cause: 'Система не подтверждает доступность требуемого источника питания или воздуха.', inspect: 'Сверьте доступность bleed air и электрического питания противообледенения.' },
+      { match: /ПОЛОСА ЗАНЯТА|УХОД С МАРШРУТА|АВТОПИЛОТ|АВТОМАТА ТЯГИ/i, page: 'FMA / NAV / ATC', cause: 'Сообщение относится к траектории, автоматике или занятости ВПП.', inspect: 'Сверьте режимы автоматики, навигационные отклонения и указания диспетчера.' },
+      { match: /STALL|OVERSPEED|SINK RATE|PULL UP|GEAR|FLAPS|TERRAIN/i, page: 'PFD / WARNING', cause: 'Сработало предупреждение параметров полёта или конфигурации.', inspect: 'Сверьте скорость, высоту, вертикальную скорость, конфигурацию и внешние условия.' }
+    ];
+    for (const item of ecam) {
+      const code = String(item.code || '');
+      const hint = guidance.find(g => g.match.test(code) || g.match.test(String(item.text || '')));
+      item.page = hint ? hint.page : (item.source === 'DATA' ? 'SYSTEM DATA' : 'ECAM / STATUS');
+      item.cause = hint ? hint.cause : 'Симулятор зарегистрировал это сообщение; точная причина требует сверки исходных показаний.';
+      item.inspect = hint ? hint.inspect : 'Сверьте исходное сообщение и соответствующую индикацию; не меняйте конфигурацию только по этой подсказке.';
+      item.action = 'Только проверить — управление самолётом не изменяется.';
+    }
+    const failed = checks.filter(x => !x.ok).length;
+    return { checks, failed, status: failed || ecam.length ? 'ТРЕБУЕТ ПРОВЕРКИ' : 'ПОКАЗАНИЯ В НОРМЕ', ecam, ecamCount: ecam.length, ecamStatus: ecam.length ? 'АКТИВНЫЕ СООБЩЕНИЯ' : 'АКТИВНЫХ СООБЩЕНИЙ НЕТ', changes: (this.ecamChanges || []).slice(-5) };
+  }
+  updateEcamMonitor() {
+    if (!this.copilot) return;
+    const audit = this.crewAudit('monitor');
+    // DATA — непрерывные измерения, а не предупреждения; сравниваем только события.
+    const current = new Map();
+    for (const item of audit.ecam) {
+      if (item.source === 'DATA') continue;
+      const id = String(item.source || 'SYS') + ':' + String(item.code || item.text || 'MESSAGE');
+      current.set(id, item);
+    }
+    const previous = this.ecamPrevious || new Set();
+    for (const [id, item] of current) {
+      if (!previous.has(id)) this._ecamChange('НОВОЕ СООБЩЕНИЕ: ' + id + '. ' + String(item.page || 'ECAM / STATUS') + '. Проверьте первичную индикацию.');
+    }
+    for (const id of previous) {
+      if (!current.has(id)) this._ecamChange('СООБЩЕНИЕ СНЯТО: ' + id + '. Повторно сверьте параметры; исчезновение текста само по себе не подтверждает устранение причины.');
+    }
+    this.ecamPrevious = new Set(current.keys());
+  }
+  _ecamChange(text) {
+    const entry = { t: this.time, text };
+    this.ecamChanges.push(entry);
+    if (this.ecamChanges.length > 8) this.ecamChanges.shift();
+    this.msgs.push({ t: this.time, text: '🎧 Второй пилот: ' + text });
+    if (this.msgs.length > 12) this.msgs.shift();
+  }
   atcTick() {
     this.paTick();
+    this.updateEcamMonitor();
     this.trafficTick(1 / 60);
+    // Этапные переговоры PF/PM и ATC. Только радио-сообщения: команды системам
+    // не отправляются, состояние управления и модель полёта не изменяются.
+    const stage = (key, text, title, question, confirm, response) => {
+      if (this.atcDone['crewStage_' + key] || this.crewStageDone[key]) return;
+      // Не пропускаем диалог следующего этапа, пока экипаж не подтвердил текущий.
+      if (this.copilot && this.crewDialogue && this.crewDialogue.key !== key) return;
+      this.atc('crewStage_' + key, text);
+      if (this.copilot && !this.crewDialogue) {
+        this.crewDialogue = { key, title, question, confirm, response, audit: this.crewAudit(key) };
+        this.msgs.push({ t: this.time, text: '🎧 Второй пилот: ' + question });
+      }
+    };
+    if (this.cold && this.onGround && this.gate && this.gate.done)
+      stage('preflight', 'Второй пилот: Начинаем подготовку кабины.', 'Подготовка кабины', 'Маршрут, запас топлива, масса и центровка проверены?', 'Подтверждаю проверку подготовки кабины.', 'Переходим к следующему этапу.');
+    if (this.pushbackRequested || (this.push && !this.push.done))
+      stage('pushback', 'Диспетчер: Буксировка разрешена.', 'Pushback', 'Стояночный тормоз отпущен по команде, зона буксировки свободна?', 'Подтверждаю готовность к буксировке.', 'Контролируем завершение pushback.');
+    if (this.pushbackDone)
+      stage('pushbackDone', 'Второй пилот: Буксировка завершена.', 'После pushback', 'Буксировщик отсоединён, зона вокруг самолёта свободна?', 'Подтверждаю завершение буксировки.', 'Готовимся к рулению.');
+    if (this.onGround && !this.airborneOnce && !this.td && this.guide && this.guide.label)
+      stage('taxi', 'Второй пилот: Начинаем руление.', 'Руление', 'Маршрут руления понятен, тормоза и управление проверены?', 'Подтверждаю готовность к рулению.', 'Следуем по маршруту и контролируем обстановку.');
+    if (this.onGround && !this.airborneOnce && this.lined && !this.td)
+      stage('lineup', 'Второй пилот: Подходим к исполнительному.', 'Перед взлётом', 'Полоса и направление проверены, конфигурация взлёта установлена?', 'Подтверждаю проверку перед взлётом.', 'Ожидаем разрешение диспетчера и контролируем параметры.');
+    if (this.airborneOnce && !this.onGround && this.h < 1500)
+      stage('initialClimb', 'Второй пилот: Начальный набор.', 'Начальный набор', 'Положительный набор подтверждён, параметры двигателей в норме?', 'Подтверждаю параметры начального набора.', 'Продолжаем набор.');
+    if (this.airborneOnce && !this.onGround && this.h >= 1500 && this.h < 6000)
+      stage('climb', 'Диспетчер: Продолжайте набор по маршруту.', 'Набор высоты', 'Высота и вертикальная скорость контролируются, отклонений нет?', 'Подтверждаю контроль набора.', 'Продолжаем по разрешённому профилю.');
+    if (this.airborneOnce && !this.onGround && this.h >= 6000 && this.dist > 120000)
+      stage('cruise', 'Второй пилот: Крейсерский этап.', 'Крейсерский полёт', 'Топливо, маршрут и основные системы проверены?', 'Подтверждаю крейсерскую проверку.', 'Продолжаем полёт по маршруту.');
+    if (this.airborneOnce && !this.onGround && this.dist <= 120000 && this.dist > 45000 && !this.diverted)
+      stage('descent', 'Диспетчер: Начинайте снижение к аэродрому назначения.', 'Снижение', 'ATIS получен, давление и план снижения сверены?', 'Подтверждаю подготовку к снижению.', 'Начинаем подготовку к заходу.');
+    if (this.airborneOnce && !this.onGround && this.dist <= 45000 && this.dist > 9000 && !this.diverted)
+      stage('approach', 'Второй пилот: Подготовка к заходу.', 'Заход на посадку', 'Посадочная полоса, скорость, конфигурация и карта захода проверены?', 'Подтверждаю проверку перед заходом.', 'Контролируем стабилизацию захода.');
+    if (this.td && this.td.onDest)
+      stage('landing', 'Второй пилот: Посадка выполнена.', 'После посадки', 'Самолёт замедлился, полоса освобождается безопасно?', 'Подтверждаю контроль после посадки.', 'Переходим к рулению на стоянку.');
+    if (this.td && this.td.onDest && this.v < 25)
+      stage('taxiIn', 'Диспетчер: Освободите полосу и следуйте на стоянку.', 'Руление после посадки', 'Полоса освобождена, маршрут до стоянки понятен?', 'Подтверждаю готовность к рулению на стоянку.', 'Следуем к месту стоянки.');
+    if (this.parked)
+      stage('parking', 'Второй пилот: Стоянка достигнута.', 'Завершение рейса', 'Самолёт остановлен, стояночная процедура проверена?', 'Подтверждаю завершение рейса.', 'Рейс завершён. Записываем результаты.');
+
     if (this.airborneOnce && !this.diverted && !this.ev && this.c.apOn && this.c.apAlt >= 6000 && Math.abs(this.c.apAlt - this.h) < 150 && this.dist > 160000 && this.hopt - this.c.apAlt >= 600 && this.c.apAlt + 600 <= this.ceilLim - 300) {
       const na = Math.round((this.c.apAlt + 600) / 100) * 100; this.atc('sc' + this.scN, this.cs + ', разрешаю набор эшелона ' + na + ' м.'); this.scN++;
       if (this.assist.auto) this.c.apAlt = na;
@@ -2458,7 +3062,21 @@ class Flight {
         if (!this.ga) this.goAround();
       } else this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
     }
-    if (this.copilot) { if (this.onGround && !this.airborneOnce && this.ias >= this.vr - 1 && this.ias > 40) this.atc('co1', 'Второй пилот: Ротейт.'); if (this.airborneOnce && !this.onGround && this.h > 5 && this.vs > 2 && this.h < 80) this.atc('co2', 'Второй пилот: Положительный набор.'); if (this.airborneOnce && !this.onGround && this.dist < 8000 && this.h < 130 && this.h > 40 && this.vs < 0) this.atc('co3', 'Второй пилот: Сто футов.'); }
+    // Экипажные callout-реплики для игрового тренажёра. Они только выводят радио-субтитры
+    // и не переключают системы, не меняют управление и не влияют на динамику полёта.
+    if (this.copilot) {
+      if (this.onGround && !this.airborneOnce && this.ias >= 41.2 && this.ias < this.v1 - 1) this.atc('co80', 'Второй пилот: Восемьдесят узлов.');
+      if (this.onGround && !this.airborneOnce && this.ias >= this.v1 && this.ias < this.vr - 1) this.atc('coV1', 'Второй пилот: V1.');
+      if (this.onGround && !this.airborneOnce && this.ias >= this.vr - 1 && this.ias > 40) this.atc('co1', 'Второй пилот: Ротейт.');
+      if (this.airborneOnce && !this.onGround && this.h > 5 && this.vs > 2 && this.h < 80) {
+        this.atc('co2', 'Второй пилот: Положительный набор.');
+        this.atc('coGear', 'Второй пилот: Шасси убрать.');
+      }
+      if (this.airborneOnce && !this.onGround && this.h >= 3048) this.atc('co10k', 'Второй пилот: Проходим десять тысяч футов.');
+      if (this.airborneOnce && !this.onGround && this.dist < 30000 && this.dist > 18000 && this.h < 4500 && this.h > 900) this.atc('coApp', 'Второй пилот: Проверка перед заходом.');
+      if (this.airborneOnce && !this.onGround && this.dist < 14000 && this.h < 900 && this.h > 300 && this.vs < 0) this.atc('co500', 'Второй пилот: Пятьсот футов.');
+      if (this.airborneOnce && !this.onGround && this.dist < 8000 && this.h < 130 && this.h > 40 && this.vs < 0) this.atc('co3', 'Второй пилот: Сто футов.');
+    }
     if (this.td && this.v < 60 && !this.evacOn && !needEvac(this)) this.atc('vac', cs + ', освободите полосу, на стоянку следуйте за машиной.');
     if (this.diverted) this.atc('div', cs + ', следуйте на запасной, заход разрешён.');
   }
@@ -2547,7 +3165,16 @@ class Flight {
   setFlaps(n) {
     const c = this.c;
     n = clamp(n, 0, 4);
-    if ((this.hyd || this.fx.flapJam) && n !== c.flaps) { if (this.time - this.flapMsgT > 3) { this.msg('Закрылки заклинило — гидравлика отказала'); this.flapMsgT = this.time; } return false; }
+    const hydState = this.systems ? this.systems.hyd : null;
+    const hydraulicPressure = hydState ? Math.max(hydState.green, hydState.yellow, hydState.accumulatorPressure || 0) : 3000.0;
+    const reserveHydAvailable = !!hydState && hydraulicPressure >= 700.0 && (hydraulicPressure === (hydState.accumulatorPressure || 0) || Math.max(hydState.green, hydState.yellow) < 700.0);
+    if (((this.hyd && !reserveHydAvailable) || this.fx.flapJam || hydraulicPressure < 700.0) && n !== c.flaps) {
+      if (this.time - this.flapMsgT > 3) {
+        this.msg(this.fx.flapJam || (this.hyd && !reserveHydAvailable) ? 'Закрылки заклинило — нет резервного давления гидравлики' : 'Закрылки: недостаточное давление гидравлики');
+        this.flapMsgT = this.time;
+      }
+      return false;
+    }
     if (n > c.flaps) {
       const lim = this.p.flapLim[n];
       if (this.ias > lim) {
@@ -2555,16 +3182,35 @@ class Flight {
         return false;
       }
     }
+    if (n !== c.flaps && hydState && Math.max(hydState.green, hydState.yellow) < 700.0 && hydState.accumulatorPressure > 700.0) {
+      hydState.accumulatorPressure = Math.max(0.0, hydState.accumulatorPressure - Math.abs(n - c.flaps) * 650.0);
+      hydState.accumulatorActive = hydState.accumulatorPressure > 700.0;
+    }
     c.flaps = n; return true;
   }
   setGear(down) {
     const c = this.c;
     if (down === c.gear) return true;
-    if (down && (this.hyd || this.fx.gearStuck) && !this.altGear) { if (this.time - this.flapMsgT > 3) { this.msg('Шасси не выпускается — нажмите ЗАПАС. ШАССИ'); this.flapMsgT = this.time; } return false; }
+    const hydState = this.systems ? this.systems.hyd : null;
+    const gearHydPressure = hydState ? Math.max(hydState.green, hydState.yellow, hydState.blue * 0.65, hydState.accumulatorPressure || 0) : 3000.0;
+    const reserveHydAvailable = !!hydState && gearHydPressure >= 700.0 && (hydState.blue > 700.0 || (hydState.accumulatorPressure || 0) > 700.0);
+    if (down && ((this.hyd && !reserveHydAvailable) || this.fx.gearStuck || gearHydPressure < 700.0) && !this.altGear) {
+      if (this.time - this.flapMsgT > 3) {
+        this.msg(this.fx.gearStuck || (this.hyd && !reserveHydAvailable) ? 'Шасси не выпускается — нет резервного давления' : 'Шасси: недостаточное давление гидравлики');
+        this.flapMsgT = this.time;
+      }
+      return false;
+    }
     if (!down && this.fx.noRetract) { if (this.time - this.flapMsgT > 3) { this.msg('Шасси не убирается — неисправность'); this.flapMsgT = this.time; } return false; }
     if (!down && this.altGear) { this.msg('Шасси зафиксировано вручную — убрать нельзя'); return false; }
     if (!down) { if (this.onGround) return false; }
     else if (this.ias > this.p.gearLim) { this.msg('Шасси: слишком быстро (≤ ' + Math.round(this.p.gearLim * 3.6) + ' км/ч)'); return false; }
+    if (down && hydState && Math.max(hydState.green, hydState.yellow, hydState.blue * 0.65) < 700.0 && hydState.accumulatorPressure > 700.0) {
+      // Emergency accumulator provides a limited reserve for one extension cycle.
+      hydState.accumulatorPressure = Math.max(0.0, hydState.accumulatorPressure - 1200.0);
+      hydState.accumulatorActive = hydState.accumulatorPressure > 700.0;
+      this.msg('Шасси выпускается от аварийного гидроаккумулятора.');
+    }
     c.gear = down; return true;
   }
 
@@ -2610,7 +3256,9 @@ class Flight {
       this.dev = dev;
     } else {
       const err = c.apAlt - this.h;
-      vsCmd = clamp(0.12 * err, this.emDescent ? -26 : -10, 13);
+      // MCP V/S is selected in feet per minute; convert to the model's metres per second.
+      // This changes only the autopilot vertical guidance, not the aerodynamic flight model.
+      vsCmd = c.vsHold && !c.appr ? clamp(Number(c.vsSel || 0) / 196.8504, this.emDescent ? -26 : -10, 13) : clamp(0.12 * err, this.emDescent ? -26 : -10, 13);
       if (c.appr && !this.apprCap && this.dist < 40000 && this.dist > 3500 && this.h < 3200 && c.apAlt <= APPR_ALT + 50 && Math.abs(this.yPos) < 500) {
         const gsH = glideH(this.D + AIM_OFFSET - this.x);
         if (this.h > gsH + 40) vsCmd = Math.min(vsCmd, clamp(0.08 * (gsH - 25 - this.h), -8, 0));
@@ -2668,6 +3316,7 @@ class Flight {
     }
     if (this.closedIds.has(this.toAp.id) && !this.diverted && this.dist < 2500 && !this.td && !this.ga && !this.rwyBlocked && this.airborneOnce) { this.rwyBlocked = true; this.msg('ПОЛОСА ЗАКРЫТА! УХОД НА ВТОРОЙ КРУГ!'); }
     if (this.cold) this.startTick(dt);
+    this.systemsTick(dt);
     if (this.time - this._rec >= 3) { this._rec = this.time; this.track.push([Math.round(this.x), Math.round(this.yPos || 0), Math.round(this.h), Math.round(this.ias * 3.6), +this.vs.toFixed(1)]); if (this.track.length > 3000) this.track.shift(); }
 
     // актуаторы
@@ -2807,19 +3456,20 @@ class Flight {
     this.hopt = this.recAlt * (1 + Math.max(0, this.m0 - this.mass) / this.m0);
     const altF = this.h > 5000 ? 1 + clamp(0.06 * ((this.h - this.hopt) / 1000) ** 2, 0, 0.35) : 1;
     const flow = 1.6e-5 * (Math.abs(this.Ti[0]) + Math.abs(this.Ti[1])) * (1 + (0.26 - this.cg) * 0.1) * altF;
-    { const tk = this.tk, sum = tk[0] + tk[1];
-      if (Math.abs(sum - this.fuel) > 0.5) { if (sum > 0.01) { const s = this.fuel / sum; tk[0] *= s; tk[1] *= s; } else { tk[0] = tk[1] = this.fuel / 2; } }
+    { const tk = this.tk, sum = tk[0] + tk[1] + tk[2];
+      if (Math.abs(sum - this.fuel) > 0.5) { if (sum > 0.01) { const s = this.fuel / sum; tk[0] *= s; tk[1] *= s; tk[2] *= s; } else { tk[0] = tk[1] = this.fuel * 0.35; tk[2] = this.fuel * 0.30; } }
       const k = flow / Math.max(1e-9, Math.abs(this.Ti[0]) + Math.abs(this.Ti[1]) || 1e9) * 1; // расход на единицу тяги
       const f0 = 1.6e-5 * Math.abs(this.Ti[0]) * (flow / (1.6e-5 * (Math.abs(this.Ti[0]) + Math.abs(this.Ti[1])) || 1)) * dt, f1 = 1.6e-5 * Math.abs(this.Ti[1]) * (flow / (1.6e-5 * (Math.abs(this.Ti[0]) + Math.abs(this.Ti[1])) || 1)) * dt;
       if (this.xfeed) { const a = tk[0] >= tk[1] ? 0 : 1; tk[a] -= f0 + f1; } else { tk[0] -= f0; tk[1] -= f1; }
       if (this.leak > 0) tk[this.leakSide] -= this.leak * dt;
       for (let i = 0; i < 2; i++) if (tk[i] < 0) { if (this.leak > 0 && i === this.leakSide) this.leak = 0; if (this.xfeed) tk[1 - i] += tk[i]; tk[i] = 0; }
       if (!this.xfeed && this.fuel > 5) for (let i = 0; i < 2; i++) if (tk[i] <= 0.01 && this.eng[i] > 0.01 && !this.cold && this.airborneOnce && (this.Ti[i] || 0) !== 0 && tk[1 - i] > 50) { this.eng[i] = 0; this.msg('ДВИГАТЕЛЬ ' + (i + 1) + ' ОСТАНОВЛЕН: БАК ПУСТ — откройте перекачку'); }
-      this.fuel = Math.max(0, tk[0] + tk[1]);
+      this.fuel = Math.max(0, tk[0] + tk[1] + tk[2]);
       this.imb = Math.abs(tk[0] - tk[1]);
       if (this.imb > 1500) this.incident('imb', 'Сильный дисбаланс топлива', 4, 999);
     }
     if (this.fuel <= 0 && this.Tavail === 0 && !this.warnings.has('fuel0')) { this.warnings.add('fuel0'); this.msg('Топливо закончилось!'); }
+    this.fuelFlowKgH = flow * 3600.0;
 
     this.asym = this.asymT;
     this.applyFx(dt);
@@ -2841,7 +3491,22 @@ class Flight {
     const u = clamp(this.diverted ? 1 : this.x / Math.max(this.D, 1), 0, 1), k = u < 0.5 ? 0 : (u - 0.5) * 2;
     { const hh = Math.max(0, this.h), wm = 1 + 2 * clamp((hh - 300) / 6000, 0, 1); this.wl.x *= wm; this.wl.z *= 1 + 0.6 * clamp((hh - 300) / 6000, 0, 1); this.wl.z *= this.driftK;
       { const hands = !this.c.apOn && !this.onGround && this.h > 150 && Math.abs(this.c.roll || 0) < 0.04 && this.trackHold; this.thk += ((hands ? 1 : 0) - this.thk) * 0.02; this.wl.z *= 1 - 0.9 * this.thk; } if (wx.jet) this.wl.x += wx.jet * Math.exp(-(((hh - 10500) / 2800) ** 2)); }
-    this.wxNow.vis = wx.vis + (wx.visD - wx.vis) * k; this.wxNow.rain = wx.rain + (wx.rainD - wx.rain) * k;
+    const mixWx = (from, to, fallback) => {
+      const a = Number.isFinite(Number(from)) ? Number(from) : fallback;
+      const b = Number.isFinite(Number(to)) ? Number(to) : a;
+      return a + (b - a) * k;
+    };
+    this.wxNow.vis = mixWx(wx.vis, wx.visD, 10000);
+    this.wxNow.visVisual = mixWx(wx.vis, wx.visFxD == null ? wx.visD : wx.visFxD, 10000);
+    // Keep wxNow.rain on its existing simulation path; visual rain can vary
+    // independently without changing the aircraft/braking calculations.
+    this.wxNow.rain = mixWx(wx.rain, wx.rainD, 0);
+    this.wxNow.rainVisual = mixWx(wx.rain, wx.rainFxD == null ? wx.rainD : wx.rainFxD, 0);
+    this.wxNow.cloud = mixWx(wx.cloud, wx.cloudD, 0.35);
+    this.wxNow.storm = mixWx(wx.storm, wx.stormD, 0);
+    this.wxNow.fog = mixWx(wx.fog, wx.fogD, 0);
+    this.wxNow.snow = mixWx(wx.snow, wx.snowD, 0);
+    this.wxNow.temp = mixWx(wx.temp, wx.tempD, 14);
     this.fogBase = this.h < 4500 ? clamp((8000 - this.wxNow.vis) / 7000, 0, 1) * 0.85 * clamp((4500 - this.h) / 1500, 0, 1) : 0;
   }
   // эффекты ЧП: турбулентность, сдвиг ветра, снос, лопнувшая шина и т.п.
@@ -2902,7 +3567,9 @@ class Flight {
         if (this.v < 0) this.v = 0;
       }
     }
-    const steer = this.steerAng = this.taxiOps && c.taxiAuto && !(this.td && !this.td.onDest) ? this.autoSteer : (c.rudUse ? (c.rud || 0) : (c.roll || 0));
+    const manualSteer = c.rudUse ? (c.rud || 0) : (c.roll || 0);
+    // На земле даём более плавный отклик рулевого управления; в полёте вход не меняется.
+    const steer = this.steerAng = this.taxiOps && c.taxiAuto && !(this.td && !this.td.onDest) ? this.autoSteer : (this.onGround ? manualSteer * 0.5 : manualSteer);
     if (this.taxiOps) {
       if (this.v > 0.8) {
         const sc = Math.abs(steer) > 0.04 ? steer : 0;
@@ -3077,6 +3744,20 @@ class Flight {
     set('lowfuel', this.fuel < this.p.burnHr * 0.3 && this.fuel > 0);
     if (w.has('sink') || w.has('pullup')) { this.stats.gpws += dt; this.incident('sink', 'Опасная скорость снижения', 3, 30); }
     if (this.fuel <= 0 && this.Tavail === 0) set('fuel0', true);
+    const sys = this.systems, altitude = Math.max(0, this.h + this.elev);
+    set('elec', this.airborneOnce && !this.hasElectricalPower());
+    const normalElectricalSource = !!(this.elec.engineGen1 || this.elec.engineGen2 || this.elec.apuGen || this.elec.externalPower);
+    set('elec_dc', this.airborneOnce && !this.elec.dcBus && !this.elec.ratReady);
+    set('elec_ac', this.airborneOnce && !this.elec.acBus && !this.elec.emergencyPower && normalElectricalSource);
+    set('battery_low', this.airborneOnce && this.elec.battery && this.elec.batteryCharge <= 0.2 && !normalElectricalSource && !this.elec.ratReady);
+    set('rat_low', this.airborneOnce && this.elec.ratDeployed && !this.elec.ratReady);
+    set('rat_deployed', this.airborneOnce && this.elec.ratDeployed);
+    set('hydreserve', this.airborneOnce && sys.hyd.accumulatorActive);
+    set('hydpress', this.airborneOnce && !this.hyd && Math.max(sys.hyd.green, sys.hyd.yellow, sys.hyd.blue, sys.hyd.accumulatorPressure || 0) < 700);
+    set('bleed', this.airborneOnce && altitude > 3000 && sys.air.packFlow <= 0);
+    set('cabin_alt', this.airborneOnce && sys.air.cabinAlt > 3000);
+    set('oxy', this.airborneOnce && sys.air.cabinAlt > 4267 && !sys.air.oxygenOn);
+    set('fuelpump', this.eng.some((value, i) => value > 0.5 && (i === 0 ? sys.fuel.pressureL : sys.fuel.pressureR) < 0.5));
   }
 
   finish(kind, reason) {
@@ -3158,10 +3839,15 @@ class Flight {
     if (this.decomp && this.ev && this.ev.id === 'decomp') a.add('РАЗГЕРМЕТИЗАЦИЯ');
     if (this.rwyBlocked && !this.td) a.add('ПОЛОСА ЗАНЯТА — УХОД!');
     if (this.hyd) a.add('ОТКАЗ ГИДРАВЛИКИ');
+    if (this.airborneOnce && this.systems.air.cabinAlt > 3000) a.add('ВЫСОТА В КАБИНЕ — КИСЛОРОД');
+    if (this.airborneOnce && this.systems.air.packFlow <= 0 && this.h + this.elev > 3000) a.add('НЕТ ПОДАЧИ ВОЗДУХА В САЛОН');
+    if (this.systems.air.antiUnavailable) a.add('ПРОТИВООБЛЕДЕНИТЕЛЬ: НЕТ НУЖНОГО ИСТОЧНИКА ПИТАНИЯ ИЛИ ВОЗДУХА');
     if (this.airborneOnce && !this.vecLeg && !this.done && Math.abs(this.yPos) > 15000) a.add('УХОД С МАРШРУТА ' + Math.round(Math.abs(this.yPos) / 1000) + ' КМ');
     if (this.apLock > 0) a.add('ОТКАЗ АВТОПИЛОТА');
     if (this.atLock > 0) a.add('ОТКАЗ АВТОМАТА ТЯГИ');
     if (this.ev) { const al = EVENT_DEFS[this.ev.id].alert; if (al) { const x = al(this, this.ev); if (x) for (const y of [].concat(x)) a.add(y); } }
+    if (this.elec.emergencyPower) a.add('АВАРИЙНОЕ ПИТАНИЕ — RAT / ОГРАНИЧЕННАЯ СЕТЬ');
+    if (this.elec.ratDeployed && !this.elec.ratReady) a.add('RAT ВЫПУЩЕНА — НЕДОСТАТОЧНЫЙ ВЫХОД');
     if (this.imb > 600 && !this.xfeed) a.add('ДИСБАЛАНС ТОПЛИВА — ПЕРЕКАЧКА');
     if (this.engCount < 2 && !this.cold && !this.evacOn && !(this.fire && !this.fire.ext)) a.add(this.engCount ? 'ДВИГАТЕЛЬ ' + (this.eng[0] < 0.01 ? 1 : 2) + ' — ОТКАЗ' : 'ОБА ДВИГАТЕЛЯ ОТКАЗАЛИ');
   }
@@ -3836,8 +4522,8 @@ __m.api = (function(){
 const { damageList, smash } = __m.damage;
 // Программный интерфейс для Godot: вся логика (sim.js, events.js, data.js) остаётся прежней,
 // Godot вызывает эти функции через встроенный JS-движок и рисует результат.
-const { AIRPORTS, AP_BY, PLANES, PL_BY, bearing, distKm, contractsFor, makeContract, makeWeather, metarText, windComp, tripFuel, maxRangeKm, recommendedCruise, fmtRub, frostOn } = __m.data;
-const { Flight, DEG, FLAP_NAMES, settle, loadInfo } = __m.sim;
+const { AIRPORTS, AP_BY, PLANES, PL_BY, PAX_KG, bearing, distKm, contractsFor, makeContract, makeWeather, metarText, windComp, tripFuel, maxRangeKm, recommendedCruise, fmtRub, frostOn } = __m.data;
+const { Flight, DEG, FLAP_NAMES, AIM_OFFSET, glideH, settle, loadInfo } = __m.sim;
 const { EVENT_DEFS, EVENT_IDS } = __m.events;
 const { toWorld } = __m.terrain;
 const { geoCities } = __m.geo;
@@ -3868,7 +4554,7 @@ function sim_start(o) {
   const brg = bearing(from, to);
   const wx = makeWeather(rnd, o.wx == null ? 1 : o.wx, brg, o.season || 0);
   F = new Flight({ rudUse: true,
-    rnd, wx, plane: p, from, to, bearing: brg, distM: c.km * 1000, pax: c.pax, fuelKg: Math.min(p.fuelCap, c.fuel + p.burnHr * 0.25),
+    rnd, wx, plane: p, from, to, bearing: brg, distM: c.km * 1000, pax: c.pax, fuelKg: Math.min(p.fuelCap, c.fuel + p.burnHr * 0.25), cockpitLevel: save.cockpitLevel == null ? 1 : save.cockpitLevel,
     tod: o.tod || 0, taxi: o.taxi !== false, emerg: o.emerg || 0, force: o.force && o.force.length ? o.force : undefined, drill: !!(o.force && o.force.length),
     assist: { auto: o.auto !== false, config: o.config !== false, hints: true, taxi: !!o.autotaxi }, km: c.km, cg: 0.25,
   });
@@ -3903,28 +4589,220 @@ function sim_bot_runway(o) {
 function sim_act(a) {
   if (!F || F.done) return;
   const f = F, c = f.c;
+  const poweredSystems = new Set([
+    'ap', 'at', 'appr', 'nav1+', 'nav1-', 'fd', 'nav', 'hdgm', 'hdg+', 'hdg-', 'spd+', 'spd-', 'spda', 'altu', 'altd',
+    'hyd_green', 'hyd_yellow', 'hyd_yellow_elec', 'hyd_blue', 'hyd_ptu',
+    'fuel_pump_left', 'fuel_pump_right', 'fuel_pump_l_fwd', 'fuel_pump_l_aft', 'fuel_pump_r_fwd', 'fuel_pump_r_aft', 'fuel_center_l', 'fuel_center_r',
+    'bleed_1', 'bleed_2', 'apu_bleed', 'pack_1', 'pack_2', 'press_auto', 'outflow',
+    'press_alt_up', 'press_alt_down', 'press_land_up', 'press_land_down', 'cabin_oxy',
+    'anti_engine_1', 'anti_engine_2', 'anti_wing', 'anti_probe', 'window_heat'
+  ]);
+  if ((poweredSystems.has(a) || a.startsWith('radio:')) && (!f.hasElectricalPower() || !f.elec.avionics)) {
+    f.msg('Нет питания авионики. Включите аккумулятор или генератор и авионику.');
+    return;
+  }
   switch (a) {
+    case 'battery': {
+      f.elec.battery = !f.elec.battery;
+      if (!f.hasElectricalPower()) f.elec.avionics = false;
+      else if (f.cockpitLevel < 2) {
+        f.elec.avionics = true;
+        Object.assign(f.systems.hyd, { pumpGreen: true, pumpYellow: true, electricPump: true, ptu: true });
+        Object.assign(f.systems.fuel, { pumpLF: true, pumpLA: true, pumpRF: true, pumpRA: true, centerL: true, centerR: true });
+        Object.assign(f.systems.air, { bleed1: true, bleed2: true, pack1: true, pack2: true, pressAuto: true, outflowOpen: false });
+      }
+      f.msg('Аккумулятор ' + (f.elec.battery ? 'включён' : 'выключен') + '.');
+      break;
+    }
+    case 'apu': {
+      if (f.apu || f.apuRequested) {
+        f.apu = false; f.apuRequested = false; f.apuStartT = 0;
+        f.elec.apuGen = false;
+        f.msg('ВСУ выключена.');
+      } else if (!f.elec.battery && !f.elec.externalPower) {
+        f.msg('Для запуска ВСУ сначала включите аккумулятор или наземное питание.');
+      } else if (f.elec.batteryCharge <= 0 && !f.elec.externalPower) {
+        f.msg('АККУМУЛЯТОР РАЗРЯЖЕН — запуск ВСУ невозможен.');
+      } else {
+        f.apuRequested = true; f.apuStartT = 0;
+        f.msg('Запуск ВСУ. Дождитесь выхода на рабочий режим.');
+      }
+      break;
+    }
+    case 'apu_gen': {
+      if (!f.apu) { f.msg('Сначала запустите ВСУ и дождитесь её готовности.'); break; }
+      f.elec.apuGen = !f.elec.apuGen;
+      if (f.elec.apuGen && f.cockpitLevel < 2) f.elec.avionics = true;
+      if (!f.hasElectricalPower()) f.elec.avionics = false;
+      f.msg('Генератор ВСУ ' + (f.elec.apuGen ? 'подключён' : 'отключён') + '.');
+      break;
+    }
+    case 'avionics': {
+      if (!f.hasElectricalPower()) { f.msg('Авионику нельзя включить без источника электропитания.'); break; }
+      f.elec.avionics = !f.elec.avionics;
+      f.msg('Авионика ' + (f.elec.avionics ? 'включена' : 'выключена') + '.');
+      break;
+    }
+    case 'engine_gen_1': case 'engine_gen_2': {
+      const index = a === 'engine_gen_1' ? 0 : 1;
+      if (f.eng[index] < 0.5) { f.msg('ГЕНЕРАТОР ДВИГАТЕЛЯ ' + (index + 1) + ': сначала запустите двигатель.'); break; }
+      const key = index === 0 ? 'engineGen1' : 'engineGen2';
+      f.elec[key] = !f.elec[key];
+      f.msg('Генератор двигателя ' + (index + 1) + ' ' + (f.elec[key] ? 'подключён' : 'отключён') + '.');
+      break;
+    }
+    case 'rat': {
+      if (f.onGround) {
+        f.msg('RAT можно выпустить только в полёте.');
+      } else if (f.elec.ratDeployed) {
+        f.msg('RAT уже выпущена и не убирается в полёте.');
+      } else {
+        f.elec.ratDeployed = true;
+        f.elec.ratSpool = 0;
+        f.msg('RAT выпущена вручную. Ожидайте раскрутки аварийного генератора.');
+      }
+      break;
+    }
+    case 'external_power': {
+      if (!f.onGround || f.v > 0.5) { f.msg('Наземное питание подключается только на неподвижной стоянке.'); break; }
+      if (!f.boardServices || !f.boardServices.gpu) { f.msg('Сначала закажите наземное питание GPU.'); break; }
+      f.elec.externalPower = !f.elec.externalPower;
+      if (f.cockpitLevel < 2 && f.elec.externalPower) f.elec.avionics = true;
+      f.msg('Наземное питание GPU ' + (f.elec.externalPower ? 'подключено' : 'отключено') + '.');
+      break;
+    }
+    case 'hyd_green': case 'hyd_yellow': case 'hyd_yellow_elec': case 'hyd_blue': case 'hyd_ptu': {
+      const map = { hyd_green: 'pumpGreen', hyd_yellow: 'pumpYellow', hyd_yellow_elec: 'yellowElectricPump', hyd_blue: 'electricPump', hyd_ptu: 'ptu' };
+      const key = map[a]; f.systems.hyd[key] = !f.systems.hyd[key];
+      f.msg('Гидравлика: ' + ({ hyd_green: 'насос GREEN', hyd_yellow: 'насос YELLOW', hyd_yellow_elec: 'электронасос YELLOW', hyd_blue: 'электронасос BLUE', hyd_ptu: 'PTU' }[a]) + ' ' + (f.systems.hyd[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
+    case 'fuel_pump_left': case 'fuel_pump_right': {
+      const left = a === 'fuel_pump_left';
+      const fuel = f.systems.fuel;
+      const next = !(left ? (fuel.pumpLF || fuel.pumpLA) : (fuel.pumpRF || fuel.pumpRA));
+      if (left) { fuel.pumpLF = next; fuel.pumpLA = next; }
+      else { fuel.pumpRF = next; fuel.pumpRA = next; }
+      f.msg('Насосы ' + (left ? 'ЛЕВОГО' : 'ПРАВОГО') + ' бака ' + (next ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
+    case 'fuel_pump_l_fwd': case 'fuel_pump_l_aft': case 'fuel_pump_r_fwd': case 'fuel_pump_r_aft': case 'fuel_center_l': case 'fuel_center_r': {
+      const map = { fuel_pump_l_fwd: 'pumpLF', fuel_pump_l_aft: 'pumpLA', fuel_pump_r_fwd: 'pumpRF', fuel_pump_r_aft: 'pumpRA', fuel_center_l: 'centerL', fuel_center_r: 'centerR' };
+      const key = map[a]; f.systems.fuel[key] = !f.systems.fuel[key];
+      f.msg('Топливный насос ' + a.replaceAll('_', ' ').toUpperCase() + ' ' + (f.systems.fuel[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
+    case 'bleed_1': case 'bleed_2': case 'apu_bleed': case 'pack_1': case 'pack_2': case 'press_auto': case 'outflow': {
+      const map = { bleed_1: 'bleed1', bleed_2: 'bleed2', apu_bleed: 'apuBleed', pack_1: 'pack1', pack_2: 'pack2', press_auto: 'pressAuto', outflow: 'outflowOpen' };
+      const key = map[a]; f.systems.air[key] = !f.systems.air[key];
+      if (a === 'outflow') f.msg('Выпускной клапан ' + (f.systems.air.outflowOpen ? 'ОТКРЫТ' : 'ЗАКРЫТ') + '.');
+      else f.msg('Пневмосистема: ' + a.replaceAll('_', ' ').toUpperCase() + ' ' + (f.systems.air[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
+    case 'press_alt_up': case 'press_alt_down': {
+      f.systems.air.pressTarget = Math.max(500, Math.min(3000, f.systems.air.pressTarget + (a === 'press_alt_up' ? 100 : -100)));
+      f.msg('Целевая высота кабины: ' + Math.round(f.systems.air.pressTarget) + ' м.');
+      break;
+    }
+    case 'press_land_up': case 'press_land_down': {
+      f.systems.air.landingAlt = Math.max(-300, Math.min(3000, f.systems.air.landingAlt + (a === 'press_land_up' ? 100 : -100)));
+      f.msg('Высота аэродрома назначения для наддува: ' + Math.round(f.systems.air.landingAlt) + ' м.');
+      break;
+    }
+    case 'anti_engine_1': case 'anti_engine_2': case 'anti_wing': case 'anti_probe': case 'window_heat': {
+      const map = { anti_engine_1: 'engine1', anti_engine_2: 'engine2', anti_wing: 'wing', anti_probe: 'probe', window_heat: 'window' };
+      const key = map[a]; f.systems.anti[key] = !f.systems.anti[key];
+      f.msg('ПРОТИВООБЛЕДЕНИТЕЛЬНАЯ СИСТЕМА ' + a.replaceAll('_', ' ').toUpperCase() + ' ' + (f.systems.anti[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
     case 'gear': f.setGear(!c.gear); break;
     case 'fl-': f.setFlaps(c.flaps - 1); break;
     case 'fl+': f.setFlaps(c.flaps + 1); break;
     case 'brake': c.brake = !c.brake; break;
-    case 'ap': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } c.apOn = !c.apOn; if (c.apOn) { c.apAlt = Math.max(300, Math.round(f.h / 100) * 100); } else { c.appr = false; c.hdgM = false; } break;
+    case 'ap': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } c.apOn = !c.apOn; if (c.apOn) { c.apAlt = Math.max(300, Math.round(f.h / 100) * 100); c.vsHold = false; } else { c.appr = false; c.hdgM = false; c.vsHold = false; } break;
+    case 'fd': c.fdOn = !c.fdOn; break;
     case 'at': if (f.atLock > 0) { f.msg('Автомат тяги неисправен'); break; } c.atOn = !c.atOn; break;
-    case 'appr': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } if (!c.apOn && !f.onGround) { c.apOn = true; c.atOn = true; } c.appr = !c.appr; if (c.appr) { c.nav = true; c.hdgM = false; c.spdSel = null; } else f.apprCap = false; break;
-    case 'altu': c.apAlt = Math.min(f.p.ceiling - 600, c.apAlt + (c.apAlt >= 3000 ? 600 : 300)); break;
-    case 'altd': c.apAlt = Math.max(300, c.apAlt - (c.apAlt > 3000 ? 600 : 300)); break;
+    case 'nav1+': case 'nav1-': { const steps = Math.round((Number(c.nav1Freq || 110.30) - 108.10) / 0.05); c.nav1Freq = Math.max(108.10, Math.min(111.95, Math.round((steps + (a === 'nav1+' ? 1 : -1)) * 0.05 * 100 + 10810) / 100)); f.msg('NAV1: ' + c.nav1Freq.toFixed(2) + ' MHz. Учебный канал симулятора.'); break; }
+    case 'appr': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } if (!c.apOn && !f.onGround) { c.apOn = true; c.atOn = true; } c.appr = !c.appr; if (c.appr) { c.nav = true; c.hdgM = false; c.spdSel = null; c.vsHold = false; } else f.apprCap = false; break;
+    case 'altu': c.vsHold = false; c.apAlt = Math.min(f.p.ceiling - 600, c.apAlt + (c.apAlt >= 3000 ? 600 : 300)); break;
+    case 'altd': c.vsHold = false; c.apAlt = Math.max(300, c.apAlt - (c.apAlt > 3000 ? 600 : 300)); break;
+    case 'vs+': case 'vs-': {
+      if (f.apLock > 0 || !c.apOn || f.onGround) { f.msg('V/S доступен в полёте при включённом автопилоте.'); break; }
+      if (!c.vsHold) c.vsSel = Math.round((Number(f.vs || 0) * 196.8504) / 100) * 100;
+      c.vsSel = Math.max(-3000, Math.min(3000, Number(c.vsSel || 0) + (a === 'vs+' ? 100 : -100)));
+      c.vsHold = true;
+      if (c.appr || f.apprCap) { c.appr = false; f.apprCap = false; }
+      f.msg('Режим V/S: ' + (c.vsSel > 0 ? '+' : '') + Math.round(c.vsSel) + ' ft/min.');
+      break;
+    }
     case 'rev': if (f.onGround && f.v > 15) { c.rev = !c.rev; if (!c.rev) { c.thr = c.t1 = c.t2 = 0; c.split = false; } } else f.msg('Реверс — только на пробеге'); break;
+    case 'xfeed': f.xfeed = !f.xfeed; f.msg('Перекачка топлива: ' + (f.xfeed ? 'межбаковая перекачка включена' : 'выключена')); break;
     case 'abrk': c.abrk = ((c.abrk || 0) + 1) % 4; f.msg('Автоторможение: ' + (c.abrk ? 'режим ' + c.abrk : 'выкл')); break;
     case 'nav': c.nav = !c.nav; if (c.nav) c.hdgM = false; break;
     case 'hdgm': if (!c.apOn) { f.msg('Включите автопилот'); break; } if (c.hdgM) { c.hdgM = false; c.nav = true; } else { c.hdgM = true; c.nav = false; if (c.hdgSel == null) c.hdgSel = Math.round(f.heading / 5) * 5 % 360; } break;
     case 'hdg+': case 'hdg-': if (!c.apOn) { f.msg('Включите автопилот'); break; } if (c.hdgSel == null) c.hdgSel = Math.round(f.heading / 5) * 5 % 360; c.hdgSel = (c.hdgSel + (a === 'hdg+' ? 5 : -5) + 360) % 360; c.hdgM = true; c.nav = false; break;
     case 'spd+': case 'spd-': if (c.spdSel == null) c.spdSel = Math.round(f.ias / 5) * 5; c.spdSel = Math.max(60, Math.min(300, c.spdSel + (a === 'spd+' ? 5 : -5))); c.atOn = f.atLock > 0 ? c.atOn : true; break;
     case 'spda': c.spdSel = c.spdSel == null ? Math.round(f.ias / 5) * 5 : null; break;
-    case 'taxi': if (f.onGround && f.taxiOps) c.taxiAuto = !c.taxiAuto; break;
+    case 'taxi': c.taxiAuto = false; if (f.onGround && f.taxiOps) f.msg('Автоматическое руление отключено. Следуйте по подсказке маршрута самостоятельно.'); break;
+    case 'pushback':
+      if (!f.onGround || !f.taxiOps || !f.cold || f.startReq || !f.gate.done || f.pushbackDone) { f.msg('Pushback доступен на стоянке до запуска двигателей.'); break; }
+      f.pushbackRequested = true; f.tugService = true; f.msg('Буксировщик вызван. Запустите двигатели — машина начнёт толкать самолёт назад.'); break;
+    case 'refuel': case 'refuel_full': {
+      const stopped = f.onGround && f.v < 0.5 && f.eng.every(x => x < 0.05) && c.thr < 0.02;
+      if (!stopped) { f.msg('Заправка доступна только на стоянке при выключенных двигателях.'); break; }
+      const capacity = Number(f.p.fuelCap) || f.fuel;
+      const amount = Math.max(0, Math.min(a === 'refuel' ? 1000 : capacity, capacity - f.fuel));
+      if (amount < 1) { f.msg('Топливные баки уже заполнены.'); break; }
+      f.fuel += amount; f.fuel0 += amount; f.tk[0] += amount * 0.35; f.tk[1] += amount * 0.35; f.tk[2] += amount * 0.30; f.updateMass(); f.computeSpeeds();
+      f.msg('Заправка завершена: +' + Math.round(amount).toLocaleString('ru-RU') + ' кг.'); break;
+    }
+    case 'deice': {
+      const stopped = f.onGround && f.v < 0.5 && f.eng.every(x => x < 0.05);
+      if (!stopped) { f.msg('Противообледенительная обработка доступна только на стоянке с выключенными двигателями.'); break; }
+      f.deiced = true; f.frost = 0; f.fx.ice = 0; f.msg('Противообледенительная обработка завершена. Крылья очищены от льда.'); break;
+    }
+    case 'cabin_oxy': {
+      f.systems.air.oxygenOn = !f.systems.air.oxygenOn;
+      if (!f.systems.air.oxygenOn) f.systems.air.oxygenDeployed = false;
+      f.msg('Кислородная система пассажиров ' + (f.systems.air.oxygenOn ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
     case 'start':
-      if (f.cold) { if (f.startReq) break; if (f.gate.done) f.startReq = true; else f.msg('Дождитесь окончания обслуживания'); }
-      else if (f.onGround && f.v < 2.5 && c.thr < 0.02) { f.eng = [0, 0]; f.cold = true; f.startReq = false; f.startT = 0; f.apu = false; f.c.apOn = false; f.c.atOn = false; f.msg('Двигатели выключены'); }
-      else f.msg('Выключить двигатели можно только на стоянке при остановленном самолёте и малом газе');
+      if (f.cold) {
+        if (f.startReq) break;
+        if (!f.gate.done) { f.msg('Дождитесь окончания обслуживания'); break; }
+        if (f.cockpitLevel === 0) {
+          // На лёгком уровне питание и подготовка ВСУ автоматические,
+          // но сам запуск двигателей всё равно требует нажатия этой кнопки.
+          f.elec.battery = true; f.elec.batteryCharge = Math.max(0.5, f.elec.batteryCharge);
+          f.apu = true; f.apuRequested = false; f.apuStartT = 8.0;
+          f.elec.apuGen = true; f.elec.avionics = true; f.systems.air.apuBleed = true;
+          Object.assign(f.systems.hyd, { pumpGreen: true, pumpYellow: true, electricPump: true, ptu: true });
+          Object.assign(f.systems.fuel, { pumpLF: true, pumpLA: true, pumpRF: true, pumpRA: true, centerL: true, centerR: true });
+          Object.assign(f.systems.air, { bleed1: true, bleed2: true, pack1: true, pack2: true, pressAuto: true, outflowOpen: false });
+        } else if (f.cockpitLevel === 1) {
+          if (!f.elec.battery) { f.msg('Шаг 1/2: включите аккумулятор.'); break; }
+          if (!f.apu) { f.msg('Шаг 2/2: запустите ВСУ и дождитесь её готовности.'); break; }
+          f.elec.apuGen = true; f.elec.avionics = true; f.systems.air.apuBleed = true;
+        } else {
+          if (!f.elec.battery) { f.msg('ПРО: включите аккумулятор.'); break; }
+          if (!f.apu) { f.msg('ПРО: запустите ВСУ и дождитесь её готовности.'); break; }
+          if (!f.elec.apuGen) { f.msg('ПРО: подключите генератор ВСУ.'); break; }
+          if (!f.elec.avionics) { f.msg('ПРО: включите авионику.'); break; }
+          if (!f.systems.air.apuBleed) { f.msg('ПРО: откройте подачу воздуха от ВСУ (APU BLEED).'); break; }
+          if (!(f.systems.fuel.pumpLF || f.systems.fuel.pumpLA) || !(f.systems.fuel.pumpRF || f.systems.fuel.pumpRA)) { f.msg('ПРО: включите топливные насосы левого и правого баков.'); break; }
+          if (!f.systems.hyd.pumpGreen || !f.systems.hyd.pumpYellow) { f.msg('ПРО: включите насосы гидросистем GREEN и YELLOW.'); break; }
+          if (!f.systems.air.pack1 || !f.systems.air.pack2 || !f.systems.air.pressAuto) { f.msg('ПРО: включите PACK 1, PACK 2 и автомат наддува.'); break; }
+        }
+        if (!f.hasElectricalPower() || !f.elec.avionics) { f.msg('Нет питания систем. Проверьте электроснабжение.'); break; }
+        f.startReq = true; f.startT = 0; f.msg('Команда запуска принята. Идёт запуск двигателей.');
+      } else if (f.onGround && f.v < 2.5 && c.thr < 0.02) {
+        f.eng = [0, 0]; f.cold = true; f.startReq = false; f.startT = 0;
+        f.elec.engineGen1 = false; f.elec.engineGen2 = false;
+        f.elec.apuGen = !!f.apu && f.elec.apuGen;
+        if (!f.hasElectricalPower()) f.elec.avionics = false;
+        f.c.apOn = false; f.c.atOn = false; f.msg('Двигатели выключены');
+      } else f.msg('Выключить двигатели можно только на стоянке при остановленном самолёте и малом газе');
       break;
     case 'warp': { const w = [1, 2, 4, 8, 16, 32, 60, 120]; const i = w.indexOf(c.warp); c.warp = w[(i + 1) % w.length]; if (c.warp > f.allowedWarp()) c.warp = 1; break; }
     case 'ga': f.goAround(); break;
@@ -3950,15 +4828,22 @@ function sim_state() {
     dmg: damageList(f), wreck: f.wreck, t: f.time, done: f.done, res: f.result, td: f.td ? { sink: f.td.sink, onDest: !!f.td.onDest } : null,
     lat: p[0], lon: p[1], hdg: f.heading, alt: f.h + ref, ref: ref, h: f.h, x: f.x, y: f.yPos, D: f.D, dist: f.dist, brg: f.brg,
     psi: f.psi, phi: f.phi, theta: f.theta, gamma: f.gamma, v: f.v, ias: f.ias, vs: f.vs, mach: f.mach,
-    push: f.push && !f.push.done ? 1 : 0, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
+    push: f.push && !f.push.done ? 1 : 0, xfeed: !!f.xfeed, startReq: !!f.startReq,
+    fuelTanks: f.tk.map(value => Math.max(0, Math.round(value))), fuelFlowKgH: Math.max(0, Math.round(f.fuelFlowKgH || 0)),
+    elec: { battery: !!f.elec.battery, batteryCharge: Math.round(f.elec.batteryCharge * 100), externalPower: !!f.elec.externalPower, apu: !!f.apu, apuStarting: !!f.apuRequested, apuStartProgress: Math.min(100, Math.round(f.apuStartT / 8 * 100)), apuFuelFlowKgH: Math.round(f.apuFuelFlowKgH || 0), apuFuelUsedKg: Math.round((f.apuFuelUsedKg || 0) * 10) / 10, apuGen: !!f.elec.apuGen, engineGen1: !!f.elec.engineGen1, engineGen2: !!f.elec.engineGen2, avionics: !!f.elec.avionics, dcBus: !!f.elec.dcBus, acBus: !!f.elec.acBus, essentialBus: !!f.elec.essentialBus, emergencyAcBus: !!f.elec.emergencyAcBus, ratDeployed: !!f.elec.ratDeployed, ratReady: !!f.elec.ratReady, ratPowerPct: Number(f.elec.ratPowerPct || 0), ratSpoolProgress: Math.round(Math.min(1, Number(f.elec.ratSpool || 0) / 4) * 100), emergencyPower: !!f.elec.emergencyPower, loadShed: !!f.elec.loadShed, voltage: Math.round(f.elec.voltage), loadUnits: Number(f.elec.loadUnits || 0), loadPct: Number(f.elec.loadPct || 0), available: f.hasElectricalPower() },
+    systems: { fuel: Object.assign({}, f.systems.fuel), hyd: Object.assign({}, f.systems.hyd), air: Object.assign({}, f.systems.air), anti: Object.assign({}, f.systems.anti) }, hyd: !!f.hyd, apu: !!f.apu, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
     onGround: f.onGround, air: f.airborneOnce, fuel: f.fuel, mass: f.mass, vr: f.vr, v1: f.v1, v2: f.v2,
-    c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, atOn: c.atOn, apAlt: c.apAlt, hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
+    c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, nav1Freq: Number(c.nav1Freq || 110.30), apOn: c.apOn, fdOn: !!c.fdOn, atOn: c.atOn, apAlt: c.apAlt, vsHold: !!c.vsHold, vsSel: Number(c.vsSel || 0), hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
     warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text),
-    radioMsgs: f.msgs.slice(-6).map(m => ({ t: m.t, text: m.text })), hint: f.assist.hints && !f.done ? f.hint() : '',
+    radioMsgs: f.msgs.slice(-6).map(m => ({ t: m.t, text: m.text })), pendingReadback: f.pendingReadback ? { phrase: f.pendingReadback.phrase, kind: f.pendingReadback.kind } : null, crewDialogue: f.crewDialogue ? Object.assign({}, f.crewDialogue, { audit: f.crewAudit(f.crewDialogue.key) }) : null, hint: f.assist.hints && !f.done ? f.hint() : '',
     tut: { cold: !!f.cold, clr: !!f.clrTo, lined: !!f.lined, gate: !!(f.gate && f.gate.done), td: !!f.td, tx: !!f.taxiOps, hold: !!f.hold, vec: !!f.vecLeg, tod: Math.round(f.todDist ? f.todDist() : 0) },
     fx: { turb: f.fx.turb || 0, flash: f.fx.flash || 0, g1: f.fx.gearOne || 0, tire: f.fx.tire || 0, slide: f.fx.slide || 0, deice: f.deiced ? 1 : 0, evac: f.evacOn ? 1 + (f.evacGo ? 2 : 0) + (f.evacMay ? 4 : 0) : 0, icp: f.fx.icp ? { a: f.fx.icp.a, lv: f.fx.icp.lv, hj: f.fx.icp.hj || 0 } : null },
     ev: ev ? { title: ev.title, steps: ev.steps.map(s => ({ t: s.t, done: !!s.done })) } : null, evBtns: f.evBtns().map(b => ({ k: b.k, t: b.t })),
-    wx: { dir: f.wx.dir, spd: f.wx.spd, vis: f.wx.vis, rain: f.wx.rain, temp: f.wx.temp, qnh: f.wx.qnh },
+    wx: { dir: f.wx.dir, spd: f.wx.spd, gust: f.wx.gust || 0,
+      vis: f.wxNow.visVisual, rain: f.wxNow.rainVisual, temp: f.wxNow.temp, qnh: f.wx.qnh,
+      cloud: f.wxNow.cloud, storm: f.wxNow.storm, fog: f.wxNow.fog, snow: f.wxNow.snow,
+      snowG: !!f.wx.snowG, season: f.wx.season == null ? (f.wx.winter ? 2 : 0) : f.wx.season },
+    ils: (() => { const dd = f.D + AIM_OFFSET - f.x; const tuned = Math.abs(Number(c.nav1Freq || 110.30) - Number(f.ilsFreq || 110.30)) < 0.026; const inRange = !!(!f.onGround && f.dist > 450 && f.dist < 46000 && dd > 0 && f.h < 3200); const active = !!(c.appr && tuned && inRange); const locDevM = active ? Number(f.yPos || 0) : 0; const gsDevM = active ? Number(f.h - glideH(dd)) : 0; const locCaptured = active && Math.abs(locDevM) < 100 && Math.abs(f.psi) < 10 * DEG; const gsCaptured = active && !!f.apprCap; return { available: active, inRange, tuned, source: 'SIMULATED_RUNWAY_GUIDANCE', nav1Freq: Number(c.nav1Freq || 110.30), stationFreq: Number(f.ilsFreq || 110.30), locDevM, gsDevM, locCaptured, gsCaptured, captured: locCaptured && gsCaptured, rangeKm: inRange ? Number(f.dist) / 1000 : null, runwayCourse: inRange ? Number(f.brg + f.tf.a / DEG) : null, signal: !inRange ? 'NO_SIGNAL' : (tuned ? (f.dist < 18000 ? 'STRONG' : 'USABLE') : 'WRONG_FREQUENCY') }; })(),
     rw0: { lat: rw0[0], lon: rw0[1], len: f.fromAp.rwy, id: f.fromAp.id }, rw1: { lat: rw1[0], lon: rw1[1], len: f.toAp.rwy, id: f.toAp.id },
     tod: f.tod, cs: f.cs, plane: f.p.id, fade: f.fade, fadeText: f.fadeText,
     ground: { gx: f.fr0.gx, taxiZ: f.fr0.tz }, // схема аэродрома для отрисовки
@@ -4002,7 +4887,7 @@ function sim_debug(o) {
 // ======================= карьера (то же, что в main.js, без DOM) =======================
 const RANKS = [['Курсант', 0], ['Второй пилот', 500], ['Пилот', 1500], ['Командир', 3500], ['Капитан-инструктор', 7000], ['Легенда авиации', 15000]];
 function rankOf(xp) { let i = 0; for (let k = 0; k < RANKS.length; k++) if (xp >= RANKS[k][1]) i = k; const nx = RANKS[i + 1]; return { name: RANKS[i][0], i, next: nx ? nx[0] : null, from: RANKS[i][1], to: nx ? nx[1] : RANKS[i][1], pct: nx ? (xp - RANKS[i][1]) / (nx[1] - RANKS[i][1]) : 1 }; }
-const save = { broken: {}, money: 12000, serviceStarterFund: false, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fuel: {}, nextServices: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
+const save = { broken: {}, cockpitLevel: 1, money: 12000, serviceStarterFund: false, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, wxMode: 0, wxCloud: 0.48, wxRain: 0.25, wxWind: 0.32, wxGust: 0.2, wxVis: 0.88, wxTemp: 0.52, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fuel: {}, nextServices: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
 let contractCur = null, lastResult = null, applied = false;
 const wearOf = id => Math.round(save.wear[id] || 0);
 const fleetIds = () => [...save.owned, ...Object.keys(save.lease).filter(k => save.lease[k] > 0 && !save.owned.includes(k))];
@@ -4047,6 +4932,7 @@ function serviceSnapshot(id) {
 }
 const etaMin = km => Math.round(km / 760 * 60 + 22);
 function game_load(json) {
+  // Обычная прогрессия: самолёты и улучшения открываются штатным игровым путём.
   try { Object.assign(save, JSON.parse(json || '{}')); } catch (e) { }
   save.fuel = save.fuel && typeof save.fuel === 'object' ? save.fuel : {};
   save.nextServices = save.nextServices && typeof save.nextServices === 'object' ? save.nextServices : {};
@@ -4068,7 +4954,7 @@ function game_hub() {
   return { money: save.money, moneyText: fmtRub(save.money), loc: ap.id, city: ap.city, locName: ap.name, plane: p.id, planeName: p.name, short: p.short, flights: save.flights, landings: save.landings, pax: save.pax,
     bestSink: save.bestSink, rank: rankOf(save.xp), xp: save.xp, fatigue: Math.round(save.fatigue || 0), rep: Math.round(save.rep), crews: save.crews || 0, copilot: !!save.copilot, fuelMul: save.fuelMul || 1,
     fuel: tankOf(p.id), fuelCap: p.fuelCap, fuelPercent: Math.round(tankOf(p.id) / p.fuelCap * 100),
-    opts: { assistAuto: save.assistAuto, assistCfg: save.assistCfg, taxiOps: save.taxiOps, hints: save.hints, sat: save.sat !== false, sound: save.sound !== false, mode: save.mode || 0, quality: save.quality == null ? 1 : save.quality, driftIdx: save.driftIdx == null ? 1 : save.driftIdx, trackHold: save.trackHold !== false, lefty: !!save.lefty, fakebld: save.fakebld !== false, poi: save.poi || "", emerg: save.emerg, wxLvl: save.wxLvl, tod: save.tod, season: save.season, engVol: save.engVol == null ? 0.8 : save.engVol, atcVol: save.atcVol == null ? 0.8 : save.atcVol, emgVol: save.emgVol == null ? 0.8 : save.emgVol, routePlan: save.routePlan || [], assistTaxi: save.assistTaxi !== false },
+    opts: { assistAuto: save.assistAuto, assistCfg: save.assistCfg, taxiOps: save.taxiOps, hints: save.hints, sat: save.sat !== false, sound: save.sound !== false, mode: save.mode || 0, quality: save.quality == null ? 1 : save.quality, driftIdx: save.driftIdx == null ? 1 : save.driftIdx, trackHold: save.trackHold !== false, lefty: !!save.lefty, fakebld: save.fakebld !== false, poi: save.poi || "", emerg: save.emerg, wxLvl: save.wxLvl, tod: save.tod, season: save.season, engVol: save.engVol == null ? 0.8 : save.engVol, atcVol: save.atcVol == null ? 0.8 : save.atcVol, emgVol: save.emgVol == null ? 0.8 : save.emgVol, routePlan: save.routePlan || [], assistTaxi: save.assistTaxi !== false, cockpitLevel: save.cockpitLevel == null ? 1 : save.cockpitLevel, wxMode: save.wxMode == null ? 0 : save.wxMode, wxCloud: save.wxCloud == null ? 0.48 : save.wxCloud, wxRain: save.wxRain == null ? 0.25 : save.wxRain, wxWind: save.wxWind == null ? 0.32 : save.wxWind, wxGust: save.wxGust == null ? 0.2 : save.wxGust, wxVis: save.wxVis == null ? 0.88 : save.wxVis, wxTemp: save.wxTemp == null ? 0.52 : save.wxTemp },
     stat: save.stat, journal: (save.journal || []).slice(0, 40), top: (save.top || []).slice(0, 10), fleet: fleetIds().map(id => ({ id, short: PL_BY[id].short, name: PL_BY[id].name })) };
 }
 function game_leg_ok(a, b) { const p = PL_BY[save.plane], A = AP_BY[a], B = AP_BY[b]; if (!A || !B || a === b) return false; const km = distKm(A, B); return km >= 250 && km <= maxRangeKm(p) && A.rwy >= p.minRwy && B.rwy >= p.minRwy; }
@@ -4107,30 +4993,127 @@ const LESSONS = [
 ];
 let lessonCur = null, dailyKey = null, pend = null, tut = false, storyCur = null, storyPrev = null;
 const DEFECTS = [{ t: 'нестабильна работа автопилота', ev: 'apFail' }, { t: 'замечание по генератору №2', ev: 'gen' }, { t: 'след утечки гидравлики', ev: 'hyd' }, { t: 'сомнительные датчики воздушных данных', ev: 'adc' }, { t: 'сбои индикации', ev: 'indic' }];
+
+// Применяет выбранную погодную схему к обычному рейсу, не меняя физику самолёта.
+function applyWeatherSettings(wx, brg) {
+  const mode = Math.max(0, Math.min(7, Number(save.wxMode) || 0));
+  if (mode === 0) return wx;
+  wx.dir = Number.isFinite(Number(wx.dir)) ? Number(wx.dir) : (brg || 0);
+  wx.storm = false; wx.fog = false; wx.snow = false; wx.snowG = false; wx.winter = false;
+  if (mode === 1) {
+    Object.assign(wx, { cloud: 0.04, rain: 0, rainD: 0, vis: 10000, visD: 10000, spd: 2.0, gust: 0.5 });
+  } else if (mode === 2) {
+    Object.assign(wx, { cloud: 0.76, rain: 0, rainD: 0, vis: 9500, visD: 9500, spd: 4.5, gust: 2.0 });
+  } else if (mode === 3) {
+    Object.assign(wx, { cloud: 0.93, rain: 0.62, rainD: 0.62, vis: 4600, visD: 4600, spd: 8.0, gust: 3.0 });
+  } else if (mode === 4) {
+    Object.assign(wx, { cloud: 1.0, rain: 0.96, rainD: 0.96, vis: 1350, visD: 1350, spd: 12.0, gust: 8.0, storm: true });
+  } else if (mode === 5) {
+    Object.assign(wx, { cloud: 0.96, rain: 0.88, rainD: 0.88, vis: 2600, visD: 2600, spd: 8.0, gust: 4.0, snow: true, snowG: true, winter: true, temp: Math.min(Number(wx.temp) || 0, -5) });
+  } else if (mode === 6) {
+    Object.assign(wx, { cloud: 0.82, rain: 0, rainD: 0, vis: 420, visD: 420, spd: 2.5, gust: 1.0, fog: true });
+  } else {
+    const val = (key, fallback) => Math.max(0, Math.min(1, Number.isFinite(Number(save[key])) ? Number(save[key]) : fallback));
+    wx.cloud = 0.05 + val('wxCloud', 0.48) * 0.95;
+    wx.rain = val('wxRain', 0.25); wx.rainD = wx.rain;
+    wx.spd = val('wxWind', 0.32) * 25.0; wx.gust = val('wxGust', 0.2) * 15.0;
+    wx.vis = 300 + val('wxVis', 0.88) * 9700; wx.visD = wx.vis;
+    wx.temp = -20 + val('wxTemp', 0.52) * 55.0;
+    wx.fog = wx.vis < 950; wx.snow = wx.temp <= 0 && wx.rain > 0.08;
+    wx.snowG = wx.snow; wx.winter = wx.snow;
+    wx.storm = wx.rain > 0.84 && wx.cloud > 0.82;
+  }
+  // Destination weather is deliberately independent, so the atmosphere can
+  // evolve gradually during the second half of the route.
+  const rnd = Math.random;
+  const clamp01 = value => Math.max(0, Math.min(1, value));
+  const vary = (value, spread, min, max) => Math.max(min, Math.min(max, value + (rnd() - 0.5) * spread));
+  if (mode === 1) {
+    wx.cloudD = vary(wx.cloud, 0.18, 0.02, 0.30); wx.rainFxD = 0; wx.visFxD = 10000;
+    wx.stormD = false; wx.fogD = false; wx.snowD = false; wx.tempD = wx.temp;
+  } else if (mode === 2) {
+    wx.cloudD = vary(wx.cloud, 0.56, 0.25, 1.0); wx.rainFxD = rnd() < 0.22 ? 0.2 + rnd() * 0.3 : 0;
+    wx.visFxD = 5000 + rnd() * 5000; wx.stormD = false; wx.fogD = wx.visFxD < 1200; wx.snowD = false; wx.tempD = wx.temp + (rnd() - 0.5) * 5;
+  } else if (mode === 3) {
+    wx.cloudD = vary(wx.cloud, 0.34, 0.58, 1.0); wx.rainFxD = vary(wx.rain, 0.74, 0.08, 1.0);
+    wx.visFxD = 1100 + rnd() * 7800; wx.stormD = wx.rainFxD > 0.9 && rnd() < 0.16; wx.fogD = wx.visFxD < 950; wx.snowD = false; wx.tempD = wx.temp + (rnd() - 0.5) * 4;
+  } else if (mode === 4) {
+    wx.cloudD = vary(wx.cloud, 0.42, 0.72, 1.0); wx.rainFxD = vary(wx.rain, 0.62, 0.34, 1.0);
+    wx.visFxD = 650 + rnd() * 5200; wx.stormD = rnd() < 0.72; wx.fogD = wx.visFxD < 950; wx.snowD = false; wx.tempD = wx.temp + (rnd() - 0.5) * 5;
+  } else if (mode === 5) {
+    wx.cloudD = vary(wx.cloud, 0.46, 0.68, 1.0); wx.rainFxD = vary(wx.rain, 0.54, 0.24, 0.98);
+    wx.visFxD = 700 + rnd() * 5700; wx.stormD = false; wx.fogD = wx.visFxD < 950; wx.snowD = true; wx.tempD = Math.min(-2, wx.temp + (rnd() - 0.5) * 6);
+  } else if (mode === 6) {
+    wx.cloudD = vary(wx.cloud, 0.48, 0.35, 0.96); wx.rainFxD = 0;
+    wx.visFxD = 450 + rnd() * 5000; wx.stormD = false; wx.fogD = rnd() < 0.58; if (!wx.fogD) wx.visFxD = Math.max(wx.visFxD, 2400);
+    wx.snowD = false; wx.tempD = wx.temp + (rnd() - 0.5) * 4;
+  } else if (mode === 7) {
+    wx.cloudD = vary(wx.cloud, 0.38, 0.02, 1.0); wx.rainFxD = vary(wx.rain, 0.42, 0, 1);
+    wx.visFxD = vary(wx.vis, Math.max(900, wx.vis * 0.75), 300, 10000);
+    wx.stormD = wx.rainFxD > 0.84 && wx.cloudD > 0.82; wx.fogD = wx.visFxD < 950;
+    wx.tempD = wx.temp + (rnd() - 0.5) * 10;
+    wx.snowD = wx.tempD <= 0 && wx.rainFxD > 0.08;
+  }
+  wx.rainFxD = wx.rainFxD == null ? wx.rainD : wx.rainFxD;
+  wx.visFxD = wx.visFxD == null ? wx.visD : wx.visFxD;
+  wx.cloudD = wx.cloudD == null ? wx.cloud : clamp01(wx.cloudD);
+  wx.stormD = wx.stormD == null ? !!wx.storm : !!wx.stormD;
+  wx.fogD = wx.fogD == null ? !!wx.fog : !!wx.fogD;
+  wx.snowD = wx.snowD == null ? !!wx.snow : !!wx.snowD;
+  wx.tempD = wx.tempD == null ? wx.temp : wx.tempD;
+  wx.level = Math.max(1, Number(wx.level) || 1);
+  wx.season = wx.winter ? 2 : (wx.season == null ? 0 : wx.season);
+  return wx;
+}
+
 // предполётная подготовка: опции топлива/центровки/FLEX, V-скорости, замечания по технике
 function game_preflight(to) {
-  const from = AP_BY[save.loc], p = PL_BY[save.plane], dst = AP_BY[to];
-  if (!from || !p || !dst) return null;
-  // Собственный/пересадочный маршрут может содержать допустимую прямую,
-  // которой нет в коротком списке рекомендованных контрактов.
-  let c = game_contracts_raw().find(x => x.to === to);
-  if (!c && game_leg_ok(save.loc, to)) c = makeContract(p, from, dst, Math.random);
-  if (!c) return null;
-  const brg = bearing(from, dst), wx = makeWeather(Math.random, save.wxLvl, brg, save.season);
+  const from = AP_BY[save.loc], p = PL_BY[save.plane], destination = AP_BY[to];
+  if (!from || !p || !destination || !game_leg_ok(from.id, to)) return null;
+  // Помимо контрактов из списка разрешаем подготовку для любого выбранного
+  // на карте аэропорта, если текущий самолёт может выполнить этот участок.
+  let c = game_contracts_raw().find(x => x.to === to) || makeContract(p, from, destination, Math.random);
+  const brg = bearing(from, AP_BY[to]), wx = applyWeatherSettings(makeWeather(Math.random, save.wxLvl, brg, save.season), brg);
   const w = wearOf(p.id), n = w >= 85 ? 2 : (w >= 60 && Math.random() < 0.6) || (w >= 40 && Math.random() < 0.25) ? 1 : 0, defects = [];
   while (defects.length < n) { const d = DEFECTS[Math.floor(Math.random() * DEFECTS.length)]; if (!defects.includes(d)) defects.push(d); }
-  pend = { to, wx, defects, c };
   const tank = tankOf(p.id);
-  const required = Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230) + p.burnHr * 0.25);
-  const fuels = [tank, tank, tank];
+  const required = Math.min(p.fuelCap, Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230) + p.burnHr * 0.25));
+  // Дальний рейс: если топливо для него не помещается по весу, берём меньше пассажиров,
+  // иначе «К ЗАПУСКУ» нельзя было бы нажать даже с полными баками.
+  const fit = Math.max(0, Math.floor((p.mtow - p.oew - required) / PAX_KG)), offload = Math.max(0, c.pax - fit);
+  if (offload) c = Object.assign({}, c, { pax: fit, revenue: Math.round(c.revenue * fit / c.pax) });
+  pend = { to, wx, defects, c };
+  // Топливо, которое можно загрузить с полной расчётной пассажирской загрузкой,
+  // ограничиваем MTOW. Не загруженное в этот рейс топливо остаётся в баке.
+  const maxFuelByMass = Math.max(0, Math.floor(p.mtow - p.oew - c.pax * PAX_KG));
+  const maxLoadFuel = Math.min(tank, maxFuelByMass);
+  const routeFuel = Math.min(maxLoadFuel, required);
+  const reserveFuel = Math.min(maxLoadFuel, required + Math.ceil(p.burnHr * 0.5));
+  const fuels = [routeFuel, reserveFuel, maxLoadFuel];
+  const massBase = p.oew + c.pax * PAX_KG;
   const cgAuto = 0.22 + ((c.km * 7) % 7) / 100, wc = windComp(wx, brg);
   const bk = game_broken(p.id);
-  return { broken: bk ? bk.cost : 0, plane: p.id, frost: frostOn(wx), deiceCost: deiceCostOf(p), metarDep: wx.level ? metarText(from, wx, 'dep') : '', metarDst: wx.level ? metarText(AP_BY[to], wx, 'dst') : '', head: Math.round(wc.head), cross: Math.round(Math.abs(wc.cross)), vis: Math.min(wx.vis, wx.visD || wx.vis),
+  return { offload, pax: c.pax, broken: bk ? bk.cost : 0, plane: p.id, frost: frostOn(wx), deiceCost: deiceCostOf(p), metarDep: wx.level ? metarText(from, wx, 'dep') : '', metarDst: wx.level ? metarText(AP_BY[to], wx, 'dst') : '', head: Math.round(wc.head), cross: Math.round(Math.abs(wc.cross)), vis: Math.min(wx.vis, wx.visD || wx.vis),
     icao: [ICAO[from.id] || '', ICAO[to] || ''],
-    fuels, fuelCurrent: tank, fuelCap: p.fuelCap, fuelRequired: required, fuelEnough: tank >= required,
+    fuels, fuelCurrent: tank, fuelCap: p.fuelCap, fuelRequired: required,
+    maxLoadFuel, massBase, fuelUnload: Math.max(0, tank - maxLoadFuel), fuelEnough: maxLoadFuel >= required,
     cgs: [0.19, cgAuto, 0.31], flexOk: from.rwy >= p.minRwy * 1.6 && from.elev < 1200, wear: Math.round(w), mtow: p.mtow, defects: defects.map(d => d.t), mtCost: Math.round(p.value * 0.00012 * w),
     loads: fuels.map(f => [0.19, cgAuto, 0.31].map(g => { const li = loadInfo(p, c, f, g); return { mass: li.mass, over: li.over, v1: Math.round(li.v1), vr: Math.round(li.vr), v2: Math.round(li.v2) }; })) };
 }
+
+// Точный расчёт массы и V-скоростей для произвольного значения ползунка топлива.
+// Значение ограничено реальным остатком и максимально допустимой загрузкой по MTOW.
+function game_preflight_load(fuelKg, cg) {
+  const p = PL_BY[save.plane], c = pend && pend.c;
+  if (!p || !c) return null;
+  const maxByMass = Math.max(0, Math.floor(p.mtow - p.oew - c.pax * PAX_KG));
+  const maxFuel = Math.min(tankOf(p.id), maxByMass);
+  const fuel = Math.max(0, Math.min(maxFuel, Math.round(Number(fuelKg) || 0)));
+  const center = Number.isFinite(Number(cg)) ? Math.max(0.15, Math.min(0.35, Number(cg))) : 0.25;
+  const li = loadInfo(p, c, fuel, center);
+  return { fuel, mass: li.mass, over: li.over, v1: li.v1, vr: li.vr, v2: li.v2, cg: center, maxFuel };
+}
+
 // ремонт конструкции после аварии; если денег не хватает, остаток покрывает страховка
 function game_broken(id) { return (save.broken || {})[id] || null; }
 function game_repair(id) {
@@ -4216,14 +5199,20 @@ function game_begin(to, drill, kind, id, pf) {
     const list = contractsFor(p, from.id, 777 + from.id.charCodeAt(0)); c = list.find(x => x.km >= 500) || list[list.length - 1]; if (!c) return null;
     wx = makeWeather(Math.random, 0, brgTo(c), save.season);
   } else {
-    // Если брифинг уже был показан, используем тот же контракт и погоду.
-    c = pend && pend.to === to ? pend.c : game_contracts_raw().find(x => x.to === to);
-    if (!c && AP_BY[to] && game_leg_ok(save.loc, to)) c = makeContract(p, from, AP_BY[to], Math.random);
+    const destination = AP_BY[to];
+    c = (pend && pend.to === to && pend.c) ? pend.c : game_contracts_raw().find(x => x.to === to);
+    if (!c && from && p && destination && game_leg_ok(from.id, to))
+      c = makeContract(p, from, destination, Math.random);
     if (!c) return null;
     wx = pend && pend.to === to ? pend.wx : makeWeather(Math.random, save.wxLvl, brgTo(c), save.season);
     if (pf) o = { cg: pf.cg, flex: !!pf.flex, extraEv: (pend ? pend.defects : []).map(d => d.ev) };
-    // Обычный рейс использует реальный остаток топлива, а не расчётный полный бак.
-    o.fuel = tankOf(p.id);
+    // На рейс можно загрузить меньше, чем лежит в баке: не загруженный остаток
+    // остаётся в баке и возвращается в сохранение после завершения или отмены рейса.
+    const tank = tankOf(p.id);
+    const requestedFuel = pf && Number.isFinite(+pf.fuel) ? Math.round(+pf.fuel) : tank;
+    const maxFuelByMass = Math.max(0, Math.floor(p.mtow - p.oew - c.pax * PAX_KG));
+    o.fuel = Math.max(0, Math.min(tank, maxFuelByMass, requestedFuel));
+    o.unloadedFuel = Math.max(0, tank - o.fuel);
     const pending = pendingServicesOf(p.id);
     o.services = Object.assign({}, STARTER_SERVICES, pending);
     save.nextServices[p.id] = {};
@@ -4240,7 +5229,8 @@ function game_begin(to, drill, kind, id, pf) {
   contractCur = c; lastResult = null; applied = false;
   F = new Flight({ rudUse: true, rnd: o.rnd || Math.random, wx, plane: p, from: from2, to: to2, bearing: brg, distM: rf ? rf.distM : c.km * 1000, hd0: rf ? rf.hd0 : null, hd1: rf ? rf.hd1 : null, pax: c.pax, fuelKg: o.fuel != null ? o.fuel : Math.min(p.fuelCap, c.fuel + ((save.emerg || drill) ? p.burnHr * 0.25 : 0)),
     driftK: [1, 0.5, 0.15, 0][save.driftIdx == null ? 1 : save.driftIdx], trackHold: save.trackHold !== false, cold: !drill && !lessonCur && !o.air, flex: !!o.flex, cg: o.cg || 0.25, extraEv: o.extraEv, frost: !!o.frost, deiced: !!o.deiced, emerg, taxi: drill ? false : true, drill: !!drill, force: drill ? [drill] : undefined,
-    copilot: save.copilot, fatigue: storyCur ? 0 : (save.fatigue || 0), assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tugService: !(!drill && !lessonCur && !storyCur && kind !== 'daily' && !tut) || !!(o.services && o.services.tug), tod, recAlt: recommendedCruise(c.km) });
+    copilot: save.copilot, fatigue: storyCur ? 0 : (save.fatigue || 0), assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tugService: !(!drill && !lessonCur && !storyCur && kind !== 'daily' && !tut) || !!(o.services && o.services.tug), cockpitLevel: Math.max(0, Math.min(2, Math.round(Number(save.cockpitLevel) || 0))), tod, recAlt: recommendedCruise(c.km) });
+  F.unloadedFuel = Math.max(0, Number(o.unloadedFuel) || 0);
   const flightServices = o.services || Object.assign({}, STARTER_SERVICES);
   F.serviceOrdersApplied = !drill && !lessonCur && !storyCur && kind !== 'daily' && !tut;
   F.boardServices = Object.assign({}, flightServices);
@@ -4284,7 +5274,7 @@ function game_finish() {
   if (story) storyOut = storyResult(story, r, f);
   if (!drill && !story) {
     if (save.fuel && f.serviceOrdersApplied) {
-      save.fuel[f.p.id] = Math.max(0, Math.min(f.p.fuelCap, Math.round(f.fuel)));
+      save.fuel[f.p.id] = Math.max(0, Math.min(f.p.fuelCap, Math.round(f.fuel + (f.unloadedFuel || 0))));
       // Топливо оплачено при заправке на стоянке — не списываем стоимость расхода второй раз.
       r.net += r.fuelCost;
       r.fuelCost = 0;
@@ -4387,7 +5377,7 @@ function story_info(id) {
 }
 function sim_dbg_info() { const f = F; return f ? { plane: f.p.id, pax: f.pax, ev: f.evq.map(e => e.id), from: f.fromAp.id, to: f.toAp.id, roll: f.c.roll, rud: f.c.rud, rudUse: f.c.rudUse, taxiOps: f.taxiOps, asym: f.asym, eng: f.eng, t1: f.c.t1, t2: f.c.t2, thrA: f.thrA, manual: !f.assist.auto, cfg: f.assist.config, tod: f.tod } : null; }
 
-return {sim_data,sim_routes,sim_start,sim_step,sim_ctl,sim_bot_runway,sim_act,sim_alts,sim_divert,sim_state,sim_cities,sim_terrain,sim_ll,sim_debug,game_load,game_dump,game_hub,game_leg_ok,game_opt,game_view_plane,game_view_end,game_set_plane,game_rest,game_contracts,game_hangar,game_buy,game_lease,game_crew,game_copilot,game_preflight,game_broken,game_repair,game_maint,game_service_info,game_service,game_tut,game_lessons,game_daily_info,game_begin,game_finish,game_drills,game_dump_json,story_list,story_info,sim_dbg_info};
+return {sim_data,sim_routes,sim_start,sim_step,sim_ctl,sim_bot_runway,sim_act,sim_alts,sim_divert,sim_state,sim_cities,sim_terrain,sim_ll,sim_debug,game_load,game_dump,game_hub,game_leg_ok,game_opt,game_view_plane,game_view_end,game_set_plane,game_rest,game_contracts,game_hangar,game_buy,game_lease,game_crew,game_copilot,game_preflight,game_preflight_load,game_broken,game_repair,game_maint,game_service_info,game_service,game_tut,game_lessons,game_daily_info,game_begin,game_finish,game_drills,game_dump_json,story_list,story_info,sim_dbg_info};
 })();
 var sim_data = __m.api.sim_data;
 var sim_routes = __m.api.sim_routes;
@@ -4419,6 +5409,7 @@ var game_lease = __m.api.game_lease;
 var game_crew = __m.api.game_crew;
 var game_copilot = __m.api.game_copilot;
 var game_preflight = __m.api.game_preflight;
+var game_preflight_load = __m.api.game_preflight_load;
 var game_broken = __m.api.game_broken;
 var game_repair = __m.api.game_repair;
 var game_maint = __m.api.game_maint;
