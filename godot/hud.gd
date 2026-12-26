@@ -169,6 +169,11 @@ func _ecam_add_bar(parent: VBoxContainer, title_text: String, raw_value: Variant
 	bar.add_theme_stylebox_override("fill", fill)
 	row.add_child(bar)
 
+func _ecam_switch_text(data: Dictionary, key: String) -> String:
+	if not data.has(key) or data[key] == null:
+		return "НЕТ ДАННЫХ"
+	return "ВКЛ" if bool(data[key]) else "ВЫКЛ"
+
 func toggle_radio():
 	if radio_p and radio_p.visible: radio_p.visible = false; return
 	if radio_p: radio_p.queue_free()
@@ -214,7 +219,7 @@ func toggle_radio():
 			page_lines.append("Напряжение: " + str(elec_data.get("voltage", "НЕТ ДАННЫХ")) + " В")
 			page_lines.append("Аккумулятор: " + str(elec_data.get("batteryCharge", "НЕТ ДАННЫХ")) + "%")
 			for key in ["battery", "externalPower", "apuGen", "engineGen1", "engineGen2", "dcBus", "acBus", "essentialBus", "emergencyPower", "ratDeployed", "loadShed"]:
-				page_lines.append(key + ": " + ("ВКЛ" if bool(elec_data.get(key, false)) else "ВЫКЛ"))
+				page_lines.append(key + ": " + _ecam_switch_text(elec_data, key))
 		"HYD":
 			page_cards.append(["GREEN", hyd_data.get("green", null), 3000.0, " ед. модели", Color(0.20, 0.82, 0.48)])
 			page_cards.append(["YELLOW", hyd_data.get("yellow", null), 3000.0, " ед. модели", Color(0.95, 0.72, 0.22)])
@@ -222,7 +227,7 @@ func toggle_radio():
 			for key in ["green", "yellow", "blue", "accumulatorPressure"]:
 				page_lines.append(key.to_upper() + ": " + str(hyd_data.get(key, "НЕТ ДАННЫХ")))
 			for key in ["pumpGreen", "pumpYellow", "yellowElectricPump", "electricPump", "ptu", "accumulatorActive", "ratAvailable"]:
-				page_lines.append(key + ": " + ("ВКЛ" if bool(hyd_data.get(key, false)) else "ВЫКЛ"))
+				page_lines.append(key + ": " + _ecam_switch_text(hyd_data, key))
 		"FUEL":
 			page_lines.append("ОБЩИЙ ОСТАТОК: " + str(last_s.get("fuel", "НЕТ ДАННЫХ")) + " кг")
 			page_lines.append("СУММАРНЫЙ РАСХОД ДВИГАТЕЛЕЙ: " + str(last_s.get("fuelFlowKgH", "НЕТ ДАННЫХ")) + " кг/ч")
@@ -248,7 +253,7 @@ func toggle_radio():
 			for key in ["cabinAlt", "cabinTemp", "cabinDiff", "pressTarget", "landingAlt", "bleedPressure", "packFlow"]:
 				page_lines.append(key + ": " + str(air_data.get(key, "НЕТ ДАННЫХ")))
 			for key in ["bleed1", "bleed2", "apuBleed", "pack1", "pack2", "pressAuto", "outflowOpen", "oxygenOn", "oxygenDeployed"]:
-				page_lines.append(key + ": " + ("ВКЛ" if bool(air_data.get(key, false)) else "ВЫКЛ"))
+				page_lines.append(key + ": " + _ecam_switch_text(air_data, key))
 		_:
 			var warning_list: Array = last_s.get("warnings", []) if last_s.get("warnings", []) is Array else []
 			var alert_list: Array = last_s.get("alerts", []) if last_s.get("alerts", []) is Array else []
