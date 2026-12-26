@@ -180,6 +180,22 @@ ratRecovery.systemsTick(2.0);
 assert(ratRecovery.elec.ratReady && ratRecovery.hasElectricalPower(), 'RAT must restore emergency power after its spin-up');
 assert(ratRecovery.elec.avionics && ratRecovery.elec.essentialBus, 'essential avionics must recover without cycling the AVIONICS switch');
 
+// A nearly depleted battery may die while RAT is still spinning up; the switch state is retained.
+const ratLowBattery = makeFlight();
+ratLowBattery.onGround = false;
+ratLowBattery.airborneOnce = true;
+ratLowBattery.ias = 70;
+ratLowBattery.elec.battery = true;
+ratLowBattery.elec.batteryCharge = 0.0001;
+ratLowBattery.elec.engineGen1 = false;
+ratLowBattery.elec.engineGen2 = false;
+ratLowBattery.elec.apuGen = false;
+ratLowBattery.elec.avionics = true;
+ratLowBattery.systemsTick(1.0);
+assert(!ratLowBattery.elec.battery && ratLowBattery.elec.avionics, 'battery depletion during RAT spin-up must retain the AVIONICS switch selection');
+ratLowBattery.systemsTick(3.0);
+assert(ratLowBattery.elec.ratReady && ratLowBattery.elec.avionics && ratLowBattery.hasElectricalPower(), 'RAT must restore essential power after battery depletion');
+
 // Hydraulic accumulator reserves pressure for emergency gear and flap actuation.
 const reserveGear = makeFlight();
 reserveGear.onGround = false;
