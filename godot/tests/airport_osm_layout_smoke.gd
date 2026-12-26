@@ -83,9 +83,39 @@ func _run_smoke_test() -> void:
 		_fail("Airport geometry unexpectedly depends on a network request")
 		return
 	var sim_source := FileAccess.get_file_as_string("res://assets/sim.js")
-	if not sim_source.contains("ACY") or not sim_source.contains("PHL"):
-		_fail("Bundled JavaScript airport catalogue is missing the five new airports")
+	var catalog_start := sim_source.find("const AIRPORTS = [")
+	var catalog_end := sim_source.find("];", catalog_start)
+	if catalog_start < 0 or catalog_end <= catalog_start:
+		_fail("Bundled JavaScript airport catalogue could not be located")
 		return
+	var airport_catalog := sim_source.substr(catalog_start, catalog_end - catalog_start)
+	var id_regex := RegEx.new()
+	if id_regex.compile("id:\\s*'([A-Z0-9]+)'") != OK:
+		_fail("Could not compile airport catalogue ID checker")
+		return
+	var catalog_ids := {}
+	for found in id_regex.search_all(airport_catalog):
+		catalog_ids[found.get_string(1)] = true
+	if catalog_ids.size() != 83 or not catalog_ids.has("XIA"):
+		_fail("Expected 82 real airports and fictional XIA in the embedded JavaScript catalogue")
+		return
+	for airport_id in catalog_ids.keys():
+		if airport_id != "XIA" and not RUNWAYS.DATA.has(airport_id):
+			_fail("Airport catalogue entry has no embedded runway geometry: " + str(airport_id))
+			return
+	# Validate every bundled runway record, not only the five detailed OSM airports.
+	for airport_id in RUNWAYS.DATA.keys():
+		var all_runways: Array = RUNWAYS.DATA[airport_id]
+		if all_runways.is_empty():
+			_fail("Airport has an empty embedded runway list: " + str(airport_id))
+			return
+		for runway in all_runways:
+			if runway.size() < 10 or float(runway[1]) <= 0.0 or float(runway[2]) <= 0.0:
+				_fail("Malformed embedded runway data: " + str(airport_id))
+				return
+			if absf(float(runway[4])) > 90.0 or absf(float(runway[7])) > 90.0 or absf(float(runway[5])) > 180.0 or absf(float(runway[8])) > 180.0:
+				_fail("Out-of-range runway coordinates: " + str(airport_id))
+				return
 
 	# Stale route-map tiles must be displayed from local cache before any network refresh.
 	var route_source := FileAccess.get_file_as_string("res://routemap.gd")
