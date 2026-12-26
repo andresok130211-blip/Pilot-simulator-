@@ -107,7 +107,7 @@ func toggle_radio():
 				audit_line.text = ("✓ " if bool(check.get("ok", false)) else "⚠ ") + str(check.get("text", ""))
 				audit_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				v.add_child(audit_line)
-		var ecam_title := _lbl(15); ecam_title.text = "ECAM / ПРЕДУПРЕЖДЕНИЯ: " + str(audit.get("ecamStatus", "НЕТ ДАННЫХ")); v.add_child(ecam_title)
+		var ecam_title := _lbl(15); ecam_title.text = "ECAM / WARN / ДАННЫЕ: " + str(audit.get("ecamStatus", "НЕТ ДАННЫХ")); v.add_child(ecam_title)
 		var ecam_items: Array = audit.get("ecam", []) if audit.get("ecam", []) is Array else []
 		if ecam_items.is_empty():
 			var ecam_clear := _lbl(13); ecam_clear.text = "Активных сообщений ECAM и WARN нет."; v.add_child(ecam_clear)
