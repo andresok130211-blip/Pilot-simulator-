@@ -69,7 +69,7 @@ export function sim_act(a) {
   if (!F || F.done) return;
   const f = F, c = f.c;
   const poweredSystems = new Set([
-    'ap', 'at', 'appr', 'fd', 'nav', 'hdgm', 'hdg+', 'hdg-', 'spd+', 'spd-', 'spda', 'altu', 'altd',
+    'ap', 'at', 'appr', 'nav1+', 'nav1-', 'fd', 'nav', 'hdgm', 'hdg+', 'hdg-', 'spd+', 'spd-', 'spda', 'altu', 'altd',
     'hyd_green', 'hyd_yellow', 'hyd_yellow_elec', 'hyd_blue', 'hyd_ptu',
     'fuel_pump_left', 'fuel_pump_right', 'fuel_pump_l_fwd', 'fuel_pump_l_aft', 'fuel_pump_r_fwd', 'fuel_pump_r_aft', 'fuel_center_l', 'fuel_center_r',
     'bleed_1', 'bleed_2', 'apu_bleed', 'pack_1', 'pack_2', 'press_auto', 'outflow',
@@ -201,6 +201,7 @@ export function sim_act(a) {
     case 'ap': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } c.apOn = !c.apOn; if (c.apOn) { c.apAlt = Math.max(300, Math.round(f.h / 100) * 100); c.vsHold = false; } else { c.appr = false; c.hdgM = false; c.vsHold = false; } break;
     case 'fd': c.fdOn = !c.fdOn; break;
     case 'at': if (f.atLock > 0) { f.msg('Автомат тяги неисправен'); break; } c.atOn = !c.atOn; break;
+    case 'nav1+': case 'nav1-': { const steps = Math.round((Number(c.nav1Freq || 110.30) - 108.10) / 0.05); c.nav1Freq = Math.max(108.10, Math.min(111.95, Math.round((steps + (a === 'nav1+' ? 1 : -1)) * 0.05 * 100 + 10810) / 100)); f.msg('NAV1: ' + c.nav1Freq.toFixed(2) + ' MHz. Учебный канал симулятора.'); break; }
     case 'appr': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } if (!c.apOn && !f.onGround) { c.apOn = true; c.atOn = true; } c.appr = !c.appr; if (c.appr) { c.nav = true; c.hdgM = false; c.spdSel = null; c.vsHold = false; } else f.apprCap = false; break;
     case 'altu': c.vsHold = false; c.apAlt = Math.min(f.p.ceiling - 600, c.apAlt + (c.apAlt >= 3000 ? 600 : 300)); break;
     case 'altd': c.vsHold = false; c.apAlt = Math.max(300, c.apAlt - (c.apAlt > 3000 ? 600 : 300)); break;
