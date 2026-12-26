@@ -55,7 +55,7 @@ var altp_v: VBoxContainer
 var camera_adjust_panel: PanelContainer
 
 const WARN := {"pullup": "ВЫТЯГИВАЙТЕ!", "gear": "ВЫПУСТИТЕ ШАССИ!", "sink": "СЛИШКОМ БЫСТРО СНИЖАЕМСЯ", "terrain": "ЗЕМЛЯ ВПЕРЕДИ! НАБЕРИТЕ ВЫСОТУ", "stall": "МАЛАЯ СКОРОСТЬ!",
-	"over": "ПРЕВЫШЕНИЕ СКОРОСТИ", "flaps": "ЗАКРЫЛКИ!", "fuel0": "ТОПЛИВО ЗАКОНЧИЛОСЬ", "lowfuel": "МАЛО ТОПЛИВА", "elec": "НЕТ ЭЛЕКТРОПИТАНИЯ", "hydpress": "НИЗКОЕ ДАВЛЕНИЕ ГИДРАВЛИКИ", "bleed": "НЕТ ПОДАЧИ ВОЗДУХА В САЛОН", "cabin_alt": "ВЫСОТА В КАБИНЕ", "fuelpump": "НИЗКОЕ ДАВЛЕНИЕ ТОПЛИВА", "rat_low": "RAT: РАСКРУТКА АВАРИЙНОГО ГЕНЕРАТОРА", "rat_deployed": "RAT ВЫПУЩЕНА — АВАРИЙНОЕ ПИТАНИЕ", "hydreserve": "РАБОТАЕТ РЕЗЕРВ ГИДРОАККУМУЛЯТОРА", "oxy": "НЕМЕДЛЕННО ВКЛЮЧИТЕ КИСЛОРОД"}
+	"over": "ПРЕВЫШЕНИЕ СКОРОСТИ", "flaps": "ЗАКРЫЛКИ!", "fuel0": "ТОПЛИВО ЗАКОНЧИЛОСЬ", "lowfuel": "МАЛО ТОПЛИВА", "elec": "НЕТ ЭЛЕКТРОПИТАНИЯ", "elec_dc": "ОТКАЗ ШИНЫ DC", "elec_ac": "ОТКАЗ ШИНЫ AC", "battery_low": "НИЗКИЙ ЗАРЯД АККУМУЛЯТОРА", "hydpress": "НИЗКОЕ ДАВЛЕНИЕ ГИДРАВЛИКИ", "bleed": "НЕТ ПОДАЧИ ВОЗДУХА В САЛОН", "cabin_alt": "ВЫСОТА В КАБИНЕ", "fuelpump": "НИЗКОЕ ДАВЛЕНИЕ ТОПЛИВА", "rat_low": "RAT: РАСКРУТКА АВАРИЙНОГО ГЕНЕРАТОРА", "rat_deployed": "RAT ВЫПУЩЕНА — АВАРИЙНОЕ ПИТАНИЕ", "hydreserve": "РАБОТАЕТ РЕЗЕРВ ГИДРОАККУМУЛЯТОРА", "oxy": "НЕМЕДЛЕННО ВКЛЮЧИТЕ КИСЛОРОД"}
 func _lbl(size := 20) -> Label:
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", size)
@@ -948,7 +948,7 @@ func update_state(s: Dictionary):
 	info.text = "В/С %+d м/с   М %.2f   топливо %d кг" % [float(s.vs), float(s.mach), float(s.fuel)]
 	hint.text = str(s.hint)
 	var wt := []
-	for k in ["pullup", "gear", "sink", "terrain", "stall", "over", "flaps", "fuel0", "lowfuel"]:
+	for k in ["pullup", "gear", "sink", "terrain", "stall", "over", "flaps", "fuel0", "lowfuel", "elec_dc", "elec_ac", "battery_low"]:
 		if s.warnings.has(k) and not (k == "flaps" and s.warnings.has("gear")) and not (k == "lowfuel" and s.warnings.has("fuel0")): wt.append(WARN[k])
 	alert.text = "  ".join(s.alerts) if s.alerts.size() > 0 else "  ".join(wt.slice(0, 2))
 	log_l.text = "\n".join(s.msgs)
