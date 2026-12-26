@@ -104,7 +104,7 @@ const LAMPS := [
 	["Табло\nремни", "!belt"], ["Маяк", "beacon"], ["Логотип", "logo"], ["Плафон", "!dome"], ["Дворники", "!wipers"],
 	["АККУМУЛЯТОР", "battery"], ["ВСУ", "apu"], ["ГЕНЕРАТОР\nВСУ", "apu_gen"], ["ГЕНЕРАТОР\nДВИГАТЕЛЯ 1", "engine_gen_1"], ["ГЕНЕРАТОР\nДВИГАТЕЛЯ 2", "engine_gen_2"], ["АВИОНИКА", "avionics"], ["GPU\nНАЗЕМНОЕ ПИТАНИЕ", "external_power"],
 	["НАСОСЫ\nЛЕВОГО БАКА", "fuel_pump_left"], ["НАСОСЫ\nПРАВОГО БАКА", "fuel_pump_right"], ["ЦЕНТР. БАК L", "fuel_center_l"], ["ЦЕНТР. БАК R", "fuel_center_r"], ["ГИДР. GREEN", "hyd_green"],
-	["ГИДР. YELLOW", "hyd_yellow"], ["ЭЛЕКТРОНАСОС BLUE", "hyd_blue"], ["PTU", "hyd_ptu"], ["PACK 1", "pack_1"], ["PACK 2", "pack_2"],
+	["ГИДР. YELLOW", "hyd_yellow"], ["YELLOW ELEC", "hyd_yellow_elec"], ["ЭЛЕКТРОНАСОС BLUE", "hyd_blue"], ["PTU", "hyd_ptu"], ["PACK 1", "pack_1"], ["PACK 2", "pack_2"],
 	["BLEED 1", "bleed_1"], ["BLEED 2", "bleed_2"], ["APU BLEED", "apu_bleed"], ["АВТО НАДДУВА", "press_auto"], ["OUTFLOW", "outflow"],
 	["КИСЛОРОД", "cabin_oxy"]
 ]
@@ -162,6 +162,7 @@ func _sync_power_buttons() -> void:
 		"fuel_center_r": bool(fuel.get("centerR", false)),
 		"hyd_green": bool(hyd.get("pumpGreen", false)),
 		"hyd_yellow": bool(hyd.get("pumpYellow", false)),
+		"hyd_yellow_elec": bool(hyd.get("yellowElectricPump", false)),
 		"hyd_blue": bool(hyd.get("electricPump", false)),
 		"hyd_ptu": bool(hyd.get("ptu", false)),
 		"pack_1": bool(air.get("pack1", false)),
@@ -190,7 +191,7 @@ func _process(delta: float) -> void:
 		_sync_power_buttons()
 
 func _lamp(k: String) -> void:
-	var system_actions := ["battery", "apu", "apu_gen", "engine_gen_1", "engine_gen_2", "avionics", "!start", "external_power", "fuel_pump_left", "fuel_pump_right", "fuel_center_l", "fuel_center_r", "hyd_green", "hyd_yellow", "hyd_blue", "hyd_ptu", "pack_1", "pack_2", "bleed_1", "bleed_2", "apu_bleed", "press_auto", "outflow", "cabin_oxy"]
+	var system_actions := ["battery", "apu", "apu_gen", "engine_gen_1", "engine_gen_2", "avionics", "!start", "external_power", "fuel_pump_left", "fuel_pump_right", "fuel_center_l", "fuel_center_r", "hyd_green", "hyd_yellow", "hyd_yellow_elec", "hyd_blue", "hyd_ptu", "pack_1", "pack_2", "bleed_1", "bleed_2", "apu_bleed", "press_auto", "outflow", "cabin_oxy"]
 	if k in system_actions:
 		Sim.act("start" if k == "!start" else k)
 		_sync_power_buttons()
