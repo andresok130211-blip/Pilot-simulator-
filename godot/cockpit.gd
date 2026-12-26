@@ -1552,9 +1552,12 @@ func _pedestal() -> void:
 		for yy in [0.085, 0.115]:
 			_sc(rp.transform * _xf(Vector3(side * 0.136, yy, 0.006), Vector3(90, 0, 0)), 0.0025, 0.0015, Color(0.72, 0.74, 0.78))
 	mcp["com"] = _lab(rp, "118.100    121.500", Vector3(-0.065, 0.113, 0), 0.015, Color(1.0, 0.55, 0.15))
+	mcp["nav1"] = _lab(rp, "NAV1 108.30 MHz", Vector3(-0.09, 0.087, 0), 0.011, Color(0.35, 1.0, 0.55))
 	var ra := _push(rp, Vector3(-0.1, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "radio", "RADIO"); ra["lit_on"] = false
 	_push(rp, Vector3(0.0, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "", "XFER"); _push(rp, Vector3(0.1, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "", "TEST")
 	_knob(rp, Vector3(-0.1, 0.0, 0), "COM", 4, "", 0.016, 1); _knob(rp, Vector3(0.1, 0.0, 0), "NAV", 4, "", 0.016, 1); _knob(rp, Vector3(0.0, 0.0, 0), "VOL", 5, "", 0.014, 3)
+	_push(rp, Vector3(-0.12, -0.105, 0), Vector2(0.048, 0.020), Color(0.25, 0.3, 0.35), "nav1-", "NAV1 −", Color(0.35, 1.0, 0.55))
+	_push(rp, Vector3(-0.055, -0.105, 0), Vector2(0.048, 0.020), Color(0.25, 0.3, 0.35), "nav1+", "NAV1 +", Color(0.35, 1.0, 0.55))
 	for i in range(8):
 		var key_x := -0.115 + i * 0.033
 		var ch := _push(rp, Vector3(key_x, -0.06, 0), Vector2(0.024, 0.016), Color(0.25, 0.26, 0.3), "radioch:%d" % i, ["VHF1", "VHF2", "HF", "INT", "CAB", "PA", "NAV", "ADF"][i], Color(0.3, 1, 0.5), i == radio_channel)
@@ -2022,6 +2025,8 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 					if alert_text.contains("ДВИГАТЕЛЬ " + str(fault_engine_index + 1)) or alert_text.contains("ОБА ДВИГАТЕЛЯ"):
 						engine_fault = true
 				lamp_node.visible = engine_fault
+	if mcp.has("nav1") and is_instance_valid(mcp["nav1"]):
+		(mcp["nav1"] as Label3D).text = "NAV1 %.2f MHz" % float(c.get("nav1Freq", 110.30))
 	if not fcu_lbl.is_empty():
 		# На Airbus FCU скорость выводится в км/ч, высота — в метрах.
 		(fcu_lbl["spd"] as Label3D).text = str(int(round(float(c.spdSel) * 3.6))) if c.get("spdSel") != null else "АВТО"
