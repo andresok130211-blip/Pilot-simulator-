@@ -169,32 +169,6 @@ func _ecam_add_bar(parent: VBoxContainer, title_text: String, raw_value: Variant
 	bar.add_theme_stylebox_override("fill", fill)
 	row.add_child(bar)
 
-func _ecam_bool(value: Variant) -> String:
-	return "ВКЛ" if bool(value) else "ВЫКЛ"
-
-func _ecam_page_text(page: String) -> String:
-	var elec: Dictionary = last_s.get("elec", {})
-	var systems: Dictionary = last_s.get("systems", {})
-	var fuel: Dictionary = systems.get("fuel", {})
-	var hyd: Dictionary = systems.get("hyd", {})
-	var air: Dictionary = systems.get("air", {})
-	var anti: Dictionary = systems.get("anti", {})
-	match page:
-		"ENG":
-			var engines: Array = last_s.get("eng", [])
-			return "ENGINE 1 / 2: " + str(engines) + "\nTHRUST: " + str(last_s.get("thr", "НЕТ ДАННЫХ")) + "\nFUEL FLOW: " + str(last_s.get("fuelFlowKgH", "НЕТ ДАННЫХ")) + " кг/ч\nAPU: " + _ecam_bool(elec.get("apu", false))
-		"ELEC":
-			return "BATTERY: " + _ecam_bool(elec.get("battery", false)) + " / " + str(elec.get("batteryCharge", "НЕТ ДАННЫХ")) + "%\nVOLTAGE: " + str(elec.get("voltage", "НЕТ ДАННЫХ")) + " В\nGEN 1 / 2: " + _ecam_bool(elec.get("engineGen1", false)) + " / " + _ecam_bool(elec.get("engineGen2", false)) + "\nDC / AC BUS: " + _ecam_bool(elec.get("dcBus", false)) + " / " + _ecam_bool(elec.get("acBus", false)) + "\nESS BUS: " + _ecam_bool(elec.get("essentialBus", false)) + "\nRAT: " + _ecam_bool(elec.get("ratDeployed", false)) + " / " + str(elec.get("ratPowerPct", 0)) + "%"
-		"HYD":
-			return "GREEN / YELLOW / BLUE: " + str(hyd.get("green", "НЕТ ДАННЫХ")) + " / " + str(hyd.get("yellow", "НЕТ ДАННЫХ")) + " / " + str(hyd.get("blue", "НЕТ ДАННЫХ")) + "\nACCUMULATOR: " + str(hyd.get("accumulatorPressure", "НЕТ ДАННЫХ")) + "\nPUMPS G/Y: " + _ecam_bool(hyd.get("pumpGreen", false)) + " / " + _ecam_bool(hyd.get("pumpYellow", false)) + "\nPTU: " + _ecam_bool(hyd.get("ptu", false))
-		"FUEL":
-			return "TOTAL: " + str(last_s.get("fuel", "НЕТ ДАННЫХ")) + " кг\nTANKS: " + str(last_s.get("fuelTanks", [])) + " кг\nFLOW: " + str(last_s.get("fuelFlowKgH", "НЕТ ДАННЫХ")) + " кг/ч\nPUMPS LF/LA/RF/RA: " + _ecam_bool(fuel.get("pumpLF", false)) + "/" + _ecam_bool(fuel.get("pumpLA", false)) + "/" + _ecam_bool(fuel.get("pumpRF", false)) + "/" + _ecam_bool(fuel.get("pumpRA", false)) + "\nPRESS L/R: " + str(fuel.get("pressureL", "НЕТ ДАННЫХ")) + " / " + str(fuel.get("pressureR", "НЕТ ДАННЫХ"))
-		"AIR":
-			return "CABIN ALT: " + str(air.get("cabinAlt", "НЕТ ДАННЫХ")) + "\nCABIN DIFF: " + str(air.get("cabinDiff", "НЕТ ДАННЫХ")) + "\nCABIN TEMP: " + str(air.get("cabinTemp", "НЕТ ДАННЫХ")) + "\nPACK 1/2: " + _ecam_bool(air.get("pack1", false)) + " / " + _ecam_bool(air.get("pack2", false)) + "\nBLEED 1/2: " + _ecam_bool(air.get("bleed1", false)) + " / " + _ecam_bool(air.get("bleed2", false)) + "\nPRESS AUTO: " + _ecam_bool(air.get("pressAuto", false)) + "\nOXYGEN: " + _ecam_bool(air.get("oxygenOn", false))
-		"ANTI-ICE":
-			return "ENGINE 1/2: " + _ecam_bool(anti.get("engine1", false)) + " / " + _ecam_bool(anti.get("engine2", false)) + "\nWING: " + _ecam_bool(anti.get("wing", false)) + "\nPROBE: " + _ecam_bool(anti.get("probe", false)) + "\nWINDOW: " + _ecam_bool(anti.get("window", false))
-		_:
-			return "ALT: " + str(last_s.get("h", "НЕТ ДАННЫХ")) + " м\nIAS: " + str(last_s.get("ias", "НЕТ ДАННЫХ")) + " м/с\nVS: " + str(last_s.get("vs", "НЕТ ДАННЫХ")) + " м/с\nMACH: " + str(last_s.get("mach", "НЕТ ДАННЫХ")) + "\nGEAR: " + str(last_s.get("gear", "НЕТ ДАННЫХ")) + " / FLAPS: " + str(last_s.get("flaps", "НЕТ ДАННЫХ")) + "\nMASS: " + str(last_s.get("mass", "НЕТ ДАННЫХ")) + " кг\nWARN: " + str(last_s.get("warnings", []))
 func toggle_radio():
 	if radio_p and radio_p.visible: radio_p.visible = false; return
 	if radio_p: radio_p.queue_free()
@@ -211,7 +185,7 @@ func toggle_radio():
 	var phase_label := _lbl(14); phase_label.text = "Фаза: " + phase + "   •   121.900 / игровая частота"; v.add_child(phase_label)
 	var ecam_heading := _lbl(18); ecam_heading.text = "ECAM — СИСТЕМНАЯ ИНДИКАЦИЯ"; v.add_child(ecam_heading)
 	var page_row := HBoxContainer.new(); page_row.add_theme_constant_override("separation", 3); v.add_child(page_row)
-	for page in ["STATUS", "ENG", "ELEC", "HYD", "FUEL", "AIR"]:
+	for page in ["STATUS", "ENG", "ELEC", "HYD", "FUEL", "AIR", "ANTI-ICE"]:
 		var page_button := _button(page, "radio_page:" + page, 62)
 		page_button.custom_minimum_size = Vector2(62, 38)
 		page_row.add_child(page_button)
@@ -224,6 +198,7 @@ func toggle_radio():
 	var hyd_data: Dictionary = systems_data.get("hyd", {}) if systems_data.get("hyd", {}) is Dictionary else {}
 	var fuel_data: Dictionary = systems_data.get("fuel", {}) if systems_data.get("fuel", {}) is Dictionary else {}
 	var air_data: Dictionary = systems_data.get("air", {}) if systems_data.get("air", {}) is Dictionary else {}
+	var anti_data: Dictionary = systems_data.get("anti", {}) if systems_data.get("anti", {}) is Dictionary else {}
 	match ecam_page:
 		"ENG":
 			var engines: Array = last_s.get("eng", []) if last_s.get("eng", []) is Array else []
@@ -266,6 +241,9 @@ func toggle_radio():
 			page_lines.append("CROSSFEED: " + ("ВКЛ — состояние переключателя" if bool(last_s.get("xfeed", false)) else "ВЫКЛ — состояние переключателя"))
 			page_lines.append("Схема: ЛЕВЫЙ БАК → левый двигатель; ПРАВЫЙ БАК → правый двигатель; ЦЕНТРАЛЬНЫЙ БАК → левый/правый бак при активной перекачке.")
 			page_lines.append("Примечание: crossfeed показывается как состояние переключателя; отдельный фактический расход через него в модели не передаётся.")
+		"ANTI-ICE":
+			for key in ["engine1", "engine2", "wing", "probe", "window"]:
+				page_lines.append(key.to_upper() + ": " + ("ВКЛ" if bool(anti_data.get(key, false)) else ("ВЫКЛ" if anti_data.has(key) else "НЕТ ДАННЫХ")))
 		"AIR":
 			for key in ["cabinAlt", "cabinTemp", "cabinDiff", "pressTarget", "landingAlt", "bleedPressure", "packFlow"]:
 				page_lines.append(key + ": " + str(air_data.get(key, "НЕТ ДАННЫХ")))
@@ -316,13 +294,6 @@ func toggle_radio():
 		flow_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(flow_note)
 	var page_note := _lbl(11); page_note.text = "Только чтение. НЕТ ДАННЫХ означает, что параметр не передан; это не норма."; page_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_note)
-	var ecam_header := _lbl(17); ecam_header.text = "ECAM / SYSTEMS — " + ecam_page; v.add_child(ecam_header)
-	var ecam_tabs := HBoxContainer.new(); ecam_tabs.add_theme_constant_override("separation", 3); v.add_child(ecam_tabs)
-	for page in ["STATUS", "ENG", "ELEC", "HYD", "FUEL", "AIR", "ANTI-ICE"]:
-		var tab := _button(page, "ecam:" + page, 50 if page.length() < 5 else 70)
-		tab.custom_minimum_size = Vector2(50 if page.length() < 5 else 70, 34)
-			ecam_tabs.add_child(tab)
-	var page_data := _lbl(13); page_data.text = _ecam_page_text(ecam_page); page_data.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_data)
 	var options := [["ATIS / погода", "atis", true], ["Доклад о местоположении", "position", true], ["Запрос руления", "taxi", gnd], ["Запрос взлёта", "to", gnd], ["Запрос эшелона выше", "climb", air], ["Запрос посадки", "land", air], ["Запрос стоянки", "stand", gnd and bool(last_s.get("tut", {}).get("td", false))], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]
 	var crew: Dictionary = last_s.get("crewDialogue", {}) if last_s.get("crewDialogue", null) is Dictionary else {}
 	if not crew.is_empty():
@@ -852,11 +823,6 @@ func _on_act(a: String):
 		if radio_p != null:
 			radio_p.queue_free()
 			radio_p = null
-		toggle_radio()
-		return
-	if a.begins_with("ecam:"):
-		ecam_page = a.substr(5)
-		if radio_p != null: radio_p.queue_free(); radio_p = null
 		toggle_radio()
 		return
 	if a.begins_with("ev:"):
