@@ -125,8 +125,8 @@ const A320NEO_EYE_ANCHOR := Vector3(0.24, 0.62, 0.52)
 func setup(w: Node3D, h: Node, sn: Node) -> void:
 	world = w; hud = h; snd = sn
 	layer = CanvasLayer.new(); layer.layer = 0; layer.visible = false; add_child(layer)
-	vp = SubViewport.new(); vp.own_world_3d = true; vp.transparent_bg = true; vp.size = Vector2i(1280, 640)
-	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; vp.msaa_3d = Viewport.MSAA_2X
+	vp = SubViewport.new(); vp.own_world_3d = true; vp.transparent_bg = true; vp.size = Vector2i(1600, 800)
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; vp.msaa_3d = Viewport.MSAA_4X
 	add_child(vp)
 	rect = TextureRect.new(); rect.texture = vp.get_texture(); rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; rect.stretch_mode = TextureRect.STRETCH_SCALE; rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -137,9 +137,17 @@ func setup(w: Node3D, h: Node, sn: Node) -> void:
 	root = Node3D.new(); vp.add_child(root)
 	cam = Camera3D.new(); cam.near = 0.03; cam.far = 12.0; cam.fov = 70.0; cam.current = true; vp.add_child(cam)
 	var we := WorldEnvironment.new(); env = Environment.new(); env.background_mode = Environment.BG_CLEAR_COLOR
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.62, 0.64, 0.7); env.ambient_light_energy = 0.9
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.54, 0.59, 0.69)
+	env.ambient_light_energy = 0.96
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.015
+	env.adjustment_contrast = 1.055
+	env.adjustment_saturation = 1.035
 	we.environment = env; vp.add_child(we)
-	light = DirectionalLight3D.new(); light.rotation_degrees = Vector3(-55, 25, 0); light.light_energy = 0.7; vp.add_child(light)
+	light = DirectionalLight3D.new(); light.rotation_degrees = Vector3(-55, 25, 0)
+	light.light_color = Color(1.0, 0.95, 0.88); light.light_energy = 0.78; vp.add_child(light)
 	# Build the startup fallback cockpit; the selected aircraft reconfigures it when a flight begins.
 	configure("b738")
 
@@ -536,12 +544,12 @@ func _build_787() -> void:
 		if not hid and bb.get_center().y > 0.2 and bb.get_center().y < 0.5 and absf(absf(bb.get_center().x) - 0.46) < 0.2 and absf(bb.get_center().z + 0.545) < 0.06 and bb.size.length() < 0.6: hid = true
 		if hid: mm.visible = false
 	# Подключаем приборы к шести подтверждённым LCD-мешам исходной B787 GLB.
-	_bind_787_display(m, "Object_2785", "pfd", Vector2i(512, 376))
-	_bind_787_display(m, "Object_2774", "nd", Vector2i(512, 376), true)
-	_bind_787_display(m, "Object_2777", "nd", Vector2i(512, 376), true)
-	_bind_787_display(m, "Object_2788", "pfd", Vector2i(512, 376))
-	_bind_787_display(m, "Object_2762", "eng", Vector2i(384, 368))
-	_bind_787_display(m, "Object_2729", "sys", Vector2i(256, 416))
+	_bind_787_display(m, "Object_2785", "pfd", Vector2i(576, 424))
+	_bind_787_display(m, "Object_2774", "nd", Vector2i(576, 424), true)
+	_bind_787_display(m, "Object_2777", "nd", Vector2i(576, 424), true)
+	_bind_787_display(m, "Object_2788", "pfd", Vector2i(576, 424))
+	_bind_787_display(m, "Object_2762", "eng", Vector2i(448, 432))
+	_bind_787_display(m, "Object_2729", "sys", Vector2i(320, 520))
 	if SMALL_NAME.has(cur_pid):   # табличка типа над экранами (малые самолёты)
 		_sb(m.transform * _xf(Vector3(0.0, 0.832, -2.03)), Vector3(0.16, 0.026, 0.006), Color(0.05, 0.055, 0.065))
 		_lab(m, SMALL_NAME[cur_pid], Vector3(0.0, 0.832, -2.025), 0.016, Color(0.85, 0.88, 0.92))
@@ -794,12 +802,12 @@ func _build_glb() -> void:
 		if String((mi as Node).name).begins_with("Cylinder_026") or String((mi as Node).name) == "Cylinder_fuselarge_0" or String((mi as Node).name).begins_with("Cylinder_002_white"): (mi as MeshInstance3D).visible = false
 	# Шесть живых экранов привязаны непосредственно к шести LCD-мешам из исходной GLB.
 	# Используем atlas UV острова модели, без QuadMesh-плоскостей поверх приборной доски.
-	_bind_model_display(m, "Cube.026_main panel_0", "pfd", Vector2i(448, 368), false, true)
-	_bind_model_display(m, "Cube.025_main panel_0", "nd", Vector2i(448, 368), true, true)
-	_bind_model_display(m, "Cube.024_main panel_0", "eng", Vector2i(448, 368), false, true)
-	_bind_model_display(m, "Cube.023_main panel_0", "sys", Vector2i(448, 368), false, true)
-	_bind_model_display(m, "Cube.028_main panel_0", "nd", Vector2i(448, 368), true, true)
-	_bind_model_display(m, "Cube.027_main panel_0", "pfd", Vector2i(448, 368), false, true)
+	_bind_model_display(m, "Cube.026_main panel_0", "pfd", Vector2i(512, 416), false, true)
+	_bind_model_display(m, "Cube.025_main panel_0", "nd", Vector2i(512, 416), true, true)
+	_bind_model_display(m, "Cube.024_main panel_0", "eng", Vector2i(512, 416), false, true)
+	_bind_model_display(m, "Cube.023_main panel_0", "sys", Vector2i(512, 416), false, true)
+	_bind_model_display(m, "Cube.028_main panel_0", "nd", Vector2i(512, 416), true, true)
+	_bind_model_display(m, "Cube.027_main panel_0", "pfd", Vector2i(512, 416), false, true)
 	_lights_in()
 	_pilots_glb()
 	_rear(1.9, 1.3, -1.0, 0.95, 0.4)
@@ -977,16 +985,16 @@ func _build_a320neo() -> void:
 				stick_item["index"] = i
 	# Two PFDs, two navigation displays, ECAM engine/system pages, standby and dual MCDU.
 	# Чуть более высокое разрешение делает мелкие подписи PFD/ND и ECAM чётче на телефонах.
-	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(448, 368), false, false, true, true)
-	_bind_model_display(m, "ND.screen", "nd", Vector2i(448, 368), false, false, true, true)
-	_bind_model_display(m, "uecam.screen", "eng", Vector2i(384, 304), false, false, true, true)
-	_bind_model_display(m, "lecam.screen", "ecam", Vector2i(384, 304), false, false, true, true)
-	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(448, 368), false, false, true, true)
-	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(448, 368), false, false, true, true)
-	_bind_model_display(m, "iesi_screen", "stby", Vector2i(224, 224), false, false, true, true)
-	_bind_model_display(m, "clock_display", "clock", Vector2i(224, 144), false, false, true, true)
-	_bind_model_display(m, "mcdu1.screen", "mcdu", Vector2i(288, 288), false, false, true, true)
-	_bind_model_display(m, "mcdu2.screen", "mcdu", Vector2i(288, 288), false, false, true, true)
+	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(512, 416), false, false, true, true)
+	_bind_model_display(m, "ND.screen", "nd", Vector2i(512, 416), false, false, true, true)
+	_bind_model_display(m, "uecam.screen", "eng", Vector2i(448, 360), false, false, true, true)
+	_bind_model_display(m, "lecam.screen", "ecam", Vector2i(448, 360), false, false, true, true)
+	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(512, 416), false, false, true, true)
+	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(512, 416), false, false, true, true)
+	_bind_model_display(m, "iesi_screen", "stby", Vector2i(256, 256), false, false, true, true)
+	_bind_model_display(m, "clock_display", "clock", Vector2i(256, 160), false, false, true, true)
+	_bind_model_display(m, "mcdu1.screen", "mcdu", Vector2i(320, 320), false, false, true, true)
+	_bind_model_display(m, "mcdu2.screen", "mcdu", Vector2i(320, 320), false, false, true, true)
 	# Initialize real EFIS filter annunciators from their default filter state.
 	for item in items:
 		var action := str(item.get("act", ""))
@@ -1064,6 +1072,7 @@ func _tone_down(m: Node) -> void:
 # Финишная настройка материалов кабины: металл, резина и мягкая обивка.
 # Работает поверх обеих GLB-моделей и не затрагивает живые экраны.
 func _cockpit_surface_finish(top: Node) -> void:
+	# Улучшаем PBR-отклик материалов кабины, не заменяя исходные текстуры и normal maps.
 	for node in _meshes(top):
 		var mi := node as MeshInstance3D
 		if mi.mesh == null: continue
@@ -1074,23 +1083,30 @@ func _cockpit_surface_finish(top: Node) -> void:
 			var original := active_mat as StandardMaterial3D
 			var mat_name := str(original.resource_name).to_lower()
 			var key := mat_name + " " + node_name
-			var metal := key.contains("metal") or key.contains("aluminium") or key.contains("aluminum") or key.contains("steel") or key.contains("chrome") or key.contains("silver") or key.contains("knob") or key.contains("lever")
+			var metal := key.contains("metal") or key.contains("aluminium") or key.contains("aluminum") or key.contains("steel") or key.contains("chrome") or key.contains("silver")
+			var controls := key.contains("knob") or key.contains("lever") or key.contains("switch") or key.contains("button")
 			var rubber := key.contains("rubber") or key.contains("tyre") or key.contains("tire") or key.contains("seal") or key.contains("gasket")
 			var soft := key.contains("leather") or key.contains("fabric") or key.contains("seat") or key.contains("cushion") or key.contains("carpet")
-			if not metal and not rubber and not soft: continue
+			if not metal and not controls and not rubber and not soft: continue
 			var mat := original.duplicate() as StandardMaterial3D
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			if metal:
-				# Матовый алюминий и окрашенные панели B787: убираем чрезмерный
-				# металлический блеск, из-за которого интерьер визуально мерцал.
-				mat.metallic = minf(mat.metallic, 0.18)
-				mat.roughness = maxf(mat.roughness, 0.68)
-				mat.metallic_specular = 0.32
+				# Металлические кромки и фурнитура получают более читаемые блики,
+				# но остаются матовыми — без прежнего мерцания на телефонах.
+				mat.metallic = clampf(maxf(mat.metallic, 0.28), 0.28, 0.62)
+				mat.roughness = clampf(mat.roughness, 0.38, 0.62)
+				mat.metallic_specular = 0.48
+			elif controls:
+				# Клавиши и рукоятки — плотный матовый пластик с аккуратным бликом.
+				mat.metallic = minf(mat.metallic, 0.10)
+				mat.roughness = clampf(mat.roughness, 0.42, 0.68)
+				mat.metallic_specular = 0.42
 			elif rubber:
 				mat.metallic = 0.0
-				mat.roughness = maxf(mat.roughness, 0.82)
+				mat.roughness = maxf(mat.roughness, 0.84)
 			elif soft:
 				mat.metallic = 0.0
-				mat.roughness = maxf(mat.roughness, 0.9)
+				mat.roughness = maxf(mat.roughness, 0.92)
 			mi.set_surface_override_material(i, mat)
 
 func _meshes(n: Node) -> Array:
@@ -1713,8 +1729,21 @@ func _side_consoles() -> void:
 	_sb(_xf(Vector3(0, -0.62, -1.0)), Vector3(0.2, 0.12, 0.2), Color(0.05, 0.05, 0.055))
 
 func _lights_in() -> void:
-	for p in [Vector3(0, 0.74, 0.1), Vector3(-0.5, 0.6, 0.5), Vector3(0.5, 0.6, 0.5)]:
-		var o := OmniLight3D.new(); o.position = p; o.omni_range = 2.8; o.light_energy = 0.25; o.light_color = Color(1, 0.92, 0.8); vp.add_child(o); amb_lamps.append(o)
+	# Три мягких источника: общий тёплый свет сверху и более нейтральная подсветка боковых пультов.
+	var positions := [
+		[Vector3(0, 0.74, 0.1), Color(1.0, 0.93, 0.82), 3.2],
+		[Vector3(-0.5, 0.6, 0.5), Color(0.88, 0.93, 1.0), 2.9],
+		[Vector3(0.5, 0.6, 0.5), Color(0.88, 0.93, 1.0), 2.9]
+	]
+	for data in positions:
+		var o := OmniLight3D.new()
+		o.position = data[0]
+		o.light_color = data[1]
+		o.omni_range = float(data[2])
+		o.light_energy = 0.25
+		o.light_specular = 0.42
+		vp.add_child(o)
+		amb_lamps.append(o)
 
 func _pilots() -> void:
 	for i in range(2):
@@ -1780,11 +1809,16 @@ func set_active(on: bool) -> void:
 	for k in scr: (scr[k].vp as SubViewport).render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	if on: _resize()
 
+const COCKPIT_RENDER_SCALE := 1.15
+const COCKPIT_RENDER_MAX_WIDTH := 1920.0
+
 func _resize() -> void:
 	var ws := Vector2(DisplayServer.window_get_size())
 	if ws.x < 100.0: ws = Vector2(1280, 640)
-	var k := minf(1.0, 1600.0 / ws.x)
-	vp.size = Vector2i(int(ws.x * k), int(ws.y * k))
+	# Небольшой supersampling делает мелкие кромки, переключатели и стекло чётче.
+	# Верхний предел не даёт разрешению бесконтрольно расти на планшетах.
+	var k := minf(COCKPIT_RENDER_SCALE, COCKPIT_RENDER_MAX_WIDTH / ws.x)
+	vp.size = Vector2i(maxi(1, roundi(ws.x * k)), maxi(1, roundi(ws.y * k)))
 
 func look_drag(d: Vector2) -> void:
 	var s := 0.0042 if not zoom else 0.0022
