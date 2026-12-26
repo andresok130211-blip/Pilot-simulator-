@@ -677,7 +677,21 @@ export class Flight {
         if (!this.ga) this.goAround();
       } else this.atc('ldg', cs + ', полоса свободна, посадку разрешаю.');
     }
-    if (this.copilot) { if (this.onGround && !this.airborneOnce && this.ias >= this.vr - 1 && this.ias > 40) this.atc('co1', 'Второй пилот: Ротейт.'); if (this.airborneOnce && !this.onGround && this.h > 5 && this.vs > 2 && this.h < 80) this.atc('co2', 'Второй пилот: Положительный набор.'); if (this.airborneOnce && !this.onGround && this.dist < 8000 && this.h < 130 && this.h > 40 && this.vs < 0) this.atc('co3', 'Второй пилот: Сто футов.'); }
+    // Экипажные callout-реплики для игрового тренажёра. Они только выводят радио-субтитры
+    // и не переключают системы, не меняют управление и не влияют на динамику полёта.
+    if (this.copilot) {
+      if (this.onGround && !this.airborneOnce && this.ias >= 41.2 && this.ias < this.v1 - 1) this.atc('co80', 'Второй пилот: Восемьдесят узлов.');
+      if (this.onGround && !this.airborneOnce && this.ias >= this.v1 && this.ias < this.vr - 1) this.atc('coV1', 'Второй пилот: V1.');
+      if (this.onGround && !this.airborneOnce && this.ias >= this.vr - 1 && this.ias > 40) this.atc('co1', 'Второй пилот: Ротейт.');
+      if (this.airborneOnce && !this.onGround && this.h > 5 && this.vs > 2 && this.h < 80) {
+        this.atc('co2', 'Второй пилот: Положительный набор.');
+        this.atc('coGear', 'Второй пилот: Шасси убрать.');
+      }
+      if (this.airborneOnce && !this.onGround && this.h >= 3048) this.atc('co10k', 'Второй пилот: Проходим десять тысяч футов.');
+      if (this.airborneOnce && !this.onGround && this.dist < 30000 && this.dist > 18000 && this.h < 4500 && this.h > 900) this.atc('coApp', 'Второй пилот: Проверка перед заходом.');
+      if (this.airborneOnce && !this.onGround && this.dist < 14000 && this.h < 900 && this.h > 300 && this.vs < 0) this.atc('co500', 'Второй пилот: Пятьсот футов.');
+      if (this.airborneOnce && !this.onGround && this.dist < 8000 && this.h < 130 && this.h > 40 && this.vs < 0) this.atc('co3', 'Второй пилот: Сто футов.');
+    }
     if (this.td && this.v < 60 && !this.evacOn && !needEvac(this)) this.atc('vac', cs + ', освободите полосу, на стоянку следуйте за машиной.');
     if (this.diverted) this.atc('div', cs + ', следуйте на запасной, заход разрешён.');
   }
