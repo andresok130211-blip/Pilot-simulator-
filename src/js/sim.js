@@ -99,7 +99,7 @@ export class Flight {
     this.elev = o.from.elev; this.elevA = o.from.elev;
     this.pax = o.pax;
     this.payload = o.pax * PAX_KG;
-    this.fuel = o.fuelKg; this.fuel0 = o.fuelKg; this.tk = [o.fuelKg / 2, o.fuelKg / 2]; this.xfeed = false; this.leak = 0; this.leakSide = 0;
+    this.fuel = o.fuelKg; this.fuel0 = o.fuelKg; this.tk = [o.fuelKg * 0.35, o.fuelKg * 0.35, o.fuelKg * 0.30]; this.xfeed = false; this.leak = 0; this.leakSide = 0;
     this.K = 1 / (Math.PI * this.p.e * this.p.ar);
     this.assist = Object.assign({ auto: true, config: true, hints: true }, o.assist || {});
     this.tod = o.tod || 0; // 0 день, 1 сумерки, 2 ночь
