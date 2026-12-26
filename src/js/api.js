@@ -127,6 +127,7 @@ export function sim_act(a) {
     case 'altu': c.apAlt = Math.min(f.p.ceiling - 600, c.apAlt + (c.apAlt >= 3000 ? 600 : 300)); break;
     case 'altd': c.apAlt = Math.max(300, c.apAlt - (c.apAlt > 3000 ? 600 : 300)); break;
     case 'rev': if (f.onGround && f.v > 15) { c.rev = !c.rev; if (!c.rev) { c.thr = c.t1 = c.t2 = 0; c.split = false; } } else f.msg('Реверс — только на пробеге'); break;
+    case 'xfeed': f.xfeed = !f.xfeed; f.msg('Перекачка топлива: ' + (f.xfeed ? 'межбаковая перекачка включена' : 'выключена')); break;
     case 'abrk': c.abrk = ((c.abrk || 0) + 1) % 4; f.msg('Автоторможение: ' + (c.abrk ? 'режим ' + c.abrk : 'выкл')); break;
     case 'nav': c.nav = !c.nav; if (c.nav) c.hdgM = false; break;
     case 'hdgm': if (!c.apOn) { f.msg('Включите автопилот'); break; } if (c.hdgM) { c.hdgM = false; c.nav = true; } else { c.hdgM = true; c.nav = false; if (c.hdgSel == null) c.hdgSel = Math.round(f.heading / 5) * 5 % 360; } break;
@@ -203,7 +204,7 @@ export function sim_state() {
     dmg: damageList(f), wreck: f.wreck, t: f.time, done: f.done, res: f.result, td: f.td ? { sink: f.td.sink, onDest: !!f.td.onDest } : null,
     lat: p[0], lon: p[1], hdg: f.heading, alt: f.h + ref, ref: ref, h: f.h, x: f.x, y: f.yPos, D: f.D, dist: f.dist, brg: f.brg,
     psi: f.psi, phi: f.phi, theta: f.theta, gamma: f.gamma, v: f.v, ias: f.ias, vs: f.vs, mach: f.mach,
-    push: f.push && !f.push.done ? 1 : 0, startReq: !!f.startReq, elec: { battery: !!f.elec.battery, apu: !!f.apu, apuGen: !!f.elec.apuGen, engineGen1: !!f.elec.engineGen1, engineGen2: !!f.elec.engineGen2, avionics: !!f.elec.avionics, available: f.hasElectricalPower() }, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
+    push: f.push && !f.push.done ? 1 : 0, xfeed: !!f.xfeed, startReq: !!f.startReq, elec: { battery: !!f.elec.battery, apu: !!f.apu, apuGen: !!f.elec.apuGen, engineGen1: !!f.elec.engineGen1, engineGen2: !!f.elec.engineGen2, avionics: !!f.elec.avionics, available: f.hasElectricalPower() }, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
     onGround: f.onGround, air: f.airborneOnce, fuel: f.fuel, mass: f.mass, vr: f.vr, v1: f.v1, v2: f.v2,
     c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, fdOn: !!c.fdOn, atOn: c.atOn, apAlt: c.apAlt, hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
     warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text),
