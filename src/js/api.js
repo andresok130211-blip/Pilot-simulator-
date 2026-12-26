@@ -108,6 +108,14 @@ export function sim_act(a) {
       f.msg('Авионика ' + (f.elec.avionics ? 'включена' : 'выключена') + '.');
       break;
     }
+    case 'engine_gen_1': case 'engine_gen_2': {
+      const index = a === 'engine_gen_1' ? 0 : 1;
+      if (f.eng[index] < 0.5) { f.msg('ГЕНЕРАТОР ДВИГАТЕЛЯ ' + (index + 1) + ': сначала запустите двигатель.'); break; }
+      const key = index === 0 ? 'engineGen1' : 'engineGen2';
+      f.elec[key] = !f.elec[key];
+      f.msg('Генератор двигателя ' + (index + 1) + ' ' + (f.elec[key] ? 'подключён' : 'отключён') + '.');
+      break;
+    }
     case 'gear': f.setGear(!c.gear); break;
     case 'fl-': f.setFlaps(c.flaps - 1); break;
     case 'fl+': f.setFlaps(c.flaps + 1); break;
@@ -164,7 +172,7 @@ export function sim_act(a) {
         f.startReq = true; f.startT = 0; f.msg('Команда запуска принята. Идёт запуск двигателей.');
       } else if (f.onGround && f.v < 2.5 && c.thr < 0.02) {
         f.eng = [0, 0]; f.cold = true; f.startReq = false; f.startT = 0; f.apu = false;
-        f.elec.engineGen = false; f.elec.apuGen = false;
+        f.elec.engineGen1 = false; f.elec.engineGen2 = false; f.elec.apuGen = false;
         f.elec.battery = f.cockpitLevel === 0;
         f.elec.avionics = f.elec.battery;
         f.c.apOn = false; f.c.atOn = false; f.msg('Двигатели выключены');
@@ -194,7 +202,7 @@ export function sim_state() {
     dmg: damageList(f), wreck: f.wreck, t: f.time, done: f.done, res: f.result, td: f.td ? { sink: f.td.sink, onDest: !!f.td.onDest } : null,
     lat: p[0], lon: p[1], hdg: f.heading, alt: f.h + ref, ref: ref, h: f.h, x: f.x, y: f.yPos, D: f.D, dist: f.dist, brg: f.brg,
     psi: f.psi, phi: f.phi, theta: f.theta, gamma: f.gamma, v: f.v, ias: f.ias, vs: f.vs, mach: f.mach,
-    push: f.push && !f.push.done ? 1 : 0, startReq: !!f.startReq, elec: { battery: !!f.elec.battery, apu: !!f.apu, apuGen: !!f.elec.apuGen, engineGen: !!f.elec.engineGen, avionics: !!f.elec.avionics, available: f.hasElectricalPower() }, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
+    push: f.push && !f.push.done ? 1 : 0, startReq: !!f.startReq, elec: { battery: !!f.elec.battery, apu: !!f.apu, apuGen: !!f.elec.apuGen, engineGen1: !!f.elec.engineGen1, engineGen2: !!f.elec.engineGen2, avionics: !!f.elec.avionics, available: f.hasElectricalPower() }, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
     onGround: f.onGround, air: f.airborneOnce, fuel: f.fuel, mass: f.mass, vr: f.vr, v1: f.v1, v2: f.v2,
     c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, atOn: c.atOn, apAlt: c.apAlt, hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
     warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text),
