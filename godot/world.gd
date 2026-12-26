@@ -3075,6 +3075,40 @@ func _line_strip(st: SurfaceTool, pts: Array, width: float, y: float, col: Color
 		for p in [al, ar, br, al, br, bl]:
 			st.add_vertex(Vector3(p.x, y, p.y))
 
+# Прямоугольная бетонная рулёжка с сеткой деформационных швов.
+func _taxiway_concrete_rect(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y := 0.30, slab := 12.0) -> void:
+	var concrete := Color(0.60, 0.62, 0.64)
+	var joint := Color(0.20, 0.21, 0.22)
+	_quad(st, x0, x1, z0, z1, y, concrete)
+	var x := x0 + slab
+	while x < x1:
+		_quad(st, x - 0.10, x + 0.10, z0, z1, y + 0.01, joint)
+		x += slab
+	var z := z0 + slab
+	while z < z1:
+		_quad(st, x0, x1, z - 0.10, z + 0.10, y + 0.01, joint)
+		z += slab
+
+# Поперечные швы бетонных плит на изогнутых соединительных рулёжках.
+func _taxiway_concrete_curve_joints(st: SurfaceTool, pts: Array, width: float, y := 0.31, slab := 12.0) -> void:
+	var joint := Color(0.20, 0.21, 0.22)
+	var distance_to_joint := slab
+	for i in range(pts.size() - 1):
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var delta := b - a
+		var segment_length := delta.length()
+		if segment_length <= 0.001:
+			continue
+		var direction := delta / segment_length
+		var cursor := distance_to_joint
+		while cursor < segment_length:
+			var center := a + direction * cursor
+			var side := Vector2(-direction.y, direction.x) * (width * 0.5 - 0.18)
+			_line_strip(st, [center - side, center + side], 0.18, y, joint)
+			cursor += slab
+		distance_to_joint = cursor - segment_length
+
 # перрон: светлый бетон, швы плит, красные линии безопасности по краю
 func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, stand_start := -1.0) -> void:
 	var conc := Color(0.60, 0.62, 0.64); var joint := Color(0.20, 0.21, 0.22)
@@ -3128,8 +3162,9 @@ func _taxiway_connector(st: SurfaceTool, x: float, z0: float, z1: float, width: 
 		pts.append(p)
 	for p in _bezier_points(Vector2(x, z1 - 18.0), Vector2(x, z1 - 7.0), Vector2(x + 7.0, z1), Vector2(x + 18.0, z1), 12).slice(1):
 		pts.append(p)
-	# Асфальтовая полоса повторяет ту же дугу, чтобы у соединений не оставались квадратные углы.
-	_line_strip(st, pts, width, 0.30, Color(0.19, 0.20, 0.22))
+	# Бетонная полоса повторяет дугу; поперечные швы продолжают рисунок плит.
+	_line_strip(st, pts, width, 0.30, Color(0.60, 0.62, 0.64))
+	_taxiway_concrete_curve_joints(st, pts, width, 0.31)
 	_line_strip(st, pts, 0.44, y, yellow)
 	# Разметка места ожидания: две сплошные и две прерывистые поперечные линии.
 	var hold_x0 := x - width * 0.5 + 1.0
@@ -3199,42 +3234,45 @@ func _airport_mesh(len: float) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var shoulder := Color(0.13, 0.14, 0.15)
 	var asph := Color(0.19, 0.20, 0.22)
+	var concrete := Color(0.60, 0.62, 0.64)
 	var white := Color(0.94, 0.94, 0.92)
-	# Обочины и основное покрытие ВПП разделены по ширине.
+	# Асфальт остаётся только на ВПП и её обочинах; рулёжки и перрон — бетонные плиты.
 	_quad(st, -60, len + 60, -30, 30, 0.34, shoulder)
 	_quad(st, 0, len, -22.5, 22.5, 0.36, asph)
 	_runway_markings(st, len, 45.0)
 	var tz := 135.0; var gz := 205.0
-	var tw := asph.lightened(0.04)
+	var tw := concrete
 	if len >= 3600.0:
 		# Параллельные рулёжные дорожки шириной 30 м и соединительные съезды.
 		var tz2 := 225.0; var gzb := 305.0
-		_quad(st, -40, len + 40, tz - 15, tz + 15, 0.30, tw)
+		_taxiway_concrete_rect(st, -40, len + 40, tz - 15, tz + 15, 0.30)
 		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
 			var cx_big: float = len * f + 15.0
 			# Покрытие и осевая линия съезда строятся кривой в _taxiway_connector().
 			_taxiway_connector(st, cx_big, 22.5, tz, 30.0)
-		_quad(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 15, tz2 + 15, 0.30, tw)
+		_taxiway_concrete_rect(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 15, tz2 + 15, 0.30)
 		for f in [0.2, 0.45, 0.7]:
-			_quad(st, len * f - 12, len * f + 12, tz + 15, tz2 - 15, 0.30, tw)
+			_taxiway_concrete_rect(st, len * f - 12, len * f + 12, tz + 15, tz2 - 15, 0.30)
 		_apron_detail(st, len * 0.2, len * 0.7, tz2 + 15, 345, len * 0.3 + 40.0)
 		var gxp := len * 0.2 + 40.0
 		while gxp < len * 0.7 - 20.0:
 			_quad(st, gxp - 0.35, gxp + 0.35, tz2 + 15, gzb, 0.36, Color(0.96, 0.76, 0.12)); gxp += 60.0
-		_quad(st, len * 0.45 - 20, len * 0.45 + 20, tz2 + 15, gzb, 0.34, tw)
+		# Эта соединительная полоса лежит поверх перрона: она также должна быть бетонной, а не асфальтовой.
+		_taxiway_concrete_rect(st, len * 0.45 - 20, len * 0.45 + 20, tz2 + 15, gzb, 0.34)
 		_quad(st, len * 0.45 - 0.5, len * 0.45 + 0.5, tz2 + 15, gzb, 0.37, Color(0.96, 0.76, 0.12))
 		_quad(st, len * 0.2, len * 0.7, tz2 - 0.35, tz2 + 0.35, 0.36, Color(0.96, 0.76, 0.12))
 	else:
 		# Компактный аэропорт: рулёжная дорожка 24 м, съезды 18 м.
-		_quad(st, -40, len + 40, tz - 12, tz + 12, 0.30, tw)
+		_taxiway_concrete_rect(st, -40, len + 40, tz - 12, tz + 12, 0.30)
 		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.06, 0.5, 0.93]:
 			var cx_small: float = len * f + 9.0
 			# Не перекрываем скруглённый съезд прямоугольной плитой.
 			_taxiway_connector(st, cx_small, 22.5, tz, 24.0)
 		_apron_detail(st, len * 0.28, len * 0.62, tz + 12, 235, len * 0.30 + 40.0)
-		_quad(st, len * 0.45 - 12, len * 0.45 + 12, tz + 12, gz, 0.33, tw)
+		# Центральный заезд к стоянкам больше не перекрывает бетонный перрон асфальтовой полосой.
+		_taxiway_concrete_rect(st, len * 0.45 - 12, len * 0.45 + 12, tz + 12, gz, 0.33)
 		_quad(st, len * 0.45 - 0.4, len * 0.45 + 0.4, tz + 12, gz, 0.36, Color(0.96, 0.76, 0.12))
 	var m := st.commit()
 	# Один лёгкий tiled-слой асфальта применяется на всех пресетах; tire-mark decals
