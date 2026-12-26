@@ -81,6 +81,30 @@ var _ck_prev := false
 var radio_p: PanelContainer
 var ecam_page := "STATUS"
 var last_s := {}
+func _ecam_add_bar(parent: VBoxContainer, title_text: String, raw_value: Variant, max_value: float, unit: String, fill_color: Color) -> void:
+	var numeric := float(raw_value) if raw_value is int or raw_value is float else -1.0
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	parent.add_child(row)
+	var caption := _lbl(12)
+	caption.text = title_text + ": " + (str(roundi(numeric)) + unit if numeric >= 0.0 else "НЕТ ДАННЫХ")
+	row.add_child(caption)
+	var bar := ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = maxf(1.0, max_value)
+	bar.value = clampf(numeric, 0.0, bar.max_value) if numeric >= 0.0 else 0.0
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(360, 12)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.10, 0.13, 0.17, 1.0)
+	track.set_corner_radius_all(3)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fill_color if numeric >= 0.0 else Color(0.38, 0.40, 0.43, 1.0)
+	fill.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", track)
+	bar.add_theme_stylebox_override("fill", fill)
+	row.add_child(bar)
+
 func toggle_radio():
 	if radio_p and radio_p.visible: radio_p.visible = false; return
 	if radio_p: radio_p.queue_free()
@@ -103,6 +127,7 @@ func toggle_radio():
 		page_row.add_child(page_button)
 	var page_title := _lbl(15); page_title.text = "СТРАНИЦА: " + ecam_page; v.add_child(page_title)
 	var page_lines: Array = []
+	var page_bars: Array = []
 	var elec_data: Dictionary = last_s.get("elec", {}) if last_s.get("elec", {}) is Dictionary else {}
 	var systems_data: Dictionary = last_s.get("systems", {}) if last_s.get("systems", {}) is Dictionary else {}
 	var hyd_data: Dictionary = systems_data.get("hyd", {}) if systems_data.get("hyd", {}) is Dictionary else {}
@@ -116,6 +141,9 @@ func toggle_radio():
 			page_lines.append("Расход топлива: " + str(last_s.get("fuelFlowKgH", "НЕТ ДАННЫХ")) + " кг/ч")
 			page_lines.append("Топливо: " + str(last_s.get("fuel", "НЕТ ДАННЫХ")) + " кг")
 		"ELEC":
+			page_bars.append(["Заряд аккумулятора", elec_data.get("batteryCharge", null), 100.0, "%", Color(0.20, 0.78, 0.88)])
+			page_bars.append(["Нагрузка электросистемы", elec_data.get("loadPct", null), 100.0, "%", Color(0.35, 0.68, 0.92)])
+			page_bars.append(["Мощность RAT", elec_data.get("ratPowerPct", null), 100.0, "%", Color(0.72, 0.58, 0.92)])
 			page_lines.append("Напряжение: " + str(elec_data.get("voltage", "НЕТ ДАННЫХ")) + " В")
 			page_lines.append("Аккумулятор: " + str(elec_data.get("batteryCharge", "НЕТ ДАННЫХ")) + "%")
 			for key in ["battery", "externalPower", "apuGen", "engineGen1", "engineGen2", "dcBus", "acBus", "essentialBus", "emergencyPower", "ratDeployed", "loadShed"]:
@@ -134,6 +162,7 @@ func toggle_radio():
 			for key in ["pressureL", "pressureR", "transferL", "transferR"]:
 				page_lines.append(key + ": " + str(fuel_data.get(key, "НЕТ ДАННЫХ")))
 		"AIR":
+			page_bars.append(["Запуск APU", elec_data.get("apuStartProgress", null), 100.0, "%", Color(0.30, 0.76, 0.62)])
 			for key in ["cabinAlt", "cabinTemp", "cabinDiff", "pressTarget", "landingAlt", "bleedPressure", "packFlow"]:
 				page_lines.append(key + ": " + str(air_data.get(key, "НЕТ ДАННЫХ")))
 			for key in ["bleed1", "bleed2", "apuBleed", "pack1", "pack2", "pressAuto", "outflowOpen", "oxygenOn", "oxygenDeployed"]:
@@ -141,11 +170,16 @@ func toggle_radio():
 		_:
 			var warning_list: Array = last_s.get("warnings", []) if last_s.get("warnings", []) is Array else []
 			var alert_list: Array = last_s.get("alerts", []) if last_s.get("alerts", []) is Array else []
+						if not warning_list.is_empty():
+				var warn_banner := _lbl(14); warn_banner.text = "⚠ АКТИВНЫЕ ПРЕДУПРЕЖДЕНИЯ"; warn_banner.add_theme_color_override("font_color", Color(1.0, 0.28, 0.22)); v.add_child(warn_banner)
 			page_lines.append("Активные WARN: " + (str(warning_list) if not warning_list.is_empty() else "нет"))
 			page_lines.append("Активные ECAM: " + (str(alert_list) if not alert_list.is_empty() else "нет"))
 			page_lines.append("Скорость: " + str(last_s.get("ias", "НЕТ ДАННЫХ")) + "   Высота: " + str(last_s.get("h", "НЕТ ДАННЫХ")) + " м")
 	for line in page_lines:
 		var page_line := _lbl(13); page_line.text = str(line); page_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_line)
+	for bar_data in page_bars:
+		if bar_data is Array and bar_data.size() >= 5:
+			_ecam_add_bar(v, str(bar_data[0]), bar_data[1], float(bar_data[2]), str(bar_data[3]), bar_data[4])
 	var page_note := _lbl(11); page_note.text = "Только чтение. НЕТ ДАННЫХ означает, что параметр не передан; это не норма."; page_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_note)
 	var options := [["ATIS / погода", "atis", true], ["Доклад о местоположении", "position", true], ["Запрос руления", "taxi", gnd], ["Запрос взлёта", "to", gnd], ["Запрос эшелона выше", "climb", air], ["Запрос посадки", "land", air], ["Запрос стоянки", "stand", gnd and bool(last_s.get("tut", {}).get("td", false))], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]
 	var crew: Dictionary = last_s.get("crewDialogue", {}) if last_s.get("crewDialogue", null) is Dictionary else {}
