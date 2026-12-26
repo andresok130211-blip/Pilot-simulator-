@@ -27,6 +27,14 @@ function makeFlight() {
   return new Flight({ ...options });
 }
 
+// IAS is derived from true airspeed and air density; tests set the backing
+// speed so they never assign to the read-only Flight.ias getter.
+function setIAS(flight, targetIAS) {
+  flight.v = targetIAS;
+  const scale = flight.ias / Math.max(flight.v, 0.001);
+  flight.v = targetIAS / Math.max(scale, 0.001);
+}
+
 // Electrical buses and battery-only operation.
 const f = makeFlight();
 f.systemsTick(1);
@@ -156,8 +164,7 @@ const ratFlight = makeFlight();
 ratFlight.onGround = false;
 ratFlight.airborneOnce = true;
 ratFlight.h = 4500;
-ratFlight.ias = 70;
-ratFlight.v = 70;
+setIAS(ratFlight, 70);
 ratFlight.elec.battery = false;
 ratFlight.elec.engineGen1 = false;
 ratFlight.elec.engineGen2 = false;
@@ -182,14 +189,14 @@ assert(ratFlight.elec.ratDeployed, 'RAT remains deployed until the aircraft is o
 const slowRat = makeFlight();
 slowRat.onGround = false;
 slowRat.airborneOnce = true;
-slowRat.ias = 45;
+setIAS(slowRat, 45);
 slowRat.elec.battery = false;
 slowRat.elec.engineGen1 = false;
 slowRat.elec.engineGen2 = false;
 slowRat.elec.apuGen = false;
 slowRat.systemsTick(4.5);
 assert(slowRat.elec.ratDeployed && !slowRat.elec.ratReady, 'RAT must not provide generator output below its operating airspeed');
-slowRat.ias = 70;
+setIAS(slowRat, 70);
 slowRat.systemsTick(0.1);
 assert(slowRat.elec.ratReady && slowRat.elec.ratPowerPct === 100, 'RAT emergency generator must recover when airflow becomes sufficient');
 
@@ -205,7 +212,7 @@ assert(!groundPowerLoss.elec.ratDeployed, 'RAT must not auto-deploy while the ai
 const ratRecovery = makeFlight();
 ratRecovery.onGround = false;
 ratRecovery.airborneOnce = true;
-ratRecovery.ias = 70;
+setIAS(ratRecovery, 70);
 ratRecovery.elec.battery = false;
 ratRecovery.elec.engineGen1 = false;
 ratRecovery.elec.engineGen2 = false;
@@ -222,7 +229,7 @@ assert(ratRecovery.elec.avionics && ratRecovery.elec.essentialBus, 'essential av
 const ratLowBattery = makeFlight();
 ratLowBattery.onGround = false;
 ratLowBattery.airborneOnce = true;
-ratLowBattery.ias = 70;
+setIAS(ratLowBattery, 70);
 ratLowBattery.elec.battery = true;
 ratLowBattery.elec.batteryCharge = 0.0001;
 ratLowBattery.elec.engineGen1 = false;
@@ -237,7 +244,7 @@ assert(ratLowBattery.elec.ratReady && ratLowBattery.elec.avionics && ratLowBatte
 // Hydraulic accumulator reserves pressure for emergency gear and flap actuation.
 const reserveGear = makeFlight();
 reserveGear.onGround = false;
-reserveGear.ias = 0;
+reserveGear.v = 0;
 reserveGear.hyd = true;
 reserveGear.c.gear = false;
 reserveGear.systems.hyd.accumulatorPressure = 2400;
@@ -245,7 +252,7 @@ assert(reserveGear.setGear(true), 'charged hydraulic accumulator must permit eme
 assert(reserveGear.systems.hyd.accumulatorPressure < 2400, 'emergency gear extension must consume accumulator reserve');
 const reserveFlaps = makeFlight();
 reserveFlaps.onGround = false;
-reserveFlaps.ias = 0;
+reserveFlaps.v = 0;
 reserveFlaps.hyd = true;
 reserveFlaps.c.flaps = 2;
 reserveFlaps.systems.hyd.accumulatorPressure = 2400;
