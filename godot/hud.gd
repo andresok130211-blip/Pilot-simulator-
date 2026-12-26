@@ -113,7 +113,7 @@ func _build_lightp() -> void:
 		var sbb := StyleBoxFlat.new(); sbb.bg_color = Color(0.08, 0.1, 0.16, 0.95); sbb.set_corner_radius_all(54); sbb.border_color = Color(0.96, 0.94, 0.88, 0.9); sbb.set_border_width_all(4)
 		for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sbb)
 		lightp.add_child(b); lamp_btn[str(LAMPS[i][1])] = b
-	for k in ["land", "strobe", "nav", "beacon"]: lamp_on[k] = true; _lamp_look(k, true)
+	for k in ["land", "strobe", "nav", "beacon"]: lamp_on[k] = false; _lamp_look(k, false)
 
 func _lamp_look(k: String, on: bool) -> void:
 	if not lamp_btn.has(k): return
