@@ -198,12 +198,21 @@ export function sim_act(a) {
     case 'fl-': f.setFlaps(c.flaps - 1); break;
     case 'fl+': f.setFlaps(c.flaps + 1); break;
     case 'brake': c.brake = !c.brake; break;
-    case 'ap': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } c.apOn = !c.apOn; if (c.apOn) { c.apAlt = Math.max(300, Math.round(f.h / 100) * 100); } else { c.appr = false; c.hdgM = false; } break;
+    case 'ap': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } c.apOn = !c.apOn; if (c.apOn) { c.apAlt = Math.max(300, Math.round(f.h / 100) * 100); c.vsHold = false; } else { c.appr = false; c.hdgM = false; c.vsHold = false; } break;
     case 'fd': c.fdOn = !c.fdOn; break;
     case 'at': if (f.atLock > 0) { f.msg('Автомат тяги неисправен'); break; } c.atOn = !c.atOn; break;
-    case 'appr': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } if (!c.apOn && !f.onGround) { c.apOn = true; c.atOn = true; } c.appr = !c.appr; if (c.appr) { c.nav = true; c.hdgM = false; c.spdSel = null; } else f.apprCap = false; break;
-    case 'altu': c.apAlt = Math.min(f.p.ceiling - 600, c.apAlt + (c.apAlt >= 3000 ? 600 : 300)); break;
-    case 'altd': c.apAlt = Math.max(300, c.apAlt - (c.apAlt > 3000 ? 600 : 300)); break;
+    case 'appr': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } if (!c.apOn && !f.onGround) { c.apOn = true; c.atOn = true; } c.appr = !c.appr; if (c.appr) { c.nav = true; c.hdgM = false; c.spdSel = null; c.vsHold = false; } else f.apprCap = false; break;
+    case 'altu': c.vsHold = false; c.apAlt = Math.min(f.p.ceiling - 600, c.apAlt + (c.apAlt >= 3000 ? 600 : 300)); break;
+    case 'altd': c.vsHold = false; c.apAlt = Math.max(300, c.apAlt - (c.apAlt > 3000 ? 600 : 300)); break;
+    case 'vs+': case 'vs-': {
+      if (f.apLock > 0 || !c.apOn || f.onGround) { f.msg('V/S доступен в полёте при включённом автопилоте.'); break; }
+      if (!c.vsHold) c.vsSel = Math.round((Number(f.vs || 0) * 196.8504) / 100) * 100;
+      c.vsSel = Math.max(-3000, Math.min(3000, Number(c.vsSel || 0) + (a === 'vs+' ? 100 : -100)));
+      c.vsHold = true;
+      if (c.appr || f.apprCap) { c.appr = false; f.apprCap = false; }
+      f.msg('Режим V/S: ' + (c.vsSel > 0 ? '+' : '') + Math.round(c.vsSel) + ' ft/min.');
+      break;
+    }
     case 'rev': if (f.onGround && f.v > 15) { c.rev = !c.rev; if (!c.rev) { c.thr = c.t1 = c.t2 = 0; c.split = false; } } else f.msg('Реверс — только на пробеге'); break;
     case 'xfeed': f.xfeed = !f.xfeed; f.msg('Перекачка топлива: ' + (f.xfeed ? 'межбаковая перекачка включена' : 'выключена')); break;
     case 'abrk': c.abrk = ((c.abrk || 0) + 1) % 4; f.msg('Автоторможение: ' + (c.abrk ? 'режим ' + c.abrk : 'выкл')); break;
@@ -302,7 +311,7 @@ export function sim_state() {
     elec: { battery: !!f.elec.battery, batteryCharge: Math.round(f.elec.batteryCharge * 100), externalPower: !!f.elec.externalPower, apu: !!f.apu, apuStarting: !!f.apuRequested, apuStartProgress: Math.min(100, Math.round(f.apuStartT / 8 * 100)), apuFuelFlowKgH: Math.round(f.apuFuelFlowKgH || 0), apuFuelUsedKg: Math.round((f.apuFuelUsedKg || 0) * 10) / 10, apuGen: !!f.elec.apuGen, engineGen1: !!f.elec.engineGen1, engineGen2: !!f.elec.engineGen2, avionics: !!f.elec.avionics, dcBus: !!f.elec.dcBus, acBus: !!f.elec.acBus, essentialBus: !!f.elec.essentialBus, emergencyAcBus: !!f.elec.emergencyAcBus, ratDeployed: !!f.elec.ratDeployed, ratReady: !!f.elec.ratReady, ratPowerPct: Number(f.elec.ratPowerPct || 0), ratSpoolProgress: Math.round(Math.min(1, Number(f.elec.ratSpool || 0) / 4) * 100), emergencyPower: !!f.elec.emergencyPower, loadShed: !!f.elec.loadShed, voltage: Math.round(f.elec.voltage), loadUnits: Number(f.elec.loadUnits || 0), loadPct: Number(f.elec.loadPct || 0), available: f.hasElectricalPower() },
     systems: { fuel: Object.assign({}, f.systems.fuel), hyd: Object.assign({}, f.systems.hyd), air: Object.assign({}, f.systems.air), anti: Object.assign({}, f.systems.anti) }, hyd: !!f.hyd, apu: !!f.apu, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
     onGround: f.onGround, air: f.airborneOnce, fuel: f.fuel, mass: f.mass, vr: f.vr, v1: f.v1, v2: f.v2,
-    c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, fdOn: !!c.fdOn, atOn: c.atOn, apAlt: c.apAlt, hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
+    c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, fdOn: !!c.fdOn, atOn: c.atOn, apAlt: c.apAlt, vsHold: !!c.vsHold, vsSel: Number(c.vsSel || 0), hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
     warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text),
     radioMsgs: f.msgs.slice(-6).map(m => ({ t: m.t, text: m.text })), pendingReadback: f.pendingReadback ? { phrase: f.pendingReadback.phrase, kind: f.pendingReadback.kind } : null, crewDialogue: f.crewDialogue ? Object.assign({}, f.crewDialogue, { audit: f.crewAudit(f.crewDialogue.key) }) : null, hint: f.assist.hints && !f.done ? f.hint() : '',
     tut: { cold: !!f.cold, clr: !!f.clrTo, lined: !!f.lined, gate: !!(f.gate && f.gate.done), td: !!f.td, tx: !!f.taxiOps, hold: !!f.hold, vec: !!f.vecLeg, tod: Math.round(f.todDist ? f.todDist() : 0) },
