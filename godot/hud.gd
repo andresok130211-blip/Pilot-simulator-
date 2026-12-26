@@ -191,7 +191,7 @@ func toggle_radio():
 			for key in ["battery", "externalPower", "apuGen", "engineGen1", "engineGen2", "dcBus", "acBus", "essentialBus", "emergencyPower", "ratDeployed", "loadShed"]:
 				page_lines.append(key + ": " + ("ВКЛ" if bool(elec_data.get(key, false)) else "ВЫКЛ"))
 		"HYD":
-			page_cards.append(["GREEN", hyd_data.get("green", null), 3000.0, " psi*", Color(0.20, 0.82, 0.48)])
+			page_cards.append(["GREEN", hyd_data.get("green", null), 3000.0, " ед. модели", Color(0.20, 0.82, 0.48)])
 			page_cards.append(["YELLOW", hyd_data.get("yellow", null), 3000.0, " psi*", Color(0.95, 0.72, 0.22)])
 			page_cards.append(["BLUE", hyd_data.get("blue", null), 3000.0, " psi*", Color(0.28, 0.62, 0.98)])
 			for key in ["green", "yellow", "blue", "accumulatorPressure"]:
