@@ -186,8 +186,8 @@ func toggle_radio():
 	var ecam_heading := _lbl(18); ecam_heading.text = "ECAM — СИСТЕМНАЯ ИНДИКАЦИЯ"; v.add_child(ecam_heading)
 	var page_row := HBoxContainer.new(); page_row.add_theme_constant_override("separation", 3); v.add_child(page_row)
 	for page in ["STATUS", "ENG", "ELEC", "HYD", "FUEL", "AIR", "ANTI-ICE"]:
-		var page_button := _button(page, "radio_page:" + page, 62)
-		page_button.custom_minimum_size = Vector2(62, 38)
+		var page_button := _button(page, "radio_page:" + page, 54)
+		page_button.custom_minimum_size = Vector2(54, 38)
 		page_row.add_child(page_button)
 	var page_title := _lbl(15); page_title.text = "СТРАНИЦА: " + ecam_page; v.add_child(page_title)
 	var page_lines: Array = []
