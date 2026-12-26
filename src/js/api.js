@@ -70,7 +70,7 @@ export function sim_act(a) {
   const f = F, c = f.c;
   const poweredSystems = new Set([
     'ap', 'at', 'appr', 'fd', 'nav', 'hdgm', 'hdg+', 'hdg-', 'spd+', 'spd-', 'spda', 'altu', 'altd',
-    'hyd_green', 'hyd_yellow', 'hyd_blue', 'hyd_ptu',
+    'hyd_green', 'hyd_yellow', 'hyd_yellow_elec', 'hyd_blue', 'hyd_ptu',
     'fuel_pump_left', 'fuel_pump_right', 'fuel_pump_l_fwd', 'fuel_pump_l_aft', 'fuel_pump_r_fwd', 'fuel_pump_r_aft', 'fuel_center_l', 'fuel_center_r',
     'bleed_1', 'bleed_2', 'apu_bleed', 'pack_1', 'pack_2', 'press_auto', 'outflow',
     'press_alt_up', 'press_alt_down', 'press_land_up', 'press_land_down', 'cabin_oxy',
@@ -138,10 +138,10 @@ export function sim_act(a) {
       f.msg('Наземное питание GPU ' + (f.elec.externalPower ? 'подключено' : 'отключено') + '.');
       break;
     }
-    case 'hyd_green': case 'hyd_yellow': case 'hyd_blue': case 'hyd_ptu': {
-      const map = { hyd_green: 'pumpGreen', hyd_yellow: 'pumpYellow', hyd_blue: 'electricPump', hyd_ptu: 'ptu' };
+    case 'hyd_green': case 'hyd_yellow': case 'hyd_yellow_elec': case 'hyd_blue': case 'hyd_ptu': {
+      const map = { hyd_green: 'pumpGreen', hyd_yellow: 'pumpYellow', hyd_yellow_elec: 'yellowElectricPump', hyd_blue: 'electricPump', hyd_ptu: 'ptu' };
       const key = map[a]; f.systems.hyd[key] = !f.systems.hyd[key];
-      f.msg('Гидравлика: ' + ({ hyd_green: 'насос GREEN', hyd_yellow: 'насос YELLOW', hyd_blue: 'электронасос BLUE', hyd_ptu: 'PTU' }[a]) + ' ' + (f.systems.hyd[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      f.msg('Гидравлика: ' + ({ hyd_green: 'насос GREEN', hyd_yellow: 'насос YELLOW', hyd_yellow_elec: 'электронасос YELLOW', hyd_blue: 'электронасос BLUE', hyd_ptu: 'PTU' }[a]) + ' ' + (f.systems.hyd[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
       break;
     }
     case 'fuel_pump_left': case 'fuel_pump_right': {
