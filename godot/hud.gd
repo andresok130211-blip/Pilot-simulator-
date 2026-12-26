@@ -81,6 +81,46 @@ var _ck_prev := false
 var radio_p: PanelContainer
 var ecam_page := "STATUS"
 var last_s := {}
+func _ecam_add_card(parent: VBoxContainer, title_text: String, raw_value: Variant, max_value: float, unit: String, accent: Color) -> void:
+	var numeric := float(raw_value) if raw_value is int or raw_value is float else -1.0
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.055, 0.075, 0.10, 0.98)
+	panel_style.border_color = accent
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(5)
+	panel_style.content_margin_left = 8
+	panel_style.content_margin_right = 8
+	panel_style.content_margin_top = 5
+	panel_style.content_margin_bottom = 5
+	panel.add_theme_stylebox_override("panel", panel_style)
+	parent.add_child(panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 3)
+	panel.add_child(content)
+	var heading := _lbl(12)
+	heading.text = title_text
+	heading.add_theme_color_override("font_color", accent)
+	content.add_child(heading)
+	var reading := _lbl(15)
+	reading.text = str(roundi(numeric)) + unit if numeric >= 0.0 else "НЕТ ДАННЫХ"
+	content.add_child(reading)
+	if max_value > 0.0:
+		var gauge := ProgressBar.new()
+		gauge.min_value = 0.0
+		gauge.max_value = max_value
+		gauge.value = clampf(numeric, 0.0, max_value) if numeric >= 0.0 else 0.0
+		gauge.show_percentage = false
+		gauge.custom_minimum_size = Vector2(90, 9)
+		var track := StyleBoxFlat.new()
+		track.bg_color = Color(0.12, 0.14, 0.17)
+		var fill_style := StyleBoxFlat.new()
+		fill_style.bg_color = accent if numeric >= 0.0 else Color(0.38, 0.40, 0.43)
+		gauge.add_theme_stylebox_override("background", track)
+		gauge.add_theme_stylebox_override("fill", fill_style)
+		content.add_child(gauge)
+
 func _ecam_add_bar(parent: VBoxContainer, title_text: String, raw_value: Variant, max_value: float, unit: String, fill_color: Color) -> void:
 	var numeric := float(raw_value) if raw_value is int or raw_value is float else -1.0
 	var row := VBoxContainer.new()
@@ -128,6 +168,7 @@ func toggle_radio():
 	var page_title := _lbl(15); page_title.text = "СТРАНИЦА: " + ecam_page; v.add_child(page_title)
 	var page_lines: Array = []
 	var page_bars: Array = []
+	var page_cards: Array = []
 	var elec_data: Dictionary = last_s.get("elec", {}) if last_s.get("elec", {}) is Dictionary else {}
 	var systems_data: Dictionary = last_s.get("systems", {}) if last_s.get("systems", {}) is Dictionary else {}
 	var hyd_data: Dictionary = systems_data.get("hyd", {}) if systems_data.get("hyd", {}) is Dictionary else {}
@@ -150,6 +191,9 @@ func toggle_radio():
 			for key in ["battery", "externalPower", "apuGen", "engineGen1", "engineGen2", "dcBus", "acBus", "essentialBus", "emergencyPower", "ratDeployed", "loadShed"]:
 				page_lines.append(key + ": " + ("ВКЛ" if bool(elec_data.get(key, false)) else "ВЫКЛ"))
 		"HYD":
+			page_cards.append(["GREEN", hyd_data.get("green", null), 3000.0, " psi*", Color(0.20, 0.82, 0.48)])
+			page_cards.append(["YELLOW", hyd_data.get("yellow", null), 3000.0, " psi*", Color(0.95, 0.72, 0.22)])
+			page_cards.append(["BLUE", hyd_data.get("blue", null), 3000.0, " psi*", Color(0.28, 0.62, 0.98)])
 			for key in ["green", "yellow", "blue", "accumulatorPressure"]:
 				page_lines.append(key.to_upper() + ": " + str(hyd_data.get(key, "НЕТ ДАННЫХ")))
 			for key in ["pumpGreen", "pumpYellow", "yellowElectricPump", "electricPump", "ptu", "accumulatorActive", "ratAvailable"]:
@@ -159,7 +203,7 @@ func toggle_radio():
 			page_lines.append("Расход: " + str(last_s.get("fuelFlowKgH", "НЕТ ДАННЫХ")) + " кг/ч")
 			var tanks: Array = last_s.get("fuelTanks", []) if last_s.get("fuelTanks", []) is Array else []
 			for i in range(tanks.size()):
-				page_lines.append("Бак " + str(i + 1) + ": " + str(tanks[i]) + " кг")
+				page_cards.append(["БАК " + str(i + 1), tanks[i], 0.0, " кг", [Color(0.25, 0.72, 0.95), Color(0.34, 0.82, 0.62), Color(0.92, 0.70, 0.30)][i % 3]])
 			for key in ["pressureL", "pressureR", "transferL", "transferR"]:
 				page_lines.append(key + ": " + str(fuel_data.get(key, "НЕТ ДАННЫХ")))
 		"AIR":
@@ -180,6 +224,17 @@ func toggle_radio():
 	for bar_data in page_bars:
 		if bar_data is Array and bar_data.size() >= 5:
 			_ecam_add_bar(v, str(bar_data[0]), bar_data[1], float(bar_data[2]), str(bar_data[3]), bar_data[4])
+	if not page_cards.is_empty():
+		var diagram_title := _lbl(14)
+		diagram_title.text = "СХЕМА СИСТЕМЫ / ТЕКУЩИЕ ПОКАЗАНИЯ"
+		v.add_child(diagram_title)
+		var card_row := HBoxContainer.new()
+		card_row.add_theme_constant_override("separation", 5)
+		card_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(card_row)
+		for card_data in page_cards:
+			if card_data is Array and card_data.size() >= 5:
+				_ecam_add_card(card_row, str(card_data[0]), card_data[1], float(card_data[2]), str(card_data[3]), card_data[4])
 	var page_note := _lbl(11); page_note.text = "Только чтение. НЕТ ДАННЫХ означает, что параметр не передан; это не норма."; page_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_note)
 	var options := [["ATIS / погода", "atis", true], ["Доклад о местоположении", "position", true], ["Запрос руления", "taxi", gnd], ["Запрос взлёта", "to", gnd], ["Запрос эшелона выше", "climb", air], ["Запрос посадки", "land", air], ["Запрос стоянки", "stand", gnd and bool(last_s.get("tut", {}).get("td", false))], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]
 	var crew: Dictionary = last_s.get("crewDialogue", {}) if last_s.get("crewDialogue", null) is Dictionary else {}
