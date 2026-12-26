@@ -1749,6 +1749,7 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 					var cc: Vector3 = wheel_aabb.get_center()
 					var wheel_size: Vector3 = wheel_aabb.size
 					var pv3 := Node3D.new(); pv3.transform = vw.transform; pv3.position += cc; leg.add_child(pv3)
+					pv3.set_meta("radius", maxf(0.1, minf(wheel_size.y, wheel_size.z) * 0.5))
 					vw.remove_child(wm); pv3.add_child(wm); wm.position = -cc
 					_add_wheel_hubs(pv3, wheel_size)
 					_gear_add_brake_caliper(leg, pv3, wheel_size)
@@ -1763,6 +1764,7 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 				var c: Vector3 = wheel_aabb.get_center()
 				var wheel_size: Vector3 = wheel_aabb.size
 				var pv := Node3D.new(); pv.position = c; leg.add_child(pv)
+				pv.set_meta("radius", maxf(0.1, minf(wheel_size.y, wheel_size.z) * 0.5))
 				leg.remove_child(mi); pv.add_child(mi); mi.position = -c
 				_add_wheel_hubs(pv, wheel_size)
 				_gear_add_brake_caliper(leg, pv, wheel_size)
@@ -2432,22 +2434,37 @@ func _build_boarding(L: float):
 	# из PLACE, а не по половине длины фюзеляжа: у разных самолётов стойка
 	# расположена на разном расстоянии от центра модели.
 	var nose_gear_z := float(plc.get("nz", -L * 0.28))
+	var nose_wheel_center := Vector3(0.0, gs + 1.0, nose_gear_z)
+	var nose_wheel_radius := 0.35
+	# Берём положение центра колеса непосредственно из собранной носовой стойки.
+	# Это сохраняет точку сцепки для самолётов с разной геометрией шасси.
+	if gear != null and is_instance_valid(gear):
+		var nose_legs: Array = gear.get_meta("legs", [])
+		if not nose_legs.is_empty():
+			var nose_leg := nose_legs[0] as Node3D
+			if nose_leg != null and is_instance_valid(nose_leg):
+				var nose_wheels: Array = nose_leg.get_meta("wheels", [])
+				if not nose_wheels.is_empty():
+					var nose_wheel := nose_wheels[0] as Node3D
+					if nose_wheel != null and is_instance_valid(nose_wheel):
+						nose_wheel_center = plane.to_local(nose_wheel.global_position)
+						nose_wheel_radius = float(nose_wheel.get_meta("radius", nose_wheel_radius))
 	var tug_pos := Vector3(0.0, gs, nose_gear_z - 3.0)
 	push_tug = Node3D.new(); push_tug.name = "PlayerPushbackTug"; plane.add_child(push_tug); push_tug.visible = false
 	if _ground_model(push_tug, "pushback-tug-8eab46", tug_pos, 0.0, 4.0) == null:
 		_veh_tug(push_tug, tug_pos, 0.0)
-	# Контактная площадка towbarless-тягача: заходит под колесо носовой стойки,
-	# боковые направляющие охватывают шину и не оставляют видимого зазора.
+	# Платформа towbarless-тягача расположена по центру реального колеса,
+	# а боковые направляющие берут шину в захват, а не упираются в нос фюзеляжа.
 	push_coupler = Node3D.new(); push_coupler.name = "NoseGearCoupler"; plane.add_child(push_coupler)
 	var cradle_mat := StandardMaterial3D.new()
 	cradle_mat.albedo_color = Color(0.32, 0.36, 0.41); cradle_mat.metallic = 0.78; cradle_mat.roughness = 0.32
-	var deck_mesh := BoxMesh.new(); deck_mesh.size = Vector3(1.02, 0.13, 1.05)
+	var deck_mesh := BoxMesh.new(); deck_mesh.size = Vector3(1.02, 0.13, maxf(0.72, nose_wheel_radius * 2.0))
 	var deck := MeshInstance3D.new(); deck.mesh = deck_mesh; deck.material_override = cradle_mat
-	deck.position = Vector3(0.0, gs + 0.62, nose_gear_z - 0.34); push_coupler.add_child(deck)
+	deck.position = nose_wheel_center + Vector3(0.0, -nose_wheel_radius * 0.72, 0.0); push_coupler.add_child(deck)
 	for side in [-1.0, 1.0]:
-		var rail_mesh := BoxMesh.new(); rail_mesh.size = Vector3(0.10, 0.24, 0.78)
+		var rail_mesh := BoxMesh.new(); rail_mesh.size = Vector3(0.10, maxf(0.20, nose_wheel_radius * 0.9), maxf(0.52, nose_wheel_radius * 1.5))
 		var rail := MeshInstance3D.new(); rail.mesh = rail_mesh; rail.material_override = cradle_mat
-		rail.position = Vector3(float(side) * 0.46, gs + 0.76, nose_gear_z - 0.10); push_coupler.add_child(rail)
+		rail.position = nose_wheel_center + Vector3(float(side) * 0.46, -nose_wheel_radius * 0.18, 0.0); push_coupler.add_child(rail)
 	push_coupler.visible = false
 	# конусы
 	var cn := CylinderMesh.new(); cn.top_radius = 0.02; cn.bottom_radius = 0.22; cn.height = 0.6
