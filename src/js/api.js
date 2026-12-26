@@ -321,6 +321,7 @@ export function sim_state() {
       vis: f.wxNow.visVisual, rain: f.wxNow.rainVisual, temp: f.wxNow.temp, qnh: f.wx.qnh,
       cloud: f.wxNow.cloud, storm: f.wxNow.storm, fog: f.wxNow.fog, snow: f.wxNow.snow,
       snowG: !!f.wx.snowG, season: f.wx.season == null ? (f.wx.winter ? 2 : 0) : f.wx.season },
+    ils: (() => { const dd = f.D + AIM_OFFSET - f.x; const active = !!(c.appr && !f.onGround && f.dist > 450 && f.dist < 46000 && dd > 0 && f.h < 3200); return { available: active, locDevM: active ? Number(f.yPos || 0) : 0, gsDevM: active ? Number(f.h - glideH(dd)) : 0, captured: !!f.apprCap }; })(),
     rw0: { lat: rw0[0], lon: rw0[1], len: f.fromAp.rwy, id: f.fromAp.id }, rw1: { lat: rw1[0], lon: rw1[1], len: f.toAp.rwy, id: f.toAp.id },
     tod: f.tod, cs: f.cs, plane: f.p.id, fade: f.fade, fadeText: f.fadeText,
     ground: { gx: f.fr0.gx, taxiZ: f.fr0.tz }, // схема аэродрома для отрисовки
