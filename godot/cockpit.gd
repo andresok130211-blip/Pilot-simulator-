@@ -2085,6 +2085,12 @@ func knob_step(it: Dictionary, dir: int) -> void:
 	it["t"] = 1.0
 	if snd: snd.call("click", 900.0)
 	var command := str((it.acts as Array)[1 if dir > 0 else 0])
+	if _needs_electrical_power(command):
+		var live_state: Dictionary = Sim.state()
+		var live_elec: Dictionary = live_state.get("elec", {})
+		if not bool(live_elec.get("available", false)) or not bool(live_elec.get("avionics", false)):
+			if hud != null and is_instance_valid(hud): hud.call("_toast", "Нет питания авионики. Включите аккумулятор или генератор и авионику.")
+			return
 	if command.begins_with("bright:"): _brightness_action(command)
 	else: hud.call("_on_act", command)
 
@@ -2144,6 +2150,12 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 			var dir := 1 if lx > 0.0 else -1
 			it["tgt"] = float(it.tgt) + 0.55 * float(dir)
 			act = str((it.acts as Array)[1 if dir > 0 else 0])
+	if _needs_electrical_power(act):
+		var live_state_after_pick: Dictionary = Sim.state()
+		var live_elec_after_pick: Dictionary = live_state_after_pick.get("elec", {})
+		if not bool(live_elec_after_pick.get("available", false)) or not bool(live_elec_after_pick.get("avionics", false)):
+			if hud != null and is_instance_valid(hud): hud.call("_toast", "Нет питания авионики. Включите аккумулятор или генератор и авионику.")
+			return
 	it["t"] = 1.0
 	if snd: snd.call("click", 1500.0 if kind == "push" else (2400.0 if kind == "tog" else 900.0))
 	if kind == "tog": it["on"] = not bool(it["on"])
