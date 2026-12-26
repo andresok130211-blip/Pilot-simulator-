@@ -653,9 +653,11 @@ export class Flight {
     // Этапные переговоры PF/PM и ATC. Только радио-сообщения: команды системам
     // не отправляются, состояние управления и модель полёта не изменяются.
     const stage = (key, text, title, question, confirm, response) => {
-      if (this.atcDone['crewStage_' + key]) return;
+      if (this.atcDone['crewStage_' + key] || this.crewStageDone[key]) return;
+      // Не пропускаем диалог следующего этапа, пока экипаж не подтвердил текущий.
+      if (this.copilot && this.crewDialogue && this.crewDialogue.key !== key) return;
       this.atc('crewStage_' + key, text);
-      if (this.copilot && !this.crewStageDone[key] && !this.crewDialogue) {
+      if (this.copilot && !this.crewDialogue) {
         this.crewDialogue = { key, title, question, confirm, response };
         this.msgs.push({ t: this.time, text: '🎧 Второй пилот: ' + question });
       }
