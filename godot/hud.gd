@@ -108,7 +108,7 @@ func toggle_radio():
 			var line := str(raw.get("text", ""))
 			if line.begins_with("📻") or line.begins_with("🧑‍✈️"):
 				history_lines.append(line)
-	history.text = "\\n".join(history_lines.slice(maxi(0, history_lines.size() - 5)))
+	history.text = "\n".join(history_lines.slice(maxi(0, history_lines.size() - 5)))
 	if history.text.is_empty(): history.text = "Переговоров пока нет."
 	v.add_child(history)
 	var close := _button("ЗАКРЫТЬ", "radio_close", 390); close.custom_minimum_size = Vector2(390, 40); v.add_child(close)
@@ -628,7 +628,9 @@ func _on_act(a: String):
 			if ground_service_panel != null: ground_service_panel.visible = false
 		"altp": toggle_alts()
 		"link": linked = not linked; _link_look()
-		"radio": toggle_radio()\n		"radio_close":\n			if radio_p != null: radio_p.visible = false
+		"radio": toggle_radio()
+		"radio_close":
+			if radio_p != null: radio_p.visible = false\n		"radio_close":\n			if radio_p != null: radio_p.visible = false
 		"mcdu": get_parent().world.ckp.cycle_mcdu()
 		"checklist": toggle_checklist()
 		_:
