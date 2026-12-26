@@ -116,7 +116,7 @@ export class Flight {
     this.c = { stick: 0, thr: 0, gear: true, flaps: 2, brake: true, rev: false, abrk: 0, split: false, t1: 0, t2: 0, apOn: false, apAlt: 1500, appr: false, atOn: false, warp: 1, roll: 0, nav: true, hdgM: false, hdgSel: null, spdSel: null, rud: 0, rudUse: !!o.rudUse, taxiAuto: false };
     this.apprCap = false; this.vsCmdS = 0; this.gHold = null;
     this.td = null; this.done = false; this.result = null;
-    this.warnings = new Set(); this.incidents = []; this.msgs = []; this.crewStageDone = {}; this.crewDialogue = null; this.track = []; this.marks = []; this._rec = -9; this.radio = []; this.atcDone = {}; this.trf = []; this.hold = null; this.trfId = 0; this.clrTo = true; this.trfPlan = {};
+    this.warnings = new Set(); this.incidents = []; this.msgs = []; this.crewStageDone = {}; this.crewDialogue = null; this.ecamPrevious = new Set(); this.ecamChanges = []; this.track = []; this.marks = []; this._rec = -9; this.radio = []; this.atcDone = {}; this.trf = []; this.hold = null; this.trfId = 0; this.clrTo = true; this.trfPlan = {};
     { const r = o.rnd || Math.random; this.starOff = (r() < 0.5 ? -1 : 1) * (5000 + r() * 7000); const lv = (o.wx && o.wx.level) || 0;
       this.holdPlan = !o.force && !o.drill && r() < 0.12 + 0.1 * lv; this.aheadPlan = !o.force && !o.drill && r() < 0.4; this.holdTo = !o.force && !o.drill && o.taxi !== false && r() < 0.3; this.cruiseTrf = !o.force && !o.drill && r() < 0.6; }
     this.thk = 0; this.trackHold = o.trackHold !== false; this.driftK = o.driftK == null ? 0.5 : o.driftK; this.copilot = !!o.copilot; this.cs = (o.callsign || ('RA' + (100 + Math.floor((o.km || 500) * 7) % 900)));
@@ -795,10 +795,37 @@ export class Flight {
       item.action = 'Только проверить — управление самолётом не изменяется.';
     }
     const failed = checks.filter(x => !x.ok).length;
-    return { checks, failed, status: failed || ecam.length ? 'ТРЕБУЕТ ПРОВЕРКИ' : 'ПОКАЗАНИЯ В НОРМЕ', ecam, ecamCount: ecam.length, ecamStatus: ecam.length ? 'АКТИВНЫЕ СООБЩЕНИЯ' : 'АКТИВНЫХ СООБЩЕНИЙ НЕТ' };
+    return { checks, failed, status: failed || ecam.length ? 'ТРЕБУЕТ ПРОВЕРКИ' : 'ПОКАЗАНИЯ В НОРМЕ', ecam, ecamCount: ecam.length, ecamStatus: ecam.length ? 'АКТИВНЫЕ СООБЩЕНИЯ' : 'АКТИВНЫХ СООБЩЕНИЙ НЕТ', changes: (this.ecamChanges || []).slice(-5) };
+  }
+  updateEcamMonitor() {
+    if (!this.copilot) return;
+    const audit = this.crewAudit('monitor');
+    // DATA — непрерывные измерения, а не предупреждения; сравниваем только события.
+    const current = new Map();
+    for (const item of audit.ecam) {
+      if (item.source === 'DATA') continue;
+      const id = String(item.source || 'SYS') + ':' + String(item.code || item.text || 'MESSAGE');
+      current.set(id, item);
+    }
+    const previous = this.ecamPrevious || new Set();
+    for (const [id, item] of current) {
+      if (!previous.has(id)) this._ecamChange('НОВОЕ СООБЩЕНИЕ: ' + id + '. ' + String(item.page || 'ECAM / STATUS') + '. Проверьте первичную индикацию.');
+    }
+    for (const id of previous) {
+      if (!current.has(id)) this._ecamChange('СООБЩЕНИЕ СНЯТО: ' + id + '. Повторно сверьте параметры; исчезновение текста само по себе не подтверждает устранение причины.');
+    }
+    this.ecamPrevious = new Set(current.keys());
+  }
+  _ecamChange(text) {
+    const entry = { t: this.time, text };
+    this.ecamChanges.push(entry);
+    if (this.ecamChanges.length > 8) this.ecamChanges.shift();
+    this.msgs.push({ t: this.time, text: '🎧 Второй пилот: ' + text });
+    if (this.msgs.length > 12) this.msgs.shift();
   }
   atcTick() {
     this.paTick();
+    this.updateEcamMonitor();
     this.trafficTick(1 / 60);
     // Этапные переговоры PF/PM и ATC. Только радио-сообщения: команды системам
     // не отправляются, состояние управления и модель полёта не изменяются.
