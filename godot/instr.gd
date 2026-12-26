@@ -472,7 +472,9 @@ func _ecam_apu(sz: Vector2i) -> void:
 	_t(Vector2(12, 96), "GENERATOR  " + ("ON" if elec.get("apuGen", false) else "OFF"), 13, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 128), "BLEED AIR  " + ("ON" if air.get("apuBleed", false) else "OFF"), 13, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 160), "BLEED PRESSURE  %.0f PSI" % float(air.get("bleedPressure", 0.0)), 12, Color(0.45, 1.0, 0.62) if float(air.get("bleedPressure", 0.0)) > 0 else Color(1.0, 0.72, 0.25))
-	_t(Vector2(12, 194), "APU simulated start and generator availability", 10, Color(0.7, 0.78, 0.84))
+	_t(Vector2(12, 194), "FUEL FLOW  %d KG/H" % int(elec.get("apuFuelFlowKgH", 0)), 12, Color(0.8, 0.9, 0.95))
+	_t(Vector2(12, 222), "FUEL USED  %.1f KG" % float(elec.get("apuFuelUsedKg", 0.0)), 12, Color(0.8, 0.9, 0.95))
+	_t(Vector2(12, 254), "Fuel flow reduces the aircraft tank quantity", 10, Color(0.7, 0.78, 0.84))
 func _ecam_unavailable(sz: Vector2i, page: String) -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
 	_t(Vector2(10, 20), "ECAM " + page, 15, Color(0.7, 0.85, 1.0))
