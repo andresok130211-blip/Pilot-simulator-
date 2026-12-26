@@ -270,6 +270,7 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 	_t(Vector2(frame.position.x + frame.size.x * 0.75, h - 11), "M %.2f" % float(s.get("mach", 0.0)), 9, muted)
 	_t(Vector2(8, h - 8), "QNH %d" % int(round(selected_qnh)), 8, muted)
 	_draw_ils_receiver_status(Vector2(8, h - 47), w, 9)
+	_draw_runway_wind(Vector2(8, h - 60), 8)
 
 
 # Boeing engine-indication screen. Only values actually present in sim_state are shown.
@@ -414,6 +415,7 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	_t(Vector2(w - 108, h - 8), "M %.2f" % float(s.get("mach", 0.0)), 10, Color(0.75, 0.9, 1.0))
 	_t(Vector2(w - 106, 44), "ВЫС %05d М" % int(float(c.get("apAlt", 0.0))), 10, fg)
 	_draw_ils_receiver_status(Vector2(8, h - 36), w, 9)
+	_draw_runway_wind(Vector2(8, h - 50), 8)
 
 func _ecam_selected(sz: Vector2i) -> void:
 	match ecam_page:
@@ -926,6 +928,26 @@ func _draw_ils_deviation(center: Vector2, ils: Dictionary) -> void:
 	])
 	draw_colored_polygon(loc_diamond, Color(1.0, 0.82, 0.2))
 	draw_colored_polygon(gs_diamond, Color(0.3, 0.95, 1.0))
+
+# Runway-relative wind components are advisory display data only.
+func _draw_runway_wind(pos: Vector2, font_size: int) -> void:
+	var ils: Dictionary = s.get("ils", {})
+	if not bool(ils.get("inRange", false)):
+		return
+	var wx: Dictionary = s.get("wx", {})
+	var speed: float = maxf(0.0, float(wx.get("spd", 0.0)))
+	var gust: float = maxf(speed, float(wx.get("gust", speed)))
+	var direction: float = float(wx.get("dir", 0.0))
+	var runway_course: float = float(ils.get("runwayCourse", 0.0))
+	var relative: float = deg_to_rad(direction - runway_course)
+	var head: int = int(round(speed * cos(relative)))
+	var cross: int = int(round(absf(speed * sin(relative))))
+	var side: String = "R" if sin(relative) >= 0.0 else "L"
+	var head_name: String = "HW" if head >= 0 else "TW"
+	var line: String = "RWY WIND  %s %d  XW %s%d" % [head_name, abs(head), side, cross]
+	if gust > speed:
+		line += "  G%d/%d" % [int(round(absf(gust * cos(relative)))), int(round(absf(gust * sin(relative))))]
+	_t(pos, line, font_size, Color(0.45, 0.9, 1.0))
 
 func _draw_ils_receiver_status(pos: Vector2, width: float, font_size: int) -> void:
 	var ils: Dictionary = s.get("ils", {})
