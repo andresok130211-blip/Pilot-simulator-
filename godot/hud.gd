@@ -418,35 +418,58 @@ func toggle_checklist() -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(content)
 	var groups := [
-		["ПЕРЕД ЗАПУСКОМ", [
-			["pre_brake", "Стояночный тормоз установлен"],
-			["pre_fuel", "Количество топлива проверено"],
-			["pre_doors", "Двери и багажные отсеки проверены"],
-			["pre_route", "Маршрут и аэродром назначения проверены"]
+		["1 • DISPATCH & BRIEFING", [
+			["dispatch_weather", "Погода и NOTAM: вылет / назначение / запасной"],
+			["dispatch_fuel", "План полёта и топливо: резерв не менее 30 минут"],
+			["dispatch_roles", "Роли PF / PM и брифинг прерванного взлёта"]
 		]],
-		["ПЕРЕД РУЛЕНИЕМ", [
-			["taxi_controls", "Проверка органов управления выполнена"],
-			["taxi_flaps", "Закрылки проверены"],
-			["taxi_doors", "Пассажиры и двери готовы"],
-			["taxi_lights", "Наземные огни проверены"]
+		["2 • COCKPIT PREPARATION", [
+			["prep_walkaround", "Внешний осмотр, заглушки и фиксаторы сняты"],
+			["prep_fuel_cg", "Топливо, ZFW и центровка проверены"],
+			["prep_fms", "Маршрут, SID и скорости V1 / VR / V2 введены и сверены"],
+			["prep_baro", "QNH и пилотажные приборы установлены"],
+			["prep_brief", "Предвзлётный брифинг завершён"]
 		]],
-		["ПЕРЕД ВЗЛЁТОМ", [
-			["takeoff_runway", "ВПП и направление вылета подтверждены"],
-			["takeoff_config", "Взлётная конфигурация проверена"],
-			["takeoff_trim", "Триммер и органы управления проверены"],
-			["takeoff_clearance", "Разрешение диспетчера получено"]
+		["3 • BEFORE START / PUSHBACK", [
+			["start_doors", "Двери, аварийные трапы и телетрап закрыты / готовы"],
+			["start_beacon", "Маяк BEACON включён"],
+			["start_thrust", "РУДы установлены на малый газ"],
+			["start_brake", "Стояночный тормоз: состояние проверено для пушбэка"],
+			["start_clearance", "Разрешение ATC и код ответчика получены / установлены"]
 		]],
-		["ПЕРЕД ПОСАДКОЙ", [
-			["landing_brief", "План захода и ВПП проверены"],
-			["landing_clearance", "Разрешение на посадку получено"],
-			["landing_gear", "Выпуск шасси подтверждён"],
-			["landing_flaps", "Посадочная конфигурация проверена"]
+		["4 • TAXI", [
+			["taxi_pin", "Фиксатор руления и наземная команда: зона свободна"],
+			["taxi_controls", "Рули высоты, крена и направления проверены"],
+			["taxi_flaps", "Закрылки и триммер установлены для взлёта"],
+			["taxi_autobrake", "Autobrake RTO и спойлеры ARM проверены"],
+			["taxi_lights", "Рулевые огни включены, тормоза проверены"]
 		]],
-		["ПОСЛЕ ПОСАДКИ", [
-			["after_runway", "ВПП освобождена"],
-			["after_flaps", "Закрылки убраны после освобождения ВПП"],
-			["after_lights", "Огни переведены в нужный режим"],
-			["after_stand", "Самолёт установлен на стоянке"]
+		["5 • BEFORE / AFTER TAKEOFF", [
+			["takeoff_cabin", "Готовность салона и маршрут вылета подтверждены"],
+			["takeoff_lights", "Посадочные огни, стробоскопы и метеорадар включены"],
+			["takeoff_tcas", "Ответчик / TCAS установлен в TA/RA"],
+			["takeoff_gear", "После набора: шасси убрано"],
+			["takeoff_altimeter", "На эшелоне перехода установлен STD 1013 hPa"]
+		]],
+		["6 • CRUISE / APPROACH PREP", [
+			["cruise_fuel", "Расход топлива сверяется с планом"],
+			["cruise_systems", "Герметизация, гидравлика, электрика и Anti-Ice проверены"],
+			["cruise_atis", "ATIS, STAR и минимумы захода введены и сверены"],
+			["cruise_brief", "Брифинг захода и ухода на второй круг завершён"]
+		]],
+		["7 • LANDING", [
+			["landing_cabin", "Экипаж салона уведомлён, табло ремней включено"],
+			["landing_autobrake", "Autobrake выбран, спойлеры ARM"],
+			["landing_gear", "Шасси выпущено, три зелёных подтверждения"],
+			["landing_flaps", "Посадочные закрылки и огни установлены"],
+			["landing_stable", "Стабилизированный заход на 1000 ft или уход на второй круг"]
+		]],
+		["8 • AFTER LANDING / PARKING", [
+			["after_config", "Спойлеры и закрылки убраны, посадочные огни выключены"],
+			["after_apu", "ВСУ запущена, ответчик переведён в наземный режим"],
+			["after_brake", "Стояночный тормоз установлен, колодки поставлены"],
+			["after_engines", "Двигатели и маяк выключены после остановки"],
+			["after_log", "Табло ремней выключено, технический журнал заполнен"]
 		]]
 	]
 	for group in groups:
@@ -1008,8 +1031,8 @@ func _labels(s: Dictionary, c: Dictionary):
 	var checklist_done := 0
 	for state in checklist_state.values():
 		if bool(state): checklist_done += 1
-	if btn.has("checklist"): btn["checklist"].text = "ЧЕК %d/20" % checklist_done
-	if btn.has("c_checklist"): btn["c_checklist"].text = "ЧЕК\n%d/20" % checklist_done
+	if btn.has("checklist"): btn["checklist"].text = "ЧЕК %d/%d" % [checklist_done, checklist_buttons.size()]
+	if btn.has("c_checklist"): btn["c_checklist"].text = "ЧЕК\n%d/%d" % [checklist_done, checklist_buttons.size()]
 	btn["abrk"].text = "АВТОТОРМ\n" + ["—", "1", "2", "MAX"][clampi(int(c.get("abrk", 0)), 0, 3)]
 	btn["view"].text = "ВИД:\n" + ["СНАРУЖИ", "КАБИНА", "БАШНЯ", "КРЫЛО", "ХВОСТ", "ШАССИ", "СЗАДИ", "СПЕРЕДИ"][get_parent().world.cam_mode]
 	_mark("nav", c.get("nav", true)); _mark("taxi", c.get("taxiAuto", false)); _ap_update(s, c)
