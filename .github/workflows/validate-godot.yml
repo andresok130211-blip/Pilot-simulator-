@@ -191,13 +191,25 @@ jobs:
               "thr_l_body", "thr_r_body", "sidestick_1", "sidestick_2",
           ])
 
-          missing = sorted(mapped_names - node_names)
+          # These are optional panel aliases: cockpit.gd explicitly skips them
+          # when the imported GLB does not contain a matching node.
+          optional_aliases = {
+              "ProbeHeatBtn", "WindowHeatBtn",
+              "HydGreenPumpBtn", "HydYellowPumpBtn", "HydBluePumpBtn", "HydPTUBtn",
+              "FuelPumpLeftBtn", "FuelPumpRightBtn",
+              "Pack1Btn", "Pack2Btn", "ApuBleedBtn", "PressAutoBtn",
+              "OutflowValveBtn", "PaxOxygenBtn",
+          }
+          required_names = mapped_names - optional_aliases
+          missing = sorted(required_names - node_names)
           if missing:
-              raise SystemExit("A320 cockpit bindings missing from GLB: " + ", ".join(missing))
+              raise SystemExit("A320 cockpit required bindings missing from GLB: " + ", ".join(missing))
 
+          found_names = mapped_names & node_names
           print(
               "A320 cockpit assignment for A320/A321 verified; "
-              f"{len(mapped_names)} controls and displays found in the GLB; "
+              f"{len(found_names)} bound controls and displays found in the GLB; "
+              f"{len(optional_aliases & mapped_names)} optional aliases correctly treated as optional; "
               "A321 exterior preserved."
           )
           PY
