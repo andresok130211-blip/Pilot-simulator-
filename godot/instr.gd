@@ -396,7 +396,8 @@ func _ecam_hyd(sz: Vector2i) -> void:
 	_t(Vector2(12, 114), "BLUE    %04d PSI   %s" % [int(hyd.get("blue", 0.0)), "ON" if hyd.get("electricPump", false) else "OFF"], 13, Color(0.45, 1.0, 0.62) if float(hyd.get("blue", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
 	_t(Vector2(12, 150), "PTU  " + ("ACTIVE" if hyd.get("ptu", false) and absf(float(hyd.get("green", 0.0)) - float(hyd.get("yellow", 0.0))) > 450.0 else "STANDBY"), 12, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 184), "SYSTEM FAILURE" if failed else "HYDRAULIC PRESSURE AVAILABLE", 11, Color(1.0, 0.35, 0.25) if failed else Color(0.45, 1.0, 0.62))
-	_t(Vector2(12, 207), "Hydraulic circuit reservoir levels are simplified", 9, Color(0.7, 0.78, 0.84))
+	_t(Vector2(12, 184), "ACCUMULATOR  %04d PSI  %s" % [int(hyd.get("accumulatorPressure", 0.0)), "RESERVE" if hyd.get("accumulatorActive", false) else "CHARGING / STBY"], 11, Color(0.45, 1.0, 0.62) if float(hyd.get("accumulatorPressure", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 207), "RAT BLUE PUMP  " + ("AVAILABLE" if hyd.get("ratAvailable", false) else "OFF"), 10, Color(0.45, 1.0, 0.62) if hyd.get("ratAvailable", false) else Color(0.7, 0.78, 0.84))
 
 func _ecam_elec(sz: Vector2i) -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
@@ -410,6 +411,8 @@ func _ecam_elec(sz: Vector2i) -> void:
 	_t(Vector2(12, 178), "APU GEN  %s" % ("ON" if elec.get("apuGen", false) else "OFF"), 12, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 205), "EXT PWR  %s" % ("ON" if elec.get("externalPower", false) else "OFF"), 11, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 232), "NETWORK LOAD  %d%%  (%.2f units)" % [int(elec.get("loadPct", 0)), float(elec.get("loadUnits", 0.0))], 11, Color(0.45, 1.0, 0.62) if int(elec.get("loadPct", 0)) < 85 else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 258), "RAT  " + ("DEPLOYED" if elec.get("ratDeployed", false) else "STOWED") + "  OUT %d%%" % int(elec.get("ratPowerPct", 0)), 11, Color(0.45, 1.0, 0.62) if elec.get("ratReady", false) else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 282), "ESS DC  " + ("ON" if elec.get("essentialBus", false) else "OFF") + "   LOAD SHED  " + ("ON" if elec.get("loadShed", false) else "OFF"), 10, Color(0.45, 1.0, 0.62) if elec.get("essentialBus", false) else Color(1.0, 0.72, 0.25))
 
 func _ecam_bleed(sz: Vector2i) -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
@@ -563,14 +566,17 @@ func _systems(sz: Vector2i, heading := "AIRCRAFT SYSTEMS") -> void:
 		["AUTOPILOT", "ON" if c.get("apOn", false) else "OFF", Color(0.35, 1, 0.55) if c.get("apOn", false) else Color(0.7, 0.75, 0.8)],
 		["AUTO THRUST" if heading == "ECAM STATUS" else "AUTO THROTTLE", "ON" if c.get("atOn", false) else "OFF", Color(0.35, 1, 0.55) if c.get("atOn", false) else Color(0.7, 0.75, 0.8)],
 		["APPROACH", "ARMED" if c.get("appr", false) else "OFF", Color(0.35, 1, 0.55) if c.get("appr", false) else Color(0.7, 0.75, 0.8)],
-		["FUEL", "%d kg" % int(float(s.get("fuel", 0.0))), Color(0.4, 1, 0.6)]
+		["FUEL", "%d kg" % int(float(s.get("fuel", 0.0))), Color(0.4, 1, 0.6)],
+		["ELECTRICAL", "RAT EMERGENCY" if s.get("elec", {}).get("emergencyPower", false) else ("NORMAL" if s.get("elec", {}).get("available", false) else "NO POWER"), Color(1, 0.78, 0.25) if s.get("elec", {}).get("emergencyPower", false) else (Color(0.35, 1, 0.55) if s.get("elec", {}).get("available", false) else Color(1, 0.35, 0.25))],
+		["RAT", "DEPLOYED" if s.get("elec", {}).get("ratDeployed", false) else "STOWED", Color(1, 0.78, 0.25) if s.get("elec", {}).get("ratDeployed", false) else Color(0.7, 0.75, 0.8)],
+		["HYD ACCUMULATOR", "%d PSI" % int(s.get("systems", {}).get("hyd", {}).get("accumulatorPressure", 0.0)), Color(0.35, 1, 0.55) if float(s.get("systems", {}).get("hyd", {}).get("accumulatorPressure", 0.0)) > 700.0 else Color(1, 0.78, 0.25)]
 	]
-	var y := 46.0
+	var y := 42.0
 	for row in rows:
-		draw_line(Vector2(8, y + 7), Vector2(sz.x - 8, y + 7), Color(0.18, 0.25, 0.3), 1.0)
-		_t(Vector2(10, y), str(row[0]), 12, Color(0.7, 0.78, 0.85))
-		_t(Vector2(142, y), str(row[1]), 12, row[2])
-		y += 27.0
+		draw_line(Vector2(8, y + 6), Vector2(sz.x - 8, y + 6), Color(0.18, 0.25, 0.3), 1.0)
+		_t(Vector2(10, y), str(row[0]), 11, Color(0.7, 0.78, 0.85))
+		_t(Vector2(142, y), str(row[1]), 11, row[2])
+		y += 23.0
 	var alerts: Array = s.get("alerts", [])
 	var warnings: Array = s.get("warnings", [])
 	if not alerts.is_empty():
