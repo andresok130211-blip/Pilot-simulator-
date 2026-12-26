@@ -130,11 +130,11 @@ export class Flight {
     this.cold = !!o.cold; this.startReq = false; this.startT = 0; this.apu = false; this.flex = !!o.flex; this.cg = o.cg || 0.25;
     this.cockpitLevel = Math.max(0, Math.min(2, Math.round(Number(o.cockpitLevel) || 0)));
     this.elec = {
-      battery: !this.cold || this.cockpitLevel === 0,
+      battery: !this.cold,
       apuGen: false,
       engineGen1: !this.cold,
       engineGen2: !this.cold,
-      avionics: !this.cold || this.cockpitLevel === 0
+      avionics: !this.cold
     };
     this.tugService = o.tugService !== false;
     this.eng = o.cold ? [0, 0] : [1, 1]; this.fire = null; this.hyd = false; this.altGear = false; this.apLock = 0; this.atLock = 0;
