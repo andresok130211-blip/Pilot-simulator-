@@ -708,13 +708,13 @@ export class Flight {
     // Снимок фактических системных показаний для разбора экипажем.
     // Это диагностические данные, а не новые аварийные пороги или команды управления.
     const addData = (code, value, unit, note = '') => {
-      const shown = value == null || !Number.isFinite(Number(value)) ? 'НЕТ ДАННЫХ' : String(value) + (unit || '');
+      const shown = value == null || (typeof value !== 'string' && !Number.isFinite(Number(value))) ? 'НЕТ ДАННЫХ' : String(value) + (unit || '');
       ecam.push({ source: 'DATA', code, text: shown + (note ? ' — ' + note : '') });
     };
-    addData('ЭЛЕКТРОПИТАНИЕ', sys.elec && sys.elec.voltage != null ? sys.elec.voltage : null, ' В',
-      sys.elec ? (sys.elec.available ? 'доступно' : 'доступность ограничена/отсутствует') : 'состояние шины не передано');
-    addData('АККУМУЛЯТОР', sys.elec && sys.elec.batteryCharge != null ? sys.elec.batteryCharge : null, '%',
-      sys.elec ? (sys.elec.battery ? 'включён' : 'выключен') : '');
+    addData('ЭЛЕКТРОПИТАНИЕ', this.elec && this.elec.voltage != null ? this.elec.voltage : null, ' В',
+      this.elec ? (this.hasElectricalPower() ? 'доступно' : 'доступность ограничена/отсутствует') : 'состояние шины не передано');
+    addData('АККУМУЛЯТОР', this.elec && this.elec.batteryCharge != null ? Math.round(this.elec.batteryCharge * 100) : null, '%',
+      this.elec ? (this.elec.battery ? 'включён' : 'выключен') : '');
     if (sys.hyd) {
       addData('ГИДРАВЛИКА GREEN', sys.hyd.green, ' бар');
       addData('ГИДРАВЛИКА YELLOW', sys.hyd.yellow, ' бар');
