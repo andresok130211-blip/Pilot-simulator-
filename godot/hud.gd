@@ -98,6 +98,15 @@ func toggle_radio():
 	if not crew.is_empty():
 		var crew_title := _lbl(16); crew_title.text = "ВТОРОЙ ПИЛОТ / " + str(crew.get("title", "ПРОВЕРКА")).to_upper(); v.add_child(crew_title)
 		var crew_question := _lbl(14); crew_question.text = str(crew.get("question", "")); crew_question.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(crew_question)
+		var audit: Dictionary = crew.get("audit", {}) if crew.get("audit", null) is Dictionary else {}
+		var audit_status := _lbl(14); audit_status.text = "СВЕРКА ПРИБОРОВ: " + str(audit.get("status", "НЕТ ДАННЫХ")); v.add_child(audit_status)
+		var audit_checks: Array = audit.get("checks", []) if audit.get("checks", []) is Array else []
+		for check in audit_checks:
+			if check is Dictionary:
+				var audit_line := _lbl(13)
+				audit_line.text = ("✓ " if bool(check.get("ok", false)) else "⚠ ") + str(check.get("text", ""))
+				audit_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				v.add_child(audit_line)
 		options.append(["✓ Подтвердить проверку", "crew_confirm", true])
 		options.append(["Пока не готово — проверить", "crew_unable", true])
 	var pending: Dictionary = last_s.get("pendingReadback", {}) if last_s.get("pendingReadback", null) is Dictionary else {}
