@@ -681,8 +681,10 @@ func _bind_a320neo_button(m: Node3D, pattern: String, act: String, led_pattern :
 		push_warning("A320neo cockpit button not found: " + pattern)
 		return
 	var bounds := mi.get_aabb()
-	var half := bounds.size * 0.5 + Vector3.ONE * 0.002
-	var hit := Vector3(maxf(half.x, 0.008), maxf(half.y, 0.008), maxf(half.z, 0.008))
+	# Slightly enlarged invisible hitbox makes original GLB buttons easier to tap on phones.
+	# The mesh and its visual size remain unchanged.
+	var half := bounds.size * 0.5 + Vector3(0.004, 0.004, 0.003)
+	var hit := Vector3(maxf(half.x, 0.010), maxf(half.y, 0.010), maxf(half.z, 0.008))
 	mi.set_meta("bound", true)
 	var item := _item(mi, "mpush", act, hit, bounds.get_center())
 	item["trv"] = clampf(minf(bounds.size.x, minf(bounds.size.y, bounds.size.z)) * 0.18, 0.0006, 0.0025)
@@ -975,12 +977,12 @@ func _build_a320neo() -> void:
 				stick_item["index"] = i
 	# Two PFDs, two navigation displays, ECAM engine/system pages, standby and dual MCDU.
 	# Чуть более высокое разрешение делает мелкие подписи PFD/ND и ECAM чётче на телефонах.
-	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(384, 320), false, false, true, true)
-	_bind_model_display(m, "ND.screen", "nd", Vector2i(384, 320), false, false, true, true)
+	_bind_model_display(m, "pfd1.screen", "pfd", Vector2i(448, 368), false, false, true, true)
+	_bind_model_display(m, "ND.screen", "nd", Vector2i(448, 368), false, false, true, true)
 	_bind_model_display(m, "uecam.screen", "eng", Vector2i(384, 304), false, false, true, true)
 	_bind_model_display(m, "lecam.screen", "ecam", Vector2i(384, 304), false, false, true, true)
-	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(384, 320), false, false, true, true)
-	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(384, 320), false, false, true, true)
+	_bind_model_display(m, "pfd2.screen", "pfd", Vector2i(448, 368), false, false, true, true)
+	_bind_model_display(m, "ND_R.screen", "nd", Vector2i(448, 368), false, false, true, true)
 	_bind_model_display(m, "iesi_screen", "stby", Vector2i(224, 224), false, false, true, true)
 	_bind_model_display(m, "clock_display", "clock", Vector2i(224, 144), false, false, true, true)
 	_bind_model_display(m, "mcdu1.screen", "mcdu", Vector2i(288, 288), false, false, true, true)
@@ -1984,6 +1986,30 @@ func _needs_electrical_power(act: String) -> bool:
 		"ndrange", "ndmode", "qnh+", "qnh-", "qnhstd"
 	]
 
+# Avionics are a stricter dependency than the electrical bus.
+# Lighting, anti-ice, pumps and cabin systems need electrical power, but
+# must remain operable when the AVIONICS switch itself is off.
+func _needs_avionics_power(act: String) -> bool:
+	return act.begins_with("mcdu:") or act.begins_with("ecam:") or act.begins_with("bright:") or act.begins_with("ndfilter:") or act.begins_with("radioch:") or act in [
+		"radio", "mcdu", "ap", "fd", "at", "appr", "nav", "nav1+", "nav1-", "hdgm", "hdg+", "hdg-", "spd+", "spd-", "spda", "altu", "altd", "vs+", "vs-",
+		"ndrange", "ndmode"
+	]
+
+func _can_operate_action(act: String) -> bool:
+	if not _needs_electrical_power(act):
+		return true
+	var live_state: Dictionary = Sim.state()
+	var live_elec: Dictionary = live_state.get("elec", {})
+	if not bool(live_elec.get("available", false)):
+		if hud != null and is_instance_valid(hud):
+			hud.call("_toast", "Нет электропитания. Включите аккумулятор, GPU или генератор.")
+		return false
+	if _needs_avionics_power(act) and not bool(live_elec.get("avionics", false)):
+		if hud != null and is_instance_valid(hud):
+			hud.call("_toast", "Авионика отключена. Включите AVIONICS на верхней панели.")
+		return false
+	return true
+
 func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 	var elec: Dictionary = s.get("elec", {})
 	var screens_powered := bool(elec.get("available", false)) and bool(elec.get("avionics", false))
@@ -2163,16 +2189,12 @@ func knob_step(it: Dictionary, dir: int) -> void:
 		hud.call("_step_3d_throttle", int(it.get("index", 0)), dir)
 		if snd: snd.call("click", 900.0)
 		return
+	var command := str((it.acts as Array)[1 if dir > 0 else 0])
+	if not _can_operate_action(command):
+		return
 	it["tgt"] = float(it.tgt) + 0.3 * float(dir)
 	it["t"] = 1.0
 	if snd: snd.call("click", 900.0)
-	var command := str((it.acts as Array)[1 if dir > 0 else 0])
-	if _needs_electrical_power(command):
-		var live_state: Dictionary = Sim.state()
-		var live_elec: Dictionary = live_state.get("elec", {})
-		if not bool(live_elec.get("available", false)) or not bool(live_elec.get("avionics", false)):
-			if hud != null and is_instance_valid(hud): hud.call("_toast", "Нет питания авионики. Включите аккумулятор или генератор и авионику.")
-			return
 	if command.begins_with("bright:"): _brightness_action(command)
 	else: hud.call("_on_act", command)
 
@@ -2213,12 +2235,6 @@ func _hit(pos: Vector2) -> Dictionary:
 func _activate(it: Dictionary, pos: Vector2) -> void:
 	var act: String = it.act
 	var kind: String = it.kind
-	if _needs_electrical_power(act):
-		var live_state: Dictionary = Sim.state()
-		var live_elec: Dictionary = live_state.get("elec", {})
-		if not bool(live_elec.get("available", false)) or not bool(live_elec.get("avionics", false)):
-			if hud != null and is_instance_valid(hud): hud.call("_toast", "Нет питания авионики. Включите аккумулятор или генератор и авионику.")
-			return
 	if kind == "mthrottle":
 		hud.call("_step_3d_throttle", int(it.get("index", 0)), 1)
 	if kind == "mlever" and act == "fl":
@@ -2232,12 +2248,8 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 			var dir := 1 if lx > 0.0 else -1
 			it["tgt"] = float(it.tgt) + 0.55 * float(dir)
 			act = str((it.acts as Array)[1 if dir > 0 else 0])
-	if _needs_electrical_power(act):
-		var live_state_after_pick: Dictionary = Sim.state()
-		var live_elec_after_pick: Dictionary = live_state_after_pick.get("elec", {})
-		if not bool(live_elec_after_pick.get("available", false)) or not bool(live_elec_after_pick.get("avionics", false)):
-			if hud != null and is_instance_valid(hud): hud.call("_toast", "Нет питания авионики. Включите аккумулятор или генератор и авионику.")
-			return
+	if not _can_operate_action(act):
+		return
 	it["t"] = 1.0
 	if snd: snd.call("click", 1500.0 if kind == "push" else (2400.0 if kind == "tog" else 900.0))
 	if kind == "tog": it["on"] = not bool(it["on"])
