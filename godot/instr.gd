@@ -127,6 +127,24 @@ func _screen():
 		"ecam": _ecam_selected(sz)
 
 
+# FMA shows only modes supported by the current simulator state; no capture/arming is invented.
+func _fma_lateral(c: Dictionary) -> String:
+	if bool(c.get("apOn", false)):
+		return "NAV" if bool(c.get("nav", false)) else ("HDG" if bool(c.get("hdgM", false)) else "ROL")
+	return "FD NAV" if bool(c.get("fdOn", false)) and bool(c.get("nav", false)) else ("FD HDG" if bool(c.get("fdOn", false)) else "—")
+
+func _fma_vertical(c: Dictionary) -> String:
+	if bool(c.get("apOn", false)):
+		if bool(c.get("appr", false)): return "APP"
+		if bool(c.get("vsHold", false)): return "V/S"
+		return "ALT"
+	return "FD" if bool(c.get("fdOn", false)) else "PITCH"
+
+func _fma_control(c: Dictionary) -> String:
+	if bool(c.get("apOn", false)): return "AP"
+	return "FD" if bool(c.get("fdOn", false)) else "OFF"
+
+
 # Boeing 787-style wide PFD: rectangular attitude display, tapes and flight-mode annunciator.
 func _pfd_boeing_wide(sz: Vector2i) -> void:
 	var w := maxf(float(sz.x), 1.0)
@@ -139,14 +157,13 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 	# Flight-mode annunciator across the top.
 	draw_rect(Rect2(4, 4, w - 8, 29), Color(0.025, 0.04, 0.05))
 	draw_line(Vector2(4, 33), Vector2(w - 4, 33), Color(0.32, 0.42, 0.48), 1.0)
-	var mode_a := "A/T" if bool(c.get("atOn", false)) else "THR"
-	var mode_b := "LNAV" if bool(c.get("nav", false)) else "HDG"
-	# The current simulator has no independent V/S hold mode; don't display one when AP is off.
-	var mode_c := "APP" if bool(c.get("appr", false)) else ("ALT" if bool(c.get("apOn", false)) else "MAN")
-	_t(Vector2(12, 23), mode_a, 11, fg)
-	_t(Vector2(w * 0.31, 23), mode_b, 11, fg)
-	_t(Vector2(w * 0.59, 23), mode_c, 11, fg)
-	_t(Vector2(w - 54, 23), "CMD" if bool(c.get("apOn", false)) else ("FD" if bool(c.get("fdOn", false)) else "OFF"), 10, Color(0.88, 0.92, 0.96))
+	var mode_a := "A/THR" if bool(c.get("atOn", false)) else "THR"
+	var mode_b := _fma_lateral(c)
+	var mode_c := _fma_vertical(c)
+	_t(Vector2(12, 23), mode_a, 10, fg)
+	_t(Vector2(w * 0.31, 23), mode_b, 10, fg)
+	_t(Vector2(w * 0.59, 23), mode_c, 10, fg)
+	_t(Vector2(w - 54, 23), _fma_control(c), 9, Color(0.88, 0.92, 0.96))
 
 	var tape_top := 39.0
 	var tape_height := h - 88.0
@@ -284,19 +301,18 @@ func _pfd_airbus(sz: Vector2i) -> void:
 	var h := float(sz.y)
 	var c: Dictionary = s.get("c", {})
 	var fg := Color(0.42, 1.0, 0.62)
-	var mode_nav := "NAV" if bool(c.get("nav", true)) else "HDG"
 	draw_rect(Rect2(4, 4, w - 8, 25), Color(0.03, 0.05, 0.07))
 	for i in range(4):
 		var x := 6.0 + float(i) * (w - 12.0) / 4.0
 		draw_line(Vector2(x, 5), Vector2(x, 28), Color(0.28, 0.34, 0.38), 1.0)
-	_t(Vector2(10, 21), "THR CLB" if bool(c.get("atOn", false)) else "MAN THR", 11, fg)
-	_t(Vector2(w * 0.25 + 3, 21), mode_nav, 11, fg)
-	_t(Vector2(w * 0.50 + 3, 21), "ALT" if not bool(c.get("vsHold", false)) else "V/S", 11, fg)
+	_t(Vector2(10, 21), "A/THR" if bool(c.get("atOn", false)) else "MAN THR", 10, fg)
+	_t(Vector2(w * 0.25 + 3, 21), _fma_lateral(c), 10, fg)
+	_t(Vector2(w * 0.50 + 3, 21), _fma_vertical(c), 10, fg)
 	var weather: Dictionary = s.get("wx", {})
 	var actual_qnh := float(weather.get("qnh", 1013.25))
 	var selected_qnh := actual_qnh if c.get("qnh", null) == null else float(c.qnh)
 	var qnh_text := "STD" if absf(selected_qnh - 1013.25) < 0.1 else "QNH %d" % int(round(selected_qnh))
-	_t(Vector2(w * 0.75 + 3, 21), ("AP1" if bool(c.get("apOn", false)) else ("FD" if bool(c.get("fdOn", false)) else "FD OFF")) + " " + qnh_text, 9, fg)
+	_t(Vector2(w * 0.75 + 3, 21), _fma_control(c) + " " + qnh_text, 8, fg)
 
 	var frame := Rect2(54, 38, w - 108, h - 83)
 	draw_rect(frame, Color(0.03, 0.04, 0.06))
