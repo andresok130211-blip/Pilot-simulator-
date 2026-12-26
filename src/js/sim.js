@@ -135,7 +135,7 @@ export class Flight {
       apuGen: false, engineGen1: !this.cold, engineGen2: !this.cold,
       avionics: !this.cold, dcBus: !this.cold, acBus: !this.cold, voltage: this.cold ? 0 : 28
     };
-    const systemsAuto = this.cockpitLevel < 2 || !this.cold;
+    const systemsAuto = !this.cold;
     this.systems = {
       fuel: {
         pumpLF: systemsAuto, pumpLA: systemsAuto, pumpRF: systemsAuto, pumpRA: systemsAuto,
@@ -150,7 +150,7 @@ export class Flight {
         bleed1: systemsAuto, bleed2: systemsAuto, apuBleed: false,
         pack1: systemsAuto, pack2: systemsAuto, pressAuto: true, outflowOpen: false,
         cabinAlt: 0, cabinTemp: 22, cabinDiff: 0, pressTarget: 2200,
-        landingAlt: 0, bleedPressure: 0, packFlow: 0
+        landingAlt: 0, bleedPressure: 0, packFlow: 0, oxygenOn: !this.cold
       },
       anti: { engine1: false, engine2: false, wing: false, probe: false, window: false }
     };
