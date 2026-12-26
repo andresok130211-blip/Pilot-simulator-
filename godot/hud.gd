@@ -675,18 +675,24 @@ func _ap_update(s: Dictionary, c: Dictionary) -> void:
 
 func _svc(k: String) -> void:
 	var w = get_parent().world
+	if not bool(last_s.get("onGround", false)) or float(last_s.get("v", 0.0)) >= 0.7:
+		_toast("Наземные службы доступны только на земле после полной остановки.")
+		return
 	if w.board == null:
 		_toast("Наземные службы ещё не загружены.")
 		return
 	w.svc_manual = true
 	w.board.visible = true
 	w.svc_toggle(k)
+	var active: bool = w.walk_on if k == "walk" else float(w.svc_goal.get(k, 0.0)) > 0.5
+	var names := {"jet": "Телетрап", "stairs": "Пассажирский трап", "fuel": "Топливозаправщик", "cat": "Кейтеринг", "gpu": "Наземное питание", "tug": "Буксировщик", "walk": "Обход самолёта"}
+	_toast(str(names.get(k, "Служба")) + (" вызвана." if active else " убрана."))
 	if svcbar == null: return
 	# При переключении телетрапа/автотрапа обновляем оба состояния кнопок.
 	for key in ["jet", "stairs", "fuel", "cat", "gpu", "tug", "walk"]:
 		var b := svcbar.get_node_or_null("svc_" + key) as Button
 		if b == null: continue
-		var on: bool = w.walk_on if key == "walk" else float(w.svc_goal[key]) > 0.5
+		var on: bool = w.walk_on if key == "walk" else float(w.svc_goal.get(key, 0.0)) > 0.5
 		var sb := b.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
 		sb.bg_color = Color(0.1, 0.45, 0.25, 0.92) if on else Color(0.09, 0.11, 0.2, 0.88)
 		for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sb)
