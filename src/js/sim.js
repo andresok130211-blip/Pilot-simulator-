@@ -129,12 +129,30 @@ export class Flight {
     this.dISA = o.wx && o.wx.level ? Math.max(-25, Math.min(25, o.wx.temp - (15 - 0.0065 * o.from.elev))) : 0; this.m0 = 0; this.scN = 0;
     this.cold = !!o.cold; this.startReq = false; this.startT = 0; this.apu = false; this.flex = !!o.flex; this.cg = o.cg || 0.25;
     this.cockpitLevel = Math.max(0, Math.min(2, Math.round(Number(o.cockpitLevel) || 0)));
+    this.apuRequested = false; this.apuStartT = 0;
     this.elec = {
-      battery: !this.cold,
-      apuGen: false,
-      engineGen1: !this.cold,
-      engineGen2: !this.cold,
-      avionics: !this.cold
+      battery: !this.cold, batteryCharge: 1.0, externalPower: false,
+      apuGen: false, engineGen1: !this.cold, engineGen2: !this.cold,
+      avionics: !this.cold, dcBus: !this.cold, acBus: !this.cold, voltage: this.cold ? 0 : 28
+    };
+    const systemsAuto = this.cockpitLevel < 2 || !this.cold;
+    this.systems = {
+      fuel: {
+        pumpLF: systemsAuto, pumpLA: systemsAuto, pumpRF: systemsAuto, pumpRA: systemsAuto,
+        centerL: systemsAuto, centerR: systemsAuto, pressureL: 0, pressureR: 0,
+        transferL: 0, transferR: 0
+      },
+      hyd: {
+        pumpGreen: systemsAuto, pumpYellow: systemsAuto, electricPump: false, ptu: true,
+        green: 0, yellow: 0, blue: 0
+      },
+      air: {
+        bleed1: systemsAuto, bleed2: systemsAuto, apuBleed: false,
+        pack1: systemsAuto, pack2: systemsAuto, pressAuto: true, outflowOpen: false,
+        cabinAlt: 0, cabinTemp: 22, cabinDiff: 0, pressTarget: 2200,
+        landingAlt: 0, bleedPressure: 0, packFlow: 0
+      },
+      anti: { engine1: false, engine2: false, wing: false, probe: false, window: false }
     };
     this.tugService = o.tugService !== false;
     this.eng = o.cold ? [0, 0] : [1, 1]; this.fire = null; this.hyd = false; this.altGear = false; this.apLock = 0; this.atLock = 0;
@@ -318,7 +336,102 @@ export class Flight {
     }
   }
   hasElectricalPower() {
-    return !!this.elec && (this.elec.battery || this.elec.engineGen1 || this.elec.engineGen2 || (this.apu && this.elec.apuGen));
+    return !!this.elec && (
+      this.elec.externalPower ||
+      (this.elec.battery && this.elec.batteryCharge > 0) ||
+      this.elec.engineGen1 || this.elec.engineGen2 ||
+      (this.apu && this.elec.apuGen)
+    );
+  }
+  systemsTick(dt) {
+    const e = this.elec, sys = this.systems, hyd = sys.hyd, air = sys.air, fuel = sys.fuel;
+    const enginePower = !!(e.engineGen1 || e.engineGen2);
+    const apuPower = !!(this.apu && e.apuGen);
+    const external = !!e.externalPower;
+    const dc = this.hasElectricalPower();
+    e.dcBus = dc;
+    e.acBus = enginePower || apuPower || external;
+    e.voltage = !dc ? 0 : (enginePower || apuPower || external ? 28.0 : 24.5);
+
+    // Battery charge drains only when the aircraft has no external or generator supply.
+    if (e.battery && !enginePower && !apuPower && !external) {
+      e.batteryCharge = Math.max(0, e.batteryCharge - dt / 4200.0);
+      if (e.batteryCharge <= 0) {
+        e.battery = false;
+        e.avionics = false;
+        this.msg('АККУМУЛЯТОР РАЗРЯЖЕН — отключение электросистем');
+      }
+    }
+    if (!dc) e.avionics = false;
+
+    // APU uses the battery for its starter; it reaches stable speed after a short spool-up.
+    if (this.apuRequested && !this.apu) {
+      if (!e.battery && !external) {
+        this.apuRequested = false; this.apuStartT = 0;
+        this.msg('ЗАПУСК ВСУ ПРЕРВАН — нет электропитания');
+      } else {
+        this.apuStartT += dt;
+        if (this.apuStartT >= 8.0) {
+          this.apu = true; this.apuRequested = false; this.apuStartT = 8.0;
+          this.msg('ВСУ вышла на рабочий режим');
+          if (this.cockpitLevel < 2) {
+            e.apuGen = true; e.avionics = true; air.apuBleed = true;
+          }
+        }
+      }
+    }
+
+    // Fuel boost pumps and center-tank transfer pumps are independent circuits.
+    const leftBoost = (fuel.pumpLF || fuel.pumpLA) && dc;
+    const rightBoost = (fuel.pumpRF || fuel.pumpRA) && dc;
+    fuel.pressureL = leftBoost ? 4.0 : (this.eng[0] > 0.5 && this.tk[0] > 0 ? 1.2 : 0.0);
+    fuel.pressureR = rightBoost ? 4.0 : (this.eng[1] > 0.5 && this.tk[1] > 0 ? 1.2 : 0.0);
+    fuel.transferL = fuel.centerL && dc && this.tk[2] > 0 ? 1.0 : 0.0;
+    fuel.transferR = fuel.centerR && dc && this.tk[2] > 0 ? 1.0 : 0.0;
+    if (fuel.transferL > 0 && this.tk[0] < this.p.fuelCap * 0.42) {
+      const moved = Math.min(this.tk[2], dt * 13.0);
+      this.tk[2] -= moved; this.tk[0] += moved;
+    }
+    if (fuel.transferR > 0 && this.tk[1] < this.p.fuelCap * 0.42) {
+      const moved = Math.min(this.tk[2], dt * 13.0);
+      this.tk[2] -= moved; this.tk[1] += moved;
+    }
+    this.fuel = Math.max(0, this.tk[0] + this.tk[1] + this.tk[2]);
+
+    // Three hydraulic circuits: engine-driven green/yellow and electric blue.
+    const hydRate = 720.0 * dt;
+    const greenTarget = !this.hyd && hyd.pumpGreen && this.eng[0] > 0.65 ? 3000.0 : 0.0;
+    const yellowTarget = !this.hyd && hyd.pumpYellow && this.eng[1] > 0.65 ? 3000.0 : 0.0;
+    const blueTarget = !this.hyd && hyd.electricPump && dc ? 3000.0 : 0.0;
+    hyd.green += clamp(greenTarget - hyd.green, -hydRate, hydRate);
+    hyd.yellow += clamp(yellowTarget - hyd.yellow, -hydRate, hydRate);
+    hyd.blue += clamp(blueTarget - hyd.blue, -hydRate, hydRate);
+    // PTU transfers pressure between green and yellow without mixing their fluid.
+    if (hyd.ptu && !this.hyd && Math.abs(hyd.green - hyd.yellow) > 450.0) {
+      const transfer = Math.min(Math.abs(hyd.green - hyd.yellow) - 450.0, dt * 620.0);
+      if (hyd.green < hyd.yellow) hyd.green += transfer;
+      else hyd.yellow += transfer;
+    }
+
+    // Bleed air, packs and cabin pressurisation are tied to the available air sources.
+    const bleed1 = air.bleed1 && this.eng[0] > 0.65;
+    const bleed2 = air.bleed2 && this.eng[1] > 0.65;
+    const apuBleed = air.apuBleed && this.apu;
+    air.bleedPressure = bleed1 || bleed2 || apuBleed ? (bleed1 || bleed2 ? 42.0 : 35.0) : 0.0;
+    const bleedAvailable = bleed1 || bleed2 || apuBleed;
+    air.packFlow = (air.pack1 && bleedAvailable ? 0.5 : 0.0) + (air.pack2 && bleedAvailable ? 0.5 : 0.0);
+    const aircraftAltitude = Math.max(0, this.h + this.elev);
+    const pressurized = air.packFlow > 0 && air.pressAuto && !air.outflowOpen;
+    const cabinTarget = pressurized ? Math.min(air.pressTarget, aircraftAltitude) : aircraftAltitude;
+    const cabinRate = pressurized ? 7.0 : 42.0;
+    air.cabinAlt += clamp(cabinTarget - air.cabinAlt, -dt * cabinRate, dt * cabinRate);
+    air.cabinDiff = Math.max(0, aircraftAltitude - air.cabinAlt) * 0.00006;
+    const ambientTemp = Number(this.wxNow && this.wxNow.temp != null ? this.wxNow.temp : 14);
+    const cabinTargetTemp = air.packFlow > 0 ? 22.0 : ambientTemp;
+    air.cabinTemp += clamp(cabinTargetTemp - air.cabinTemp, -dt * 0.08, dt * 0.08);
+
+    // Ice-protection circuits report their actual switch state and electrical demand.
+    air.antiActive = !!(sys.anti.engine1 || sys.anti.engine2 || sys.anti.wing || sys.anti.probe || sys.anti.window);
   }
   startTick(dt) {
     if (!this.startReq) return;
@@ -340,7 +453,17 @@ export class Flight {
     }
     if (pb && pb.done && !this.pushbackDone) { this.pushbackDone = true; this.pushbackRequested = false; }
     if (t > 29) this.eng[0] = this.eng[1] = 1;
-    if (t > 29 && (!pb || pb.done)) { this.cold = false; this.c.taxiAuto = false; this.msg('Оба двигателя запущены'); if (pb) this.msg('Тягач отцепился. Дальше рулите самостоятельно.'); this.atc('rs', this.cs + ', запуск завершён, руление разрешено.'); if (this.taxiOps) this.setRoute(this.buildOutRoute()); }
+    if (t > 29 && (!pb || pb.done)) {
+      this.cold = false; this.startReq = false; this.c.taxiAuto = false;
+      this.msg('Оба двигателя запущены');
+      if (pb) this.msg('Тягач отцепился. Дальше рулите самостоятельно.');
+      if (this.cockpitLevel < 2) {
+        this.elec.engineGen1 = true; this.elec.engineGen2 = true;
+        this.systems.air.bleed1 = true; this.systems.air.bleed2 = true;
+      }
+      this.atc('rs', this.cs + ', запуск завершён, руление разрешено.');
+      if (this.taxiOps) this.setRoute(this.buildOutRoute());
+    }
     else if (t > 5 && t < 5.2) this.msg('Запуск двигателя 2');
     else if (t > 17 && t < 17.2) this.msg('Запуск двигателя 1');
   }
@@ -527,7 +650,14 @@ export class Flight {
   setFlaps(n) {
     const c = this.c;
     n = clamp(n, 0, 4);
-    if ((this.hyd || this.fx.flapJam) && n !== c.flaps) { if (this.time - this.flapMsgT > 3) { this.msg('Закрылки заклинило — гидравлика отказала'); this.flapMsgT = this.time; } return false; }
+    const hydraulicPressure = this.systems ? Math.max(this.systems.hyd.green, this.systems.hyd.yellow) : 3000.0;
+    if ((this.hyd || this.fx.flapJam || hydraulicPressure < 700.0) && n !== c.flaps) {
+      if (this.time - this.flapMsgT > 3) {
+        this.msg(this.hyd || this.fx.flapJam ? 'Закрылки заклинило — гидравлика отказала' : 'Закрылки: недостаточное давление гидравлики');
+        this.flapMsgT = this.time;
+      }
+      return false;
+    }
     if (n > c.flaps) {
       const lim = this.p.flapLim[n];
       if (this.ias > lim) {
@@ -540,7 +670,14 @@ export class Flight {
   setGear(down) {
     const c = this.c;
     if (down === c.gear) return true;
-    if (down && (this.hyd || this.fx.gearStuck) && !this.altGear) { if (this.time - this.flapMsgT > 3) { this.msg('Шасси не выпускается — нажмите ЗАПАС. ШАССИ'); this.flapMsgT = this.time; } return false; }
+    const gearHydPressure = this.systems ? Math.max(this.systems.hyd.green, this.systems.hyd.yellow, this.systems.hyd.blue * 0.65) : 3000.0;
+    if (down && (this.hyd || this.fx.gearStuck || gearHydPressure < 700.0) && !this.altGear) {
+      if (this.time - this.flapMsgT > 3) {
+        this.msg(this.hyd || this.fx.gearStuck ? 'Шасси не выпускается — нажмите ЗАПАС. ШАССИ' : 'Шасси: недостаточное давление гидравлики');
+        this.flapMsgT = this.time;
+      }
+      return false;
+    }
     if (!down && this.fx.noRetract) { if (this.time - this.flapMsgT > 3) { this.msg('Шасси не убирается — неисправность'); this.flapMsgT = this.time; } return false; }
     if (!down && this.altGear) { this.msg('Шасси зафиксировано вручную — убрать нельзя'); return false; }
     if (!down) { if (this.onGround) return false; }
@@ -648,6 +785,7 @@ export class Flight {
     }
     if (this.closedIds.has(this.toAp.id) && !this.diverted && this.dist < 2500 && !this.td && !this.ga && !this.rwyBlocked && this.airborneOnce) { this.rwyBlocked = true; this.msg('ПОЛОСА ЗАКРЫТА! УХОД НА ВТОРОЙ КРУГ!'); }
     if (this.cold) this.startTick(dt);
+    this.systemsTick(dt);
     if (this.time - this._rec >= 3) { this._rec = this.time; this.track.push([Math.round(this.x), Math.round(this.yPos || 0), Math.round(this.h), Math.round(this.ias * 3.6), +this.vs.toFixed(1)]); if (this.track.length > 3000) this.track.shift(); }
 
     // актуаторы
@@ -787,19 +925,20 @@ export class Flight {
     this.hopt = this.recAlt * (1 + Math.max(0, this.m0 - this.mass) / this.m0);
     const altF = this.h > 5000 ? 1 + clamp(0.06 * ((this.h - this.hopt) / 1000) ** 2, 0, 0.35) : 1;
     const flow = 1.6e-5 * (Math.abs(this.Ti[0]) + Math.abs(this.Ti[1])) * (1 + (0.26 - this.cg) * 0.1) * altF;
-    { const tk = this.tk, sum = tk[0] + tk[1];
-      if (Math.abs(sum - this.fuel) > 0.5) { if (sum > 0.01) { const s = this.fuel / sum; tk[0] *= s; tk[1] *= s; } else { tk[0] = tk[1] = this.fuel / 2; } }
+    { const tk = this.tk, sum = tk[0] + tk[1] + tk[2];
+      if (Math.abs(sum - this.fuel) > 0.5) { if (sum > 0.01) { const s = this.fuel / sum; tk[0] *= s; tk[1] *= s; tk[2] *= s; } else { tk[0] = tk[1] = this.fuel * 0.35; tk[2] = this.fuel * 0.30; } }
       const k = flow / Math.max(1e-9, Math.abs(this.Ti[0]) + Math.abs(this.Ti[1]) || 1e9) * 1; // расход на единицу тяги
       const f0 = 1.6e-5 * Math.abs(this.Ti[0]) * (flow / (1.6e-5 * (Math.abs(this.Ti[0]) + Math.abs(this.Ti[1])) || 1)) * dt, f1 = 1.6e-5 * Math.abs(this.Ti[1]) * (flow / (1.6e-5 * (Math.abs(this.Ti[0]) + Math.abs(this.Ti[1])) || 1)) * dt;
       if (this.xfeed) { const a = tk[0] >= tk[1] ? 0 : 1; tk[a] -= f0 + f1; } else { tk[0] -= f0; tk[1] -= f1; }
       if (this.leak > 0) tk[this.leakSide] -= this.leak * dt;
       for (let i = 0; i < 2; i++) if (tk[i] < 0) { if (this.leak > 0 && i === this.leakSide) this.leak = 0; if (this.xfeed) tk[1 - i] += tk[i]; tk[i] = 0; }
       if (!this.xfeed && this.fuel > 5) for (let i = 0; i < 2; i++) if (tk[i] <= 0.01 && this.eng[i] > 0.01 && !this.cold && this.airborneOnce && (this.Ti[i] || 0) !== 0 && tk[1 - i] > 50) { this.eng[i] = 0; this.msg('ДВИГАТЕЛЬ ' + (i + 1) + ' ОСТАНОВЛЕН: БАК ПУСТ — откройте перекачку'); }
-      this.fuel = Math.max(0, tk[0] + tk[1]);
+      this.fuel = Math.max(0, tk[0] + tk[1] + tk[2]);
       this.imb = Math.abs(tk[0] - tk[1]);
       if (this.imb > 1500) this.incident('imb', 'Сильный дисбаланс топлива', 4, 999);
     }
     if (this.fuel <= 0 && this.Tavail === 0 && !this.warnings.has('fuel0')) { this.warnings.add('fuel0'); this.msg('Топливо закончилось!'); }
+    this.fuelFlowKgH = flow * 3600.0;
 
     this.asym = this.asymT;
     this.applyFx(dt);
@@ -1074,6 +1213,12 @@ export class Flight {
     set('lowfuel', this.fuel < this.p.burnHr * 0.3 && this.fuel > 0);
     if (w.has('sink') || w.has('pullup')) { this.stats.gpws += dt; this.incident('sink', 'Опасная скорость снижения', 3, 30); }
     if (this.fuel <= 0 && this.Tavail === 0) set('fuel0', true);
+    const sys = this.systems, altitude = Math.max(0, this.h + this.elev);
+    set('elec', this.airborneOnce && !this.hasElectricalPower());
+    set('hydpress', this.airborneOnce && !this.hyd && Math.max(sys.hyd.green, sys.hyd.yellow, sys.hyd.blue) < 700);
+    set('bleed', this.airborneOnce && altitude > 3000 && sys.air.packFlow <= 0);
+    set('cabin_alt', this.airborneOnce && sys.air.cabinAlt > 3000);
+    set('fuelpump', this.eng.some((value, i) => value > 0.5 && (i === 0 ? sys.fuel.pressureL : sys.fuel.pressureR) < 0.5));
   }
 
   finish(kind, reason) {
@@ -1155,6 +1300,8 @@ export class Flight {
     if (this.decomp && this.ev && this.ev.id === 'decomp') a.add('РАЗГЕРМЕТИЗАЦИЯ');
     if (this.rwyBlocked && !this.td) a.add('ПОЛОСА ЗАНЯТА — УХОД!');
     if (this.hyd) a.add('ОТКАЗ ГИДРАВЛИКИ');
+    if (this.airborneOnce && this.systems.air.cabinAlt > 3000) a.add('ВЫСОТА В КАБИНЕ — КИСЛОРОД');
+    if (this.airborneOnce && this.systems.air.packFlow <= 0 && this.h + this.elev > 3000) a.add('НЕТ ПОДАЧИ ВОЗДУХА В САЛОН');
     if (this.airborneOnce && !this.vecLeg && !this.done && Math.abs(this.yPos) > 15000) a.add('УХОД С МАРШРУТА ' + Math.round(Math.abs(this.yPos) / 1000) + ' КМ');
     if (this.apLock > 0) a.add('ОТКАЗ АВТОПИЛОТА');
     if (this.atLock > 0) a.add('ОТКАЗ АВТОМАТА ТЯГИ');
