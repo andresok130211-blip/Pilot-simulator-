@@ -1750,6 +1750,7 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 					var wheel_size: Vector3 = wheel_aabb.size
 					var pv3 := Node3D.new(); pv3.transform = vw.transform; pv3.position += cc; leg.add_child(pv3)
 					pv3.set_meta("radius", maxf(0.1, minf(wheel_size.y, wheel_size.z) * 0.5))
+					pv3.set_meta("tire_width", maxf(0.08, wheel_size.x))
 					vw.remove_child(wm); pv3.add_child(wm); wm.position = -cc
 					_add_wheel_hubs(pv3, wheel_size)
 					_gear_add_brake_caliper(leg, pv3, wheel_size)
@@ -1765,6 +1766,7 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 				var wheel_size: Vector3 = wheel_aabb.size
 				var pv := Node3D.new(); pv.position = c; leg.add_child(pv)
 				pv.set_meta("radius", maxf(0.1, minf(wheel_size.y, wheel_size.z) * 0.5))
+				pv.set_meta("tire_width", maxf(0.08, wheel_size.x))
 				leg.remove_child(mi); pv.add_child(mi); mi.position = -c
 				_add_wheel_hubs(pv, wheel_size)
 				_gear_add_brake_caliper(leg, pv, wheel_size)
@@ -2436,19 +2438,30 @@ func _build_boarding(L: float):
 	var nose_gear_z := float(plc.get("nz", -L * 0.28))
 	var nose_wheel_center := Vector3(0.0, gs + 1.0, nose_gear_z)
 	var nose_wheel_radius := 0.35
-	# Берём положение центра колеса непосредственно из собранной носовой стойки.
-	# Это сохраняет точку сцепки для самолётов с разной геометрией шасси.
+	var nose_wheel_span := 0.16
+	# Центрируем захват по всем шинам носовой стойки: это важно для двухколёсных тележек.
 	if gear != null and is_instance_valid(gear):
 		var nose_legs: Array = gear.get_meta("legs", [])
 		if not nose_legs.is_empty():
 			var nose_leg := nose_legs[0] as Node3D
 			if nose_leg != null and is_instance_valid(nose_leg):
 				var nose_wheels: Array = nose_leg.get_meta("wheels", [])
-				if not nose_wheels.is_empty():
-					var nose_wheel := nose_wheels[0] as Node3D
-					if nose_wheel != null and is_instance_valid(nose_wheel):
-						nose_wheel_center = plane.to_local(nose_wheel.global_position)
-						nose_wheel_radius = float(nose_wheel.get_meta("radius", nose_wheel_radius))
+				var wheel_positions: Array[Vector3] = []
+				var wheel_radii: Array[float] = []
+				var wheel_spans: Array[float] = []
+				for wheel_value in nose_wheels:
+					var nose_wheel := wheel_value as Node3D
+					if nose_wheel == null or not is_instance_valid(nose_wheel): continue
+					var wheel_pos := plane.to_local(nose_wheel.global_position)
+					wheel_positions.append(wheel_pos)
+					wheel_radii.append(float(nose_wheel.get_meta("radius", nose_wheel_radius)))
+					wheel_spans.append(absf(wheel_pos.x) + float(nose_wheel.get_meta("tire_width", 0.28)) * 0.5)
+				if not wheel_positions.is_empty():
+					var center_sum := Vector3.ZERO
+					for wheel_pos in wheel_positions: center_sum += wheel_pos
+					nose_wheel_center = center_sum / float(wheel_positions.size())
+					nose_wheel_radius = wheel_radii.max()
+					nose_wheel_span = maxf(nose_wheel_span, wheel_spans.max())
 	var tug_pos := Vector3(0.0, gs, nose_gear_z - 3.0)
 	push_tug = Node3D.new(); push_tug.name = "PlayerPushbackTug"; plane.add_child(push_tug); push_tug.visible = false
 	if _ground_model(push_tug, "pushback-tug-8eab46", tug_pos, 0.0, 4.0) == null:
@@ -2458,13 +2471,13 @@ func _build_boarding(L: float):
 	push_coupler = Node3D.new(); push_coupler.name = "NoseGearCoupler"; plane.add_child(push_coupler)
 	var cradle_mat := StandardMaterial3D.new()
 	cradle_mat.albedo_color = Color(0.32, 0.36, 0.41); cradle_mat.metallic = 0.78; cradle_mat.roughness = 0.32
-	var deck_mesh := BoxMesh.new(); deck_mesh.size = Vector3(1.02, 0.13, maxf(0.72, nose_wheel_radius * 2.0))
+	var deck_mesh := BoxMesh.new(); deck_mesh.size = Vector3(maxf(0.72, (nose_wheel_span + 0.16) * 2.0), 0.13, maxf(0.72, nose_wheel_radius * 2.0))
 	var deck := MeshInstance3D.new(); deck.mesh = deck_mesh; deck.material_override = cradle_mat
 	deck.position = nose_wheel_center + Vector3(0.0, -nose_wheel_radius * 0.72, 0.0); push_coupler.add_child(deck)
 	for side in [-1.0, 1.0]:
 		var rail_mesh := BoxMesh.new(); rail_mesh.size = Vector3(0.10, maxf(0.20, nose_wheel_radius * 0.9), maxf(0.52, nose_wheel_radius * 1.5))
 		var rail := MeshInstance3D.new(); rail.mesh = rail_mesh; rail.material_override = cradle_mat
-		rail.position = nose_wheel_center + Vector3(float(side) * 0.46, -nose_wheel_radius * 0.18, 0.0); push_coupler.add_child(rail)
+		rail.position = nose_wheel_center + Vector3(float(side) * (nose_wheel_span + 0.06), -nose_wheel_radius * 0.18, 0.0); push_coupler.add_child(rail)
 	push_coupler.visible = false
 	# конусы
 	var cn := CylinderMesh.new(); cn.top_radius = 0.02; cn.bottom_radius = 0.22; cn.height = 0.6
