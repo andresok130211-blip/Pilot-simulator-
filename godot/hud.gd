@@ -575,6 +575,8 @@ func set_viewer(on: bool) -> void:
 	if on:
 		if ground_service_panel != null: ground_service_panel.visible = false
 		if power_panel != null: power_panel.visible = false
+		if cockpit_service_button != null: cockpit_service_button.visible = false
+		if cockpit_power_button != null: cockpit_power_button.visible = false
 	if on and checklist_panel != null and is_instance_valid(checklist_panel): checklist_panel.visible = false
 	pads.visible = not on
 	for k2 in ["c_warp"]: btn[k2].visible = not on
@@ -1145,10 +1147,9 @@ func _ready():
 	_build_ground_service_panel()
 	_build_power_panel()
 	ckbar = HBoxContainer.new(); ckbar.add_theme_constant_override("separation", 4); ckbar.position = Vector2(1000, 4); ckbar.visible = false; add_child(ckbar)
-	for d in [["СБРОС\nГОЛОВЫ", "ck:fwd"], ["ДРУГОЙ\nПИЛОТ", "ck:other"], ["МЕСТО\nКАП/2П", "ck:seat"], ["ЗУМ", "ck:zoom"], ["MCDU", "mcdu"], ["ЧЕК", "checklist"], ["×1", "warp"], ["ЗАПАСН.", "altp"], ["СЛУЖБЫ", "services"], ["ПИТАНИЕ", "power"], ["ВИД", "view"], ["ПАУЗА", "pause"]]:
+	for d in [["СБРОС\nГОЛОВЫ", "ck:fwd"], ["ДРУГОЙ\nПИЛОТ", "ck:other"], ["МЕСТО\nКАП/2П", "ck:seat"], ["ЗУМ", "ck:zoom"], ["MCDU", "mcdu"], ["ЧЕК", "checklist"], ["×1", "warp"], ["ЗАПАСН.", "altp"], ["ПИТАНИЕ", "power"], ["ВИД", "view"], ["ПАУЗА", "pause"]]:
 		var kb := _button(d[0], d[1], 86); kb.add_theme_font_size_override("font_size", 13)
 		if d[1] in ["warp", "altp", "mcdu", "checklist"]: btn["c_" + d[1]] = kb
-		if d[1] == "services": cockpit_service_button = kb; cockpit_service_button.visible = false
 		if d[1] == "power": cockpit_power_button = kb; cockpit_power_button.visible = false
 		if d[1] in ["ck:other", "ck:seat", "ck:zoom", "altp", "ck:fwd"]: kb.visible = false
 		ckbar.add_child(kb)
@@ -1166,13 +1167,19 @@ func _ready():
 	if quickbar_visible_count > 1:
 		quickbar_width += float(quickbar_visible_count - 1) * 4.0
 	ckbar.position = Vector2(maxf(8.0, get_viewport().get_visible_rect().size.x - quickbar_width - 8.0), 4.0)
+	# Отдельная кнопка наземных служб в кабине: сверху слева, не рядом с РУДами.
+	cockpit_service_button = _button("СЛУЖБЫ", "services", 116)
+	cockpit_service_button.name = "CockpitServicesButton"
+	cockpit_service_button.custom_minimum_size = Vector2(116, 46)
+	cockpit_service_button.add_theme_font_size_override("font_size", 14)
+	cockpit_service_button.position = Vector2(14, 54)
+	cockpit_service_button.z_index = 30
+	cockpit_service_button.visible = false
+	add_child(cockpit_service_button)
 	_build_camera_adjust_panel()
 	_build_lightp()
-	ctlbar = HBoxContainer.new(); ctlbar.add_theme_constant_override("separation", 4); ctlbar.position = Vector2(274, 584); ctlbar.visible = false; add_child(ctlbar)
-	for d in [["АВТО-\nПИЛОТ", "ap"], ["АВТО-\nТЯГА", "at"], ["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"], ["СТОЯН.\nТОРМОЗ", "brake"], ["ВЫС ▲", "altu"], ["ВЫС ▼", "altd"], ["ПОСАДКА", "appr"], ["НАВ", "nav"]]:
-		var cb2 := _button(d[0], d[1], 74); cb2.add_theme_font_size_override("font_size", 13); cb2.custom_minimum_size = Vector2(74, 50)
-		btn["k_" + d[1]] = cb2; ctlbar.add_child(cb2)
-		cb2.visible = d[1] in ["ap", "gear", "fl-", "fl+", "brake"]
+	# Дублирующая HUD-панель AP/gear/flaps/brake убрана из зоны рядом с РУДами.
+	# Эти органы управления остаются доступны на физических элементах 3D-кабины.
 	_build_appanel()
 	flash_rect = ColorRect.new(); flash_rect.color = Color(0.92, 0.95, 1.0, 0.0); flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT); flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(flash_rect)
 	toast = _lbl(30); toast.add_theme_color_override("font_color", Color(0.5, 1, 0.65)); toast.set_anchors_preset(Control.PRESET_CENTER_TOP); toast.position = Vector2(-300, 150); toast.modulate = Color(1, 1, 1, 0); add_child(toast)
