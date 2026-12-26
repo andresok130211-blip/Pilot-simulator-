@@ -705,6 +705,42 @@ export class Flight {
       const info = alertInfo.find(([prefix]) => line.includes(prefix));
       ecam.push({ source: 'ECAM', code: line, text: info ? info[1] : 'Активно сообщение системы: ' + line });
     }
+    // Снимок фактических системных показаний для разбора экипажем.
+    // Это диагностические данные, а не новые аварийные пороги или команды управления.
+    const addData = (code, value, unit, note = '') => {
+      const shown = value == null || !Number.isFinite(Number(value)) ? 'НЕТ ДАННЫХ' : String(value) + (unit || '');
+      ecam.push({ source: 'DATA', code, text: shown + (note ? ' — ' + note : '') });
+    };
+    addData('ЭЛЕКТРОПИТАНИЕ', sys.elec && sys.elec.voltage != null ? sys.elec.voltage : null, ' В',
+      sys.elec ? (sys.elec.available ? 'доступно' : 'доступность ограничена/отсутствует') : 'состояние шины не передано');
+    addData('АККУМУЛЯТОР', sys.elec && sys.elec.batteryCharge != null ? sys.elec.batteryCharge : null, '%',
+      sys.elec ? (sys.elec.battery ? 'включён' : 'выключен') : '');
+    if (sys.hyd) {
+      addData('ГИДРАВЛИКА GREEN', sys.hyd.green, ' бар');
+      addData('ГИДРАВЛИКА YELLOW', sys.hyd.yellow, ' бар');
+      addData('ГИДРАВЛИКА BLUE', sys.hyd.blue, ' бар',
+        sys.hyd.accumulatorActive ? 'активен резерв гидроаккумулятора' : '');
+    } else addData('ГИДРАВЛИКА', null, '', 'данные системы не переданы');
+    if (sys.fuel) {
+      addData('ДАВЛЕНИЕ ТОПЛИВА L/R', sys.fuel.pressureL != null && sys.fuel.pressureR != null
+        ? Math.round(sys.fuel.pressureL) + ' / ' + Math.round(sys.fuel.pressureR) : null, '');
+      addData('ПЕРЕКАЧКА ТОПЛИВА L/R', sys.fuel.transferL != null && sys.fuel.transferR != null
+        ? Math.round(sys.fuel.transferL) + ' / ' + Math.round(sys.fuel.transferR) : null, '');
+    }
+    if (air) {
+      addData('ВЫСОТА В КАБИНЕ', air.cabinAlt, ' м');
+      addData('ПЕРЕПАД ДАВЛЕНИЯ', air.cabinDiff, ' кПа');
+      addData('PACK FLOW', air.packFlow, '');
+      addData('BLEED 1 / 2', air.bleed1 != null && air.bleed2 != null
+        ? (air.bleed1 ? 'ON' : 'OFF') + ' / ' + (air.bleed2 ? 'ON' : 'OFF') : null, '');
+      addData('PACK 1 / 2', air.pack1 != null && air.pack2 != null
+        ? (air.pack1 ? 'ON' : 'OFF') + ' / ' + (air.pack2 ? 'ON' : 'OFF') : null, '');
+    }
+    addData('ДВИГАТЕЛИ', engines.length >= 2
+      ? (engines[0] > 0.5 ? '№1 работает' : '№1 остановлен') + ' / ' + (engines[1] > 0.5 ? '№2 работает' : '№2 остановлен')
+      : null, '');
+    addData('ШАССИ', this.gearPos, '', c.gear ? 'команда выпуска' : 'команда уборки');
+    addData('ЗАКРЫЛКИ', this.flapAct, '', 'фактическое положение; команда ' + String(c.flaps));
     if (key === 'preflight' || key === 'pushback' || key === 'pushbackDone') {
       add(engines.length >= 2, 'Данные обоих двигателей доступны.', 'Нет полных данных по двум двигателям.');
       add((this.fuel || 0) > 0, 'Топливо присутствует: ' + Math.round(this.fuel) + ' кг.', 'Топливо отсутствует или данные недоступны.');
