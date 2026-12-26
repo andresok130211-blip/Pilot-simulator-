@@ -107,6 +107,17 @@ func toggle_radio():
 				audit_line.text = ("✓ " if bool(check.get("ok", false)) else "⚠ ") + str(check.get("text", ""))
 				audit_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				v.add_child(audit_line)
+		var ecam_title := _lbl(15); ecam_title.text = "ECAM / ПРЕДУПРЕЖДЕНИЯ: " + str(audit.get("ecamStatus", "НЕТ ДАННЫХ")); v.add_child(ecam_title)
+		var ecam_items: Array = audit.get("ecam", []) if audit.get("ecam", []) is Array else []
+		if ecam_items.is_empty():
+			var ecam_clear := _lbl(13); ecam_clear.text = "Активных сообщений ECAM и WARN нет."; v.add_child(ecam_clear)
+		else:
+			for item in ecam_items:
+				if item is Dictionary:
+					var ecam_line := _lbl(13)
+					ecam_line.text = "⚠ " + str(item.get("source", "SYS")) + " / " + str(item.get("code", "СООБЩЕНИЕ")) + "\\n" + str(item.get("text", "Требуется проверка."))
+					ecam_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					v.add_child(ecam_line)
 		options.append(["✓ Подтвердить проверку", "crew_confirm", true])
 		options.append(["Пока не готово — проверить", "crew_unable", true])
 	var pending: Dictionary = last_s.get("pendingReadback", {}) if last_s.get("pendingReadback", null) is Dictionary else {}
