@@ -99,17 +99,24 @@ func _link_look():
 	for st in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(st, sb)
 	b.modulate = Color.WHITE
 
-const LAMPS := [["Посадочные\nогни", "land"], ["Рулёжные\nогни", "taxi"], ["Стробы", "strobe"], ["Навигац.\nогни", "nav"], ["ЗАПУСК\nДВИГАТЕЛЕЙ", "!start"], ["Табло\nремни", "!belt"], ["Маяк", "beacon"], ["Логотип", "logo"], ["Плафон", "!dome"], ["Дворники", "!wipers"], ["АККУМУЛЯТОР", "battery"], ["ВСУ", "apu"], ["ГЕНЕРАТОР\nВСУ", "apu_gen"], ["АВИОНИКА", "avionics"]]
+const LAMPS := [
+	["Посадочные\nогни", "land"], ["Рулёжные\nогни", "taxi"], ["Стробы", "strobe"], ["Навигац.\nогни", "nav"], ["ЗАПУСК\nДВИГАТЕЛЕЙ", "!start"],
+	["Табло\nремни", "!belt"], ["Маяк", "beacon"], ["Логотип", "logo"], ["Плафон", "!dome"], ["Дворники", "!wipers"],
+	["АККУМУЛЯТОР", "battery"], ["ВСУ", "apu"], ["ГЕНЕРАТОР\nВСУ", "apu_gen"], ["АВИОНИКА", "avionics"], ["GPU\nНАЗЕМНОЕ ПИТАНИЕ", "external_power"],
+	["НАСОСЫ\nЛЕВОГО БАКА", "fuel_pump_left"], ["НАСОСЫ\nПРАВОГО БАКА", "fuel_pump_right"], ["ЦЕНТР. БАК L", "fuel_center_l"], ["ЦЕНТР. БАК R", "fuel_center_r"], ["ГИДР. GREEN", "hyd_green"],
+	["ГИДР. YELLOW", "hyd_yellow"], ["ЭЛЕКТРОНАСОС BLUE", "hyd_blue"], ["PTU", "hyd_ptu"], ["PACK 1", "pack_1"], ["PACK 2", "pack_2"],
+	["BLEED 1", "bleed_1"], ["BLEED 2", "bleed_2"], ["APU BLEED", "apu_bleed"], ["АВТО НАДДУВА", "press_auto"], ["OUTFLOW", "outflow"]
+]
 func _build_lightp() -> void:
 	lightp = Control.new(); lightp.visible = false; lightp.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(lightp)
-	var bg := Panel.new(); bg.position = Vector2(140, 90); bg.size = Vector2(1000, 500); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := Panel.new(); bg.position = Vector2(130, 62); bg.size = Vector2(1020, 588); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.03, 0.04, 0.06, 0.82); sb.set_corner_radius_all(150); sb.border_color = Color(0.96, 0.94, 0.88, 0.95); sb.set_border_width_all(6); bg.add_theme_stylebox_override("panel", sb); lightp.add_child(bg)
-	var t := _lbl(24); t.text = "ПОТОЛОЧНАЯ ПАНЕЛЬ — нажимайте, чтобы включить/выключить"; t.position = Vector2(300, 112); lightp.add_child(t)
+	var t := _lbl(22); t.text = "СИСТЕМЫ САМОЛЁТА — питание, топливо, гидравлика и кондиционирование"; t.position = Vector2(225, 82); t.light = false; lightp.add_child(t)
 	for i in range(LAMPS.size()):
 		var col := i % 5; var row := i / 5
 		var b := _button(str(LAMPS[i][0]), "lamp:" + str(LAMPS[i][1]), 150)
-		b.custom_minimum_size = Vector2(150, 96); b.size = Vector2(150, 96); b.position = Vector2(205 + col * 172, 170 + row * 108)
-		b.add_theme_font_size_override("font_size", 17)
+		b.custom_minimum_size = Vector2(150, 68); b.size = Vector2(150, 68); b.position = Vector2(185 + col * 172, 135 + row * 78)
+		b.add_theme_font_size_override("font_size", 13)
 		var sbb := StyleBoxFlat.new(); sbb.bg_color = Color(0.08, 0.1, 0.16, 0.95); sbb.set_corner_radius_all(54); sbb.border_color = Color(0.96, 0.94, 0.88, 0.9); sbb.set_border_width_all(4)
 		for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sbb)
 		lightp.add_child(b); lamp_btn[str(LAMPS[i][1])] = b
@@ -125,9 +132,35 @@ func _sync_power_buttons() -> void:
 	var state := Sim.state()
 	if not state is Dictionary: return
 	var elec: Dictionary = state.get("elec", {})
+	var systems: Dictionary = state.get("systems", {})
+	var fuel: Dictionary = systems.get("fuel", {})
+	var hyd: Dictionary = systems.get("hyd", {})
+	var air: Dictionary = systems.get("air", {})
 	var engines: Array = state.get("eng", [])
 	var both_engines_running := engines.size() >= 2 and float(engines[0]) > 0.5 and float(engines[1]) > 0.5
-	var values := {"battery": bool(elec.get("battery", false)), "apu": bool(elec.get("apu", false)), "apu_gen": bool(elec.get("apuGen", false)), "avionics": bool(elec.get("avionics", false)), "!start": bool(state.get("startReq", false)) or both_engines_running}
+	var values := {
+		"battery": bool(elec.get("battery", false)),
+		"apu": bool(elec.get("apu", false)),
+		"apu_gen": bool(elec.get("apuGen", false)),
+		"avionics": bool(elec.get("avionics", false)),
+		"!start": bool(state.get("startReq", false)) or both_engines_running,
+		"external_power": bool(elec.get("externalPower", false)),
+		"fuel_pump_left": bool(fuel.get("pumpLF", false)) or bool(fuel.get("pumpLA", false)),
+		"fuel_pump_right": bool(fuel.get("pumpRF", false)) or bool(fuel.get("pumpRA", false)),
+		"fuel_center_l": bool(fuel.get("centerL", false)),
+		"fuel_center_r": bool(fuel.get("centerR", false)),
+		"hyd_green": bool(hyd.get("pumpGreen", false)),
+		"hyd_yellow": bool(hyd.get("pumpYellow", false)),
+		"hyd_blue": bool(hyd.get("electricPump", false)),
+		"hyd_ptu": bool(hyd.get("ptu", false)),
+		"pack_1": bool(air.get("pack1", false)),
+		"pack_2": bool(air.get("pack2", false)),
+		"bleed_1": bool(air.get("bleed1", false)),
+		"bleed_2": bool(air.get("bleed2", false)),
+		"apu_bleed": bool(air.get("apuBleed", false)),
+		"press_auto": bool(air.get("pressAuto", false)),
+		"outflow": bool(air.get("outflowOpen", false))
+	}
 	for key in values:
 		lamp_on[key] = values[key]
 		_lamp_look(key, values[key])
@@ -141,7 +174,8 @@ func _process(delta: float) -> void:
 		_sync_power_buttons()
 
 func _lamp(k: String) -> void:
-	if k in ["battery", "apu", "apu_gen", "avionics", "!start"]:
+	var system_actions := ["battery", "apu", "apu_gen", "avionics", "!start", "external_power", "fuel_pump_left", "fuel_pump_right", "fuel_center_l", "fuel_center_r", "hyd_green", "hyd_yellow", "hyd_blue", "hyd_ptu", "pack_1", "pack_2", "bleed_1", "bleed_2", "apu_bleed", "press_auto", "outflow"]
+	if k in system_actions:
 		Sim.act("start" if k == "!start" else k)
 		_sync_power_buttons()
 		return
