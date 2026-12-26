@@ -677,6 +677,16 @@ func _pfd(o: Vector2, r: float):
 		if y > top + 8 and y < bot - 8: draw_line(Vector2(ax, y), Vector2(ax - 8, y), Color.WHITE, 2.0); _t(Vector2(ax + 4, y + 6), "%d" % v, 15)
 	draw_rect(Rect2(ax, c.y - 12, 66, 24), Color(0, 0, 0, 0.9)); _t(Vector2(ax + 4, c.y + 7), "%d" % alt, 20, Color(0.5, 1, 0.6))
 	if s.c.apOn: _t(Vector2(ax, top - 4), "ЦЕЛЬ %d" % float(s.c.apAlt), 15, Color(1, 0.4, 1))
+	var ils: Dictionary = s.get("ils", {})
+	if bool(ils.get("available", false)):
+		var loc_dev := float(ils.get("locDevM", 0.0))
+		var gs_dev := float(ils.get("gsDevM", 0.0))
+		var loc_text := "LOC %+.0f M" % loc_dev
+		var gs_text := "GS %+.0f M" % gs_dev
+		var ils_color := Color(0.35, 1.0, 0.55) if bool(ils.get("captured", false)) else Color(1.0, 0.78, 0.3)
+		_t(Vector2(c.x - 75, bot + 70), loc_text + "   " + gs_text, 15, ils_color)
+	else:
+		_t(Vector2(c.x - 40, bot + 70), "ILS — НЕТ ДАННЫХ", 13, Color(0.65, 0.7, 0.75))
 	if cockpit: return
 	_t(Vector2(c.x - 110, bot + 24), "КУРС %03d°   В/С %+d М/МИН" % [float(s.hdg), int(round(float(s.vs) * 60.0))], 20)
 	_t(Vector2(c.x - 110, bot + 48), "V1 %d  Vr %d  V2 %d" % [float(s.v1) * 3.6, float(s.vr) * 3.6, float(s.v2) * 3.6], 15, Color(0.7, 0.85, 1))
