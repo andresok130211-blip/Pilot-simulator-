@@ -925,7 +925,6 @@ func _build_a320neo() -> void:
 	# Optional aliases are ignored when the imported model has no matching mesh.
 	_bind_a320neo_button(m, "HydGreenPumpBtn", "hyd_green")
 	_bind_a320neo_button(m, "HydYellowPumpBtn", "hyd_yellow")
-	_bind_a320neo_button(m, "HydYellowElecPumpBtn", "hyd_yellow_elec")
 	_bind_a320neo_button(m, "HydBluePumpBtn", "hyd_blue")
 	_bind_a320neo_button(m, "HydPTUBtn", "hyd_ptu")
 	_bind_a320neo_button(m, "FuelPumpLeftBtn", "fuel_pump_left")
