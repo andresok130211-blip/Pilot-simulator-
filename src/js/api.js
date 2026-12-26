@@ -421,8 +421,6 @@ export function game_load(json) {
   }
   for (const id of fleetIds()) tankOf(id);
   save.stat = Object.assign({ maxKm: 0, streak: 0, best: 0, min: 0 }, save.stat || {});
-  // ВЕРСИЯ «ВСЁ ОТКРЫТО»: все самолёты куплены, много денег, максимальные экипажи
-  save.owned = PLANES.map(p => p.id); save.money = Math.max(save.money, 5e9); save.crews = 5; save.rep = Math.max(save.rep, 100);
   save.story = Object.assign({ done: {}, final: null }, save.story || {}); if (!save.story.done) save.story.done = {};
   if (!AP_BY[save.loc]) save.loc = 'SVO';
   if (!PL_BY[save.plane] || !fleetIds().includes(save.plane)) save.plane = save.owned[0] || 'ssj';
