@@ -319,8 +319,8 @@ func toggle_radio():
 	var ecam_header := _lbl(17); ecam_header.text = "ECAM / SYSTEMS — " + ecam_page; v.add_child(ecam_header)
 	var ecam_tabs := HBoxContainer.new(); ecam_tabs.add_theme_constant_override("separation", 3); v.add_child(ecam_tabs)
 	for page in ["STATUS", "ENG", "ELEC", "HYD", "FUEL", "AIR", "ANTI-ICE"]:
-		var tab := _button(page, "ecam:" + page, 58 if page.length() < 5 else 78)
-		tab.custom_minimum_size = Vector2(58 if page.length() < 5 else 78, 34)
+		var tab := _button(page, "ecam:" + page, 50 if page.length() < 5 else 70)
+		tab.custom_minimum_size = Vector2(50 if page.length() < 5 else 70, 34)
 			ecam_tabs.add_child(tab)
 	var page_data := _lbl(13); page_data.text = _ecam_page_text(ecam_page); page_data.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_data)
 	var options := [["ATIS / погода", "atis", true], ["Доклад о местоположении", "position", true], ["Запрос руления", "taxi", gnd], ["Запрос взлёта", "to", gnd], ["Запрос эшелона выше", "climb", air], ["Запрос посадки", "land", air], ["Запрос стоянки", "stand", gnd and bool(last_s.get("tut", {}).get("td", false))], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]
