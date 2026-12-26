@@ -81,7 +81,7 @@ var _ck_prev := false
 var radio_p: PanelContainer
 var ecam_page := "STATUS"
 var last_s := {}
-func _ecam_add_card(parent: VBoxContainer, title_text: String, raw_value: Variant, max_value: float, unit: String, accent: Color) -> void:
+func _ecam_add_card(parent: Container, title_text: String, raw_value: Variant, max_value: float, unit: String, accent: Color) -> void:
 	var numeric := float(raw_value) if raw_value is int or raw_value is float else -1.0
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -192,20 +192,30 @@ func toggle_radio():
 				page_lines.append(key + ": " + ("ВКЛ" if bool(elec_data.get(key, false)) else "ВЫКЛ"))
 		"HYD":
 			page_cards.append(["GREEN", hyd_data.get("green", null), 3000.0, " ед. модели", Color(0.20, 0.82, 0.48)])
-			page_cards.append(["YELLOW", hyd_data.get("yellow", null), 3000.0, " psi*", Color(0.95, 0.72, 0.22)])
-			page_cards.append(["BLUE", hyd_data.get("blue", null), 3000.0, " psi*", Color(0.28, 0.62, 0.98)])
+			page_cards.append(["YELLOW", hyd_data.get("yellow", null), 3000.0, " ед. модели", Color(0.95, 0.72, 0.22)])
+			page_cards.append(["BLUE", hyd_data.get("blue", null), 3000.0, " ед. модели", Color(0.28, 0.62, 0.98)])
 			for key in ["green", "yellow", "blue", "accumulatorPressure"]:
 				page_lines.append(key.to_upper() + ": " + str(hyd_data.get(key, "НЕТ ДАННЫХ")))
 			for key in ["pumpGreen", "pumpYellow", "yellowElectricPump", "electricPump", "ptu", "accumulatorActive", "ratAvailable"]:
 				page_lines.append(key + ": " + ("ВКЛ" if bool(hyd_data.get(key, false)) else "ВЫКЛ"))
 		"FUEL":
-			page_lines.append("Общий остаток: " + str(last_s.get("fuel", "НЕТ ДАННЫХ")) + " кг")
-			page_lines.append("Расход: " + str(last_s.get("fuelFlowKgH", "НЕТ ДАННЫХ")) + " кг/ч")
+			page_lines.append("ОБЩИЙ ОСТАТОК: " + str(last_s.get("fuel", "НЕТ ДАННЫХ")) + " кг")
+			page_lines.append("СУММАРНЫЙ РАСХОД ДВИГАТЕЛЕЙ: " + str(last_s.get("fuelFlowKgH", "НЕТ ДАННЫХ")) + " кг/ч")
 			var tanks: Array = last_s.get("fuelTanks", []) if last_s.get("fuelTanks", []) is Array else []
 			for i in range(tanks.size()):
-				page_cards.append(["БАК " + str(i + 1), tanks[i], 0.0, " кг", [Color(0.25, 0.72, 0.95), Color(0.34, 0.82, 0.62), Color(0.92, 0.70, 0.30)][i % 3]])
-			for key in ["pressureL", "pressureR", "transferL", "transferR"]:
-				page_lines.append(key + ": " + str(fuel_data.get(key, "НЕТ ДАННЫХ")))
+				var tank_name := ["ЛЕВЫЙ БАК", "ПРАВЫЙ БАК", "ЦЕНТРАЛЬНЫЙ БАК"][i] if i < 3 else "БАК " + str(i + 1)
+				page_cards.append([tank_name, tanks[i], 0.0, " кг", [Color(0.25, 0.72, 0.95), Color(0.34, 0.82, 0.62), Color(0.92, 0.70, 0.30)][i % 3]])
+			var pump_names := {"pumpLF": "Левый насос 1", "pumpLA": "Левый насос 2", "pumpRF": "Правый насос 1", "pumpRA": "Правый насос 2", "centerL": "Перекачка центр → левый", "centerR": "Перекачка центр → правый"}
+			for key in ["pumpLF", "pumpLA", "pumpRF", "pumpRA", "centerL", "centerR"]:
+				var pump_value: String = "ВКЛ" if bool(fuel_data.get(key, false)) else ("ВЫКЛ" if fuel_data.has(key) else "НЕТ ДАННЫХ")
+				page_lines.append(str(pump_names[key]) + ": " + pump_value)
+			page_lines.append("Давление подачи слева: " + str(fuel_data.get("pressureL", "НЕТ ДАННЫХ")) + " ед. модели")
+			page_lines.append("Давление подачи справа: " + str(fuel_data.get("pressureR", "НЕТ ДАННЫХ")) + " ед. модели")
+			page_lines.append("Перекачка из центра влево: " + ("АКТИВНА" if float(fuel_data.get("transferL", 0.0)) > 0.0 else ("НЕ АКТИВНА" if fuel_data.has("transferL") else "НЕТ ДАННЫХ")))
+			page_lines.append("Перекачка из центра вправо: " + ("АКТИВНА" if float(fuel_data.get("transferR", 0.0)) > 0.0 else ("НЕ АКТИВНА" if fuel_data.has("transferR") else "НЕТ ДАННЫХ")))
+			page_lines.append("CROSSFEED: " + ("ВКЛ — состояние переключателя" if bool(last_s.get("xfeed", false)) else "ВЫКЛ — состояние переключателя"))
+			page_lines.append("Схема: ЛЕВЫЙ БАК → левый двигатель; ПРАВЫЙ БАК → правый двигатель; ЦЕНТРАЛЬНЫЙ БАК → левый/правый бак при активной перекачке.")
+			page_lines.append("Примечание: crossfeed показывается как состояние переключателя; отдельный фактический расход через него в модели не передаётся.")
 		"AIR":
 			for key in ["cabinAlt", "cabinTemp", "cabinDiff", "pressTarget", "landingAlt", "bleedPressure", "packFlow"]:
 				page_lines.append(key + ": " + str(air_data.get(key, "НЕТ ДАННЫХ")))
