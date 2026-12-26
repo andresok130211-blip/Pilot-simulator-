@@ -92,6 +92,8 @@ export class Flight {
   constructor(o) {
     this.p = o.plane;
     this.fromAp = o.from; this.toAp = o.to;
+    // Игровой учебный канал ILS, не реальная опубликованная частота аэродрома.
+    this.ilsFreq = 108.10 + (Array.from(String(o.to.id || '')).reduce((n, ch) => n + ch.charCodeAt(0), 0) % 78) * 0.05;
     this.distM = o.distM;
     this.D = o.distM; // порог ВПП назначения
     this.rwy0 = { s: 0, e: o.from.rwy };
