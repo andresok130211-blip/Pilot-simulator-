@@ -132,7 +132,8 @@ export class Flight {
     this.elec = {
       battery: !this.cold || this.cockpitLevel === 0,
       apuGen: false,
-      engineGen: !this.cold,
+      engineGen1: !this.cold,
+      engineGen2: !this.cold,
       avionics: !this.cold || this.cockpitLevel === 0
     };
     this.tugService = o.tugService !== false;
@@ -317,15 +318,14 @@ export class Flight {
     }
   }
   hasElectricalPower() {
-    return !!this.elec && (this.elec.battery || this.elec.engineGen || (this.apu && this.elec.apuGen));
+    return !!this.elec && (this.elec.battery || this.elec.engineGen1 || this.elec.engineGen2 || (this.apu && this.elec.apuGen));
   }
   startTick(dt) {
     if (!this.startReq) return;
     this.startT += dt; const t = this.startT;
     if (t > 5 && t <= 17) this.eng[1] = Math.min(1, (t - 5) / 12);
     if (t > 17 && t <= 29) { this.eng[1] = 1; this.eng[0] = Math.min(1, (t - 17) / 12); }
-    // Генератор двигателя подключается только после фактического запуска одного из двигателей.
-    this.elec.engineGen = this.eng.some(value => value > 0.5);
+    // Генераторы двигателей подключаются отдельными переключателями после запуска.
     // пушбэк: спецмашина толкает самолёт хвостом вперёд с гейта на рулёжку и разворачивает вдоль неё
     if (this.taxiOps && this.pushbackRequested && !this.pushbackDone && !this.push) { const f = this.fr0; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: f.conn[0] < this.x ? Math.PI : 0 }; this.msg('Буксировщик начал pushback — самолёт толкают назад.'); }
     const pb = this.push;
