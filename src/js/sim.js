@@ -325,7 +325,12 @@ export class Flight {
     this.startT += dt; const t = this.startT;
     if (t > 5 && t <= 17) this.eng[1] = Math.min(1, (t - 5) / 12);
     if (t > 17 && t <= 29) { this.eng[1] = 1; this.eng[0] = Math.min(1, (t - 17) / 12); }
-    // Генераторы двигателей подключаются отдельными переключателями после запуска.
+    // На лёгком и среднем уровнях генераторы двигателей подключаются автоматически.
+    // На PRO пилот подключает GEN 1 и GEN 2 отдельными переключателями.
+    if (this.cockpitLevel < 2) {
+      if (this.eng[0] > 0.5) this.elec.engineGen1 = true;
+      if (this.eng[1] > 0.5) this.elec.engineGen2 = true;
+    }
     // пушбэк: спецмашина толкает самолёт хвостом вперёд с гейта на рулёжку и разворачивает вдоль неё
     if (this.taxiOps && this.pushbackRequested && !this.pushbackDone && !this.push) { const f = this.fr0; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: f.conn[0] < this.x ? Math.PI : 0 }; this.msg('Буксировщик начал pushback — самолёт толкают назад.'); }
     const pb = this.push;
