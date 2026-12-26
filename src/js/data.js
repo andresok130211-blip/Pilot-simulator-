@@ -45,6 +45,40 @@ export const AIRPORTS = [
   { id: 'SYD', city: 'Сидней', name: 'Кингсфорд-Смит', lat: -33.9399, lon: 151.1753, rwy: 3962, elev: 6 },
   { id: 'LAX', city: 'Лос-Анджелес', name: 'Лос-Анджелес', lat: 33.9425, lon: -118.4081, rwy: 3930, elev: 38 },
   { id: 'GRU', city: 'Сан-Паулу', name: 'Гуарульюс', lat: -23.4356, lon: -46.4731, rwy: 3700, elev: 750 },
+  // Дополнительные реальные международные аэропорты. Координаты в градусах,
+  // высота в метрах MSL, длина ВПП — наибольшая используемая полоса (округлено).
+  { id: 'ATL', city: 'Атланта', name: 'Хартсфилд — Джексон', lat: 33.6407, lon: -84.4277, rwy: 3776, elev: 313 },
+  { id: 'ORD', city: 'Чикаго', name: "О'Хара", lat: 41.9742, lon: -87.9073, rwy: 3962, elev: 204 },
+  { id: 'SFO', city: 'Сан-Франциско', name: 'Сан-Франциско', lat: 37.6213, lon: -122.3790, rwy: 3618, elev: 4 },
+  { id: 'SEA', city: 'Сиэтл', name: 'Такома', lat: 47.4502, lon: -122.3088, rwy: 3627, elev: 132 },
+  { id: 'IAD', city: 'Вашингтон', name: 'Даллес', lat: 38.9531, lon: -77.4565, rwy: 3505, elev: 95 },
+  { id: 'MIA', city: 'Майами', name: 'Майами', lat: 25.7959, lon: -80.2870, rwy: 3967, elev: 2 },
+  { id: 'YYZ', city: 'Торонто', name: 'Пирсон', lat: 43.6777, lon: -79.6248, rwy: 3389, elev: 173 },
+  { id: 'AMS', city: 'Амстердам', name: 'Схипхол', lat: 52.3105, lon: 4.7683, rwy: 3800, elev: -3 },
+  { id: 'MAD', city: 'Мадрид', name: 'Барахас', lat: 40.4983, lon: -3.5676, rwy: 4350, elev: 609 },
+  { id: 'BCN', city: 'Барселона', name: 'Эль-Прат', lat: 41.2974, lon: 2.0833, rwy: 3352, elev: 4 },
+  { id: 'FCO', city: 'Рим', name: 'Фьюмичино', lat: 41.8003, lon: 12.2389, rwy: 3902, elev: 13 },
+  { id: 'MUC', city: 'Мюнхен', name: 'Мюнхен', lat: 48.3538, lon: 11.7861, rwy: 4000, elev: 448 },
+  { id: 'ZRH', city: 'Цюрих', name: 'Цюрих', lat: 47.4581, lon: 8.5555, rwy: 3700, elev: 432 },
+  { id: 'CPH', city: 'Копенгаген', name: 'Каструп', lat: 55.6180, lon: 12.6560, rwy: 3600, elev: 5 },
+  { id: 'HEL', city: 'Хельсинки', name: 'Вантаа', lat: 60.3172, lon: 24.9633, rwy: 3500, elev: 55 },
+  { id: 'LIS', city: 'Лиссабон', name: 'Умберту Делгаду', lat: 38.7742, lon: -9.1342, rwy: 3705, elev: 114 },
+  { id: 'ATH', city: 'Афины', name: 'Элефтериос Венизелос', lat: 37.9364, lon: 23.9445, rwy: 4000, elev: 94 },
+  { id: 'CAI', city: 'Каир', name: 'Каир', lat: 30.1219, lon: 31.4056, rwy: 4000, elev: 116 },
+  { id: 'ICN', city: 'Сеул', name: 'Инчхон', lat: 37.4602, lon: 126.4407, rwy: 4000, elev: 7 },
+  { id: 'HKG', city: 'Гонконг', name: 'Чхеклапкок', lat: 22.3080, lon: 113.9185, rwy: 3800, elev: 9 },
+  { id: 'DOH', city: 'Доха', name: 'Хамад', lat: 25.2731, lon: 51.6081, rwy: 4850, elev: 4 },
+  { id: 'DEL', city: 'Дели', name: 'Индира Ганди', lat: 28.5562, lon: 77.1000, rwy: 4430, elev: 237 },
+  { id: 'BKK', city: 'Бангкок', name: 'Суварнабхуми', lat: 13.6900, lon: 100.7501, rwy: 4000, elev: 2 },
+  { id: 'KUL', city: 'Куала-Лумпур', name: 'Куала-Лумпур', lat: 2.7456, lon: 101.7072, rwy: 4056, elev: 21 },
+  { id: 'TPE', city: 'Тайбэй', name: 'Таоюань', lat: 25.0797, lon: 121.2342, rwy: 3660, elev: 33 },
+  { id: 'NRT', city: 'Токио', name: 'Нарита', lat: 35.7720, lon: 140.3929, rwy: 4000, elev: 43 },
+  { id: 'MNL', city: 'Манила', name: 'Ниной Акино', lat: 14.5086, lon: 121.0198, rwy: 3737, elev: 23 },
+  { id: 'CPT', city: 'Кейптаун', name: 'Кейптаун', lat: -33.9700, lon: 18.6021, rwy: 3201, elev: 46 },
+  { id: 'ADD', city: 'Аддис-Абеба', name: 'Боле', lat: 8.9779, lon: 38.7993, rwy: 3800, elev: 2325 },
+  { id: 'SCL', city: 'Сантьяго', name: 'Артуро Мерино Бенитес', lat: -33.3930, lon: -70.7858, rwy: 3800, elev: 474 },
+  { id: 'EZE', city: 'Буэнос-Айрес', name: 'Министро Пистарини', lat: -34.8222, lon: -58.5358, rwy: 3300, elev: 21 },
+  { id: 'AKL', city: 'Окленд', name: 'Окленд', lat: -37.0082, lon: 174.7850, rwy: 3635, elev: 23 },
   // вымышленный большой международный аэропорт: целиком 3D-модель (godot/assets/props/big_airport.scn), две ВПП, пирсы с телетрапами
   { id: 'XIA', city: 'Приволжск', name: 'Международный аэропорт (вымышленный)', lat: 51.4, lon: 46.3, rwy: 2800, elev: 110, model: true },
 ];
@@ -206,12 +240,25 @@ export function makeWeather(rnd, level, brg, season) {
   const w = makeWeather0(rnd, level, brg);
   if (!L) return w;
   const winter = season === 2 || (!season && rnd() < 0.3);
-  if (winter) { w.winter = true; w.temp = Math.round(-26 + rnd() * 28); w.snow = true; w.snowG = true; if (w.temp > 1) w.temp = 1; }
+  if (winter) {
+    w.winter = true; w.snow = true; w.snowD = true; w.snowG = true;
+    w.cloud = Math.max(Number(w.cloud || 0), 0.58);
+    w.cloudD = Math.max(Number(w.cloudD || 0), 0.58);
+    w.temp = Math.round(-26 + rnd() * 28); if (w.temp > 1) w.temp = 1;
+    w.tempD = Math.min(1, Math.round(w.temp + (rnd() - 0.5) * 10));
+  }
+  w.cloudD = w.cloudD == null ? w.cloud : w.cloudD;
+  w.stormD = w.stormD == null ? !!w.storm : w.stormD;
+  w.fogD = w.fogD == null ? !!w.fog : w.fogD;
+  w.snowD = w.snowD == null ? !!w.snow : w.snowD;
+  w.tempD = w.tempD == null ? w.temp : w.tempD;
   return w;
 }
 function makeWeather0(rnd, level, brg) {
   const L = level | 0;
-  if (L <= 0) return { dir: brg || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0, temp: 14, qnh: 1013, level: 0 };
+  if (L <= 0) return { dir: brg || 0, spd: 0, gust: 0, vis: 10000, visD: 10000, rain: 0, rainD: 0,
+    cloud: 0.08, cloudD: 0.08, storm: false, stormD: false, fog: false, fogD: false,
+    snow: false, snowD: false, temp: 14, tempD: 14, qnh: 1013, level: 0 };
   const cfg = L === 1 ? { s: [2, 8], g: [0, 4], bad: 0.15, rain: 0.2 } : { s: [6, 13], g: [3, 8], bad: 0.45, rain: 0.5 };
   let spd = cfg.s[0] + rnd() * (cfg.s[1] - cfg.s[0]), gust = cfg.g[0] + rnd() * (cfg.g[1] - cfg.g[0]);
   const rel = (rnd() * 2 - 1) * 100;
@@ -219,7 +266,17 @@ function makeWeather0(rnd, level, brg) {
   if (cw > 9) { const k = 9 / cw; spd *= k; gust *= k; }
   const vis = () => (rnd() < cfg.bad ? 700 + rnd() * 3300 : 6000 + rnd() * 4000);
   const rn = () => (rnd() < cfg.rain ? 0.3 + rnd() * 0.7 : 0);
-  return { dir: ((brg || 0) + rel + 360) % 360, spd, gust, vis: vis(), visD: vis(), rain: rn(), rainD: rn(), temp: Math.round(-12 + rnd() * 47), qnh: Math.round(1000 + rnd() * 25), level: L, jet: Math.round((rnd() < 0.5 ? -1 : 1) * (6 + rnd() * (L > 1 ? 18 : 10))) };
+  const vis0 = vis(), vis1 = vis(), rain0 = rn(), rain1 = rn();
+  const cloud0 = L === 1 ? 0.16 + rnd() * 0.62 : 0.34 + rnd() * 0.64;
+  const cloud1 = Math.max(0.04, Math.min(1.0, cloud0 + (rnd() - 0.5) * 0.52));
+  const storm = L > 1 && rain0 > 0.82 && rnd() < 0.16;
+  const stormD = L > 1 && rain1 > 0.82 && rnd() < 0.16;
+  const temp = Math.round(-12 + rnd() * 47);
+  const tempD = Math.max(-30, Math.min(45, temp + Math.round((rnd() - 0.5) * 12)));
+  return { dir: ((brg || 0) + rel + 360) % 360, spd, gust, vis: vis0, visD: vis1, rain: rain0, rainD: rain1,
+    cloud: cloud0, cloudD: cloud1, storm, stormD, fog: vis0 < 1200, fogD: vis1 < 1200, snow: false, snowD: false,
+    temp, tempD, qnh: Math.round(1000 + rnd() * 25), level: L,
+    jet: Math.round((rnd() < 0.5 ? -1 : 1) * (6 + rnd() * (L > 1 ? 18 : 10))) };
 }
 // текст метеосводки для брифинга; headwind > 0 — встречный, cross > 0 — ветер справа
 export function metarText(ap, wx, which) {

@@ -1,8 +1,8 @@
 import { damageList, smash } from './damage.js';
 // Программный интерфейс для Godot: вся логика (sim.js, events.js, data.js) остаётся прежней,
 // Godot вызывает эти функции через встроенный JS-движок и рисует результат.
-import { AIRPORTS, AP_BY, PLANES, PL_BY, bearing, distKm, contractsFor, makeContract, makeWeather, metarText, windComp, tripFuel, maxRangeKm, recommendedCruise, fmtRub, frostOn } from './data.js';
-import { Flight, DEG, FLAP_NAMES, settle, loadInfo } from './sim.js';
+import { AIRPORTS, AP_BY, PLANES, PL_BY, PAX_KG, bearing, distKm, contractsFor, makeContract, makeWeather, metarText, windComp, tripFuel, maxRangeKm, recommendedCruise, fmtRub, frostOn } from './data.js';
+import { Flight, DEG, FLAP_NAMES, AIM_OFFSET, glideH, settle, loadInfo } from './sim.js';
 import { EVENT_DEFS, EVENT_IDS } from './events.js';
 import { toWorld } from './terrain.js';
 import { geoCities } from './geo.js';
@@ -33,7 +33,7 @@ export function sim_start(o) {
   const brg = bearing(from, to);
   const wx = makeWeather(rnd, o.wx == null ? 1 : o.wx, brg, o.season || 0);
   F = new Flight({ rudUse: true,
-    rnd, wx, plane: p, from, to, bearing: brg, distM: c.km * 1000, pax: c.pax, fuelKg: Math.min(p.fuelCap, c.fuel + p.burnHr * 0.25),
+    rnd, wx, plane: p, from, to, bearing: brg, distM: c.km * 1000, pax: c.pax, fuelKg: Math.min(p.fuelCap, c.fuel + p.burnHr * 0.25), cockpitLevel: save.cockpitLevel == null ? 1 : save.cockpitLevel,
     tod: o.tod || 0, taxi: o.taxi !== false, emerg: o.emerg || 0, force: o.force && o.force.length ? o.force : undefined, drill: !!(o.force && o.force.length),
     assist: { auto: o.auto !== false, config: o.config !== false, hints: true, taxi: !!o.autotaxi }, km: c.km, cg: 0.25,
   });
@@ -68,28 +68,220 @@ export function sim_bot_runway(o) {
 export function sim_act(a) {
   if (!F || F.done) return;
   const f = F, c = f.c;
+  const poweredSystems = new Set([
+    'ap', 'at', 'appr', 'nav1+', 'nav1-', 'fd', 'nav', 'hdgm', 'hdg+', 'hdg-', 'spd+', 'spd-', 'spda', 'altu', 'altd',
+    'hyd_green', 'hyd_yellow', 'hyd_yellow_elec', 'hyd_blue', 'hyd_ptu',
+    'fuel_pump_left', 'fuel_pump_right', 'fuel_pump_l_fwd', 'fuel_pump_l_aft', 'fuel_pump_r_fwd', 'fuel_pump_r_aft', 'fuel_center_l', 'fuel_center_r',
+    'bleed_1', 'bleed_2', 'apu_bleed', 'pack_1', 'pack_2', 'press_auto', 'outflow',
+    'press_alt_up', 'press_alt_down', 'press_land_up', 'press_land_down', 'cabin_oxy',
+    'anti_engine_1', 'anti_engine_2', 'anti_wing', 'anti_probe', 'window_heat'
+  ]);
+  if ((poweredSystems.has(a) || a.startsWith('radio:')) && (!f.hasElectricalPower() || !f.elec.avionics)) {
+    f.msg('Нет питания авионики. Включите аккумулятор или генератор и авионику.');
+    return;
+  }
   switch (a) {
+    case 'battery': {
+      f.elec.battery = !f.elec.battery;
+      if (!f.hasElectricalPower()) f.elec.avionics = false;
+      else if (f.cockpitLevel < 2) {
+        f.elec.avionics = true;
+        Object.assign(f.systems.hyd, { pumpGreen: true, pumpYellow: true, electricPump: true, ptu: true });
+        Object.assign(f.systems.fuel, { pumpLF: true, pumpLA: true, pumpRF: true, pumpRA: true, centerL: true, centerR: true });
+        Object.assign(f.systems.air, { bleed1: true, bleed2: true, pack1: true, pack2: true, pressAuto: true, outflowOpen: false });
+      }
+      f.msg('Аккумулятор ' + (f.elec.battery ? 'включён' : 'выключен') + '.');
+      break;
+    }
+    case 'apu': {
+      if (f.apu || f.apuRequested) {
+        f.apu = false; f.apuRequested = false; f.apuStartT = 0;
+        f.elec.apuGen = false;
+        f.msg('ВСУ выключена.');
+      } else if (!f.elec.battery && !f.elec.externalPower) {
+        f.msg('Для запуска ВСУ сначала включите аккумулятор или наземное питание.');
+      } else if (f.elec.batteryCharge <= 0 && !f.elec.externalPower) {
+        f.msg('АККУМУЛЯТОР РАЗРЯЖЕН — запуск ВСУ невозможен.');
+      } else {
+        f.apuRequested = true; f.apuStartT = 0;
+        f.msg('Запуск ВСУ. Дождитесь выхода на рабочий режим.');
+      }
+      break;
+    }
+    case 'apu_gen': {
+      if (!f.apu) { f.msg('Сначала запустите ВСУ и дождитесь её готовности.'); break; }
+      f.elec.apuGen = !f.elec.apuGen;
+      if (f.elec.apuGen && f.cockpitLevel < 2) f.elec.avionics = true;
+      if (!f.hasElectricalPower()) f.elec.avionics = false;
+      f.msg('Генератор ВСУ ' + (f.elec.apuGen ? 'подключён' : 'отключён') + '.');
+      break;
+    }
+    case 'avionics': {
+      if (!f.hasElectricalPower()) { f.msg('Авионику нельзя включить без источника электропитания.'); break; }
+      f.elec.avionics = !f.elec.avionics;
+      f.msg('Авионика ' + (f.elec.avionics ? 'включена' : 'выключена') + '.');
+      break;
+    }
+    case 'engine_gen_1': case 'engine_gen_2': {
+      const index = a === 'engine_gen_1' ? 0 : 1;
+      if (f.eng[index] < 0.5) { f.msg('ГЕНЕРАТОР ДВИГАТЕЛЯ ' + (index + 1) + ': сначала запустите двигатель.'); break; }
+      const key = index === 0 ? 'engineGen1' : 'engineGen2';
+      f.elec[key] = !f.elec[key];
+      f.msg('Генератор двигателя ' + (index + 1) + ' ' + (f.elec[key] ? 'подключён' : 'отключён') + '.');
+      break;
+    }
+    case 'rat': {
+      if (f.onGround) {
+        f.msg('RAT можно выпустить только в полёте.');
+      } else if (f.elec.ratDeployed) {
+        f.msg('RAT уже выпущена и не убирается в полёте.');
+      } else {
+        f.elec.ratDeployed = true;
+        f.elec.ratSpool = 0;
+        f.msg('RAT выпущена вручную. Ожидайте раскрутки аварийного генератора.');
+      }
+      break;
+    }
+    case 'external_power': {
+      if (!f.onGround || f.v > 0.5) { f.msg('Наземное питание подключается только на неподвижной стоянке.'); break; }
+      if (!f.boardServices || !f.boardServices.gpu) { f.msg('Сначала закажите наземное питание GPU.'); break; }
+      f.elec.externalPower = !f.elec.externalPower;
+      if (f.cockpitLevel < 2 && f.elec.externalPower) f.elec.avionics = true;
+      f.msg('Наземное питание GPU ' + (f.elec.externalPower ? 'подключено' : 'отключено') + '.');
+      break;
+    }
+    case 'hyd_green': case 'hyd_yellow': case 'hyd_yellow_elec': case 'hyd_blue': case 'hyd_ptu': {
+      const map = { hyd_green: 'pumpGreen', hyd_yellow: 'pumpYellow', hyd_yellow_elec: 'yellowElectricPump', hyd_blue: 'electricPump', hyd_ptu: 'ptu' };
+      const key = map[a]; f.systems.hyd[key] = !f.systems.hyd[key];
+      f.msg('Гидравлика: ' + ({ hyd_green: 'насос GREEN', hyd_yellow: 'насос YELLOW', hyd_yellow_elec: 'электронасос YELLOW', hyd_blue: 'электронасос BLUE', hyd_ptu: 'PTU' }[a]) + ' ' + (f.systems.hyd[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
+    case 'fuel_pump_left': case 'fuel_pump_right': {
+      const left = a === 'fuel_pump_left';
+      const fuel = f.systems.fuel;
+      const next = !(left ? (fuel.pumpLF || fuel.pumpLA) : (fuel.pumpRF || fuel.pumpRA));
+      if (left) { fuel.pumpLF = next; fuel.pumpLA = next; }
+      else { fuel.pumpRF = next; fuel.pumpRA = next; }
+      f.msg('Насосы ' + (left ? 'ЛЕВОГО' : 'ПРАВОГО') + ' бака ' + (next ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
+    case 'fuel_pump_l_fwd': case 'fuel_pump_l_aft': case 'fuel_pump_r_fwd': case 'fuel_pump_r_aft': case 'fuel_center_l': case 'fuel_center_r': {
+      const map = { fuel_pump_l_fwd: 'pumpLF', fuel_pump_l_aft: 'pumpLA', fuel_pump_r_fwd: 'pumpRF', fuel_pump_r_aft: 'pumpRA', fuel_center_l: 'centerL', fuel_center_r: 'centerR' };
+      const key = map[a]; f.systems.fuel[key] = !f.systems.fuel[key];
+      f.msg('Топливный насос ' + a.replaceAll('_', ' ').toUpperCase() + ' ' + (f.systems.fuel[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
+    case 'bleed_1': case 'bleed_2': case 'apu_bleed': case 'pack_1': case 'pack_2': case 'press_auto': case 'outflow': {
+      const map = { bleed_1: 'bleed1', bleed_2: 'bleed2', apu_bleed: 'apuBleed', pack_1: 'pack1', pack_2: 'pack2', press_auto: 'pressAuto', outflow: 'outflowOpen' };
+      const key = map[a]; f.systems.air[key] = !f.systems.air[key];
+      if (a === 'outflow') f.msg('Выпускной клапан ' + (f.systems.air.outflowOpen ? 'ОТКРЫТ' : 'ЗАКРЫТ') + '.');
+      else f.msg('Пневмосистема: ' + a.replaceAll('_', ' ').toUpperCase() + ' ' + (f.systems.air[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
+    case 'press_alt_up': case 'press_alt_down': {
+      f.systems.air.pressTarget = Math.max(500, Math.min(3000, f.systems.air.pressTarget + (a === 'press_alt_up' ? 100 : -100)));
+      f.msg('Целевая высота кабины: ' + Math.round(f.systems.air.pressTarget) + ' м.');
+      break;
+    }
+    case 'press_land_up': case 'press_land_down': {
+      f.systems.air.landingAlt = Math.max(-300, Math.min(3000, f.systems.air.landingAlt + (a === 'press_land_up' ? 100 : -100)));
+      f.msg('Высота аэродрома назначения для наддува: ' + Math.round(f.systems.air.landingAlt) + ' м.');
+      break;
+    }
+    case 'anti_engine_1': case 'anti_engine_2': case 'anti_wing': case 'anti_probe': case 'window_heat': {
+      const map = { anti_engine_1: 'engine1', anti_engine_2: 'engine2', anti_wing: 'wing', anti_probe: 'probe', window_heat: 'window' };
+      const key = map[a]; f.systems.anti[key] = !f.systems.anti[key];
+      f.msg('ПРОТИВООБЛЕДЕНИТЕЛЬНАЯ СИСТЕМА ' + a.replaceAll('_', ' ').toUpperCase() + ' ' + (f.systems.anti[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
     case 'gear': f.setGear(!c.gear); break;
     case 'fl-': f.setFlaps(c.flaps - 1); break;
     case 'fl+': f.setFlaps(c.flaps + 1); break;
     case 'brake': c.brake = !c.brake; break;
-    case 'ap': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } c.apOn = !c.apOn; if (c.apOn) { c.apAlt = Math.max(300, Math.round(f.h / 100) * 100); } else { c.appr = false; c.hdgM = false; } break;
+    case 'ap': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } c.apOn = !c.apOn; if (c.apOn) { c.apAlt = Math.max(300, Math.round(f.h / 100) * 100); c.vsHold = false; } else { c.appr = false; c.hdgM = false; c.vsHold = false; } break;
+    case 'fd': c.fdOn = !c.fdOn; break;
     case 'at': if (f.atLock > 0) { f.msg('Автомат тяги неисправен'); break; } c.atOn = !c.atOn; break;
-    case 'appr': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } if (!c.apOn && !f.onGround) { c.apOn = true; c.atOn = true; } c.appr = !c.appr; if (c.appr) { c.nav = true; c.hdgM = false; c.spdSel = null; } else f.apprCap = false; break;
-    case 'altu': c.apAlt = Math.min(f.p.ceiling - 600, c.apAlt + (c.apAlt >= 3000 ? 600 : 300)); break;
-    case 'altd': c.apAlt = Math.max(300, c.apAlt - (c.apAlt > 3000 ? 600 : 300)); break;
+    case 'nav1+': case 'nav1-': { const steps = Math.round((Number(c.nav1Freq || 110.30) - 108.10) / 0.05); c.nav1Freq = Math.max(108.10, Math.min(111.95, Math.round((steps + (a === 'nav1+' ? 1 : -1)) * 0.05 * 100 + 10810) / 100)); f.msg('NAV1: ' + c.nav1Freq.toFixed(2) + ' MHz. Учебный канал симулятора.'); break; }
+    case 'appr': if (f.apLock > 0) { f.msg('Автопилот неисправен'); break; } if (!c.apOn && !f.onGround) { c.apOn = true; c.atOn = true; } c.appr = !c.appr; if (c.appr) { c.nav = true; c.hdgM = false; c.spdSel = null; c.vsHold = false; } else f.apprCap = false; break;
+    case 'altu': c.vsHold = false; c.apAlt = Math.min(f.p.ceiling - 600, c.apAlt + (c.apAlt >= 3000 ? 600 : 300)); break;
+    case 'altd': c.vsHold = false; c.apAlt = Math.max(300, c.apAlt - (c.apAlt > 3000 ? 600 : 300)); break;
+    case 'vs+': case 'vs-': {
+      if (f.apLock > 0 || !c.apOn || f.onGround) { f.msg('V/S доступен в полёте при включённом автопилоте.'); break; }
+      if (!c.vsHold) c.vsSel = Math.round((Number(f.vs || 0) * 196.8504) / 100) * 100;
+      c.vsSel = Math.max(-3000, Math.min(3000, Number(c.vsSel || 0) + (a === 'vs+' ? 100 : -100)));
+      c.vsHold = true;
+      if (c.appr || f.apprCap) { c.appr = false; f.apprCap = false; }
+      f.msg('Режим V/S: ' + (c.vsSel > 0 ? '+' : '') + Math.round(c.vsSel) + ' ft/min.');
+      break;
+    }
     case 'rev': if (f.onGround && f.v > 15) { c.rev = !c.rev; if (!c.rev) { c.thr = c.t1 = c.t2 = 0; c.split = false; } } else f.msg('Реверс — только на пробеге'); break;
+    case 'xfeed': f.xfeed = !f.xfeed; f.msg('Перекачка топлива: ' + (f.xfeed ? 'межбаковая перекачка включена' : 'выключена')); break;
     case 'abrk': c.abrk = ((c.abrk || 0) + 1) % 4; f.msg('Автоторможение: ' + (c.abrk ? 'режим ' + c.abrk : 'выкл')); break;
     case 'nav': c.nav = !c.nav; if (c.nav) c.hdgM = false; break;
     case 'hdgm': if (!c.apOn) { f.msg('Включите автопилот'); break; } if (c.hdgM) { c.hdgM = false; c.nav = true; } else { c.hdgM = true; c.nav = false; if (c.hdgSel == null) c.hdgSel = Math.round(f.heading / 5) * 5 % 360; } break;
     case 'hdg+': case 'hdg-': if (!c.apOn) { f.msg('Включите автопилот'); break; } if (c.hdgSel == null) c.hdgSel = Math.round(f.heading / 5) * 5 % 360; c.hdgSel = (c.hdgSel + (a === 'hdg+' ? 5 : -5) + 360) % 360; c.hdgM = true; c.nav = false; break;
     case 'spd+': case 'spd-': if (c.spdSel == null) c.spdSel = Math.round(f.ias / 5) * 5; c.spdSel = Math.max(60, Math.min(300, c.spdSel + (a === 'spd+' ? 5 : -5))); c.atOn = f.atLock > 0 ? c.atOn : true; break;
     case 'spda': c.spdSel = c.spdSel == null ? Math.round(f.ias / 5) * 5 : null; break;
-    case 'taxi': if (f.onGround && f.taxiOps) c.taxiAuto = !c.taxiAuto; break;
+    case 'taxi': c.taxiAuto = false; if (f.onGround && f.taxiOps) f.msg('Автоматическое руление отключено. Следуйте по подсказке маршрута самостоятельно.'); break;
+    case 'pushback':
+      if (!f.onGround || !f.taxiOps || !f.cold || f.startReq || !f.gate.done || f.pushbackDone) { f.msg('Pushback доступен на стоянке до запуска двигателей.'); break; }
+      f.pushbackRequested = true; f.tugService = true; f.msg('Буксировщик вызван. Запустите двигатели — машина начнёт толкать самолёт назад.'); break;
+    case 'refuel': case 'refuel_full': {
+      const stopped = f.onGround && f.v < 0.5 && f.eng.every(x => x < 0.05) && c.thr < 0.02;
+      if (!stopped) { f.msg('Заправка доступна только на стоянке при выключенных двигателях.'); break; }
+      const capacity = Number(f.p.fuelCap) || f.fuel;
+      const amount = Math.max(0, Math.min(a === 'refuel' ? 1000 : capacity, capacity - f.fuel));
+      if (amount < 1) { f.msg('Топливные баки уже заполнены.'); break; }
+      f.fuel += amount; f.fuel0 += amount; f.tk[0] += amount * 0.35; f.tk[1] += amount * 0.35; f.tk[2] += amount * 0.30; f.updateMass(); f.computeSpeeds();
+      f.msg('Заправка завершена: +' + Math.round(amount).toLocaleString('ru-RU') + ' кг.'); break;
+    }
+    case 'deice': {
+      const stopped = f.onGround && f.v < 0.5 && f.eng.every(x => x < 0.05);
+      if (!stopped) { f.msg('Противообледенительная обработка доступна только на стоянке с выключенными двигателями.'); break; }
+      f.deiced = true; f.frost = 0; f.fx.ice = 0; f.msg('Противообледенительная обработка завершена. Крылья очищены от льда.'); break;
+    }
+    case 'cabin_oxy': {
+      f.systems.air.oxygenOn = !f.systems.air.oxygenOn;
+      if (!f.systems.air.oxygenOn) f.systems.air.oxygenDeployed = false;
+      f.msg('Кислородная система пассажиров ' + (f.systems.air.oxygenOn ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
     case 'start':
-      if (f.cold) { if (f.startReq) break; if (f.gate.done) f.startReq = true; else f.msg('Дождитесь окончания обслуживания'); }
-      else if (f.onGround && f.v < 2.5 && c.thr < 0.02) { f.eng = [0, 0]; f.cold = true; f.startReq = false; f.startT = 0; f.apu = false; f.c.apOn = false; f.c.atOn = false; f.msg('Двигатели выключены'); }
-      else f.msg('Выключить двигатели можно только на стоянке при остановленном самолёте и малом газе');
+      if (f.cold) {
+        if (f.startReq) break;
+        if (!f.gate.done) { f.msg('Дождитесь окончания обслуживания'); break; }
+        if (f.cockpitLevel === 0) {
+          // На лёгком уровне питание и подготовка ВСУ автоматические,
+          // но сам запуск двигателей всё равно требует нажатия этой кнопки.
+          f.elec.battery = true; f.elec.batteryCharge = Math.max(0.5, f.elec.batteryCharge);
+          f.apu = true; f.apuRequested = false; f.apuStartT = 8.0;
+          f.elec.apuGen = true; f.elec.avionics = true; f.systems.air.apuBleed = true;
+          Object.assign(f.systems.hyd, { pumpGreen: true, pumpYellow: true, electricPump: true, ptu: true });
+          Object.assign(f.systems.fuel, { pumpLF: true, pumpLA: true, pumpRF: true, pumpRA: true, centerL: true, centerR: true });
+          Object.assign(f.systems.air, { bleed1: true, bleed2: true, pack1: true, pack2: true, pressAuto: true, outflowOpen: false });
+        } else if (f.cockpitLevel === 1) {
+          if (!f.elec.battery) { f.msg('Шаг 1/2: включите аккумулятор.'); break; }
+          if (!f.apu) { f.msg('Шаг 2/2: запустите ВСУ и дождитесь её готовности.'); break; }
+          f.elec.apuGen = true; f.elec.avionics = true; f.systems.air.apuBleed = true;
+        } else {
+          if (!f.elec.battery) { f.msg('ПРО: включите аккумулятор.'); break; }
+          if (!f.apu) { f.msg('ПРО: запустите ВСУ и дождитесь её готовности.'); break; }
+          if (!f.elec.apuGen) { f.msg('ПРО: подключите генератор ВСУ.'); break; }
+          if (!f.elec.avionics) { f.msg('ПРО: включите авионику.'); break; }
+          if (!f.systems.air.apuBleed) { f.msg('ПРО: откройте подачу воздуха от ВСУ (APU BLEED).'); break; }
+          if (!(f.systems.fuel.pumpLF || f.systems.fuel.pumpLA) || !(f.systems.fuel.pumpRF || f.systems.fuel.pumpRA)) { f.msg('ПРО: включите топливные насосы левого и правого баков.'); break; }
+          if (!f.systems.hyd.pumpGreen || !f.systems.hyd.pumpYellow) { f.msg('ПРО: включите насосы гидросистем GREEN и YELLOW.'); break; }
+          if (!f.systems.air.pack1 || !f.systems.air.pack2 || !f.systems.air.pressAuto) { f.msg('ПРО: включите PACK 1, PACK 2 и автомат наддува.'); break; }
+        }
+        if (!f.hasElectricalPower() || !f.elec.avionics) { f.msg('Нет питания систем. Проверьте электроснабжение.'); break; }
+        f.startReq = true; f.startT = 0; f.msg('Команда запуска принята. Идёт запуск двигателей.');
+      } else if (f.onGround && f.v < 2.5 && c.thr < 0.02) {
+        f.eng = [0, 0]; f.cold = true; f.startReq = false; f.startT = 0;
+        f.elec.engineGen1 = false; f.elec.engineGen2 = false;
+        f.elec.apuGen = !!f.apu && f.elec.apuGen;
+        if (!f.hasElectricalPower()) f.elec.avionics = false;
+        f.c.apOn = false; f.c.atOn = false; f.msg('Двигатели выключены');
+      } else f.msg('Выключить двигатели можно только на стоянке при остановленном самолёте и малом газе');
       break;
     case 'warp': { const w = [1, 2, 4, 8, 16, 32, 60, 120]; const i = w.indexOf(c.warp); c.warp = w[(i + 1) % w.length]; if (c.warp > f.allowedWarp()) c.warp = 1; break; }
     case 'ga': f.goAround(); break;
@@ -115,15 +307,22 @@ export function sim_state() {
     dmg: damageList(f), wreck: f.wreck, t: f.time, done: f.done, res: f.result, td: f.td ? { sink: f.td.sink, onDest: !!f.td.onDest } : null,
     lat: p[0], lon: p[1], hdg: f.heading, alt: f.h + ref, ref: ref, h: f.h, x: f.x, y: f.yPos, D: f.D, dist: f.dist, brg: f.brg,
     psi: f.psi, phi: f.phi, theta: f.theta, gamma: f.gamma, v: f.v, ias: f.ias, vs: f.vs, mach: f.mach,
-    push: f.push && !f.push.done ? 1 : 0, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
+    push: f.push && !f.push.done ? 1 : 0, xfeed: !!f.xfeed, startReq: !!f.startReq,
+    fuelTanks: f.tk.map(value => Math.max(0, Math.round(value))), fuelFlowKgH: Math.max(0, Math.round(f.fuelFlowKgH || 0)),
+    elec: { battery: !!f.elec.battery, batteryCharge: Math.round(f.elec.batteryCharge * 100), externalPower: !!f.elec.externalPower, apu: !!f.apu, apuStarting: !!f.apuRequested, apuStartProgress: Math.min(100, Math.round(f.apuStartT / 8 * 100)), apuFuelFlowKgH: Math.round(f.apuFuelFlowKgH || 0), apuFuelUsedKg: Math.round((f.apuFuelUsedKg || 0) * 10) / 10, apuGen: !!f.elec.apuGen, engineGen1: !!f.elec.engineGen1, engineGen2: !!f.elec.engineGen2, avionics: !!f.elec.avionics, dcBus: !!f.elec.dcBus, acBus: !!f.elec.acBus, essentialBus: !!f.elec.essentialBus, emergencyAcBus: !!f.elec.emergencyAcBus, ratDeployed: !!f.elec.ratDeployed, ratReady: !!f.elec.ratReady, ratPowerPct: Number(f.elec.ratPowerPct || 0), ratSpoolProgress: Math.round(Math.min(1, Number(f.elec.ratSpool || 0) / 4) * 100), emergencyPower: !!f.elec.emergencyPower, loadShed: !!f.elec.loadShed, voltage: Math.round(f.elec.voltage), loadUnits: Number(f.elec.loadUnits || 0), loadPct: Number(f.elec.loadPct || 0), available: f.hasElectricalPower() },
+    systems: { fuel: Object.assign({}, f.systems.fuel), hyd: Object.assign({}, f.systems.hyd), air: Object.assign({}, f.systems.air), anti: Object.assign({}, f.systems.anti) }, hyd: !!f.hyd, apu: !!f.apu, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
     onGround: f.onGround, air: f.airborneOnce, fuel: f.fuel, mass: f.mass, vr: f.vr, v1: f.v1, v2: f.v2,
-    c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, atOn: c.atOn, apAlt: c.apAlt, hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
+    c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, nav1Freq: Number(c.nav1Freq || 110.30), apOn: c.apOn, fdOn: !!c.fdOn, atOn: c.atOn, apAlt: c.apAlt, vsHold: !!c.vsHold, vsSel: Number(c.vsSel || 0), hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
     warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text),
-    radioMsgs: f.msgs.slice(-6).map(m => ({ t: m.t, text: m.text })), hint: f.assist.hints && !f.done ? f.hint() : '',
+    radioMsgs: f.msgs.slice(-6).map(m => ({ t: m.t, text: m.text })), pendingReadback: f.pendingReadback ? { phrase: f.pendingReadback.phrase, kind: f.pendingReadback.kind } : null, crewDialogue: f.crewDialogue ? Object.assign({}, f.crewDialogue, { audit: f.crewAudit(f.crewDialogue.key) }) : null, hint: f.assist.hints && !f.done ? f.hint() : '',
     tut: { cold: !!f.cold, clr: !!f.clrTo, lined: !!f.lined, gate: !!(f.gate && f.gate.done), td: !!f.td, tx: !!f.taxiOps, hold: !!f.hold, vec: !!f.vecLeg, tod: Math.round(f.todDist ? f.todDist() : 0) },
     fx: { turb: f.fx.turb || 0, flash: f.fx.flash || 0, g1: f.fx.gearOne || 0, tire: f.fx.tire || 0, slide: f.fx.slide || 0, deice: f.deiced ? 1 : 0, evac: f.evacOn ? 1 + (f.evacGo ? 2 : 0) + (f.evacMay ? 4 : 0) : 0, icp: f.fx.icp ? { a: f.fx.icp.a, lv: f.fx.icp.lv, hj: f.fx.icp.hj || 0 } : null },
     ev: ev ? { title: ev.title, steps: ev.steps.map(s => ({ t: s.t, done: !!s.done })) } : null, evBtns: f.evBtns().map(b => ({ k: b.k, t: b.t })),
-    wx: { dir: f.wx.dir, spd: f.wx.spd, vis: f.wx.vis, rain: f.wx.rain, temp: f.wx.temp, qnh: f.wx.qnh },
+    wx: { dir: f.wx.dir, spd: f.wx.spd, gust: f.wx.gust || 0,
+      vis: f.wxNow.visVisual, rain: f.wxNow.rainVisual, temp: f.wxNow.temp, qnh: f.wx.qnh,
+      cloud: f.wxNow.cloud, storm: f.wxNow.storm, fog: f.wxNow.fog, snow: f.wxNow.snow,
+      snowG: !!f.wx.snowG, season: f.wx.season == null ? (f.wx.winter ? 2 : 0) : f.wx.season },
+    ils: (() => { const dd = f.D + AIM_OFFSET - f.x; const tuned = Math.abs(Number(c.nav1Freq || 110.30) - Number(f.ilsFreq || 110.30)) < 0.026; const inRange = !!(!f.onGround && f.dist > 450 && f.dist < 46000 && dd > 0 && f.h < 3200); const active = !!(c.appr && tuned && inRange); const locDevM = active ? Number(f.yPos || 0) : 0; const gsDevM = active ? Number(f.h - glideH(dd)) : 0; const locCaptured = active && Math.abs(locDevM) < 100 && Math.abs(f.psi) < 10 * DEG; const gsCaptured = active && !!f.apprCap; return { available: active, inRange, tuned, source: 'SIMULATED_RUNWAY_GUIDANCE', nav1Freq: Number(c.nav1Freq || 110.30), stationFreq: Number(f.ilsFreq || 110.30), locDevM, gsDevM, locCaptured, gsCaptured, captured: locCaptured && gsCaptured, rangeKm: inRange ? Number(f.dist) / 1000 : null, runwayCourse: inRange ? Number(f.brg + f.tf.a / DEG) : null, signal: !inRange ? 'NO_SIGNAL' : (tuned ? (f.dist < 18000 ? 'STRONG' : 'USABLE') : 'WRONG_FREQUENCY') }; })(),
     rw0: { lat: rw0[0], lon: rw0[1], len: f.fromAp.rwy, id: f.fromAp.id }, rw1: { lat: rw1[0], lon: rw1[1], len: f.toAp.rwy, id: f.toAp.id },
     tod: f.tod, cs: f.cs, plane: f.p.id, fade: f.fade, fadeText: f.fadeText,
     ground: { gx: f.fr0.gx, taxiZ: f.fr0.tz }, // схема аэродрома для отрисовки
@@ -167,7 +366,7 @@ export function sim_debug(o) {
 // ======================= карьера (то же, что в main.js, без DOM) =======================
 const RANKS = [['Курсант', 0], ['Второй пилот', 500], ['Пилот', 1500], ['Командир', 3500], ['Капитан-инструктор', 7000], ['Легенда авиации', 15000]];
 function rankOf(xp) { let i = 0; for (let k = 0; k < RANKS.length; k++) if (xp >= RANKS[k][1]) i = k; const nx = RANKS[i + 1]; return { name: RANKS[i][0], i, next: nx ? nx[0] : null, from: RANKS[i][1], to: nx ? nx[1] : RANKS[i][1], pct: nx ? (xp - RANKS[i][1]) / (nx[1] - RANKS[i][1]) : 1 }; }
-const save = { broken: {}, money: 12000, serviceStarterFund: false, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fuel: {}, nextServices: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
+const save = { broken: {}, cockpitLevel: 1, money: 12000, serviceStarterFund: false, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, wxMode: 0, wxCloud: 0.48, wxRain: 0.25, wxWind: 0.32, wxGust: 0.2, wxVis: 0.88, wxTemp: 0.52, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fuel: {}, nextServices: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
 let contractCur = null, lastResult = null, applied = false;
 const wearOf = id => Math.round(save.wear[id] || 0);
 const fleetIds = () => [...save.owned, ...Object.keys(save.lease).filter(k => save.lease[k] > 0 && !save.owned.includes(k))];
@@ -235,7 +434,7 @@ export function game_hub() {
   return { money: save.money, moneyText: fmtRub(save.money), loc: ap.id, city: ap.city, locName: ap.name, plane: p.id, planeName: p.name, short: p.short, flights: save.flights, landings: save.landings, pax: save.pax,
     bestSink: save.bestSink, rank: rankOf(save.xp), xp: save.xp, fatigue: Math.round(save.fatigue || 0), rep: Math.round(save.rep), crews: save.crews || 0, copilot: !!save.copilot, fuelMul: save.fuelMul || 1,
     fuel: tankOf(p.id), fuelCap: p.fuelCap, fuelPercent: Math.round(tankOf(p.id) / p.fuelCap * 100),
-    opts: { assistAuto: save.assistAuto, assistCfg: save.assistCfg, taxiOps: save.taxiOps, hints: save.hints, sat: save.sat !== false, sound: save.sound !== false, mode: save.mode || 0, quality: save.quality == null ? 1 : save.quality, driftIdx: save.driftIdx == null ? 1 : save.driftIdx, trackHold: save.trackHold !== false, lefty: !!save.lefty, fakebld: save.fakebld !== false, poi: save.poi || "", emerg: save.emerg, wxLvl: save.wxLvl, tod: save.tod, season: save.season, engVol: save.engVol == null ? 0.8 : save.engVol, atcVol: save.atcVol == null ? 0.8 : save.atcVol, emgVol: save.emgVol == null ? 0.8 : save.emgVol, routePlan: save.routePlan || [], assistTaxi: save.assistTaxi !== false },
+    opts: { assistAuto: save.assistAuto, assistCfg: save.assistCfg, taxiOps: save.taxiOps, hints: save.hints, sat: save.sat !== false, sound: save.sound !== false, mode: save.mode || 0, quality: save.quality == null ? 1 : save.quality, driftIdx: save.driftIdx == null ? 1 : save.driftIdx, trackHold: save.trackHold !== false, lefty: !!save.lefty, fakebld: save.fakebld !== false, poi: save.poi || "", emerg: save.emerg, wxLvl: save.wxLvl, tod: save.tod, season: save.season, engVol: save.engVol == null ? 0.8 : save.engVol, atcVol: save.atcVol == null ? 0.8 : save.atcVol, emgVol: save.emgVol == null ? 0.8 : save.emgVol, routePlan: save.routePlan || [], assistTaxi: save.assistTaxi !== false, cockpitLevel: save.cockpitLevel == null ? 1 : save.cockpitLevel, wxMode: save.wxMode == null ? 0 : save.wxMode, wxCloud: save.wxCloud == null ? 0.48 : save.wxCloud, wxRain: save.wxRain == null ? 0.25 : save.wxRain, wxWind: save.wxWind == null ? 0.32 : save.wxWind, wxGust: save.wxGust == null ? 0.2 : save.wxGust, wxVis: save.wxVis == null ? 0.88 : save.wxVis, wxTemp: save.wxTemp == null ? 0.52 : save.wxTemp },
     stat: save.stat, journal: (save.journal || []).slice(0, 40), top: (save.top || []).slice(0, 10), fleet: fleetIds().map(id => ({ id, short: PL_BY[id].short, name: PL_BY[id].name })) };
 }
 export function game_leg_ok(a, b) { const p = PL_BY[save.plane], A = AP_BY[a], B = AP_BY[b]; if (!A || !B || a === b) return false; const km = distKm(A, B); return km >= 250 && km <= maxRangeKm(p) && A.rwy >= p.minRwy && B.rwy >= p.minRwy; }
@@ -274,24 +473,127 @@ const LESSONS = [
 ];
 let lessonCur = null, dailyKey = null, pend = null, tut = false, storyCur = null, storyPrev = null;
 const DEFECTS = [{ t: 'нестабильна работа автопилота', ev: 'apFail' }, { t: 'замечание по генератору №2', ev: 'gen' }, { t: 'след утечки гидравлики', ev: 'hyd' }, { t: 'сомнительные датчики воздушных данных', ev: 'adc' }, { t: 'сбои индикации', ev: 'indic' }];
+
+// Применяет выбранную погодную схему к обычному рейсу, не меняя физику самолёта.
+function applyWeatherSettings(wx, brg) {
+  const mode = Math.max(0, Math.min(7, Number(save.wxMode) || 0));
+  if (mode === 0) return wx;
+  wx.dir = Number.isFinite(Number(wx.dir)) ? Number(wx.dir) : (brg || 0);
+  wx.storm = false; wx.fog = false; wx.snow = false; wx.snowG = false; wx.winter = false;
+  if (mode === 1) {
+    Object.assign(wx, { cloud: 0.04, rain: 0, rainD: 0, vis: 10000, visD: 10000, spd: 2.0, gust: 0.5 });
+  } else if (mode === 2) {
+    Object.assign(wx, { cloud: 0.76, rain: 0, rainD: 0, vis: 9500, visD: 9500, spd: 4.5, gust: 2.0 });
+  } else if (mode === 3) {
+    Object.assign(wx, { cloud: 0.93, rain: 0.62, rainD: 0.62, vis: 4600, visD: 4600, spd: 8.0, gust: 3.0 });
+  } else if (mode === 4) {
+    Object.assign(wx, { cloud: 1.0, rain: 0.96, rainD: 0.96, vis: 1350, visD: 1350, spd: 12.0, gust: 8.0, storm: true });
+  } else if (mode === 5) {
+    Object.assign(wx, { cloud: 0.96, rain: 0.88, rainD: 0.88, vis: 2600, visD: 2600, spd: 8.0, gust: 4.0, snow: true, snowG: true, winter: true, temp: Math.min(Number(wx.temp) || 0, -5) });
+  } else if (mode === 6) {
+    Object.assign(wx, { cloud: 0.82, rain: 0, rainD: 0, vis: 420, visD: 420, spd: 2.5, gust: 1.0, fog: true });
+  } else {
+    const val = (key, fallback) => Math.max(0, Math.min(1, Number.isFinite(Number(save[key])) ? Number(save[key]) : fallback));
+    wx.cloud = 0.05 + val('wxCloud', 0.48) * 0.95;
+    wx.rain = val('wxRain', 0.25); wx.rainD = wx.rain;
+    wx.spd = val('wxWind', 0.32) * 25.0; wx.gust = val('wxGust', 0.2) * 15.0;
+    wx.vis = 300 + val('wxVis', 0.88) * 9700; wx.visD = wx.vis;
+    wx.temp = -20 + val('wxTemp', 0.52) * 55.0;
+    wx.fog = wx.vis < 950; wx.snow = wx.temp <= 0 && wx.rain > 0.08;
+    wx.snowG = wx.snow; wx.winter = wx.snow;
+    wx.storm = wx.rain > 0.84 && wx.cloud > 0.82;
+  }
+  // Destination weather is deliberately independent, so the atmosphere can
+  // evolve gradually during the second half of the route.
+  const rnd = Math.random;
+  const clamp01 = value => Math.max(0, Math.min(1, value));
+  const vary = (value, spread, min, max) => Math.max(min, Math.min(max, value + (rnd() - 0.5) * spread));
+  if (mode === 1) {
+    wx.cloudD = vary(wx.cloud, 0.18, 0.02, 0.30); wx.rainFxD = 0; wx.visFxD = 10000;
+    wx.stormD = false; wx.fogD = false; wx.snowD = false; wx.tempD = wx.temp;
+  } else if (mode === 2) {
+    wx.cloudD = vary(wx.cloud, 0.56, 0.25, 1.0); wx.rainFxD = rnd() < 0.22 ? 0.2 + rnd() * 0.3 : 0;
+    wx.visFxD = 5000 + rnd() * 5000; wx.stormD = false; wx.fogD = wx.visFxD < 1200; wx.snowD = false; wx.tempD = wx.temp + (rnd() - 0.5) * 5;
+  } else if (mode === 3) {
+    wx.cloudD = vary(wx.cloud, 0.34, 0.58, 1.0); wx.rainFxD = vary(wx.rain, 0.74, 0.08, 1.0);
+    wx.visFxD = 1100 + rnd() * 7800; wx.stormD = wx.rainFxD > 0.9 && rnd() < 0.16; wx.fogD = wx.visFxD < 950; wx.snowD = false; wx.tempD = wx.temp + (rnd() - 0.5) * 4;
+  } else if (mode === 4) {
+    wx.cloudD = vary(wx.cloud, 0.42, 0.72, 1.0); wx.rainFxD = vary(wx.rain, 0.62, 0.34, 1.0);
+    wx.visFxD = 650 + rnd() * 5200; wx.stormD = rnd() < 0.72; wx.fogD = wx.visFxD < 950; wx.snowD = false; wx.tempD = wx.temp + (rnd() - 0.5) * 5;
+  } else if (mode === 5) {
+    wx.cloudD = vary(wx.cloud, 0.46, 0.68, 1.0); wx.rainFxD = vary(wx.rain, 0.54, 0.24, 0.98);
+    wx.visFxD = 700 + rnd() * 5700; wx.stormD = false; wx.fogD = wx.visFxD < 950; wx.snowD = true; wx.tempD = Math.min(-2, wx.temp + (rnd() - 0.5) * 6);
+  } else if (mode === 6) {
+    wx.cloudD = vary(wx.cloud, 0.48, 0.35, 0.96); wx.rainFxD = 0;
+    wx.visFxD = 450 + rnd() * 5000; wx.stormD = false; wx.fogD = rnd() < 0.58; if (!wx.fogD) wx.visFxD = Math.max(wx.visFxD, 2400);
+    wx.snowD = false; wx.tempD = wx.temp + (rnd() - 0.5) * 4;
+  } else if (mode === 7) {
+    wx.cloudD = vary(wx.cloud, 0.38, 0.02, 1.0); wx.rainFxD = vary(wx.rain, 0.42, 0, 1);
+    wx.visFxD = vary(wx.vis, Math.max(900, wx.vis * 0.75), 300, 10000);
+    wx.stormD = wx.rainFxD > 0.84 && wx.cloudD > 0.82; wx.fogD = wx.visFxD < 950;
+    wx.tempD = wx.temp + (rnd() - 0.5) * 10;
+    wx.snowD = wx.tempD <= 0 && wx.rainFxD > 0.08;
+  }
+  wx.rainFxD = wx.rainFxD == null ? wx.rainD : wx.rainFxD;
+  wx.visFxD = wx.visFxD == null ? wx.visD : wx.visFxD;
+  wx.cloudD = wx.cloudD == null ? wx.cloud : clamp01(wx.cloudD);
+  wx.stormD = wx.stormD == null ? !!wx.storm : !!wx.stormD;
+  wx.fogD = wx.fogD == null ? !!wx.fog : !!wx.fogD;
+  wx.snowD = wx.snowD == null ? !!wx.snow : !!wx.snowD;
+  wx.tempD = wx.tempD == null ? wx.temp : wx.tempD;
+  wx.level = Math.max(1, Number(wx.level) || 1);
+  wx.season = wx.winter ? 2 : (wx.season == null ? 0 : wx.season);
+  return wx;
+}
+
 // предполётная подготовка: опции топлива/центровки/FLEX, V-скорости, замечания по технике
 export function game_preflight(to) {
-  const from = AP_BY[save.loc], p = PL_BY[save.plane], c = game_contracts_raw().find(x => x.to === to); if (!c) return null;
-  const brg = bearing(from, AP_BY[to]), wx = makeWeather(Math.random, save.wxLvl, brg, save.season);
+  const from = AP_BY[save.loc], p = PL_BY[save.plane], destination = AP_BY[to];
+  if (!from || !p || !destination || !game_leg_ok(from.id, to)) return null;
+  // Помимо контрактов из списка разрешаем подготовку для любого выбранного
+  // на карте аэропорта, если текущий самолёт может выполнить этот участок.
+  let c = game_contracts_raw().find(x => x.to === to) || makeContract(p, from, destination, Math.random);
+  const brg = bearing(from, AP_BY[to]), wx = applyWeatherSettings(makeWeather(Math.random, save.wxLvl, brg, save.season), brg);
   const w = wearOf(p.id), n = w >= 85 ? 2 : (w >= 60 && Math.random() < 0.6) || (w >= 40 && Math.random() < 0.25) ? 1 : 0, defects = [];
   while (defects.length < n) { const d = DEFECTS[Math.floor(Math.random() * DEFECTS.length)]; if (!defects.includes(d)) defects.push(d); }
-  pend = { to, wx, defects, c };
   const tank = tankOf(p.id);
-  const required = Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230) + p.burnHr * 0.25);
-  const fuels = [tank, tank, tank];
+  const required = Math.min(p.fuelCap, Math.round(c.fuel / (1 + 0.8 * (wx.jet || 0) / 230) + p.burnHr * 0.25));
+  // Дальний рейс: если топливо для него не помещается по весу, берём меньше пассажиров,
+  // иначе «К ЗАПУСКУ» нельзя было бы нажать даже с полными баками.
+  const fit = Math.max(0, Math.floor((p.mtow - p.oew - required) / PAX_KG)), offload = Math.max(0, c.pax - fit);
+  if (offload) c = Object.assign({}, c, { pax: fit, revenue: Math.round(c.revenue * fit / c.pax) });
+  pend = { to, wx, defects, c };
+  // Топливо, которое можно загрузить с полной расчётной пассажирской загрузкой,
+  // ограничиваем MTOW. Не загруженное в этот рейс топливо остаётся в баке.
+  const maxFuelByMass = Math.max(0, Math.floor(p.mtow - p.oew - c.pax * PAX_KG));
+  const maxLoadFuel = Math.min(tank, maxFuelByMass);
+  const routeFuel = Math.min(maxLoadFuel, required);
+  const reserveFuel = Math.min(maxLoadFuel, required + Math.ceil(p.burnHr * 0.5));
+  const fuels = [routeFuel, reserveFuel, maxLoadFuel];
+  const massBase = p.oew + c.pax * PAX_KG;
   const cgAuto = 0.22 + ((c.km * 7) % 7) / 100, wc = windComp(wx, brg);
   const bk = game_broken(p.id);
-  return { broken: bk ? bk.cost : 0, plane: p.id, frost: frostOn(wx), deiceCost: deiceCostOf(p), metarDep: wx.level ? metarText(from, wx, 'dep') : '', metarDst: wx.level ? metarText(AP_BY[to], wx, 'dst') : '', head: Math.round(wc.head), cross: Math.round(Math.abs(wc.cross)), vis: Math.min(wx.vis, wx.visD || wx.vis),
+  return { offload, pax: c.pax, broken: bk ? bk.cost : 0, plane: p.id, frost: frostOn(wx), deiceCost: deiceCostOf(p), metarDep: wx.level ? metarText(from, wx, 'dep') : '', metarDst: wx.level ? metarText(AP_BY[to], wx, 'dst') : '', head: Math.round(wc.head), cross: Math.round(Math.abs(wc.cross)), vis: Math.min(wx.vis, wx.visD || wx.vis),
     icao: [ICAO[from.id] || '', ICAO[to] || ''],
-    fuels, fuelCurrent: tank, fuelCap: p.fuelCap, fuelRequired: required, fuelEnough: tank >= required,
+    fuels, fuelCurrent: tank, fuelCap: p.fuelCap, fuelRequired: required,
+    maxLoadFuel, massBase, fuelUnload: Math.max(0, tank - maxLoadFuel), fuelEnough: maxLoadFuel >= required,
     cgs: [0.19, cgAuto, 0.31], flexOk: from.rwy >= p.minRwy * 1.6 && from.elev < 1200, wear: Math.round(w), mtow: p.mtow, defects: defects.map(d => d.t), mtCost: Math.round(p.value * 0.00012 * w),
     loads: fuels.map(f => [0.19, cgAuto, 0.31].map(g => { const li = loadInfo(p, c, f, g); return { mass: li.mass, over: li.over, v1: Math.round(li.v1), vr: Math.round(li.vr), v2: Math.round(li.v2) }; })) };
 }
+
+// Точный расчёт массы и V-скоростей для произвольного значения ползунка топлива.
+// Значение ограничено реальным остатком и максимально допустимой загрузкой по MTOW.
+export function game_preflight_load(fuelKg, cg) {
+  const p = PL_BY[save.plane], c = pend && pend.c;
+  if (!p || !c) return null;
+  const maxByMass = Math.max(0, Math.floor(p.mtow - p.oew - c.pax * PAX_KG));
+  const maxFuel = Math.min(tankOf(p.id), maxByMass);
+  const fuel = Math.max(0, Math.min(maxFuel, Math.round(Number(fuelKg) || 0)));
+  const center = Number.isFinite(Number(cg)) ? Math.max(0.15, Math.min(0.35, Number(cg))) : 0.25;
+  const li = loadInfo(p, c, fuel, center);
+  return { fuel, mass: li.mass, over: li.over, v1: li.v1, vr: li.vr, v2: li.v2, cg: center, maxFuel };
+}
+
 // ремонт конструкции после аварии; если денег не хватает, остаток покрывает страховка
 export function game_broken(id) { return (save.broken || {})[id] || null; }
 export function game_repair(id) {
@@ -377,11 +679,20 @@ export function game_begin(to, drill, kind, id, pf) {
     const list = contractsFor(p, from.id, 777 + from.id.charCodeAt(0)); c = list.find(x => x.km >= 500) || list[list.length - 1]; if (!c) return null;
     wx = makeWeather(Math.random, 0, brgTo(c), save.season);
   } else {
-    c = game_contracts_raw().find(x => x.to === to); if (!c) return null;
+    const destination = AP_BY[to];
+    c = (pend && pend.to === to && pend.c) ? pend.c : game_contracts_raw().find(x => x.to === to);
+    if (!c && from && p && destination && game_leg_ok(from.id, to))
+      c = makeContract(p, from, destination, Math.random);
+    if (!c) return null;
     wx = pend && pend.to === to ? pend.wx : makeWeather(Math.random, save.wxLvl, brgTo(c), save.season);
     if (pf) o = { cg: pf.cg, flex: !!pf.flex, extraEv: (pend ? pend.defects : []).map(d => d.ev) };
-    // Обычный рейс использует реальный остаток топлива, а не расчётный полный бак.
-    o.fuel = tankOf(p.id);
+    // На рейс можно загрузить меньше, чем лежит в баке: не загруженный остаток
+    // остаётся в баке и возвращается в сохранение после завершения или отмены рейса.
+    const tank = tankOf(p.id);
+    const requestedFuel = pf && Number.isFinite(+pf.fuel) ? Math.round(+pf.fuel) : tank;
+    const maxFuelByMass = Math.max(0, Math.floor(p.mtow - p.oew - c.pax * PAX_KG));
+    o.fuel = Math.max(0, Math.min(tank, maxFuelByMass, requestedFuel));
+    o.unloadedFuel = Math.max(0, tank - o.fuel);
     const pending = pendingServicesOf(p.id);
     o.services = Object.assign({}, STARTER_SERVICES, pending);
     save.nextServices[p.id] = {};
@@ -398,7 +709,8 @@ export function game_begin(to, drill, kind, id, pf) {
   contractCur = c; lastResult = null; applied = false;
   F = new Flight({ rudUse: true, rnd: o.rnd || Math.random, wx, plane: p, from: from2, to: to2, bearing: brg, distM: rf ? rf.distM : c.km * 1000, hd0: rf ? rf.hd0 : null, hd1: rf ? rf.hd1 : null, pax: c.pax, fuelKg: o.fuel != null ? o.fuel : Math.min(p.fuelCap, c.fuel + ((save.emerg || drill) ? p.burnHr * 0.25 : 0)),
     driftK: [1, 0.5, 0.15, 0][save.driftIdx == null ? 1 : save.driftIdx], trackHold: save.trackHold !== false, cold: !drill && !lessonCur && !o.air, flex: !!o.flex, cg: o.cg || 0.25, extraEv: o.extraEv, frost: !!o.frost, deiced: !!o.deiced, emerg, taxi: drill ? false : true, drill: !!drill, force: drill ? [drill] : undefined,
-    copilot: save.copilot, fatigue: storyCur ? 0 : (save.fatigue || 0), assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tugService: !(!drill && !lessonCur && !storyCur && kind !== 'daily' && !tut) || !!(o.services && o.services.tug), tod, recAlt: recommendedCruise(c.km) });
+    copilot: save.copilot, fatigue: storyCur ? 0 : (save.fatigue || 0), assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tugService: !(!drill && !lessonCur && !storyCur && kind !== 'daily' && !tut) || !!(o.services && o.services.tug), cockpitLevel: Math.max(0, Math.min(2, Math.round(Number(save.cockpitLevel) || 0))), tod, recAlt: recommendedCruise(c.km) });
+  F.unloadedFuel = Math.max(0, Number(o.unloadedFuel) || 0);
   const flightServices = o.services || Object.assign({}, STARTER_SERVICES);
   F.serviceOrdersApplied = !drill && !lessonCur && !storyCur && kind !== 'daily' && !tut;
   F.boardServices = Object.assign({}, flightServices);
@@ -442,7 +754,7 @@ export function game_finish() {
   if (story) storyOut = storyResult(story, r, f);
   if (!drill && !story) {
     if (save.fuel && f.serviceOrdersApplied) {
-      save.fuel[f.p.id] = Math.max(0, Math.min(f.p.fuelCap, Math.round(f.fuel)));
+      save.fuel[f.p.id] = Math.max(0, Math.min(f.p.fuelCap, Math.round(f.fuel + (f.unloadedFuel || 0))));
       // Топливо оплачено при заправке на стоянке — не списываем стоимость расхода второй раз.
       r.net += r.fuelCost;
       r.fuelCost = 0;

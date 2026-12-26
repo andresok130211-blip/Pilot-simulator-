@@ -7,6 +7,8 @@ var topbar: Label
 var svcbar: VBoxContainer
 var wipers: Control
 var appanel: PanelContainer
+var ground_service_panel: PanelContainer
+var ground_service_button: Button
 var ap_lbl := {}
 var hint: Label
 var log_l: Label
@@ -53,7 +55,7 @@ var altp_v: VBoxContainer
 var camera_adjust_panel: PanelContainer
 
 const WARN := {"pullup": "ВЫТЯГИВАЙТЕ!", "gear": "ВЫПУСТИТЕ ШАССИ!", "sink": "СЛИШКОМ БЫСТРО СНИЖАЕМСЯ", "terrain": "ЗЕМЛЯ ВПЕРЕДИ! НАБЕРИТЕ ВЫСОТУ", "stall": "МАЛАЯ СКОРОСТЬ!",
-	"over": "ПРЕВЫШЕНИЕ СКОРОСТИ", "flaps": "ЗАКРЫЛКИ!", "fuel0": "ТОПЛИВО ЗАКОНЧИЛОСЬ", "lowfuel": "МАЛО ТОПЛИВА"}
+	"over": "ПРЕВЫШЕНИЕ СКОРОСТИ", "flaps": "ЗАКРЫЛКИ!", "fuel0": "ТОПЛИВО ЗАКОНЧИЛОСЬ", "lowfuel": "МАЛО ТОПЛИВА", "elec": "НЕТ ЭЛЕКТРОПИТАНИЯ", "elec_dc": "ОТКАЗ ШИНЫ DC", "elec_ac": "ОТКАЗ ШИНЫ AC", "battery_low": "НИЗКИЙ ЗАРЯД АККУМУЛЯТОРА", "hydpress": "НИЗКОЕ ДАВЛЕНИЕ ГИДРАВЛИКИ", "bleed": "НЕТ ПОДАЧИ ВОЗДУХА В САЛОН", "cabin_alt": "ВЫСОТА В КАБИНЕ", "fuelpump": "НИЗКОЕ ДАВЛЕНИЕ ТОПЛИВА", "rat_low": "RAT: РАСКРУТКА АВАРИЙНОГО ГЕНЕРАТОРА", "rat_deployed": "RAT ВЫПУЩЕНА — АВАРИЙНОЕ ПИТАНИЕ", "hydreserve": "РАБОТАЕТ РЕЗЕРВ ГИДРОАККУМУЛЯТОРА", "oxy": "НЕМЕДЛЕННО ВКЛЮЧИТЕ КИСЛОРОД"}
 func _lbl(size := 20) -> Label:
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", size)
@@ -77,18 +79,362 @@ func _button(text: String, act: String, w := 128.0) -> Button:
 
 var _ck_prev := false
 var radio_p: PanelContainer
+var ecam_page := "STATUS"
 var last_s := {}
+func _ecam_add_card(parent: Container, title_text: String, raw_value: Variant, max_value: float, unit: String, accent: Color) -> void:
+	var numeric := float(raw_value) if raw_value is int or raw_value is float else -1.0
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.055, 0.075, 0.10, 0.98)
+	panel_style.border_color = accent
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(5)
+	panel_style.content_margin_left = 8
+	panel_style.content_margin_right = 8
+	panel_style.content_margin_top = 5
+	panel_style.content_margin_bottom = 5
+	panel.add_theme_stylebox_override("panel", panel_style)
+	parent.add_child(panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 3)
+	panel.add_child(content)
+	var heading := _lbl(12)
+	heading.text = title_text
+	heading.add_theme_color_override("font_color", accent)
+	content.add_child(heading)
+	var reading := _lbl(15)
+	reading.text = str(roundi(numeric)) + unit if numeric >= 0.0 else "НЕТ ДАННЫХ"
+	content.add_child(reading)
+	if max_value > 0.0:
+		var gauge := ProgressBar.new()
+		gauge.min_value = 0.0
+		gauge.max_value = max_value
+		gauge.value = clampf(numeric, 0.0, max_value) if numeric >= 0.0 else 0.0
+		gauge.show_percentage = false
+		gauge.custom_minimum_size = Vector2(90, 9)
+		var track := StyleBoxFlat.new()
+		track.bg_color = Color(0.12, 0.14, 0.17)
+		var fill_style := StyleBoxFlat.new()
+		fill_style.bg_color = accent if numeric >= 0.0 else Color(0.38, 0.40, 0.43)
+		gauge.add_theme_stylebox_override("background", track)
+		gauge.add_theme_stylebox_override("fill", fill_style)
+		content.add_child(gauge)
+
+func _ecam_add_flow_row(parent: VBoxContainer, source_text: String, destination_text: String, active: bool, detail: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(row)
+	var source := _lbl(12)
+	source.text = source_text
+	source.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(source)
+	var route := _lbl(14)
+	route.text = "━━━━▶" if active else "┄┄┄○"
+	route.add_theme_color_override("font_color", Color(0.20, 0.88, 0.48) if active else Color(0.48, 0.52, 0.58))
+	row.add_child(route)
+	var destination := _lbl(12)
+	destination.text = destination_text
+	destination.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	destination.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(destination)
+	var state := _lbl(10)
+	state.text = detail
+	state.add_theme_color_override("font_color", Color(0.35, 0.88, 0.52) if active else Color(0.62, 0.65, 0.70))
+	state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(state)
+
+func _ecam_add_bar(parent: VBoxContainer, title_text: String, raw_value: Variant, max_value: float, unit: String, fill_color: Color) -> void:
+	var numeric := float(raw_value) if raw_value is int or raw_value is float else -1.0
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	parent.add_child(row)
+	var caption := _lbl(12)
+	caption.text = title_text + ": " + (str(roundi(numeric)) + unit if numeric >= 0.0 else "НЕТ ДАННЫХ")
+	row.add_child(caption)
+	var bar := ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = maxf(1.0, max_value)
+	bar.value = clampf(numeric, 0.0, bar.max_value) if numeric >= 0.0 else 0.0
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(360, 12)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.10, 0.13, 0.17, 1.0)
+	track.set_corner_radius_all(3)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fill_color if numeric >= 0.0 else Color(0.38, 0.40, 0.43, 1.0)
+	fill.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", track)
+	bar.add_theme_stylebox_override("fill", fill)
+	row.add_child(bar)
+
+func _ecam_switch_text(data: Dictionary, key: String) -> String:
+	if not data.has(key) or data[key] == null:
+		return "НЕТ ДАННЫХ"
+	return "ВКЛ" if bool(data[key]) else "ВЫКЛ"
+
 func toggle_radio():
 	if radio_p and radio_p.visible: radio_p.visible = false; return
 	if radio_p: radio_p.queue_free()
-	radio_p = PanelContainer.new(); radio_p.position = Vector2(480, 110); add_child(radio_p)
-	var v := VBoxContainer.new(); radio_p.add_child(v)
+	radio_p = PanelContainer.new()
+	radio_p.position = Vector2(420, 72)
+	radio_p.custom_minimum_size = Vector2(440, 0)
+	add_child(radio_p)
+	var scroll := ScrollContainer.new(); scroll.custom_minimum_size = Vector2(440, 600); scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL; scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; radio_p.add_child(scroll)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 5); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; scroll.add_child(v)
+	var title := _lbl(21); title.text = "РАДИОСВЯЗЬ / ATC"; v.add_child(title)
 	var gnd: bool = bool(last_s.get("onGround", true)) and not bool(last_s.get("air", false))
 	var air: bool = bool(last_s.get("air", false)) and not bool(last_s.get("onGround", false))
-	for d in [["Руление", "taxi", gnd], ["Взлёт", "to", gnd], ["Эшелон выше", "climb", air], ["Посадка", "land", air], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]:
+	var phase := "ЗЕМЛЯ" if gnd else ("ПОЛЁТ" if air else "ПОСЛЕ ПОСАДКИ")
+	var phase_label := _lbl(14); phase_label.text = "Фаза: " + phase + "   •   121.900 / игровая частота"; v.add_child(phase_label)
+	var ils_data: Dictionary = last_s.get("ils", {}) if last_s.get("ils", {}) is Dictionary else {}
+	var ils_title := _lbl(18); ils_title.text = "NAV1 / ILS — УЧЕБНЫЙ ПРИЁМНИК"; v.add_child(ils_title)
+	var ils_freq := _lbl(15); ils_freq.text = "NAV1: %.2f MHz    СТАНЦИЯ: %.2f MHz" % [float(ils_data.get("nav1Freq", 110.30)), float(ils_data.get("stationFreq", 110.30))]; v.add_child(ils_freq)
+	var ils_status := _lbl(13); ils_status.text = "СИГНАЛ: " + ("ЗАХВАЧЕН" if bool(ils_data.get("available", false)) else ("НЕВЕРНАЯ ЧАСТОТА" if bool(ils_data.get("inRange", false)) and not bool(ils_data.get("tuned", false)) else "НЕТ СИГНАЛА")); v.add_child(ils_status)
+	var ils_controls := HBoxContainer.new(); ils_controls.add_theme_constant_override("separation", 6); v.add_child(ils_controls)
+	var nav_down := _button("NAV1 − 0.05", "nav1-", 130); nav_down.custom_minimum_size = Vector2(130, 40); ils_controls.add_child(nav_down)
+	var nav_up := _button("NAV1 + 0.05", "nav1+", 130); nav_up.custom_minimum_size = Vector2(130, 40); ils_controls.add_child(nav_up)
+	var ils_note := _lbl(11); ils_note.text = "Частоты назначаются генератором игры и не соответствуют реальным аэродромным частотам."; ils_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(ils_note)
+	var ecam_heading := _lbl(18); ecam_heading.text = "ECAM — СИСТЕМНАЯ ИНДИКАЦИЯ"; v.add_child(ecam_heading)
+	var page_row := HBoxContainer.new(); page_row.add_theme_constant_override("separation", 3); v.add_child(page_row)
+	for page in ["STATUS", "ENG", "ELEC", "HYD", "FUEL", "AIR", "ANTI-ICE"]:
+		var page_button := _button(page, "radio_page:" + page, 54)
+		page_button.custom_minimum_size = Vector2(54, 38)
+		page_row.add_child(page_button)
+	var page_title := _lbl(15); page_title.text = "СТРАНИЦА: " + ecam_page; v.add_child(page_title)
+	var page_lines: Array = []
+	var page_bars: Array = []
+	var page_cards: Array = []
+	var elec_data: Dictionary = last_s.get("elec", {}) if last_s.get("elec", {}) is Dictionary else {}
+	var systems_data: Dictionary = last_s.get("systems", {}) if last_s.get("systems", {}) is Dictionary else {}
+	var hyd_data: Dictionary = systems_data.get("hyd", {}) if systems_data.get("hyd", {}) is Dictionary else {}
+	var fuel_data: Dictionary = systems_data.get("fuel", {}) if systems_data.get("fuel", {}) is Dictionary else {}
+	var air_data: Dictionary = systems_data.get("air", {}) if systems_data.get("air", {}) is Dictionary else {}
+	var anti_data: Dictionary = systems_data.get("anti", {}) if systems_data.get("anti", {}) is Dictionary else {}
+	match ecam_page:
+		"ENG":
+			var engines: Array = last_s.get("eng", []) if last_s.get("eng", []) is Array else []
+			page_lines.append("Двигатель №1: " + (str(engines[0]) if engines.size() > 0 else "НЕТ ДАННЫХ"))
+			page_lines.append("Двигатель №2: " + (str(engines[1]) if engines.size() > 1 else "НЕТ ДАННЫХ"))
+			page_lines.append("Расход топлива: " + str(last_s.get("fuelFlowKgH", "НЕТ ДАННЫХ")) + " кг/ч")
+			page_lines.append("Топливо: " + str(last_s.get("fuel", "НЕТ ДАННЫХ")) + " кг")
+		"ELEC":
+			page_bars.append(["Заряд аккумулятора", elec_data.get("batteryCharge", null), 100.0, "%", Color(0.20, 0.78, 0.88)])
+			page_bars.append(["Нагрузка электросистемы", elec_data.get("loadPct", null), 100.0, "%", Color(0.35, 0.68, 0.92)])
+			page_bars.append(["Мощность RAT", elec_data.get("ratPowerPct", null), 100.0, "%", Color(0.72, 0.58, 0.92)])
+			page_bars.append(["Запуск APU", elec_data.get("apuStartProgress", null), 100.0, "%", Color(0.30, 0.76, 0.62)])
+			page_lines.append("Напряжение: " + str(elec_data.get("voltage", "НЕТ ДАННЫХ")) + " В")
+			page_lines.append("Аккумулятор: " + str(elec_data.get("batteryCharge", "НЕТ ДАННЫХ")) + "%")
+			for key in ["battery", "externalPower", "apuGen", "engineGen1", "engineGen2", "dcBus", "acBus", "essentialBus", "emergencyPower", "ratDeployed", "loadShed"]:
+				page_lines.append(key + ": " + _ecam_switch_text(elec_data, key))
+		"HYD":
+			page_cards.append(["GREEN", hyd_data.get("green", null), 3000.0, " ед. модели", Color(0.20, 0.82, 0.48)])
+			page_cards.append(["YELLOW", hyd_data.get("yellow", null), 3000.0, " ед. модели", Color(0.95, 0.72, 0.22)])
+			page_cards.append(["BLUE", hyd_data.get("blue", null), 3000.0, " ед. модели", Color(0.28, 0.62, 0.98)])
+			for key in ["green", "yellow", "blue", "accumulatorPressure"]:
+				page_lines.append(key.to_upper() + ": " + str(hyd_data.get(key, "НЕТ ДАННЫХ")))
+			for key in ["pumpGreen", "pumpYellow", "yellowElectricPump", "electricPump", "ptu", "accumulatorActive", "ratAvailable"]:
+				page_lines.append(key + ": " + _ecam_switch_text(hyd_data, key))
+		"FUEL":
+			page_lines.append("ОБЩИЙ ОСТАТОК: " + str(last_s.get("fuel", "НЕТ ДАННЫХ")) + " кг")
+			page_lines.append("СУММАРНЫЙ РАСХОД ДВИГАТЕЛЕЙ: " + str(last_s.get("fuelFlowKgH", "НЕТ ДАННЫХ")) + " кг/ч")
+			var tanks: Array = last_s.get("fuelTanks", []) if last_s.get("fuelTanks", []) is Array else []
+			for i in range(tanks.size()):
+				var tank_name: String = ["ЛЕВЫЙ БАК", "ПРАВЫЙ БАК", "ЦЕНТРАЛЬНЫЙ БАК"][i] if i < 3 else "БАК " + str(i + 1)
+				page_cards.append([tank_name, tanks[i], 0.0, " кг", [Color(0.25, 0.72, 0.95), Color(0.34, 0.82, 0.62), Color(0.92, 0.70, 0.30)][i % 3]])
+			var pump_names := {"pumpLF": "Левый насос 1", "pumpLA": "Левый насос 2", "pumpRF": "Правый насос 1", "pumpRA": "Правый насос 2", "centerL": "Перекачка центр → левый", "centerR": "Перекачка центр → правый"}
+			for key in ["pumpLF", "pumpLA", "pumpRF", "pumpRA", "centerL", "centerR"]:
+				var pump_value: String = "ВКЛ" if bool(fuel_data.get(key, false)) else ("ВЫКЛ" if fuel_data.has(key) else "НЕТ ДАННЫХ")
+				page_lines.append(str(pump_names[key]) + ": " + pump_value)
+			page_lines.append("Давление подачи слева: " + str(fuel_data.get("pressureL", "НЕТ ДАННЫХ")) + " ед. модели")
+			page_lines.append("Давление подачи справа: " + str(fuel_data.get("pressureR", "НЕТ ДАННЫХ")) + " ед. модели")
+			page_lines.append("Перекачка из центра влево: " + ("АКТИВНА" if float(fuel_data.get("transferL", 0.0)) > 0.0 else ("НЕ АКТИВНА" if fuel_data.has("transferL") else "НЕТ ДАННЫХ")))
+			page_lines.append("Перекачка из центра вправо: " + ("АКТИВНА" if float(fuel_data.get("transferR", 0.0)) > 0.0 else ("НЕ АКТИВНА" if fuel_data.has("transferR") else "НЕТ ДАННЫХ")))
+			page_lines.append("CROSSFEED: " + ("ВКЛ — состояние переключателя" if bool(last_s.get("xfeed", false)) else "ВЫКЛ — состояние переключателя"))
+			page_lines.append("Схема модели: БАК 1 питает двигатель 1; БАК 2 питает двигатель 2; БАК 3 — центральный, перекачка идёт в баки 1 и 2.")
+			page_lines.append("Примечание: crossfeed показывается как состояние переключателя; отдельный фактический расход через него в модели не передаётся.")
+		"ANTI-ICE":
+			for key in ["engine1", "engine2", "wing", "probe", "window"]:
+				page_lines.append(key.to_upper() + ": " + ("ВКЛ" if bool(anti_data.get(key, false)) else ("ВЫКЛ" if anti_data.has(key) else "НЕТ ДАННЫХ")))
+		"AIR":
+			for key in ["cabinAlt", "cabinTemp", "cabinDiff", "pressTarget", "landingAlt", "bleedPressure", "packFlow"]:
+				page_lines.append(key + ": " + str(air_data.get(key, "НЕТ ДАННЫХ")))
+			for key in ["bleed1", "bleed2", "apuBleed", "pack1", "pack2", "pressAuto", "outflowOpen", "oxygenOn", "oxygenDeployed"]:
+				page_lines.append(key + ": " + _ecam_switch_text(air_data, key))
+		_:
+			var warning_list: Array = last_s.get("warnings", []) if last_s.get("warnings", []) is Array else []
+			var alert_list: Array = last_s.get("alerts", []) if last_s.get("alerts", []) is Array else []
+			if not warning_list.is_empty():
+				var warn_banner := _lbl(14); warn_banner.text = "⚠ АКТИВНЫЕ ПРЕДУПРЕЖДЕНИЯ"; warn_banner.add_theme_color_override("font_color", Color(1.0, 0.28, 0.22)); v.add_child(warn_banner)
+			page_lines.append("Активные WARN: " + (str(warning_list) if not warning_list.is_empty() else "нет"))
+			page_lines.append("Активные ECAM: " + (str(alert_list) if not alert_list.is_empty() else "нет"))
+			page_lines.append("Скорость: " + str(last_s.get("ias", "НЕТ ДАННЫХ")) + "   Высота: " + str(last_s.get("h", "НЕТ ДАННЫХ")) + " м")
+	for line in page_lines:
+		var page_line := _lbl(13); page_line.text = str(line); page_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_line)
+	for bar_data in page_bars:
+		if bar_data is Array and bar_data.size() >= 5:
+			_ecam_add_bar(v, str(bar_data[0]), bar_data[1], float(bar_data[2]), str(bar_data[3]), bar_data[4])
+	if not page_cards.is_empty():
+		var diagram_title := _lbl(14)
+		diagram_title.text = "СХЕМА СИСТЕМЫ / ТЕКУЩИЕ ПОКАЗАНИЯ"
+		v.add_child(diagram_title)
+		var card_row := HBoxContainer.new()
+		card_row.add_theme_constant_override("separation", 5)
+		card_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(card_row)
+		for card_data in page_cards:
+			if card_data is Array and card_data.size() >= 5:
+				_ecam_add_card(card_row, str(card_data[0]), card_data[1], float(card_data[2]), str(card_data[3]), card_data[4])
+	if ecam_page == "HYD":
+		var hyd_flow_title := _lbl(14)
+		hyd_flow_title.text = "ГИДРАВЛИЧЕСКИЕ МАРШРУТЫ / ПО ДАННЫМ МОДЕЛИ"
+		v.add_child(hyd_flow_title)
+		var engine_values: Array = last_s.get("eng", []) if last_s.get("eng", []) is Array else []
+		var engine1_running := engine_values.size() > 0 and float(engine_values[0]) > 0.65
+		var engine2_running := engine_values.size() > 1 and float(engine_values[1]) > 0.65
+		var hydraulic_failure := bool(last_s.get("hyd", false))
+		var green_route_known := hyd_data.has("pumpGreen") and engine_values.size() > 0 and last_s.has("hyd")
+		var yellow_route_known := hyd_data.has("pumpYellow") and engine_values.size() > 1 and last_s.has("hyd")
+		_ecam_add_flow_row(v, "ДВИГАТЕЛЬ 1 / PUMP GREEN", "GREEN", green_route_known and bool(hyd_data.get("pumpGreen", false)) and engine1_running and not hydraulic_failure, "Источник: двигатель 1; насос GREEN: " + _ecam_switch_text(hyd_data, "pumpGreen") + ("; двигатель работает" if engine1_running else "; двигатель не работает"))
+		_ecam_add_flow_row(v, "ДВИГАТЕЛЬ 2 / PUMP YELLOW", "YELLOW", yellow_route_known and bool(hyd_data.get("pumpYellow", false)) and engine2_running and not hydraulic_failure, "Источник: двигатель 2; насос YELLOW: " + _ecam_switch_text(hyd_data, "pumpYellow") + ("; двигатель работает" if engine2_running else "; двигатель не работает"))
+		var electrical_known := elec_data.has("available")
+		var electrical_available := bool(elec_data.get("available", false))
+		var yellow_electric_known := hyd_data.has("yellowElectricPump") and electrical_known
+		_ecam_add_flow_row(v, "ЭЛЕКТРОПИТАНИЕ / YELLOW ELEC", "YELLOW", yellow_electric_known and bool(hyd_data.get("yellowElectricPump", false)) and electrical_available and not hydraulic_failure, "Электронасос YELLOW: " + _ecam_switch_text(hyd_data, "yellowElectricPump") + "; питание: " + ("ДОСТУПНО" if electrical_available else "НЕТ"))
+		var blue_electric_known := hyd_data.has("electricPump") and electrical_known and elec_data.has("ratPowerPct")
+		var rat_power := float(elec_data.get("ratPowerPct", 0.0)) if elec_data.has("ratPowerPct") else 0.0
+		var rat_active := bool(hyd_data.get("ratAvailable", false)) and rat_power > 0.0
+		var blue_electric_active := blue_electric_known and bool(hyd_data.get("electricPump", false)) and electrical_available and not rat_active and not hydraulic_failure
+		_ecam_add_flow_row(v, "ЭЛЕКТРОПИТАНИЕ / BLUE ELEC", "BLUE", blue_electric_active, "Электронасос BLUE: " + _ecam_switch_text(hyd_data, "electricPump") + "; питание: " + ("ДОСТУПНО" if electrical_available else "НЕТ"))
+		var rat_known := hyd_data.has("ratAvailable") and elec_data.has("ratPowerPct")
+		_ecam_add_flow_row(v, "RAT / АВАРИЙНЫЙ ИСТОЧНИК", "BLUE", rat_known and rat_active and not hydraulic_failure, "RAT: " + _ecam_switch_text(hyd_data, "ratAvailable") + "; мощность: " + (str(roundi(rat_power)) + "%" if rat_known else "НЕТ ДАННЫХ"))
+		var green_pressure := float(hyd_data.get("green", 0.0)) if hyd_data.has("green") else -1.0
+		var yellow_pressure := float(hyd_data.get("yellow", 0.0)) if hyd_data.has("yellow") else -1.0
+		var ptu_known := hyd_data.has("ptu") and green_pressure >= 0.0 and yellow_pressure >= 0.0 and last_s.has("hyd")
+		var ptu_active := ptu_known and bool(hyd_data.get("ptu", false)) and not hydraulic_failure and absf(green_pressure - yellow_pressure) > 450.0
+		var ptu_source := "GREEN" if green_pressure > yellow_pressure else "YELLOW"
+		var ptu_target := "YELLOW" if green_pressure > yellow_pressure else "GREEN"
+		_ecam_add_flow_row(v, "PTU: " + ptu_source, ptu_target, ptu_active, "PTU: " + _ecam_switch_text(hyd_data, "ptu") + "; направление выравнивания по разнице давления")
+		var accumulator_known := hyd_data.has("accumulatorActive") and hyd_data.has("accumulatorPressure")
+		_ecam_add_flow_row(v, "ГИДРОАККУМУЛЯТОР", "РЕЗЕРВ ДАВЛЕНИЯ", accumulator_known and bool(hyd_data.get("accumulatorActive", false)), "Состояние: " + _ecam_switch_text(hyd_data, "accumulatorActive") + "; давление: " + (str(roundi(float(hyd_data.get("accumulatorPressure", 0.0)))) + " ед. модели" if accumulator_known else "НЕТ ДАННЫХ"))
+		var hyd_note := _lbl(11)
+		hyd_note.text = "Стрелки показывают активные источники/направление выравнивания в упрощённой модели. Они не обозначают физическую прокладку труб или отдельные исполнительные механизмы."
+		hyd_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(hyd_note)
+	if ecam_page == "FUEL":
+		var flow_title := _lbl(14)
+		flow_title.text = "ТОПЛИВНЫЕ МАРШРУТЫ / ТЕКУЩЕЕ СОСТОЯНИЕ"
+		v.add_child(flow_title)
+		var left_pressure: float = float(fuel_data.get("pressureL", 0.0)) if fuel_data.has("pressureL") else -1.0
+		var right_pressure: float = float(fuel_data.get("pressureR", 0.0)) if fuel_data.has("pressureR") else -1.0
+		var left_transfer: float = float(fuel_data.get("transferL", 0.0)) if fuel_data.has("transferL") else -1.0
+		var right_transfer: float = float(fuel_data.get("transferR", 0.0)) if fuel_data.has("transferR") else -1.0
+		_ecam_add_flow_row(v, "ЛЕВЫЙ БАК", "ДВИГАТЕЛЬ 1", left_pressure > 0.0, "Давление: " + (str(left_pressure) + " ед. модели" if left_pressure >= 0.0 else "НЕТ ДАННЫХ"))
+		_ecam_add_flow_row(v, "ПРАВЫЙ БАК", "ДВИГАТЕЛЬ 2", right_pressure > 0.0, "Давление: " + (str(right_pressure) + " ед. модели" if right_pressure >= 0.0 else "НЕТ ДАННЫХ"))
+		_ecam_add_flow_row(v, "ЦЕНТРАЛЬНЫЙ БАК", "ЛЕВЫЙ БАК", left_transfer > 0.0, "Перекачка: " + (str(left_transfer) if left_transfer >= 0.0 else "НЕТ ДАННЫХ") + " / насос " + ("ВКЛ" if bool(fuel_data.get("centerL", false)) else ("ВЫКЛ" if fuel_data.has("centerL") else "НЕТ ДАННЫХ")))
+		_ecam_add_flow_row(v, "ЦЕНТРАЛЬНЫЙ БАК", "ПРАВЫЙ БАК", right_transfer > 0.0, "Перекачка: " + (str(right_transfer) if right_transfer >= 0.0 else "НЕТ ДАННЫХ") + " / насос " + ("ВКЛ" if bool(fuel_data.get("centerR", false)) else ("ВЫКЛ" if fuel_data.has("centerR") else "НЕТ ДАННЫХ")))
+		var xfeed_state := _lbl(12)
+		xfeed_state.text = "CROSSFEED: " + ("ВКЛ — положение переключателя" if bool(last_s.get("xfeed", false)) else "ВЫКЛ — положение переключателя")
+		xfeed_state.add_theme_color_override("font_color", Color(0.95, 0.72, 0.22) if bool(last_s.get("xfeed", false)) else Color(0.62, 0.65, 0.70))
+		v.add_child(xfeed_state)
+		var flow_note := _lbl(10)
+		flow_note.text = "Стрелка к двигателю показывает ненулевое модельное давление подачи, а не измеренный расход топлива. Стрелка от бака 3 показывает активность модельной перекачки. Давление указано в условных единицах модели. CROSSFEED отображается только как положение переключателя: отдельный фактический поток через него модель не передаёт."
+		flow_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(flow_note)
+	if ecam_page == "HYD":
+		var hyd_title := _lbl(14)
+		hyd_title.text = "ГИДРАВЛИЧЕСКИЕ МАРШРУТЫ / ИСТОЧНИКИ ДАВЛЕНИЯ"
+		v.add_child(hyd_title)
+		var engine_values: Array = last_s.get("eng", []) if last_s.get("eng", []) is Array else []
+		var engine_one_running := engine_values.size() > 0 and float(engine_values[0]) > 0.65
+		var engine_two_running := engine_values.size() > 1 and float(engine_values[1]) > 0.65
+		var green_pressure: float = float(hyd_data.get("green", 0.0)) if hyd_data.has("green") else -1.0
+		var yellow_pressure: float = float(hyd_data.get("yellow", 0.0)) if hyd_data.has("yellow") else -1.0
+		var blue_pressure: float = float(hyd_data.get("blue", 0.0)) if hyd_data.has("blue") else -1.0
+		var accumulator_pressure: float = float(hyd_data.get("accumulatorPressure", 0.0)) if hyd_data.has("accumulatorPressure") else -1.0
+		var green_pump := _ecam_switch_text(hyd_data, "pumpGreen")
+		var yellow_pump := _ecam_switch_text(hyd_data, "pumpYellow")
+		var yellow_electric := _ecam_switch_text(hyd_data, "yellowElectricPump")
+		var blue_electric := _ecam_switch_text(hyd_data, "electricPump")
+		var ptu_state := _ecam_switch_text(hyd_data, "ptu")
+		_ecam_add_flow_row(v, "ДВИГАТЕЛЬ 1", "GREEN", green_pressure > 0.0, "Насос: " + green_pump + " · двигатель: " + ("РАБОТАЕТ" if engine_one_running else "НЕ РАБОТАЕТ"))
+		_ecam_add_flow_row(v, "ДВИГАТЕЛЬ 2", "YELLOW", yellow_pressure > 0.0, "Насос: " + yellow_pump + " · двигатель: " + ("РАБОТАЕТ" if engine_two_running else "НЕ РАБОТАЕТ"))
+		_ecam_add_flow_row(v, "ЭЛЕКТРОНАСОС YELLOW", "YELLOW", yellow_pressure > 0.0 and yellow_electric == "ВКЛ", "Состояние: " + yellow_electric)
+		var rat_available = hyd_data.get("ratAvailable", null)
+		var blue_source := "RAT" if rat_available == true else "ЭЛЕКТРОНАСОС BLUE"
+		_ecam_add_flow_row(v, blue_source, "BLUE", blue_pressure > 0.0, "RAT: " + _ecam_switch_text(hyd_data, "ratAvailable") + " · насос BLUE: " + blue_electric)
+		var ptu_active := ptu_state == "ВКЛ" and green_pressure >= 0.0 and yellow_pressure >= 0.0 and absf(green_pressure - yellow_pressure) > 450.0
+		var ptu_source := "YELLOW" if green_pressure < yellow_pressure else "GREEN"
+		var ptu_destination := "GREEN" if green_pressure < yellow_pressure else "YELLOW"
+		_ecam_add_flow_row(v, ptu_source, ptu_destination + " / PTU", ptu_active, "PTU: " + ptu_state + " · контуры не смешиваются")
+		_ecam_add_flow_row(v, "ГИДРОАККУМУЛЯТОР", "РЕЗЕРВ", hyd_data.get("accumulatorActive", false) == true, "Давление: " + (str(accumulator_pressure) + " ед. модели" if accumulator_pressure >= 0.0 else "НЕТ ДАННЫХ"))
+		var hyd_note := _lbl(10)
+		hyd_note.text = "Стрелки показывают состояние модельных источников и давление в контурах. Давление дано в условных единицах модели, не в PSI или bar. PTU передаёт давление между GREEN и YELLOW без смешивания жидкости. BLUE может получать давление от электронасоса или RAT."
+		hyd_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(hyd_note)
+	var page_note := _lbl(11); page_note.text = "Только чтение. НЕТ ДАННЫХ означает, что параметр не передан; это не норма."; page_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_note)
+	var tut_radio: Dictionary = last_s.get("tut", {}) if last_s.get("tut", {}) is Dictionary else {}
+	var options := [["ATIS / погода", "atis", true], ["Разрешение на вылет", "clearance", gnd and not bool(last_s.get("air", false))], ["Запрос выталкивания и запуска", "push", gnd and bool(tut_radio.get("cold", false)) and bool(tut_radio.get("gate", false))], ["Запрос руления", "taxi", gnd], ["Готовность к вылету", "ready", gnd and bool(tut_radio.get("lined", false))], ["Запрос взлёта", "to", gnd], ["Запрос эшелона выше", "climb", air], ["Запрос снижения", "descent", air], ["Запрос посадки", "land", air], ["Доклад об уходе на второй круг", "goaround", air], ["Доклад об освобождении ВПП", "vacated", gnd and bool(tut_radio.get("td", false))], ["Запрос руления к стоянке", "taxi_in", gnd and bool(tut_radio.get("td", false))], ["Запрос стоянки", "stand", gnd and bool(tut_radio.get("td", false))], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]
+	var crew: Dictionary = last_s.get("crewDialogue", {}) if last_s.get("crewDialogue", null) is Dictionary else {}
+	if not crew.is_empty():
+		var crew_title := _lbl(16); crew_title.text = "ВТОРОЙ ПИЛОТ / " + str(crew.get("title", "ПРОВЕРКА")).to_upper(); v.add_child(crew_title)
+		var crew_question := _lbl(14); crew_question.text = str(crew.get("question", "")); crew_question.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(crew_question)
+		var audit: Dictionary = crew.get("audit", {}) if crew.get("audit", null) is Dictionary else {}
+		var audit_status := _lbl(14); audit_status.text = "СВЕРКА ПРИБОРОВ: " + str(audit.get("status", "НЕТ ДАННЫХ")); v.add_child(audit_status)
+		var audit_checks: Array = audit.get("checks", []) if audit.get("checks", []) is Array else []
+		for check in audit_checks:
+			if check is Dictionary:
+				var audit_line := _lbl(13)
+				audit_line.text = ("✓ " if bool(check.get("ok", false)) else "⚠ ") + str(check.get("text", ""))
+				audit_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				v.add_child(audit_line)
+		var ecam_title := _lbl(15); ecam_title.text = "ECAM / WARN / ДАННЫЕ: " + str(audit.get("ecamStatus", "НЕТ ДАННЫХ")); v.add_child(ecam_title)
+		var ecam_items: Array = audit.get("ecam", []) if audit.get("ecam", []) is Array else []
+		if ecam_items.is_empty():
+			var ecam_clear := _lbl(13); ecam_clear.text = "Активных сообщений ECAM и WARN нет."; v.add_child(ecam_clear)
+		else:
+			for item in ecam_items:
+				if item is Dictionary:
+					var ecam_line := _lbl(13)
+					ecam_line.text = "⚠ " + str(item.get("source", "SYS")) + " / " + str(item.get("code", "СООБЩЕНИЕ")) + "\n" + str(item.get("text", "Требуется проверка.")) + "\nПАНЕЛЬ: " + str(item.get("page", "ECAM / STATUS")) + "\nПРИЧИНА: " + str(item.get("cause", "Требуется сверка показаний.")) + "\nПРОВЕРИТЬ: " + str(item.get("inspect", "Сверьте исходную индикацию.")) + "\n" + str(item.get("action", "Только проверка; управление не меняется."))
+					ecam_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					v.add_child(ecam_line)
+		var ecam_history: Array = audit.get("changes", []) if audit.get("changes", []) is Array else []
+		if not ecam_history.is_empty():
+			var history_title := _lbl(14); history_title.text = "ИСТОРИЯ ИЗМЕНЕНИЙ ECAM"; v.add_child(history_title)
+			for change in ecam_history.slice(maxi(0, ecam_history.size() - 4)):
+				if change is Dictionary:
+					var change_line := _lbl(12)
+					change_line.text = str(change.get("text", ""))
+					change_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					v.add_child(change_line)
+		options.append(["✓ Подтвердить проверку", "crew_confirm", true])
+		options.append(["Пока не готово — проверить", "crew_unable", true])
+	var pending: Dictionary = last_s.get("pendingReadback", {}) if last_s.get("pendingReadback", null) is Dictionary else {}
+	if not pending.is_empty():
+		var rb_title := _lbl(16); rb_title.text = "ТРЕБУЕТСЯ ПОДТВЕРЖДЕНИЕ"; v.add_child(rb_title)
+		var rb_phrase := _lbl(14); rb_phrase.text = "Повторите: " + str(pending.get("phrase", "")); rb_phrase.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(rb_phrase)
+		options.append(["✓ Повторить правильно", "readback", true])
+		options.append(["Повторить с ошибкой (тренировка)", "readback_wrong", true])
+	for d in options:
 		if d[2]:
-			var b := _button(d[0], "radio:" + d[1], 220)
-			b.pressed.connect(func(): radio_p.visible = false); v.add_child(b)
+			var b := _button(d[0], "radio:" + d[1], 390)
+			b.custom_minimum_size = Vector2(390, 42)
+			b.pressed.connect(func(): radio_p.visible = false)
+			v.add_child(b)
+	var history_title := _lbl(16); history_title.text = "ПОСЛЕДНИЕ ПЕРЕГОВОРЫ"; v.add_child(history_title)
+	var history := _lbl(13); history.custom_minimum_size = Vector2(390, 72); history.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var history_lines: Array = []
+	for raw in last_s.get("radioMsgs", []):
+		if raw is Dictionary:
+			var line := str(raw.get("text", ""))
+			if line.begins_with("📻") or line.begins_with("🧑‍✈️"):
+				history_lines.append(line)
+	history.text = "\n".join(history_lines.slice(maxi(0, history_lines.size() - 5)))
+	if history.text.is_empty(): history.text = "Переговоров пока нет."
+	v.add_child(history)
+	var close := _button("ЗАКРЫТЬ", "radio_close", 390); close.custom_minimum_size = Vector2(390, 40); v.add_child(close)
 
 func _link_look():
 	var b: Button = get_node("link"); b.text = "СВЯЗАНЫ" if linked else "РАЗДЕЛЬНО"
@@ -97,21 +443,37 @@ func _link_look():
 	for st in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(st, sb)
 	b.modulate = Color.WHITE
 
-const LAMPS := [["Посадочные\nогни", "land"], ["Рулёжные\nогни", "taxi"], ["Стробы", "strobe"], ["Навигац.\nогни", "nav"], ["ЗАПУСК\nДВИГАТЕЛЕЙ", "!start"], ["Табло\nремни", "!belt"], ["Маяк", "beacon"], ["Логотип", "logo"], ["Плафон", "!dome"], ["Дворники", "!wipers"]]
+const LAMPS := [
+	["Посадочные\nогни", "land"], ["Рулёжные\nогни", "taxi"], ["Стробы", "strobe"], ["Навигац.\nогни", "nav"], ["ЗАПУСК\nДВИГАТЕЛЕЙ", "!start"],
+	["Табло\nремни", "!belt"], ["Маяк", "beacon"], ["Логотип", "logo"], ["Плафон", "!dome"], ["Дворники", "!wipers"],
+	["АККУМУЛЯТОР", "battery"], ["ВСУ", "apu"], ["ГЕНЕРАТОР\nВСУ", "apu_gen"], ["ГЕНЕРАТОР\nДВИГАТЕЛЯ 1", "engine_gen_1"], ["ГЕНЕРАТОР\nДВИГАТЕЛЯ 2", "engine_gen_2"], ["RAT\nАВАРИЙНОЕ ПИТАНИЕ", "rat"], ["АВИОНИКА", "avionics"], ["GPU\nНАЗЕМНОЕ ПИТАНИЕ", "external_power"],
+	["НАСОСЫ\nЛЕВОГО БАКА", "fuel_pump_left"], ["НАСОСЫ\nПРАВОГО БАКА", "fuel_pump_right"], ["ЦЕНТР. БАК L", "fuel_center_l"], ["ЦЕНТР. БАК R", "fuel_center_r"], ["ГИДР. GREEN", "hyd_green"],
+	["ГИДР. YELLOW", "hyd_yellow"], ["YELLOW ELEC", "hyd_yellow_elec"], ["ЭЛЕКТРОНАСОС BLUE", "hyd_blue"], ["PTU", "hyd_ptu"], ["PACK 1", "pack_1"], ["PACK 2", "pack_2"],
+	["BLEED 1", "bleed_1"], ["BLEED 2", "bleed_2"], ["APU BLEED", "apu_bleed"], ["АВТО НАДДУВА", "press_auto"], ["OUTFLOW", "outflow"],
+	["КИСЛОРОД", "cabin_oxy"]
+]
 func _build_lightp() -> void:
 	lightp = Control.new(); lightp.visible = false; lightp.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(lightp)
-	var bg := Panel.new(); bg.position = Vector2(140, 150); bg.size = Vector2(1000, 330); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := Panel.new(); bg.position = Vector2(130, 30); bg.size = Vector2(1020, 660); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.03, 0.04, 0.06, 0.82); sb.set_corner_radius_all(150); sb.border_color = Color(0.96, 0.94, 0.88, 0.95); sb.set_border_width_all(6); bg.add_theme_stylebox_override("panel", sb); lightp.add_child(bg)
-	var t := _lbl(24); t.text = "ПОТОЛОЧНАЯ ПАНЕЛЬ — нажимайте, чтобы включить/выключить"; t.position = Vector2(300, 175); lightp.add_child(t)
+	var t := _lbl(22); t.text = "СИСТЕМЫ САМОЛЁТА — питание, топливо, гидравлика и кондиционирование"; t.position = Vector2(225, 82); lightp.add_child(t)
 	for i in range(LAMPS.size()):
-		var col := i % 5; var row := i / 5
-		var b := _button(str(LAMPS[i][0]), "lamp:" + str(LAMPS[i][1]), 150)
-		b.custom_minimum_size = Vector2(150, 108); b.size = Vector2(150, 108); b.position = Vector2(205 + col * 172, 225 + row * 118)
-		b.add_theme_font_size_override("font_size", 17)
+		var col := i % 6; var row := i / 6
+		var b := _button(str(LAMPS[i][0]), "lamp:" + str(LAMPS[i][1]), 138)
+		b.custom_minimum_size = Vector2(138, 68); b.size = Vector2(138, 68); b.position = Vector2(185 + col * 152, 135 + row * 78)
+		b.add_theme_font_size_override("font_size", 13)
 		var sbb := StyleBoxFlat.new(); sbb.bg_color = Color(0.08, 0.1, 0.16, 0.95); sbb.set_corner_radius_all(54); sbb.border_color = Color(0.96, 0.94, 0.88, 0.9); sbb.set_border_width_all(4)
 		for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sbb)
 		lightp.add_child(b); lamp_btn[str(LAMPS[i][1])] = b
-	for k in ["land", "strobe", "nav", "beacon"]: lamp_on[k] = true; _lamp_look(k, true)
+	var press_actions := [["press_alt_down", "CAB ALT −"], ["press_alt_up", "CAB ALT +"], ["press_land_down", "LDG ALT −"], ["press_land_up", "LDG ALT +"]]
+	for i in range(press_actions.size()):
+		var action := str(press_actions[i][0])
+		var press_button := _button(str(press_actions[i][1]), action, 150)
+		press_button.custom_minimum_size = Vector2(150, 68); press_button.size = Vector2(150, 68)
+		press_button.position = Vector2(185 + (i + 1) * 172, 603)
+		press_button.add_theme_font_size_override("font_size", 13)
+		lightp.add_child(press_button); lamp_btn[action] = press_button
+	for k in ["land", "strobe", "nav", "beacon"]: lamp_on[k] = false; _lamp_look(k, false)
 
 func _lamp_look(k: String, on: bool) -> void:
 	if not lamp_btn.has(k): return
@@ -119,7 +481,80 @@ func _lamp_look(k: String, on: bool) -> void:
 	var sbb := StyleBoxFlat.new(); sbb.bg_color = Color(0.1, 0.45, 0.2, 0.95) if on else Color(0.08, 0.1, 0.16, 0.95); sbb.set_corner_radius_all(54); sbb.border_color = Color(0.5, 1, 0.6) if on else Color(0.96, 0.94, 0.88, 0.9); sbb.set_border_width_all(4)
 	for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sbb)
 
+func _sync_power_buttons() -> void:
+	var state := Sim.state()
+	if not state is Dictionary: return
+	var elec: Dictionary = state.get("elec", {})
+	var systems: Dictionary = state.get("systems", {})
+	var fuel: Dictionary = systems.get("fuel", {})
+	var hyd: Dictionary = systems.get("hyd", {})
+	var air: Dictionary = systems.get("air", {})
+	var engines: Array = state.get("eng", [])
+	var both_engines_running := engines.size() >= 2 and float(engines[0]) > 0.5 and float(engines[1]) > 0.5
+	var values := {
+		"battery": bool(elec.get("battery", false)),
+		"apu": bool(elec.get("apu", false)),
+		"apu_gen": bool(elec.get("apuGen", false)),
+		"engine_gen_1": bool(elec.get("engineGen1", false)),
+		"engine_gen_2": bool(elec.get("engineGen2", false)),
+		"rat": bool(elec.get("ratDeployed", false)),
+		"avionics": bool(elec.get("avionics", false)),
+		"!start": bool(state.get("startReq", false)) or both_engines_running,
+		"external_power": bool(elec.get("externalPower", false)),
+		"fuel_pump_left": bool(fuel.get("pumpLF", false)) or bool(fuel.get("pumpLA", false)),
+		"fuel_pump_right": bool(fuel.get("pumpRF", false)) or bool(fuel.get("pumpRA", false)),
+		"fuel_center_l": bool(fuel.get("centerL", false)),
+		"fuel_center_r": bool(fuel.get("centerR", false)),
+		"hyd_green": bool(hyd.get("pumpGreen", false)),
+		"hyd_yellow": bool(hyd.get("pumpYellow", false)),
+		"hyd_yellow_elec": bool(hyd.get("yellowElectricPump", false)),
+		"hyd_blue": bool(hyd.get("electricPump", false)),
+		"hyd_ptu": bool(hyd.get("ptu", false)),
+		"pack_1": bool(air.get("pack1", false)),
+		"pack_2": bool(air.get("pack2", false)),
+		"bleed_1": bool(air.get("bleed1", false)),
+		"bleed_2": bool(air.get("bleed2", false)),
+		"apu_bleed": bool(air.get("apuBleed", false)),
+		"press_auto": bool(air.get("pressAuto", false)),
+		"outflow": bool(air.get("outflowOpen", false)),
+		"cabin_oxy": bool(air.get("oxygenOn", false))
+	}
+	for key in values:
+		lamp_on[key] = values[key]
+		_lamp_look(key, values[key])
+	if lamp_btn.has("rat"):
+		var rat_button := lamp_btn["rat"] as Button
+		if bool(elec.get("ratReady", false)):
+			rat_button.text = "RAT\nГОТОВА %d%%" % int(elec.get("ratPowerPct", 0))
+		elif bool(elec.get("ratDeployed", false)):
+			rat_button.text = "RAT\nРАСКРУТКА %d%%" % int(elec.get("ratSpoolProgress", 0))
+		else:
+			rat_button.text = "RAT\nРЕЗЕРВ"
+	if lamp_btn.has("press_alt_down"): (lamp_btn["press_alt_down"] as Button).text = "CAB ALT −\n%d M" % int(air.get("pressTarget", 2200))
+	if lamp_btn.has("press_alt_up"): (lamp_btn["press_alt_up"] as Button).text = "CAB ALT +\n%d M" % int(air.get("pressTarget", 2200))
+	if lamp_btn.has("press_land_down"): (lamp_btn["press_land_down"] as Button).text = "LDG ALT −\n%d M" % int(air.get("landingAlt", 0))
+	if lamp_btn.has("press_land_up"): (lamp_btn["press_land_up"] as Button).text = "LDG ALT +\n%d M" % int(air.get("landingAlt", 0))
+
+var _power_ui_refresh := 0.0
+func _process(delta: float) -> void:
+	if lightp == null or not is_instance_valid(lightp) or not lightp.visible: return
+	_power_ui_refresh += delta
+	if _power_ui_refresh >= 0.2:
+		_power_ui_refresh = 0.0
+		_sync_power_buttons()
+
 func _lamp(k: String) -> void:
+	var system_actions := ["battery", "apu", "apu_gen", "engine_gen_1", "engine_gen_2", "rat", "avionics", "!start", "external_power", "fuel_pump_left", "fuel_pump_right", "fuel_center_l", "fuel_center_r", "hyd_green", "hyd_yellow", "hyd_yellow_elec", "hyd_blue", "hyd_ptu", "pack_1", "pack_2", "bleed_1", "bleed_2", "apu_bleed", "press_auto", "outflow", "cabin_oxy"]
+	if k in system_actions:
+		Sim.act("start" if k == "!start" else k)
+		_sync_power_buttons()
+		return
+	if k != "!start":
+		var state := Sim.state()
+		var elec: Dictionary = state.get("elec", {}) if state is Dictionary else {}
+		if not bool(elec.get("available", false)) or not bool(elec.get("avionics", false)):
+			_toast("Нет электропитания. Включите аккумулятор или генератор и авионику.")
+			return
 	var on: bool = not bool(lamp_on.get(k, false)); lamp_on[k] = on
 	_lamp_look(k, on)
 	var w: Node3D = get_parent().world
@@ -244,6 +679,47 @@ func _svc(k: String) -> void:
 		sb.bg_color = Color(0.1, 0.45, 0.25, 0.92) if on else Color(0.09, 0.11, 0.2, 0.88)
 		for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sb)
 
+func _build_ground_service_panel() -> void:
+	ground_service_panel = PanelContainer.new()
+	ground_service_panel.name = "GroundServiceMenu"
+	ground_service_panel.set_anchors_preset(Control.PRESET_CENTER)
+	ground_service_panel.position = Vector2(-160, -178)
+	ground_service_panel.custom_minimum_size = Vector2(320, 356)
+	ground_service_panel.size = Vector2(320, 356)
+	ground_service_panel.z_index = 40
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.025, 0.045, 0.075, 0.96)
+	panel_style.border_color = Color(0.35, 0.57, 0.78, 0.85)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(14)
+	panel_style.content_margin_left = 12
+	panel_style.content_margin_right = 12
+	panel_style.content_margin_top = 10
+	panel_style.content_margin_bottom = 10
+	ground_service_panel.add_theme_stylebox_override("panel", panel_style)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	ground_service_panel.add_child(list)
+	var heading := _lbl(19)
+	heading.text = "НАЗЕМНОЕ ОБСЛУЖИВАНИЕ"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_color_override("font_color", Color(0.76, 0.9, 1.0))
+	list.add_child(heading)
+	for item in [
+		["ЗАПРАВКА  +1000 КГ", "service_refuel"],
+		["ЗАПРАВИТЬ ДО ПОЛНОГО", "service_refuel_full"],
+		["ПРОТИВООБЛЕДЕНИТЕЛЬНАЯ ОБРАБОТКА", "service_deice"],
+		["ВЫЗВАТЬ БУКСИРОВЩИК  •  PUSHBACK", "service_pushback"],
+		["ЗАКРЫТЬ", "service_close"]
+	]:
+		var action_button := _button(str(item[0]), str(item[1]), 286)
+		action_button.custom_minimum_size = Vector2(286, 49)
+		action_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		action_button.add_theme_font_size_override("font_size", 14 if str(item[1]) == "service_deice" else 16)
+		list.add_child(action_button)
+	ground_service_panel.visible = false
+	add_child(ground_service_panel)
+
 func toggle_checklist() -> void:
 	if checklist_panel != null and is_instance_valid(checklist_panel):
 		checklist_panel.visible = not checklist_panel.visible
@@ -286,35 +762,58 @@ func toggle_checklist() -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(content)
 	var groups := [
-		["ПЕРЕД ЗАПУСКОМ", [
-			["pre_brake", "Стояночный тормоз установлен"],
-			["pre_fuel", "Количество топлива проверено"],
-			["pre_doors", "Двери и багажные отсеки проверены"],
-			["pre_route", "Маршрут и аэродром назначения проверены"]
+		["1 • DISPATCH & BRIEFING", [
+			["dispatch_weather", "Погода и NOTAM: вылет / назначение / запасной"],
+			["dispatch_fuel", "План полёта и топливо: резерв не менее 30 минут"],
+			["dispatch_roles", "Роли PF / PM и брифинг прерванного взлёта"]
 		]],
-		["ПЕРЕД РУЛЕНИЕМ", [
-			["taxi_controls", "Проверка органов управления выполнена"],
-			["taxi_flaps", "Закрылки проверены"],
-			["taxi_doors", "Пассажиры и двери готовы"],
-			["taxi_lights", "Наземные огни проверены"]
+		["2 • COCKPIT PREPARATION", [
+			["prep_walkaround", "Внешний осмотр, заглушки и фиксаторы сняты"],
+			["prep_fuel_cg", "Топливо, ZFW и центровка проверены"],
+			["prep_fms", "Маршрут, SID и скорости V1 / VR / V2 введены и сверены"],
+			["prep_baro", "QNH и пилотажные приборы установлены"],
+			["prep_brief", "Предвзлётный брифинг завершён"]
 		]],
-		["ПЕРЕД ВЗЛЁТОМ", [
-			["takeoff_runway", "ВПП и направление вылета подтверждены"],
-			["takeoff_config", "Взлётная конфигурация проверена"],
-			["takeoff_trim", "Триммер и органы управления проверены"],
-			["takeoff_clearance", "Разрешение диспетчера получено"]
+		["3 • BEFORE START / PUSHBACK", [
+			["start_doors", "Двери, аварийные трапы и телетрап закрыты / готовы"],
+			["start_beacon", "Маяк BEACON включён"],
+			["start_thrust", "РУДы установлены на малый газ"],
+			["start_brake", "Стояночный тормоз: состояние проверено для пушбэка"],
+			["start_clearance", "Разрешение ATC и код ответчика получены / установлены"]
 		]],
-		["ПЕРЕД ПОСАДКОЙ", [
-			["landing_brief", "План захода и ВПП проверены"],
-			["landing_clearance", "Разрешение на посадку получено"],
-			["landing_gear", "Выпуск шасси подтверждён"],
-			["landing_flaps", "Посадочная конфигурация проверена"]
+		["4 • TAXI", [
+			["taxi_pin", "Фиксатор руления и наземная команда: зона свободна"],
+			["taxi_controls", "Рули высоты, крена и направления проверены"],
+			["taxi_flaps", "Закрылки и триммер установлены для взлёта"],
+			["taxi_autobrake", "Autobrake RTO и спойлеры ARM проверены"],
+			["taxi_lights", "Рулевые огни включены, тормоза проверены"]
 		]],
-		["ПОСЛЕ ПОСАДКИ", [
-			["after_runway", "ВПП освобождена"],
-			["after_flaps", "Закрылки убраны после освобождения ВПП"],
-			["after_lights", "Огни переведены в нужный режим"],
-			["after_stand", "Самолёт установлен на стоянке"]
+		["5 • BEFORE / AFTER TAKEOFF", [
+			["takeoff_cabin", "Готовность салона и маршрут вылета подтверждены"],
+			["takeoff_lights", "Посадочные огни, стробоскопы и метеорадар включены"],
+			["takeoff_tcas", "Ответчик / TCAS установлен в TA/RA"],
+			["takeoff_gear", "После набора: шасси убрано"],
+			["takeoff_altimeter", "На эшелоне перехода установлен STD 1013 hPa"]
+		]],
+		["6 • CRUISE / APPROACH PREP", [
+			["cruise_fuel", "Расход топлива сверяется с планом"],
+			["cruise_systems", "Герметизация, гидравлика, электрика и Anti-Ice проверены"],
+			["cruise_atis", "ATIS, STAR и минимумы захода введены и сверены"],
+			["cruise_brief", "Брифинг захода и ухода на второй круг завершён"]
+		]],
+		["7 • LANDING", [
+			["landing_cabin", "Экипаж салона уведомлён, табло ремней включено"],
+			["landing_autobrake", "Autobrake выбран, спойлеры ARM"],
+			["landing_gear", "Шасси выпущено, три зелёных подтверждения"],
+			["landing_flaps", "Посадочные закрылки и огни установлены"],
+			["landing_stable", "Стабилизированный заход на 1000 ft или уход на второй круг"]
+		]],
+		["8 • AFTER LANDING / PARKING", [
+			["after_config", "Спойлеры и закрылки убраны, посадочные огни выключены"],
+			["after_apu", "ВСУ запущена, ответчик переведён в наземный режим"],
+			["after_brake", "Стояночный тормоз установлен, колодки поставлены"],
+			["after_engines", "Двигатели и маяк выключены после остановки"],
+			["after_log", "Табло ремней выключено, технический журнал заполнен"]
 		]]
 	]
 	for group in groups:
@@ -334,9 +833,39 @@ func toggle_checklist() -> void:
 			checklist_buttons[key] = row
 			content.add_child(row)
 	var foot := _lbl(13)
-	foot.text = "Отмечайте пункты после личной проверки. Карта не управляет системами самолёта."
+	foot.text = "Пункты [АВТО] сверяются с состоянием систем. Остальные отмечайте вручную после проверки."
 	foot.add_theme_color_override("font_color", Color(0.72, 0.79, 0.88))
 	outer.add_child(foot)
+	_refresh_checklist_progress()
+
+const CHECKLIST_AUTO_KEYS := ["start_thrust", "taxi_flaps", "takeoff_gear", "cruise_systems", "landing_gear", "after_apu", "after_engines"]
+
+func _sync_checklist_from_state(state: Dictionary) -> void:
+	# Автоматически отмечаем только пункты, для которых симулятор публикует фактическое состояние.
+	var c: Dictionary = state.get("c", {})
+	var elec: Dictionary = state.get("elec", {})
+	var systems: Dictionary = state.get("systems", {})
+	var air: Dictionary = systems.get("air", {})
+	var engines: Array = state.get("eng", [])
+	var engines_running := engines.size() >= 2 and float(engines[0]) > 0.5 and float(engines[1]) > 0.5
+	var engines_stopped := true
+	for value in engines:
+		if float(value) > 0.05: engines_stopped = false
+	var values := {
+		"start_thrust": engines_running and absf(float(c.get("thr", 0.0))) < 0.05,
+		"taxi_flaps": int(c.get("flaps", 0)) > 0,
+		"takeoff_gear": not bool(c.get("gear", true)) and float(state.get("gear", 0.0)) < 0.1,
+		"cruise_systems": bool(air.get("pressAuto", false)) and bool(air.get("pack1", false)) and bool(air.get("pack2", false)),
+		"landing_gear": bool(c.get("gear", false)) and float(state.get("gear", 0.0)) > 0.9,
+		"after_apu": bool(elec.get("apu", false)),
+		"after_engines": bool(state.get("onGround", false)) and engines.size() >= 2 and engines_stopped
+	}
+	for key in CHECKLIST_AUTO_KEYS:
+		var checked := bool(values.get(key, false))
+		checklist_state[key] = checked
+		if checklist_buttons.has(key) and is_instance_valid(checklist_buttons[key]):
+			var button := checklist_buttons[key] as Button
+			button.text = ("✓  " if checked else "○  ") + str(button.get_meta("check_label", key)) + "  [АВТО]"
 	_refresh_checklist_progress()
 
 func _refresh_checklist_progress() -> void:
@@ -361,11 +890,21 @@ func _toast(t: String) -> void:
 func _on_act(a: String):
 	if a.begins_with("cl:"):
 		var key := a.substr(3)
+		if key in CHECKLIST_AUTO_KEYS:
+			_toast("Этот пункт обновляется автоматически по состоянию самолёта")
+			return
 		var checked := not bool(checklist_state.get(key, false))
 		checklist_state[key] = checked
 		if checklist_buttons.has(key) and is_instance_valid(checklist_buttons[key]):
 			(checklist_buttons[key] as Button).text = ("✓  " if checked else "□  ") + str(checklist_buttons[key].get_meta("check_label", key))
 		_refresh_checklist_progress()
+		return
+	if a.begins_with("radio_page:"):
+		ecam_page = a.substr(11)
+		if radio_p != null:
+			radio_p.queue_free()
+			radio_p = null
+		toggle_radio()
 		return
 	if a.begins_with("ev:"):
 		var tx := {"avoid": "Обходим грозу — отклонение ≈ 25 км", "belts": "Пассажиры пристёгнуты"}
@@ -398,9 +937,30 @@ func _on_act(a: String):
 		"resume": set_pause(false)
 		"exit": set_pause(false); exit_pressed.emit()
 		"skipboard": get_parent().board_left = 0.0
+		"services":
+			if ground_service_panel != null and not viewer and not paused:
+				ground_service_panel.visible = not ground_service_panel.visible
+		"service_close":
+			if ground_service_panel != null: ground_service_panel.visible = false
+		"service_refuel":
+			Sim.act("refuel")
+			if ground_service_panel != null: ground_service_panel.visible = false
+		"service_refuel_full":
+			Sim.act("refuel_full")
+			if ground_service_panel != null: ground_service_panel.visible = false
+		"service_deice":
+			Sim.act("deice")
+			if ground_service_panel != null: ground_service_panel.visible = false
+		"service_pushback":
+			var w = get_parent().world
+			w.board_services["tug"] = true
+			Sim.act("pushback")
+			if ground_service_panel != null: ground_service_panel.visible = false
 		"altp": toggle_alts()
 		"link": linked = not linked; _link_look()
 		"radio": toggle_radio()
+		"radio_close":
+			if radio_p != null: radio_p.visible = false
 		"mcdu": get_parent().world.ckp.cycle_mcdu()
 		"checklist": toggle_checklist()
 		_:
@@ -440,13 +1000,18 @@ func _ready():
 	rows = Control.new(); rows.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(rows)
 	# кнопки у краёв: слева блок 3×3 (правее рычагов газа), справа блок у штурвала, центр свободен
 	var blocks := [
-		[Vector2(272, 452), [[["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"]], [["ТОРМОЗ", "brake"], ["РЕВЕРС", "rev"], ["АВТОТОРМ", "abrk"]], [["ПОСАДКА", "appr"], ["АВТО\nРУЛ", "taxi"], ["×1", "warp"]]]],
+		[Vector2(272, 452), [[["ШАССИ", "gear"], ["ЗАКР −", "fl-"], ["ЗАКР +", "fl+"]], [["ТОРМОЗ", "brake"], ["РЕВЕРС", "rev"], ["АВТОТОРМ", "abrk"]], [["ПОСАДКА", "appr"], ["СЛУЖБЫ", "services"], ["×1", "warp"]]]],
 		[Vector2(745, 452), [[["ВИД", "view"], ["РАДИО", "radio"], ["MCDU", "mcdu"]], [["ЧЕК", "checklist"], ["ЗАПАСН.", "altp"], ["ПАУЗА", "pause"]]]]]   # не шире 977 px: дальше штурвал
 	for bl in blocks:
 		var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 5); vb.position = bl[0]; rows.add_child(vb)
 		for rw in bl[1]:
 			var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 5); vb.add_child(hb)
-			for d in rw: var bt := _button(d[0], d[1], 74); btn[d[1]] = bt; hb.add_child(bt)
+			for d in rw:
+				var bt := _button(d[0], d[1], 74)
+				btn[d[1]] = bt
+				if d[1] == "services": ground_service_button = bt
+				hb.add_child(bt)
+	_build_ground_service_panel()
 	ckbar = HBoxContainer.new(); ckbar.add_theme_constant_override("separation", 4); ckbar.position = Vector2(1000, 4); ckbar.visible = false; add_child(ckbar)
 	for d in [["СБРОС\nГОЛОВЫ", "ck:fwd"], ["ДРУГОЙ\nПИЛОТ", "ck:other"], ["МЕСТО\nКАП/2П", "ck:seat"], ["ЗУМ", "ck:zoom"], ["MCDU", "mcdu"], ["ЧЕК", "checklist"], ["×1", "warp"], ["ЗАПАСН.", "altp"], ["ВИД", "view"], ["ПАУЗА", "pause"]]:
 		var kb := _button(d[0], d[1], 86); kb.add_theme_font_size_override("font_size", 13)
@@ -776,6 +1341,11 @@ func update_state(s: Dictionary):
 	if s.is_empty(): return
 	var c: Dictionary = s.c
 	last_s = s
+	_sync_checklist_from_state(s)
+	if ground_service_button != null:
+		var services_allowed := bool(s.get("onGround", false)) and float(s.get("v", 0.0)) < 0.7 and not viewer and not paused
+		ground_service_button.visible = services_allowed
+		if not services_allowed and ground_service_panel != null: ground_service_panel.visible = false
 	if cockpit != _ck_prev: _ck_prev = cockpit; pads.queue_redraw()
 	instr.put(s, mode, cockpit)
 	info.visible = false
@@ -788,7 +1358,7 @@ func update_state(s: Dictionary):
 	info.text = "В/С %+d м/с   М %.2f   топливо %d кг" % [float(s.vs), float(s.mach), float(s.fuel)]
 	hint.text = str(s.hint)
 	var wt := []
-	for k in ["pullup", "gear", "sink", "terrain", "stall", "over", "flaps", "fuel0", "lowfuel"]:
+	for k in ["pullup", "gear", "sink", "terrain", "stall", "over", "flaps", "fuel0", "lowfuel", "elec_dc", "elec_ac", "battery_low"]:
 		if s.warnings.has(k) and not (k == "flaps" and s.warnings.has("gear")) and not (k == "lowfuel" and s.warnings.has("fuel0")): wt.append(WARN[k])
 	alert.text = "  ".join(s.alerts) if s.alerts.size() > 0 else "  ".join(wt.slice(0, 2))
 	log_l.text = "\n".join(s.msgs)
@@ -848,8 +1418,8 @@ func _labels(s: Dictionary, c: Dictionary):
 	var checklist_done := 0
 	for state in checklist_state.values():
 		if bool(state): checklist_done += 1
-	if btn.has("checklist"): btn["checklist"].text = "ЧЕК %d/20" % checklist_done
-	if btn.has("c_checklist"): btn["c_checklist"].text = "ЧЕК\n%d/20" % checklist_done
+	if btn.has("checklist"): btn["checklist"].text = "ЧЕК %d/%d" % [checklist_done, checklist_buttons.size()]
+	if btn.has("c_checklist"): btn["c_checklist"].text = "ЧЕК\n%d/%d" % [checklist_done, checklist_buttons.size()]
 	btn["abrk"].text = "АВТОТОРМ\n" + ["—", "1", "2", "MAX"][clampi(int(c.get("abrk", 0)), 0, 3)]
 	btn["view"].text = "ВИД:\n" + ["СНАРУЖИ", "КАБИНА", "БАШНЯ", "КРЫЛО", "ХВОСТ", "ШАССИ", "СЗАДИ", "СПЕРЕДИ"][get_parent().world.cam_mode]
 	_mark("nav", c.get("nav", true)); _mark("taxi", c.get("taxiAuto", false)); _ap_update(s, c)

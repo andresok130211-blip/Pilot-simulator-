@@ -51,6 +51,8 @@ func _pool_mat(cone := false) -> StandardMaterial3D:
 	return m
 
 var light_k := 0.3
+var _tower_beacon_clock := 0.0
+var _tower_beacon_on := true
 var cities := []        # [lon, lat, pop]
 var _proximity_clock := 0.0
 var _proximity_refresh := true
@@ -121,6 +123,9 @@ func set_tod(tod: int):
 	for pl in pools: if is_instance_valid(pl): (pl as Node3D).visible = light_k > 0.5
 	for rl in get_tree().get_nodes_in_group("airport_runway_lights"): (rl as Node3D).visible = light_k > 0.5
 	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as OmniLight3D).visible = light_k > 0.5 and quality >= 2
+	for beacon in get_tree().get_nodes_in_group("airport_tower_beacons"): (beacon as Node3D).visible = light_k > 0.5 and _tower_beacon_on
+	for strip in get_tree().get_nodes_in_group("airport_shelter_lights"): (strip as Node3D).visible = light_k > 0.5
+	for strip in get_tree().get_nodes_in_group("airport_jetway_lights"): (strip as Node3D).visible = light_k > 0.5
 
 func _build_env(tod: int):
 	var we := WorldEnvironment.new(); env = Environment.new()
@@ -175,15 +180,23 @@ func _build_terrain():
 
 # ---------- облака ----------
 var quality := 1
+# Общие ресурсы маячков наземной техники: один меш и один материал на весь аэродром.
+var _service_beacon_mesh: SphereMesh
+var _service_beacon_material: StandardMaterial3D
+var _service_beacon_clock := 0.0
+var _service_beacon_on := true
 var traffic: Array = []   # {n: Node3D, r, v, ph, cx, cz, dir}
 var airport_ops: Array = []
 var terminal_board_labels: Array[Label3D] = []
 var terminal_board_clock := 0.0
 var terminal_board_cycle := 0
 var terminal_people_groups: Array[Dictionary] = []
+var terminal_queue_groups: Array[Dictionary] = []
+var terminal_baggage_groups: Array[Dictionary] = []
 var terminal_people_clock := 0.0
 const AI_DECISION_STEP := 0.05
-const AIRPORT_AI_CYCLE := 480.0
+const APRON_Y := 0.36   # верх бетона перрона над землёй аэропорта
+var ai_paused := false
 var _ai_clock := 0.0
 
 func _ai_smooth01(value: float) -> float:
@@ -238,7 +251,7 @@ func _ai_visual_tick(delta: float) -> void:
 	var response := 1.0 - exp(-34.0 * maxf(delta, 0.0))
 	for tr in traffic:
 		var n: Node3D = tr.get("n")
-		if not is_instance_valid(n) or not n.has_meta("ai_target_position"): continue
+		if not is_instance_valid(n) or not n.is_visible_in_tree() or not n.has_meta("ai_target_position"): continue
 		var target_pos = n.get_meta("ai_target_position")
 		if target_pos is Vector3: n.position = n.position.lerp(target_pos, response)
 		n.rotation.y = lerp_angle(n.rotation.y, float(n.get_meta("ai_target_yaw", n.rotation.y)), response)
@@ -246,7 +259,7 @@ func _ai_visual_tick(delta: float) -> void:
 		n.rotation.z = lerpf(n.rotation.z, float(n.get_meta("ai_target_roll", 0.0)), response)
 	for op in airport_ops:
 		var n: Node3D = op.get("n")
-		if not is_instance_valid(n) or not n.has_meta("ai_target_position"): continue
+		if not is_instance_valid(n) or not n.is_visible_in_tree() or not n.has_meta("ai_target_position"): continue
 		var target_pos = n.get_meta("ai_target_position")
 		if target_pos is Vector3: n.position = n.position.lerp(target_pos, response)
 		n.rotation.y = lerp_angle(n.rotation.y, float(n.get_meta("ai_target_yaw", n.rotation.y)), response)
@@ -254,13 +267,14 @@ func _ai_visual_tick(delta: float) -> void:
 		n.rotation.z = lerpf(n.rotation.z, float(n.get_meta("ai_target_roll", 0.0)), response)
 
 func _airport_ai_tick(delta: float) -> void:
+	if ai_paused: return
 	_ai_clock += maxf(delta, 0.0)
 	if _ai_clock >= AI_DECISION_STEP:
 		# Не накапливаем длинную очередь решений после просадки кадра.
-		_ai_clock = fmod(_ai_clock, AI_DECISION_STEP)
-		var now := Time.get_ticks_msec() / 1000.0
-		_traffic_tick(now)
-		_airport_ops_tick(now)
+		var step := minf(_ai_clock, 0.25)
+		_ai_clock = 0.0
+		_traffic_tick(Time.get_ticks_msec() / 1000.0)
+		_airport_ops_tick(step)
 	_ai_visual_tick(delta)
 
 func _traffic_tick(t: float) -> void:
@@ -269,6 +283,11 @@ func _traffic_tick(t: float) -> void:
 	for tr in traffic:
 		var n: Node3D = tr.get("n")
 		if not is_instance_valid(n): continue
+		var traffic_owner := n.get_parent() as Node3D
+		if is_instance_valid(traffic_owner):
+			var traffic_distance := Vector2(traffic_owner.position.x, traffic_owner.position.z).length()
+			n.visible = traffic_distance < 55000.0
+		if not n.is_visible_in_tree(): continue
 		var dir := float(tr.dir)
 		var u: float = float(tr.ph) + t * float(tr.v) / float(tr.r) * dir
 		var target_pos := Vector3(float(tr.cx) + cos(u) * float(tr.r), n.position.y, float(tr.cz) + sin(u) * float(tr.r))
@@ -338,120 +357,177 @@ func runway_ai_state(departure_id: String, arrival_id: String) -> Dictionary:
 		"depCount": int(dep.count), "arrCount": int(arr.count)
 	}
 
-func _airport_ops_tick(t: float) -> void:
+# Бот ведётся по непрерывному маршруту из участков: у каждого своя скорость, разгон и торможение.
+# Курс берётся из самого пути, поэтому самолёт не разворачивается на месте и не прыгает.
+func _leg(state: String, pts: Array, r: float, vmax: float, vend: float, acc: float, dec: float) -> Dictionary:
+	return {"state": state, "path": _make_path(pts, r), "vmax": vmax, "vend": vend, "acc": acc, "dec": dec, "rev": false, "gate": "", "wait": 0.0}
+
+func _wait_leg(state: String, seconds: float) -> Dictionary:
+	return {"state": state, "path": {}, "wait": seconds, "gate": "", "rev": false}
+
+func _bot_legs(gx: float, sz: float, tz: float, cx: float, len: float, y: float) -> Array:
+	var v := func(x: float, z: float, h: float) -> Vector3: return Vector3(x, y + h, z)
+	var side := 1.0 if gx < cx else -1.0   # куда смотрит нос после выталкивания
+	var bx := gx - 45.0 * side
+	var push := _leg("pushback", [v.call(gx, sz, 0.0), v.call(gx, tz, 0.0), v.call(bx, tz, 0.0)], 22.0, 1.8, 0.0, 0.4, 0.5); push.rev = true
+	var line := _leg("line_up", [v.call(cx, 55.0, 0.0), v.call(cx, 0.0, 0.0), v.call(cx + 45.0, 0.0, 0.0)], 30.0, 4.0, 0.0, 0.6, 0.8); line.gate = "line_up"
+	var xe := cx + 3000.0
+	return [
+		_wait_leg("parked", 40.0),
+		push,
+		_wait_leg("taxi_out", 5.0),
+		_leg("taxi_out", [v.call(bx, tz, 0.0), v.call(cx, tz, 0.0), v.call(cx, 55.0, 0.0)], 22.0, 9.0, 0.0, 0.8, 0.9),
+		line,
+		_wait_leg("line_up", 3.0),
+		_leg("takeoff", [v.call(cx + 45.0, 0.0, 0.0), v.call(cx + 1095.0, 0.0, 0.0), v.call(cx + 1800.0, 0.0, 75.0), v.call(xe, 0.0, 220.0)], 250.0, 88.0, 88.0, 2.6, 2.0),
+		_leg("departure_circuit", [v.call(xe, 0.0, 220.0), v.call(xe + 1400.0, 0.0, 330.0), v.call(xe + 1400.0, -2600.0, 420.0), v.call(-6500.0, -2600.0, 420.0), v.call(-6500.0, 0.0, 260.0), v.call(-4500.0, 0.0, 250.0)], 900.0, 100.0, 76.0, 1.2, 0.8),
+		_leg("final_approach", [v.call(-4500.0, 0.0, 250.0), v.call(0.0, 0.0, 14.0), v.call(220.0, 0.0, 0.0), v.call(320.0, 0.0, 0.0)], 200.0, 76.0, 70.0, 1.0, 1.0),
+		_leg("landing_roll", [v.call(320.0, 0.0, 0.0), v.call(cx - 45.0, 0.0, 0.0)], 1.0, 72.0, 7.0, 1.0, 3.2),
+		_leg("runway_exit", [v.call(cx - 45.0, 0.0, 0.0), v.call(cx, 0.0, 0.0), v.call(cx, 55.0, 0.0)], 30.0, 7.0, 7.0, 0.8, 0.9),
+		_leg("taxi_in", [v.call(cx, 55.0, 0.0), v.call(cx, tz, 0.0), v.call(gx, tz, 0.0), v.call(gx, sz, 0.0)], 22.0, 9.0, 0.0, 0.8, 0.9),
+	]
+
+# круг ожидания перед глиссадой: пока полоса занята игроком, бот не садится, а кружит
+func _orbit_leg(y: float) -> Dictionary:
+	var pts: Array = []
+	for i in range(49):
+		var a := TAU * float(i) / 48.0
+		pts.append(Vector3(-4500.0 + 700.0 * sin(a), y + 250.0, -700.0 + 700.0 * cos(a)))
+	var leg := _leg("departure_circuit", pts, 1.0, 76.0, 76.0, 1.0, 1.0)
+	leg["orbit"] = true
+	return leg
+
+func _player_local(node: Node3D) -> Vector3:
+	if not is_instance_valid(plane) or not is_instance_valid(node): return Vector3(1e9, 1e9, 1e9)
+	return node.to_local(plane.global_position)
+
+# игрок на полосе или на посадочной прямой: бот ждёт у предварительного старта либо уходит на круг
+func _player_blocks_runway(pl: Vector3, len: float) -> bool:
+	var on_runway := absf(pl.z) < 45.0 and pl.x > -150.0 and pl.x < len + 150.0 and pl.y < 60.0
+	var on_final := absf(pl.z) < 300.0 and pl.x > -6000.0 and pl.x <= -150.0 and pl.y < 450.0
+	return on_runway or on_final
+
+# игрок стоит впереди по маршруту: бот тормозит и пропускает
+func _player_ahead(pl: Vector3, path: Dictionary, at: float) -> bool:
+	var d := 12.0
+	while d <= 60.0:
+		var q := _path_pos(path, at + d)
+		if Vector2(q.x - pl.x, q.z - pl.z).length() < 32.0 and absf(q.y - pl.y) < 20.0: return true
+		d += 8.0
+	return false
+
+func _airport_ops_tick(dt: float) -> void:
 	if quality < 1: return
 	for op in airport_ops:
 		var n: Node3D = op.get("n")
-		var service: Node3D = op.get("service")
-		if not is_instance_valid(n): continue
-		var home: Vector3 = op.get("home")
-		var len: float = float(op.get("len", 2800.0))
-		var taxi_z: float = float(op.get("taxi_z", 106.0))
-		var gate_z: float = float(op.get("gate_z", 205.0))
-		var cx: float = len * 0.45
-		# Один аэродром — одна ВПП: бот не начинает разбег/посадочный пробег,
-		# пока другой AI-борт занимает полосу. Задержка сдвигает только расписание ИИ.
-		# Каждый борт получает отдельный временной слот при создании сцены.
-		# Не меняем задержку каждый кадр: это могло бы заморозить фазу на месте.
-		var phase := fposmod(t + float(op.get("offset", 0.0)), AIRPORT_AI_CYCLE)
-		var p := home
-		var motion_hint := Vector3.ZERO
-		var pushing_back := false
-		var bot_state := "parked"
-		var parked := phase < 35.0 or phase >= 400.0
-
-		if phase >= 35.0 and phase < 65.0:
-			bot_state = "pushback"
-			pushing_back = true
-			var k := _ai_smooth01((phase - 35.0) / 30.0)
-			p = home.lerp(Vector3(home.x, 3.0, taxi_z + 18.0), k)
-			motion_hint = Vector3(0.0, 0.0, -1.0)
-		elif phase >= 65.0 and phase < 105.0:
-			bot_state = "taxi_out"
-			var k := _ai_smooth01((phase - 65.0) / 40.0)
-			p = Vector3(lerpf(home.x, cx, k), 3.0, taxi_z + 18.0 * (1.0 - k))
-			motion_hint = Vector3(cx - home.x, 0.0, -18.0)
-		elif phase >= 105.0 and phase < 117.0:
-			bot_state = "line_up"
-			var k := _ai_smooth01((phase - 105.0) / 12.0)
-			p = Vector3(cx, 3.0, lerpf(taxi_z, 0.0, k))
-			motion_hint = Vector3(0.0, 0.0, -taxi_z)
-		elif phase >= 117.0 and phase < 140.0:
-			bot_state = "takeoff"
-			var k := _ai_smooth01((phase - 117.0) / 23.0)
-			p = Vector3(lerpf(cx, len + 140.0, k), 3.0 + 90.0 * k, 0.0)
-			motion_hint = Vector3(len + 140.0 - cx, 90.0, 0.0)
-		elif phase >= 140.0 and phase < 215.0:
-			bot_state = "departure_circuit"
-			var u := clampf((phase - 140.0) / 75.0, 0.0, 1.0)
-			var p0 := Vector3(len + 140.0, 93.0, 0.0)
-			var p1 := Vector3(len + 140.0 + maxf(850.0, len * 0.62), 900.0, 1100.0)
-			var p2 := Vector3(-2700.0, 520.0, 800.0)
-			var p3 := Vector3(-4500.0, 250.0, 0.0)
-			var omu := 1.0 - u
-			p = omu * omu * omu * p0 + 3.0 * omu * omu * u * p1 + 3.0 * omu * u * u * p2 + u * u * u * p3
-			motion_hint = 3.0 * omu * omu * (p1 - p0) + 6.0 * omu * u * (p2 - p1) + 3.0 * u * u * (p3 - p2)
-		elif phase >= 215.0 and phase < 280.0:
-			bot_state = "final_approach"
-			var k := _ai_smooth01((phase - 215.0) / 65.0)
-			p = Vector3(lerpf(-4500.0, 0.0, k), lerpf(250.0, 3.0, k), 0.0)
-			motion_hint = Vector3(4500.0, -247.0, 0.0)
-		elif phase >= 280.0 and phase < 305.0:
-			bot_state = "landing_roll"
-			var u := clampf((phase - 280.0) / 25.0, 0.0, 1.0)
-			# Скорость постепенно падает после касания, без резкого торможения в конце.
-			var k := 1.0 - (1.0 - u) * (1.0 - u)
-			p = Vector3(lerpf(0.0, 900.0, k), 3.0, 0.0)
-			motion_hint = Vector3(900.0, 0.0, 0.0)
-		elif phase >= 305.0 and phase < 345.0:
-			bot_state = "runway_exit"
-			var k := _ai_smooth01((phase - 305.0) / 40.0)
-			p = Vector3(lerpf(900.0, cx, k), 3.0, lerpf(0.0, taxi_z, k))
-			motion_hint = Vector3(cx - 900.0, 0.0, taxi_z)
-		elif phase >= 345.0 and phase < 400.0:
-			bot_state = "taxi_in"
-			var k := _ai_smooth01((phase - 345.0) / 55.0)
-			p = Vector3(lerpf(cx, home.x, k), 3.0, lerpf(taxi_z, gate_z, k))
-			motion_hint = Vector3(home.x - cx, 0.0, gate_z - taxi_z)
-
-		# Мягкое визуальное разведение с игроком и другими ботами на том же аэродроме.
+		if not is_instance_valid(n) or not n.is_visible_in_tree(): continue
 		var airport_node := n.get_parent() as Node3D
-		if is_instance_valid(plane) and is_instance_valid(airport_node):
-			var player_local := airport_node.to_local(plane.global_position)
-			var sep := Vector2(p.x - player_local.x, p.z - player_local.z)
-			var sep_len := sep.length()
-			if absf(p.y - player_local.y) < 18.0 and sep_len < 58.0:
-				var away := sep / sep_len if sep_len > 0.1 else Vector2(0.0, 1.0)
-				p.x += away.x * minf(58.0 - sep_len + 8.0, 42.0)
-				p.z += away.y * minf(58.0 - sep_len + 8.0, 42.0)
-		for other_op in airport_ops:
-			var other_n: Node3D = other_op.get("n")
-			if other_n == n or not is_instance_valid(other_n) or other_n.get_parent() != airport_node: continue
-			var other_pos: Vector3 = other_n.get_meta("ai_target_position", other_n.position)
-			var gap := Vector2(p.x - other_pos.x, p.z - other_pos.z)
-			var gap_len := gap.length()
-			if absf(p.y - other_pos.y) < 16.0 and gap_len < 62.0:
-				var side := 1.0 if float(op.get("offset", 0.0)) < float(other_op.get("offset", 0.0)) else -1.0
-				p.z += side * minf(62.0 - gap_len + 10.0, 42.0)
+		var pl := _player_local(airport_node)
+		var legs: Array = op.legs
+		var leg: Dictionary = op.orbit if not op.orbit.is_empty() else legs[int(op.leg)]
+		var state: String = str(leg.state)
+		var finished := false
+		var holding := false
+		if leg.path.is_empty():
+			op.v = 0.0
+			op.t = float(op.t) + dt
+			finished = float(op.t) >= float(leg.wait)
+		else:
+			var path: Dictionary = leg.path
+			var total: float = path.len
+			var left := maxf(total - float(op.s), 0.0)
+			var target := minf(float(leg.vmax), sqrt(float(leg.vend) * float(leg.vend) + 2.0 * float(leg.dec) * left))
+			var on_ground := state in ["pushback", "taxi_out", "line_up", "runway_exit", "taxi_in"]
+			if on_ground and state != "pushback":
+				var a := _path_pos(path, float(op.s) + 2.0) - _path_pos(path, float(op.s))
+				var b := _path_pos(path, float(op.s) + 20.0) - _path_pos(path, float(op.s) + 16.0)
+				if a.length() > 0.1 and b.length() > 0.1 and a.angle_to(b) > 0.35: target = minf(target, 4.0)
+			if on_ground and _player_ahead(pl, path, float(op.s)):
+				target = 0.0; holding = true
+			var rate := float(leg.acc) if target > float(op.v) else (5.0 if holding else float(leg.dec) * 1.6)
+			op.v = move_toward(float(op.v), target, rate * dt)
+			var step := float(op.v) if holding else maxf(float(op.v), 0.35)
+			op.s = float(op.s) + step * dt
+			finished = float(op.s) >= total - 0.05
 
-		# Пушбэк — единственный этап, когда самолёт движется хвостом вперёд.
-		var previous_path: Vector3 = n.get_meta("ai_previous_path_position", p)
-		var movement := p - previous_path
-		if movement.length_squared() < 0.01: movement = motion_hint
-		var target_yaw := _ai_visual_yaw(movement, pushing_back, n.rotation.y)
-		if bot_state == "parked": target_yaw = 0.0
-		var target_pitch := 0.0
-		if bot_state == "takeoff" or bot_state == "departure_circuit" or bot_state == "final_approach":
-			target_pitch = _ai_visual_pitch(movement)
-		var previous_yaw := float(n.get_meta("ai_last_target_yaw", target_yaw))
-		var target_roll := _ai_visual_bank(previous_yaw, target_yaw) if bot_state == "departure_circuit" or bot_state == "final_approach" else 0.0
-		n.set_meta("ai_previous_path_position", p)
-		n.set_meta("ai_last_target_yaw", target_yaw)
-		n.set_meta("ai_state", bot_state)
-		op["bot_state"] = bot_state
-		op["runway_position"] = p
-		_ai_set_target(n, p, target_yaw, target_pitch, target_roll)
-		if is_instance_valid(service): service.visible = parked
+		# положение и ориентация по пути
+		var y0: float = op.home.y
+		var pos: Vector3 = op.pos
+		var yaw: float = op.yaw
+		var pitch := 0.0
+		var roll := 0.0
+		if not leg.path.is_empty():
+			var path: Dictionary = leg.path
+			var at := minf(float(op.s), float(path.len))
+			pos = _path_pos(path, at)
+			var air := pos.y > y0 + 1.0
+			var w := 25.0 if air else 2.5
+			var tg := _path_pos(path, at + w) - _path_pos(path, at - w)
+			if Vector2(tg.x, tg.z).length() > 0.05:
+				var fwd := -tg if bool(leg.rev) else tg
+				yaw = atan2(fwd.x, fwd.z) + PI   # нос модели смотрит вдоль -Z
+			if air:
+				pitch = clampf(atan2(tg.y, maxf(Vector2(tg.x, tg.z).length(), 0.1)), -0.07, 0.17) + (0.045 if state == "final_approach" else 0.0)
+				var turn := wrapf(yaw - float(op.yaw), -PI, PI) / maxf(dt, 0.001)
+				roll = clampf(atan(float(op.v) * turn / 9.81), -0.45, 0.45)
+		op.pos = pos
+		op.yaw = yaw
+
+		if finished:
+			if not op.orbit.is_empty():
+				op.s = 0.0
+				if not _player_blocks_runway(pl, float(op.len)):
+					op.orbit = {}; op.leg = (int(op.leg) + 1) % legs.size()
+			else:
+				var next: Dictionary = legs[(int(op.leg) + 1) % legs.size()]
+				if str(next.gate) == "line_up" and _player_blocks_runway(pl, float(op.len)):
+					op.s = leg.path.len if not leg.path.is_empty() else 0.0
+					op.v = 0.0; holding = true
+				elif state == "departure_circuit" and _player_blocks_runway(pl, float(op.len)):
+					op.orbit = _orbit_leg(y0); op.s = 0.0
+				else:
+					op.leg = (int(op.leg) + 1) % legs.size()
+					op.s = 0.0; op.t = 0.0
+
+		op.bot_state = "holding" if holding else state
+		op.runway_position = pos
+		n.set_meta("ai_state", op.bot_state)
+		_ai_set_target(n, pos, yaw, pitch, roll)
+		var gear_node: Node3D = n.get_meta("gear", null)
+		if is_instance_valid(gear_node): gear_node.visible = pos.y - y0 < 35.0
+		_bot_ground_crew(op, leg, dt)
+
+# машины у гейта не исчезают мгновенно: отъезжают перед вылетом и подъезжают после прилёта
+func _bot_ground_crew(op: Dictionary, leg: Dictionary, dt: float) -> void:
+	var state: String = str(leg.state)
+	var serve: bool = state == "parked" and float(leg.wait) - float(op.t) > 16.0
+	for item in op.vehicles:
+		var v: Node3D = item.n
+		if not is_instance_valid(v): continue
+		var target := 1.0 if serve else 0.0
+		var p := float(item.p)
+		if is_equal_approx(p, target): continue
+		p = move_toward(p, target, dt * 5.0 / maxf(float(item.path.len), 1.0))
+		item.p = p
+		v.visible = p > 0.001
+		_drive_path(v, item.path, p, dt)
+	var tug: Node3D = op.tug
+	if not is_instance_valid(tug): return
+	var n: Node3D = op.n
+	var nose_gap: float = float(n.get_meta("len", 38.0)) * 0.5 + 2.6
+	if state == "pushback":
+		# буксировщик держит переднюю стойку и смотрит на самолёт
+		var fwd := Vector3(sin(float(op.yaw) + PI), 0.0, cos(float(op.yaw) + PI))
+		var at: Vector3 = op.pos + fwd * nose_gap
+		at.y = APRON_Y - 0.06
+		tug.visible = true
+		_place_vehicle(tug, at, -fwd, dt)
+		var home: Vector3 = op.tug_home
+		op.tug_path = _make_path([home, Vector3(home.x, home.y, float(op.taxi_z) + 14.0), Vector3(at.x, home.y, float(op.taxi_z) + 14.0), at], 8.0)
+		op.tug_p = 1.0
+	elif state != "parked" and float(op.tug_p) > 0.0 and not op.tug_path.is_empty():
+		op.tug_p = move_toward(float(op.tug_p), 0.0, dt * 6.0 / maxf(float(op.tug_path.len), 1.0))
+		_drive_path(tug, op.tug_path, float(op.tug_p), dt)
 
 func set_quality(q: int) -> void:
 	quality = q
@@ -522,11 +598,20 @@ func _uc_update(gx: float, gz: float) -> void:
 	uc.position = Vector3(uc_anchor.x - gx, 0, uc_anchor.y - gz)
 
 func _build_clouds():
+	# Три независимых высотных слоя: кучевые, средние облака и тонкие перистые.
+	# Один общий PlaneMesh и общий шейдер сохраняют умеренное число draw calls.
 	var pm := PlaneMesh.new(); pm.size = Vector2(320000, 320000); pm.subdivide_width = 24; pm.subdivide_depth = 24
-	var defs := [[2300.0, 0.50, 5200.0], [7200.0, 0.34, 9000.0]]
+	var defs := [
+		[1800.0, 0.50, 4300.0, 0.0, 1.0, 140000.0],
+		[5200.0, 0.34, 8500.0, 0.22, 0.78, 150000.0],
+		[9800.0, 0.24, 13800.0, 1.0, 0.46, 165000.0]
+	]
 	for d in defs:
 		var m := ShaderMaterial.new(); m.shader = load("res://cloud.gdshader")
 		m.set_shader_parameter("cover", d[1]); m.set_shader_parameter("scale", d[2])
+		m.set_shader_parameter("wispy", d[3]); m.set_shader_parameter("density", d[4])
+		m.set_shader_parameter("fade_range", d[5])
+		m.set_shader_parameter("detail_octaves", 4 if float(d[3]) < 0.8 else 3)
 		var mi := MeshInstance3D.new(); mi.mesh = pm; mi.material_override = m
 		mi.set_meta("alt", d[0]); mi.custom_aabb = AABB(Vector3(-200000, -5000, -200000), Vector3(400000, 10000, 400000))
 		mi.extra_cull_margin = 100000.0
@@ -538,13 +623,13 @@ func set_cities(arr: Array):
 
 func set_cloud_cover(c: float):
 	var next := clampf(c, 0.05, 1.0)
-	# Погодные данные приходят каждый кадр, но облачный слой не нужно
-	# повторно отправлять в GPU, пока покрытие визуально не изменилось.
+	# Не отправляем одинаковые параметры в GPU каждый кадр.
 	if _cloud_cover_ready and absf(next - cloud_cover) < 0.001: return
 	_cloud_cover_ready = true
 	cloud_cover = next
 	if clouds.size() > 0: clouds[0].set_shader_parameter("cover", next)
-	if clouds.size() > 1: clouds[1].set_shader_parameter("cover", next * 0.7)
+	if clouds.size() > 1: clouds[1].set_shader_parameter("cover", clampf(next * 0.82, 0.05, 0.92))
+	if clouds.size() > 2: clouds[2].set_shader_parameter("cover", clampf(0.12 + next * 0.52, 0.12, 0.72))
 
 # ---------- самолёт ----------
 func _mk(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
@@ -793,14 +878,16 @@ func _build_airframe_details(inst: Node3D, L: float) -> void:
 	var z0 := 1e9
 	var z1 := -1e9
 	var top_y := -1e9
-	var fuselage_r := 0.0
 	for v in vs:
 		half_span = maxf(half_span, absf(v.x))
 		z0 = minf(z0, v.z)
 		z1 = maxf(z1, v.z)
-		if absf(v.x) < maxf(0.8, L * 0.018) and v.z > z0 + L * 0.34 and v.z < z0 + L * 0.72:
+	# Сначала определяем полные границы модели, затем измеряем верх фюзеляжа.
+	# Это не зависит от порядка, в котором GLB хранит вершины мешей.
+	var center_band: float = maxf(0.8, L * 0.018)
+	for v in vs:
+		if absf(v.x) < center_band and v.z > z0 + L * 0.34 and v.z < z0 + L * 0.72:
 			top_y = maxf(top_y, v.y)
-			fuselage_r = maxf(fuselage_r, absf(v.x))
 	if z1 <= z0 or top_y < -1e8: return
 	var span_k := clampf(L / 40.0, 0.65, 1.8)
 	var dark := Color(0.16, 0.18, 0.21)
@@ -818,14 +905,29 @@ func _build_airframe_details(inst: Node3D, L: float) -> void:
 		dome.material_override = _m(metal)
 		dome.position = Vector3(0, top_y + h, zz)
 		plane.add_child(dome)
-	# Два датчика воздушных параметров у носовой части.
-	var nose_z := z1 - L * 0.055
-	var nose_y := top_y - maxf(0.35, fuselage_r * 0.35)
-	for side in [-1.0, 1.0]:
-		var probe_len := 0.42 * span_k
-		_cyl(plane, 0.025 * span_k, probe_len, metal,
-			Vector3(side * maxf(0.42, fuselage_r * 0.8), nose_y, nose_z),
-			Vector3(0, 0, 90))
+	# Два датчика воздушных параметров на боках передней части фюзеляжа.
+	# Нос находится у минимального Z: привязываем их к реальному сечению GLB,
+	# а не к хвостовому конусу.
+	var nose_section_z: float = z0 + L * 0.14
+	var nose_band: float = maxf(0.22, L * 0.025)
+	var nose_x_radius: float = 0.0
+	var nose_y_min: float = 1e9
+	var nose_y_max: float = -1e9
+	var nose_hits: int = 0
+	for v in vs:
+		if absf(v.z - nose_section_z) > nose_band or absf(v.x) > L * 0.07:
+			continue
+		nose_x_radius = maxf(nose_x_radius, absf(v.x))
+		nose_y_min = minf(nose_y_min, v.y)
+		nose_y_max = maxf(nose_y_max, v.y)
+		nose_hits += 1
+	if nose_hits >= 4 and nose_x_radius > 0.25:
+		var nose_y: float = (nose_y_min + nose_y_max) * 0.5
+		var probe_len: float = 0.42 * span_k
+		for side in [-1.0, 1.0]:
+			_cyl(plane, 0.025 * span_k, probe_len, metal,
+				Vector3(float(side) * (nose_x_radius + probe_len * 0.22), nose_y, nose_section_z),
+				Vector3(0, 0, 90))
 	# Тонкие разрядники на задней кромке крыла.
 	for side in [-1.0, 1.0]:
 		for fraction in [0.48, 0.72, 0.9]:
@@ -841,6 +943,241 @@ func _build_airframe_details(inst: Node3D, L: float) -> void:
 				_cyl(plane, 0.012 * span_k, 0.34 * span_k, metal,
 					Vector3(edge.x, edge.y, edge.z - 0.12 * span_k),
 					Vector3(90, 0, 0))
+
+# Визуальные детали лицевой части двигателя: кольцо воздухозаборника,
+# тёмный канал, направляющие лопатки и обтекатель вентилятора.
+# Геометрия ставится только если в GLB найдены вершины гондолы в ожидаемой зоне.
+var _engine_ring_mesh: ArrayMesh
+var _engine_rim_mat: StandardMaterial3D
+var _engine_dark_mat: StandardMaterial3D
+var _engine_blade_mat: StandardMaterial3D
+var engine_fans: Array[Dictionary] = []
+
+func _make_engine_ring_mesh() -> ArrayMesh:
+	if _engine_ring_mesh != null:
+		return _engine_ring_mesh
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var sectors := 32
+	for i in range(sectors):
+		var a0: float = TAU * float(i) / float(sectors)
+		var a1: float = TAU * float(i + 1) / float(sectors)
+		var p0 := Vector3(cos(a0) * 0.86, sin(a0) * 0.86, 0.0)
+		var p1 := Vector3(cos(a0), sin(a0), 0.0)
+		var p2 := Vector3(cos(a1), sin(a1), 0.0)
+		var p3 := Vector3(cos(a1) * 0.86, sin(a1) * 0.86, 0.0)
+		verts.append_array(PackedVector3Array([p0, p1, p2, p0, p2, p3]))
+		for j in 6:
+			norms.append(Vector3(0, 0, 1))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	_engine_ring_mesh = ArrayMesh.new()
+	_engine_ring_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return _engine_ring_mesh
+
+func _build_engine_intakes(inst: Node3D, L: float) -> void:
+	engine_fans.clear()
+	var model: String = str(MODELS.get(plane_id, ""))
+	if model == "A3ST":
+		return
+	var vs := _plane_verts(inst)
+	if vs.size() < 100:
+		return
+	if _engine_rim_mat == null:
+		_engine_rim_mat = StandardMaterial3D.new()
+		_engine_rim_mat.albedo_color = Color(0.62, 0.66, 0.70)
+		_engine_rim_mat.metallic = 0.72
+		_engine_rim_mat.roughness = 0.28
+		_engine_dark_mat = StandardMaterial3D.new()
+		_engine_dark_mat.albedo_color = Color(0.012, 0.018, 0.026)
+		_engine_dark_mat.roughness = 0.9
+		_engine_blade_mat = StandardMaterial3D.new()
+		_engine_blade_mat.albedo_color = Color(0.43, 0.48, 0.54)
+		_engine_blade_mat.metallic = 0.78
+		_engine_blade_mat.roughness = 0.3
+	var stations: Array = []
+	if model == "A388" or model == "B748":
+		for side in [-1.0, 1.0]:
+			stations.append(float(side) * L * 0.105)
+			stations.append(float(side) * L * 0.215)
+	else:
+		for side in [-1.0, 1.0]:
+			stations.append(float(side) * L * 0.125)
+	var search_radius: float = clampf(L * (0.027 if stations.size() == 4 else 0.036), 0.95, 2.0)
+	var target_y: float = -L * 0.035
+	var slice_width: float = clampf(L * 0.01, 0.35, 0.8)
+	for x_center_value in stations:
+		var expected_x: float = float(x_center_value)
+		# Находим саму гондолу по поперечным сечениям GLB. У крыла сечение
+		# заметно тоньше, поэтому выбираем самый широкий участок двигателя.
+		var slices: Array = []
+		var best_area: float = 0.0
+		var z_scan: float = -L * 0.18
+		while z_scan < L * 0.18:
+			var x_min := 1e9
+			var x_max := -1e9
+			var y_min := 1e9
+			var y_max := -1e9
+			var hits := 0
+			for v in vs:
+				if absf(v.x - expected_x) > search_radius * 1.45:
+					continue
+				if absf(v.y - target_y) > search_radius * 1.3:
+					continue
+				if v.z < z_scan or v.z >= z_scan + slice_width:
+					continue
+				x_min = minf(x_min, v.x)
+				x_max = maxf(x_max, v.x)
+				y_min = minf(y_min, v.y)
+				y_max = maxf(y_max, v.y)
+				hits += 1
+			if hits >= 8:
+				var area: float = (x_max - x_min) * (y_max - y_min)
+				slices.append({"z": z_scan + slice_width * 0.5, "area": area, "hits": hits,
+					"x0": x_min, "x1": x_max, "y0": y_min, "y1": y_max})
+				best_area = maxf(best_area, area)
+			z_scan += slice_width
+		if best_area < 0.5:
+			continue
+		var chosen: Dictionary = {}
+		var chosen_z := -1e9
+		for section in slices:
+			var slice: Dictionary = section
+			if float(slice.area) < best_area * 0.42 or int(slice.hits) < 8:
+				continue
+			if float(slice.z) > chosen_z:
+				chosen = slice
+				chosen_z = float(slice.z)
+		if chosen.is_empty():
+			continue
+		var x_center: float = (float(chosen.x0) + float(chosen.x1)) * 0.5
+		var y_center: float = (float(chosen.y0) + float(chosen.y1)) * 0.5
+		var radius: float = clampf(minf(float(chosen.x1) - float(chosen.x0),
+			float(chosen.y1) - float(chosen.y0)) * 0.54, 0.72, search_radius * 1.2)
+		var face_z: float = chosen_z + slice_width * 0.5 - 0.025
+		var dark := MeshInstance3D.new()
+		var disc := CylinderMesh.new()
+		disc.top_radius = radius * 0.86
+		disc.bottom_radius = radius * 0.86
+		disc.height = 0.055
+		dark.mesh = disc
+		dark.material_override = _engine_dark_mat
+		dark.rotation_degrees = Vector3(90, 0, 0)
+		dark.position = Vector3(x_center, y_center, face_z - 0.045)
+		dark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plane.add_child(dark)
+		var ring := MeshInstance3D.new()
+		ring.mesh = _make_engine_ring_mesh()
+		ring.material_override = _engine_rim_mat
+		ring.scale = Vector3(radius, radius, 1.0)
+		ring.position = Vector3(x_center, y_center, face_z + 0.012)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plane.add_child(ring)
+		var fan_root := Node3D.new()
+		fan_root.name = "EngineFanRotor_%d" % engine_fans.size()
+		fan_root.position = Vector3(x_center, y_center, face_z + 0.004)
+		plane.add_child(fan_root)
+		for blade_i in range(10):
+			var angle: float = TAU * float(blade_i) / 10.0
+			var blade := MeshInstance3D.new()
+			var blade_mesh := BoxMesh.new()
+			blade_mesh.size = Vector3(radius * 0.52, maxf(0.045, radius * 0.045), 0.035)
+			blade.mesh = blade_mesh
+			blade.material_override = _engine_blade_mat
+			blade.position = Vector3(
+				cos(angle) * radius * 0.43,
+				sin(angle) * radius * 0.43,
+				0.0
+			)
+			blade.rotation.z = angle + deg_to_rad(18.0)
+			blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			fan_root.add_child(blade)
+		var spinner := MeshInstance3D.new()
+		var spinner_mesh := SphereMesh.new()
+		spinner_mesh.radius = radius * 0.24
+		spinner_mesh.height = radius * 0.58
+		spinner.mesh = spinner_mesh
+		spinner.material_override = _engine_rim_mat
+		spinner.scale = Vector3(1.0, 1.0, 0.65)
+		spinner.position = Vector3(0.0, 0.0, 0.041)
+		spinner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fan_root.add_child(spinner)
+		engine_fans.append({"node": fan_root, "speed": 0.0})
+
+func _engine_fans_tick(s: Dictionary, thr: Array, delta: float) -> void:
+	if engine_fans.is_empty():
+		return
+	var dt: float = maxf(delta, 0.0)
+	var engines_running: bool = _eng_on(s)
+	var response: float = 1.0 - exp(-3.2 * dt)
+	for i in range(engine_fans.size()):
+		var fan: Dictionary = engine_fans[i]
+		var rotor := fan.get("node") as Node3D
+		if not is_instance_valid(rotor):
+			continue
+		var throttle_value: float = float(thr[mini(i, thr.size() - 1)]) if not thr.is_empty() else 0.0
+		var target_speed: float = 0.0
+		if engines_running:
+			target_speed = 9.0 + clampf(throttle_value, 0.0, 1.0) * 52.0
+		var current_speed: float = lerpf(float(fan.get("speed", 0.0)), target_speed, response)
+		rotor.rotation.z = fposmod(rotor.rotation.z + current_speed * dt, TAU)
+		fan["speed"] = current_speed
+		engine_fans[i] = fan
+
+# Обтекаемые обтекатели направляющих закрылков на нижней стороне крыла.
+# Координаты берутся из фактической геометрии модели, без общего фиксированного шаблона.
+var _flap_fairing_mat: StandardMaterial3D
+
+func _build_flap_track_fairings(inst: Node3D, L: float) -> void:
+	var vs := _plane_verts(inst)
+	if vs.size() < 100:
+		return
+	if _flap_fairing_mat == null:
+		_flap_fairing_mat = StandardMaterial3D.new()
+		_flap_fairing_mat.albedo_color = Color(0.34, 0.38, 0.43)
+		_flap_fairing_mat.metallic = 0.28
+		_flap_fairing_mat.roughness = 0.58
+	var half_span := 0.0
+	for v in vs:
+		half_span = maxf(half_span, absf(v.x))
+	if half_span < 3.0:
+		return
+	for side_value in [-1.0, 1.0]:
+		var side: float = float(side_value)
+		for fraction in [0.30, 0.49, 0.68]:
+			var target_x: float = side * half_span * float(fraction)
+			var edge_z := -1e9
+			var edge_y := 0.0
+			var count := 0
+			for v in vs:
+				if absf(v.x - target_x) > half_span * 0.035:
+					continue
+				if v.z < -L * 0.25 or v.z > L * 0.28:
+					continue
+				if v.z > edge_z:
+					edge_z = v.z
+					edge_y = v.y
+					count = 1
+				elif absf(v.z - edge_z) < 0.22:
+					edge_y = (edge_y * float(count) + v.y) / float(count + 1)
+					count += 1
+			if count < 2 or edge_z < -L * 0.28:
+				continue
+			var fairing_len: float = clampf(L * 0.018, 0.55, 1.35)
+			var fairing_width: float = clampf(L * 0.0045, 0.14, 0.32)
+			var fairing_height: float = clampf(L * 0.004, 0.12, 0.28)
+			var fairing := MeshInstance3D.new()
+			var fairing_mesh := SphereMesh.new()
+			fairing_mesh.radius = 0.5
+			fairing_mesh.height = 1.0
+			fairing.mesh = fairing_mesh
+			fairing.material_override = _flap_fairing_mat
+			fairing.scale = Vector3(fairing_width, fairing_height, fairing_len)
+			fairing.position = Vector3(target_x, edge_y - fairing_height * 0.7, edge_z + fairing_len * 0.36)
+			fairing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			plane.add_child(fairing)
 
 func _beluga_prepare(inst: Node3D) -> void:
 	# В текущей GLB у Beluga нет AnimationPlayer и анимаций люка:
@@ -887,6 +1224,8 @@ func build_plane(pid: String, color: Color):
 	gnd = float(plc.gnd)
 	_build_gear(L)
 	_build_surfaces(inst, L)
+	_build_flap_track_fairings(inst, L)
+	_build_engine_intakes(inst, L)
 	_build_airframe_details(inst, L)
 	if _user_args.has("--surfdbg"): _surf_dbg()
 	_build_lights(L)
@@ -918,33 +1257,165 @@ func _plane_verts(inst: Node3D) -> PackedVector3Array:
 	return out
 
 func _surf_plate(name_: String, kind: String, pos: Vector3, size: Vector3, side: float) -> void:
-	# Подвижная секция с отдельными шарнирами: видна только при отклонении руля.
+	# Отдельная подвижная панель. У руля направления размер Y — это высота,
+	# у остальных рулей Y остаётся толщиной панели.
+	var vertical := kind == "rud"
 	var piv := Node3D.new()
 	piv.position = pos
 	plane.add_child(piv)
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(size.x, minf(size.y, 0.038), size.z)
+	bm.size = Vector3(size.x, size.y if vertical else minf(size.y, 0.038), size.z)
 	mi.mesh = bm
 	var mt := StandardMaterial3D.new()
 	mt.albedo_color = Color(0.72, 0.75, 0.79) if kind != "spl" else Color(0.62, 0.65, 0.69)
 	mt.metallic = 0.22
 	mt.roughness = 0.38
 	mi.material_override = mt
-	mi.position = Vector3(0, 0, size.z * 0.5)
+	mi.position = Vector3(0, size.y * 0.5 if vertical else 0.0, size.z * 0.5)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	piv.add_child(mi)
-	# Тонкая тёмная линия задней кромки помогает визуально отделить подвижную панель.
-	var edge := _box(piv, Vector3(size.x * 0.96, 0.018, 0.045), Color(0.28, 0.31, 0.35), Vector3(0, -0.004, size.z * 0.94))
-	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Три коротких металлических шарнира вдоль передней кромки.
-	var hinge_r := clampf(size.y * 0.72, 0.022, 0.045)
-	var hinge_len := maxf(0.16, size.x * 0.105)
-	for hx in [-0.34, 0.0, 0.34]:
-		_cyl(piv, hinge_r, hinge_len, Color(0.42, 0.45, 0.49),
-			Vector3(size.x * hx, 0.012, 0.025), Vector3(0, 0, 90))
+	if vertical:
+		# Вертикальная полоса по задней кромке киля и три вертикальных шарнира.
+		var edge := _box(piv, Vector3(size.x * 0.42, size.y * 0.96, 0.045),
+			Color(0.28, 0.31, 0.35), Vector3(0, size.y * 0.5, size.z * 0.96))
+		edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var hinge_r := clampf(size.x * 0.62, 0.022, 0.05)
+		var hinge_len := maxf(0.18, size.y * 0.105)
+		for hy in [0.18, 0.50, 0.82]:
+			_cyl(piv, hinge_r, hinge_len, Color(0.42, 0.45, 0.49),
+				Vector3(-size.x * 0.28, size.y * hy, 0.025))
+	else:
+		# Тонкая тёмная линия задней кромки помогает отделить панель на крыле/стабилизаторе.
+		var edge := _box(piv, Vector3(size.x * 0.96, 0.018, 0.045),
+			Color(0.28, 0.31, 0.35), Vector3(0, -0.004, size.z * 0.94))
+		edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Три коротких металлических шарнира вдоль передней кромки.
+		var hinge_r := clampf(size.y * 0.72, 0.022, 0.045)
+		var hinge_len := maxf(0.16, size.x * 0.105)
+		for hx in [-0.34, 0.0, 0.34]:
+			_cyl(piv, hinge_r, hinge_len, Color(0.42, 0.45, 0.49),
+				Vector3(size.x * hx, 0.012, 0.025), Vector3(0, 0, 90))
+	if kind == "el":
+		# Небольшая триммерная пластина на задней части каждого руля высоты.
+		var trim_tab := _box(piv,
+			Vector3(maxf(0.18, size.x * 0.18), 0.022, maxf(0.08, size.z * 0.14)),
+			Color(0.52, 0.56, 0.61),
+			Vector3(size.x * 0.34, 0.026, size.z * 0.84))
+		trim_tab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif kind == "rud":
+		# Узкая триммерная пластина на задней кромке руля направления.
+		var trim_tab := _box(piv,
+			Vector3(size.x * 1.12, size.y * 0.20, 0.025),
+			Color(0.52, 0.56, 0.61),
+			Vector3(0.0, size.y * 0.64, size.z * 0.94))
+		trim_tab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	piv.visible = false
 	surf[name_] = {"n": piv, "kind": kind, "side": side, "base": pos, "d": size.z}
+
+func _build_tail_surfaces(vs: PackedVector3Array, L: float, hs: float, ymax: float) -> void:
+	# Горизонтальный стабилизатор ищем в хвостовой зоне, отдельно от крыла.
+	# В GLB сетки редкие и вершины не всегда попадают в одну и ту же точку X,
+	# поэтому строим линию задней кромки по нескольким реальным сечениям.
+	var tail_points: Array[Vector3] = []
+	var tail_half_span: float = 0.0
+	var tail_z_min: float = L * 0.40
+	var tail_z_max: float = L * 0.56
+	for v in vs:
+		if v.z <= tail_z_min or v.z >= tail_z_max:
+			continue
+		if v.y >= ymax - maxf(0.08, L * 0.004):
+			continue
+		tail_points.append(v)
+		tail_half_span = maxf(tail_half_span, absf(v.x))
+	if tail_points.size() >= 8 and tail_half_span > 1.2:
+		var bin_count: int = 12
+		for side_value in [-1.0, 1.0]:
+			var side: float = float(side_value)
+			var back_z := PackedFloat32Array()
+			var front_z := PackedFloat32Array()
+			var back_y := PackedFloat32Array()
+			back_z.resize(bin_count)
+			front_z.resize(bin_count)
+			back_y.resize(bin_count)
+			for bi in range(bin_count):
+				back_z[bi] = -1e9
+				front_z[bi] = 1e9
+				back_y[bi] = 0.0
+			for v in tail_points:
+				if v.x * side <= tail_half_span * 0.06:
+					continue
+				var bin_index: int = clampi(int(absf(v.x) / tail_half_span * float(bin_count)), 0, bin_count - 1)
+				if v.z > back_z[bin_index]:
+					back_z[bin_index] = v.z
+					back_y[bin_index] = v.y
+				front_z[bin_index] = minf(front_z[bin_index], v.z)
+			var fit_count: float = 0.0
+			var sum_x: float = 0.0
+			var sum_z: float = 0.0
+			var sum_xx: float = 0.0
+			var sum_xz: float = 0.0
+			var sum_y: float = 0.0
+			var sum_xy: float = 0.0
+			var chord_samples := PackedFloat32Array()
+			for bi in range(bin_count):
+				if back_z[bi] < -1e8:
+					continue
+				var sample_x: float = (float(bi) + 0.5) / float(bin_count) * tail_half_span
+				fit_count += 1.0
+				sum_x += sample_x
+				sum_z += back_z[bi]
+				sum_xx += sample_x * sample_x
+				sum_xz += sample_x * back_z[bi]
+				sum_y += back_y[bi]
+				sum_xy += sample_x * back_y[bi]
+				var sample_chord: float = back_z[bi] - front_z[bi]
+				if sample_chord > 0.35:
+					chord_samples.append(sample_chord)
+			if fit_count < 2.0:
+				continue
+			var fit_den: float = fit_count * sum_xx - sum_x * sum_x
+			var z_slope: float = (fit_count * sum_xz - sum_x * sum_z) / fit_den if absf(fit_den) > 1e-6 else 0.0
+			var z_intercept: float = (sum_z - z_slope * sum_x) / fit_count
+			var y_slope: float = (fit_count * sum_xy - sum_x * sum_y) / fit_den if absf(fit_den) > 1e-6 else 0.0
+			var y_intercept: float = (sum_y - y_slope * sum_x) / fit_count
+			if chord_samples.is_empty():
+				continue
+			chord_samples.sort()
+			var median_chord: float = chord_samples[chord_samples.size() / 2]
+			var panel_chord: float = clampf(median_chord * 0.34, 0.55, L * 0.06)
+			var target_x: float = tail_half_span * 0.62
+			var panel_span: float = tail_half_span * 0.54
+			var trailing_z: float = z_intercept + z_slope * target_x
+			var surface_y: float = y_intercept + y_slope * target_x
+			var sn: String = "L" if side < 0.0 else "R"
+			_surf_plate("el" + sn, "el",
+				Vector3(side * target_x, surface_y - 0.02, trailing_z - panel_chord),
+				Vector3(panel_span, 0.05, panel_chord), side)
+	# Руль направления: высоту и хорду измеряем в центральной части киля.
+	var center_limit: float = maxf(0.55, hs * 0.035)
+	var fin_top: float = -1e9
+	for v in vs:
+		if v.z > L * 0.22 and absf(v.x) < center_limit:
+			fin_top = maxf(fin_top, v.y)
+	if fin_top > -1e8:
+		var fin_bottom: float = 1e9
+		var fin_front: float = 1e9
+		var fin_back: float = -1e9
+		var fin_y_window: float = maxf(1.1, L * 0.16)
+		for v in vs:
+			if v.z > L * 0.22 and absf(v.x) < center_limit and v.y >= fin_top - fin_y_window:
+				fin_bottom = minf(fin_bottom, v.y)
+				fin_front = minf(fin_front, v.z)
+				fin_back = maxf(fin_back, v.z)
+		var fin_height: float = fin_top - fin_bottom
+		if fin_height > 0.65 and fin_back > fin_front:
+			var panel_height: float = clampf(fin_height * 0.72, maxf(0.8, L * 0.02), L * 0.13)
+			var panel_top: float = fin_top - maxf(0.06, L * 0.003)
+			var panel_chord: float = clampf((fin_back - fin_front) * 0.34, 0.8, L * 0.06)
+			var panel_x: float = clampf(hs * 0.004, 0.045, 0.12)
+			_surf_plate("rud", "rud", Vector3(0.0, panel_top - panel_height, fin_back - panel_chord),
+				Vector3(panel_x, panel_height, panel_chord), 0.0)
 
 func _build_surfaces(inst: Node3D, L: float) -> void:
 	for k in surf: if is_instance_valid(surf[k].n): surf[k].n.queue_free()
@@ -954,16 +1425,22 @@ func _build_surfaces(inst: Node3D, L: float) -> void:
 	var hs := 0.0; var ymax := -1e9; var zmax := -1e9
 	for v in vs:
 		hs = maxf(hs, absf(v.x)); ymax = maxf(ymax, v.y); zmax = maxf(zmax, v.z)
+	_build_tail_surfaces(vs, L, hs, ymax)
 	# задняя кромка крыла: максимум z по корзинам |x|, затем прямая (в крыле мало вершин)
 	var nb := 14
-	var bz := PackedFloat32Array(); var by := PackedFloat32Array(); bz.resize(nb); by.resize(nb)
-	for i in range(nb): bz[i] = -1e9
+	var bz := PackedFloat32Array(); var by := PackedFloat32Array()
+	var lz := PackedFloat32Array(); var ly := PackedFloat32Array()
+	bz.resize(nb); by.resize(nb); lz.resize(nb); ly.resize(nb)
+	for i in range(nb):
+		bz[i] = -1e9
+		lz[i] = 1e9
 	for v in vs:
-		if v.z > L * 0.28: continue
+		if v.z > L * 0.28 or v.z < -L * 0.28: continue
 		var ax := absf(v.x)
 		var bi := int((ax / hs) * nb)
 		if bi < 0 or bi >= nb or ax < hs * 0.12: continue
 		if v.z > bz[bi]: bz[bi] = v.z; by[bi] = v.y
+		if v.z < lz[bi]: lz[bi] = v.z; ly[bi] = v.y
 	var n_ := 0.0; var sx_ := 0.0; var sz_ := 0.0; var sxx := 0.0; var sxz := 0.0; var sy_ := 0.0; var sxy := 0.0
 	for i in range(nb):
 		if bz[i] < -1e8: continue
@@ -975,9 +1452,23 @@ func _build_surfaces(inst: Node3D, L: float) -> void:
 	var za := (sz_ - zb * sx_) / n_
 	var yb := (n_ * sxy - sx_ * sy_) / den if absf(den) > 1e-6 else 0.0
 	var ya := (sy_ - yb * sx_) / n_
+	var ln_ := 0.0; var lsx_ := 0.0; var lsz_ := 0.0; var lsxx_ := 0.0; var lsxz_ := 0.0; var lsy_ := 0.0; var lsxy_ := 0.0
+	for i in range(nb):
+		if lz[i] > 1e8: continue
+		var xx := (float(i) + 0.5) / float(nb) * hs
+		ln_ += 1.0; lsx_ += xx; lsz_ += lz[i]; lsxx_ += xx * xx; lsxz_ += xx * lz[i]; lsy_ += ly[i]; lsxy_ += xx * ly[i]
+	if ln_ < 3.0: return
+	var lden := ln_ * lsxx_ - lsx_ * lsx_
+	var lbz := (ln_ * lsxz_ - lsx_ * lsz_) / lden if absf(lden) > 1e-6 else 0.0
+	var laz := (lsz_ - lbz * lsx_) / ln_
+	var lby := (ln_ * lsxy_ - lsx_ * lsy_) / lden if absf(lden) > 1e-6 else 0.0
+	var lay := (lsy_ - lby * lsx_) / ln_
 	var te := func(fr: float, sx: float, zlo: float, zhi: float) -> Vector3:
 		var xx: float = fr * hs
 		return Vector3(sx * xx, ya + yb * xx, clampf(za + zb * xx, zlo, zhi))
+	var le := func(fr: float, sx: float, zlo: float, zhi: float) -> Vector3:
+		var xx: float = fr * hs
+		return Vector3(sx * xx, lay + lby * xx, clampf(laz + lbz * xx, zlo, zhi))
 	var chord := hs * 0.2
 	for sx in [-1.0, 1.0]:
 		var sn := "L" if sx < 0 else "R"
@@ -992,27 +1483,19 @@ func _build_surfaces(inst: Node3D, L: float) -> void:
 			var piv_z := tz - cd * (0.35 if kind != "spl" else 0.55)
 			var sz := Vector3((f1 - f0) * hs, 0.05, cd)
 			_surf_plate(kind + sn, kind, Vector3(t.x, t.y - 0.02, piv_z), sz, sx)
-	# горизонтальное оперение: самые дальние назад вершины
-	var hx := 0.0
-	for v in vs:
-		if v.z > L * 0.28 and v.y < ymax * 0.97: hx = maxf(hx, absf(v.x))
-	hx = minf(hx, hs * 0.6)
-	for sx in [-1.0, 1.0]:
-		var sn := "L" if sx < 0 else "R"
-		var best := Vector3(sx * hx * 0.55, 0, -1e9)
-		for v in vs:
-			if v.z > L * 0.25 and absf(v.x - sx * hx * 0.55) < hx * 0.06 and v.y < ymax * 0.93 and v.z > best.z: best = v
-		if best.z > -1e8:
-			var cd := maxf(1.0, hx * 0.3)
-			_surf_plate("el" + sn, "el", Vector3(best.x, best.y - 0.02, best.z - cd * 0.4), Vector3(hx * 0.6, 0.05, cd), sx)
-	# руль направления
-	var fin := Vector3(0, 0, -1e9)
-	for v in vs:
-		if v.z > L * 0.25 and absf(v.x) < 0.6 and v.y > ymax * 0.72 and v.y < ymax * 0.9 and v.z > fin.z: fin = v
-	if fin.z > -1e8:
-		var fh := ymax * 0.3; var cd := maxf(1.2, L * 0.04)
-		_surf_plate("rud", "rud", Vector3(0, fin.y - fh * 0.2, fin.z - cd * 0.4), Vector3(0.05, fh, cd), 0.0)
-
+		# Три сегмента предкрылка на каждой консоли. Они смещаются вперёд
+		# и немного отклоняются вниз вместе с выпуском закрылков.
+		for sl_def in [[0.16, 0.39], [0.43, 0.68], [0.72, 0.91]]:
+			var sf0: float = sl_def[0]
+			var sf1: float = sl_def[1]
+			var sfm: float = (sf0 + sf1) * 0.5
+			var sl_edge: Vector3 = le.call(sfm, sx, -L * 0.28, L * 0.28)
+			if sl_edge.z > L * 0.27: continue
+			var sl_chord: float = chord * 0.12 * (1.45 - sfm)
+			var sl_size := Vector3((sf1 - sf0) * hs, 0.045, sl_chord)
+			# Передняя кромка имеет меньший z; панель отходит вперёд от крыла.
+			_surf_plate("sl%d%s" % [int(sfm * 10.0), sn], "sl",
+				Vector3(sl_edge.x, sl_edge.y + 0.035, sl_edge.z), sl_size, sx)
 func _surf_dbg() -> void:
 	for k in surf: print("SURF ", k, " ", surf[k].base, " ", surf[k].d)
 
@@ -1038,6 +1521,11 @@ func _surf_tick(s: Dictionary, delta: float) -> void:
 			"fi", "fo":
 				ang = 38.0 * fl; show = fl > 0.04; shift = float(d.d) * 0.5 * fl
 				if gnd_roll: ang = 38.0 * fl + 6.0
+			"sl":
+				var slat_deploy: float = clampf(fl * 1.05, 0.0, 1.0)
+				ang = -8.0 * slat_deploy
+				show = slat_deploy > 0.04
+				shift = -float(d.d) * 0.42 * slat_deploy
 			"ail":
 				ang = -sd * _sv_a * 22.0 + fl * 6.0
 				show = absf(ang) > 1.5
@@ -1065,6 +1553,7 @@ func _cab_glow_tick() -> void:
 	cab_glow.light_energy = 0.9 if light_k > 0.9 else 0.5
 	
 func cockpit_tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> void:
+	_engine_fans_tick(s, thr, dt)
 	_plumes_tick(thr)
 	_fx2_tick(s, thr)
 	_fx3_tick(s, thr, 0.0)
@@ -1116,6 +1605,186 @@ const GEAR_T := {
 	"main_l_r": ["landing_gear_large_functional", "MainBogie_Right", 1.88, 3.2, -1.2],
 }
 var _tyre_mat: StandardMaterial3D
+var _gear_hub_mat: StandardMaterial3D
+var _gear_hub_dark_mat: StandardMaterial3D
+var _gear_bolt_mesh: SphereMesh
+var _gear_bolt_mat: StandardMaterial3D
+var _gear_brake_mat: StandardMaterial3D
+
+func _add_wheel_hubs(parent: Node3D, wheel_size: Vector3) -> void:
+	if _gear_hub_mat == null:
+		_gear_hub_mat = StandardMaterial3D.new()
+		_gear_hub_mat.albedo_color = Color(0.58, 0.62, 0.67)
+		_gear_hub_mat.metallic = 0.82
+		_gear_hub_mat.roughness = 0.27
+		_gear_hub_dark_mat = StandardMaterial3D.new()
+		_gear_hub_dark_mat.albedo_color = Color(0.11, 0.13, 0.16)
+		_gear_hub_dark_mat.metallic = 0.35
+		_gear_hub_dark_mat.roughness = 0.62
+		_gear_brake_mat = StandardMaterial3D.new()
+		_gear_brake_mat.albedo_color = Color(0.38, 0.41, 0.44)
+		_gear_brake_mat.metallic = 0.86
+		_gear_brake_mat.roughness = 0.34
+	var radius: float = maxf(0.055, minf(wheel_size.y, wheel_size.z) * 0.25)
+	var face_offset: float = maxf(0.035, wheel_size.x * 0.5 + 0.012)
+	for side_value in [-1.0, 1.0]:
+		var side: float = float(side_value)
+		# Вентилируемый тормозной диск за ступицей: открытое кольцо видно
+		# по краю и оно вращается вместе с колесом, как и должно быть.
+		var rotor := MeshInstance3D.new()
+		var rotor_mesh := CylinderMesh.new()
+		rotor_mesh.top_radius = radius * 1.30
+		rotor_mesh.bottom_radius = radius * 1.30
+		rotor_mesh.height = 0.026
+		rotor.mesh = rotor_mesh
+		rotor.material_override = _gear_brake_mat
+		rotor.rotation_degrees = Vector3(0, 0, 90)
+		rotor.position = Vector3(side * (face_offset - 0.015), 0, 0)
+		rotor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(rotor)
+		var hub := MeshInstance3D.new()
+		var hub_mesh := CylinderMesh.new()
+		hub_mesh.top_radius = radius
+		hub_mesh.bottom_radius = radius
+		hub_mesh.height = 0.028
+		hub.mesh = hub_mesh
+		hub.material_override = _gear_hub_mat
+		hub.rotation_degrees = Vector3(0, 0, 90)
+		hub.position = Vector3(side * face_offset, 0, 0)
+		hub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(hub)
+		var cap := MeshInstance3D.new()
+		var cap_mesh := CylinderMesh.new()
+		cap_mesh.top_radius = radius * 0.42
+		cap_mesh.bottom_radius = radius * 0.42
+		cap_mesh.height = 0.032
+		cap.mesh = cap_mesh
+		cap.material_override = _gear_hub_dark_mat
+		cap.rotation_degrees = Vector3(0, 0, 90)
+		cap.position = Vector3(side * (face_offset + 0.012), 0, 0)
+		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(cap)
+
+		# Восемь крепёжных болтов по окружности ступицы; они вращаются вместе с колесом.
+		if _gear_bolt_mesh == null:
+			_gear_bolt_mesh = SphereMesh.new()
+			_gear_bolt_mesh.radius = 1.0
+			_gear_bolt_mesh.height = 2.0
+			_gear_bolt_mat = StandardMaterial3D.new()
+			_gear_bolt_mat.albedo_color = Color(0.76, 0.79, 0.83)
+			_gear_bolt_mat.metallic = 0.9
+			_gear_bolt_mat.roughness = 0.24
+		var bolt_radius: float = clampf(radius * 0.055, 0.014, 0.032)
+		var bolt_ring: float = radius * 0.70
+		for bolt_index in range(8):
+			var bolt_angle: float = TAU * float(bolt_index) / 8.0
+			var bolt := MeshInstance3D.new()
+			bolt.name = "WheelHubBolt_%d" % bolt_index
+			bolt.mesh = _gear_bolt_mesh
+			bolt.material_override = _gear_bolt_mat
+			bolt.scale = Vector3(bolt_radius * 0.48, bolt_radius, bolt_radius)
+			bolt.position = Vector3(
+				side * (face_offset + 0.024),
+				cos(bolt_angle) * bolt_ring,
+				sin(bolt_angle) * bolt_ring
+			)
+			bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(bolt)
+
+func _gear_hose_segment(parent: Node3D, start: Vector3, finish: Vector3, radius: float, material_color: Color) -> void:
+	var segment: Vector3 = finish - start
+	var length: float = segment.length()
+	if length < 0.02:
+		return
+	var hose := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = length
+	hose.mesh = mesh
+	hose.material_override = _m(material_color)
+	hose.position = (start + finish) * 0.5
+	hose.quaternion = Quaternion(Vector3.UP, segment / length)
+	hose.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(hose)
+
+func _gear_hydraulic_details(leg: Node3D, is_large: bool) -> void:
+	# Гибкая гидролиния идёт вдоль боковой стороны амортизатора и остаётся
+	# дочерней частью стойки, поэтому движется вместе с ней при уборке шасси.
+	var side_offset: float = 0.205 if is_large else 0.165
+	var depth_offset: float = 0.19 if is_large else 0.145
+	var hose_radius: float = 0.022 if is_large else 0.018
+	var hose_color := Color(0.075, 0.085, 0.095)
+	var hose_points: Array[Vector3] = [
+		Vector3(side_offset * 0.82, depth_offset * 0.82, 1.18 if is_large else 1.08),
+		Vector3(side_offset, depth_offset, 0.96),
+		Vector3(side_offset * 1.04, depth_offset * 1.05, 0.72),
+		Vector3(side_offset, depth_offset * 1.08, 0.47),
+		Vector3(side_offset * 0.82, depth_offset * 0.92, 0.23)
+	]
+	for i in range(hose_points.size() - 1):
+		_gear_hose_segment(leg, hose_points[i], hose_points[i + 1], hose_radius, hose_color)
+	# Хомуты и фитинги фиксируют линию к внешней трубе стойки.
+	var clamp_color := Color(0.52, 0.56, 0.61)
+	for clamp_z in [0.94, 0.66, 0.38]:
+		var clamp_mesh := SphereMesh.new()
+		clamp_mesh.radius = 0.035 if is_large else 0.029
+		clamp_mesh.height = clamp_mesh.radius * 1.5
+		var clamp_node := MeshInstance3D.new()
+		clamp_node.mesh = clamp_mesh
+		clamp_node.material_override = _m(clamp_color)
+		clamp_node.position = Vector3(side_offset, depth_offset, clamp_z)
+		clamp_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		leg.add_child(clamp_node)
+	# Поперечный палец соединяет две стороны torque-link; координаты
+	# берутся из центров самих GLB-деталей, а не из положения самолёта.
+	var link_a := leg.find_child("*torque_link_1", true, false) as MeshInstance3D
+	var link_b := leg.find_child("*torque_link_2", true, false) as MeshInstance3D
+	if link_a != null and link_b != null:
+		var center_a: Vector3 = leg.to_local(link_a.global_transform * link_a.get_aabb().get_center())
+		var center_b: Vector3 = leg.to_local(link_b.global_transform * link_b.get_aabb().get_center())
+		var pivot_center := (center_a + center_b) * 0.5
+		var pivot_length: float = maxf(0.24, absf(center_a.x - center_b.x) + 0.12)
+		var pivot := _cyl(leg, 0.042 if is_large else 0.034, pivot_length,
+			Color(0.63, 0.67, 0.72), pivot_center, Vector3(0, 0, 90))
+		pivot.name = "GearTorquePivot"
+		pivot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for pivot_x in [center_a.x, center_b.x]:
+			var cap := _cyl(leg, 0.052 if is_large else 0.043, 0.026,
+				Color(0.75, 0.78, 0.82), Vector3(pivot_x, pivot_center.y, pivot_center.z),
+				Vector3(0, 0, 90))
+			cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _gear_add_brake_caliper(leg: Node3D, wheel_pivot: Node3D, wheel_size: Vector3) -> void:
+	# Суппорт закреплён на стойке, а не на вращающемся колесе.
+	var wheel_radius: float = maxf(0.055, minf(wheel_size.y, wheel_size.z) * 0.25)
+	var caliper := MeshInstance3D.new()
+	caliper.name = "LandingGearBrakeCaliper"
+	var body := BoxMesh.new()
+	body.size = Vector3(maxf(0.07, wheel_size.x * 0.48), wheel_radius * 0.62, wheel_radius * 0.52)
+	caliper.mesh = body
+	caliper.material_override = _m(Color(0.34, 0.37, 0.41))
+	var local_offset := Vector3(wheel_size.x * 0.5 + 0.035, wheel_radius * 0.72, wheel_radius * 0.30)
+	caliper.transform = Transform3D(
+		wheel_pivot.transform.basis,
+		wheel_pivot.transform.origin + wheel_pivot.transform.basis * local_offset
+	)
+	caliper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	leg.add_child(caliper)
+	# Два коротких стальных штуцера на корпусе суппорта.
+	for fitting_side in [-1.0, 1.0]:
+		var fitting := MeshInstance3D.new()
+		var fitting_mesh := SphereMesh.new()
+		fitting_mesh.radius = wheel_radius * 0.075
+		fitting_mesh.height = fitting_mesh.radius * 2.0
+		fitting.mesh = fitting_mesh
+		fitting.material_override = _gear_hub_mat
+		fitting.position = caliper.position + caliper.transform.basis * Vector3(
+			0.0, wheel_radius * 0.18, wheel_radius * 0.17 * float(fitting_side)
+		)
+		fitting.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		leg.add_child(fitting)
+
 func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, k: float) -> Node3D:
 	var d: Array = GEAR_T[kind]
 	var holder := Node3D.new(); holder.position = Vector3(x, bot_y + float(d[2]) * k, z); holder.rotation_degrees = Vector3(-90, 0, 0); holder.scale = Vector3.ONE * k
@@ -1136,9 +1805,15 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 					var wm := sub as MeshInstance3D
 					wm.material_override = _tyre_mat
 					wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					var cc := wm.get_aabb().get_center()
+					var wheel_aabb: AABB = wm.get_aabb()
+					var cc: Vector3 = wheel_aabb.get_center()
+					var wheel_size: Vector3 = wheel_aabb.size
 					var pv3 := Node3D.new(); pv3.transform = vw.transform; pv3.position += cc; leg.add_child(pv3)
+					pv3.set_meta("radius", maxf(0.1, minf(wheel_size.y, wheel_size.z) * 0.5))
+					pv3.set_meta("tire_width", maxf(0.08, wheel_size.x))
 					vw.remove_child(wm); pv3.add_child(wm); wm.position = -cc
+					_add_wheel_hubs(pv3, wheel_size)
+					_gear_add_brake_caliper(leg, pv3, wheel_size)
 					wheels.append(pv3)
 			leg.remove_child(vw); vw.free()
 		elif ch is MeshInstance3D:
@@ -1146,10 +1821,17 @@ func _gear_part(parent: Node3D, kind: String, x: float, z: float, bot_y: float, 
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if str(mi.name).contains("wheel"):
 				mi.material_override = _tyre_mat
-				var c := mi.get_aabb().get_center()
+				var wheel_aabb: AABB = mi.get_aabb()
+				var c: Vector3 = wheel_aabb.get_center()
+				var wheel_size: Vector3 = wheel_aabb.size
 				var pv := Node3D.new(); pv.position = c; leg.add_child(pv)
+				pv.set_meta("radius", maxf(0.1, minf(wheel_size.y, wheel_size.z) * 0.5))
+				pv.set_meta("tire_width", maxf(0.08, wheel_size.x))
 				leg.remove_child(mi); pv.add_child(mi); mi.position = -c
+				_add_wheel_hubs(pv, wheel_size)
+				_gear_add_brake_caliper(leg, pv, wheel_size)
 				wheels.append(pv)
+	_gear_hydraulic_details(leg, kind == "nose_l" or kind.begins_with("main_l_"))
 	leg.set_meta("wheels", wheels); leg.set_meta("up", float(d[3])); leg.set_meta("in", float(d[4]))
 	return leg
 
@@ -1187,10 +1869,116 @@ func _gear_into(par: Node3D, L: float, pl: Dictionary) -> Node3D:
 	var nose := _gear_part(gear, "nose_l" if big else "nose_s", 0.0, float(pl.nz), bot, kn)
 	var ml := _gear_part(gear, "main_l_l" if big else "main_s_l", -float(pl.mx), float(pl.mz), bot, k)
 	var mr := _gear_part(gear, "main_l_r" if big else "main_s_r", float(pl.mx), float(pl.mz), bot, k)
-	gear.set_meta("legs", [nose, ml, mr])
+	var legs: Array = [nose, ml, mr]
+	gear.set_meta("legs", legs)
+
+	# Створки ниш находятся отдельно от стойки: при убранном шасси они
+	# остаются на фюзеляже и закрывают проёмы, а при выпуске раскрываются.
+	var bay_root := Node3D.new()
+	bay_root.name = "GearBayDoors"
+	bay_root.position = gear.position
+	par.add_child(bay_root)
+	gear.set_meta("door_root", bay_root)
+	gear.set_meta("doors", _build_gear_bay_doors(bay_root, legs, L))
 	return gear
 
-# убор/выпуск как в модели: стойка уходит вверх в фюзеляж, основные ещё и внутрь; колёса крутятся, носовая поворачивается
+var _gear_bay_material: StandardMaterial3D
+var _gear_bay_inside_material: StandardMaterial3D
+
+func _gear_bay_door_pair(parent: Node3D, center: Vector3, full_width: float, door_length: float, prefix: String) -> Array:
+	var out: Array = []
+	var leaf_width: float = full_width * 0.5
+	if _gear_bay_material == null:
+		_gear_bay_material = StandardMaterial3D.new()
+		_gear_bay_material.albedo_color = Color(0.57, 0.60, 0.64)
+		_gear_bay_material.metallic = 0.32
+		_gear_bay_material.roughness = 0.48
+		_gear_bay_material.metallic_specular = 0.72
+	if _gear_bay_inside_material == null:
+		_gear_bay_inside_material = StandardMaterial3D.new()
+		_gear_bay_inside_material.albedo_color = Color(0.055, 0.065, 0.078)
+		_gear_bay_inside_material.roughness = 0.92
+	# Тёмная внутренняя поверхность не даёт видеть сквозь нишу при раскрытых створках.
+	var recess := MeshInstance3D.new()
+	var recess_mesh := BoxMesh.new()
+	recess_mesh.size = Vector3(full_width * 0.94, 0.025, door_length * 0.94)
+	recess.mesh = recess_mesh
+	recess.material_override = _gear_bay_inside_material
+	recess.position = Vector3(center.x, center.y + 0.047, center.z)
+	parent.add_child(recess)
+	for side_value in [-1.0, 1.0]:
+		var side: float = float(side_value)
+		var hinge := Node3D.new()
+		hinge.name = "%s_Door_%s" % [prefix, "L" if side < 0.0 else "R"]
+		hinge.position = Vector3(center.x + side * full_width * 0.5, center.y, center.z)
+		var open_angle: float = -side * deg_to_rad(72.0)
+		hinge.set_meta("open_angle", open_angle)
+		hinge.rotation.z = 0.0
+		parent.add_child(hinge)
+
+		var panel := MeshInstance3D.new()
+		var panel_mesh := BoxMesh.new()
+		panel_mesh.size = Vector3(leaf_width, 0.055, door_length)
+		panel.mesh = panel_mesh
+		panel.material_override = _gear_bay_material
+		panel.position = Vector3(-side * leaf_width * 0.5, 0.0, 0.0)
+		hinge.add_child(panel)
+
+		# Внутренние продольные рёбра жёсткости и отбортовка створки.
+		# Они являются частью панели и открываются вместе с ней.
+		var rib_material := _gear_bay_inside_material
+		for rib_index in range(2):
+			var rib := MeshInstance3D.new()
+			var rib_mesh := BoxMesh.new()
+			rib_mesh.size = Vector3(maxf(0.035, leaf_width * 0.055), 0.045, door_length * 0.78)
+			rib.mesh = rib_mesh
+			rib.material_override = rib_material
+			rib.position = Vector3(-side * leaf_width * (0.28 + 0.34 * float(rib_index)), -0.043, 0.0)
+			rib.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			panel.add_child(rib)
+		var edge_lip := MeshInstance3D.new()
+		var lip_mesh := BoxMesh.new()
+		lip_mesh.size = Vector3(leaf_width * 0.94, 0.035, 0.055)
+		edge_lip.mesh = lip_mesh
+		edge_lip.material_override = _gear_hub_mat
+		edge_lip.position = Vector3(-side * leaf_width * 0.5, -0.038, door_length * 0.47)
+		edge_lip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		panel.add_child(edge_lip)
+
+		# Три шарнирные втулки вдоль задней кромки каждой створки.
+		for hinge_index in range(3):
+			var knuckle := MeshInstance3D.new()
+			var knuckle_mesh := CylinderMesh.new()
+			knuckle_mesh.top_radius = 0.052
+			knuckle_mesh.bottom_radius = 0.052
+			knuckle_mesh.height = door_length * 0.12
+			knuckle.mesh = knuckle_mesh
+			knuckle.material_override = _gear_hub_mat
+			knuckle.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+			knuckle.position = Vector3(0.0, 0.012, (float(hinge_index) - 1.0) * door_length * 0.34)
+			knuckle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			hinge.add_child(knuckle)
+		out.append(hinge)
+	return out
+
+func _build_gear_bay_doors(parent: Node3D, legs: Array, L: float) -> Array:
+	var doors: Array = []
+	for i in range(legs.size()):
+		var leg := legs[i] as Node3D
+		var holder := leg.get_parent() as Node3D
+		if holder == null: continue
+		# Основная стойка убирается к центру самолёта; створки ставим
+		# вокруг её конечного положения, а не вокруг колёс на земле.
+		var center_x: float = holder.position.x + float(leg.get_meta("in", 0.0))
+		var center := Vector3(center_x, -0.03, holder.position.z)
+		var nose: bool = i == 0
+		var full_width: float = clampf(L * (0.036 if nose else 0.050), 0.9 if nose else 1.45, 1.65 if nose else 3.25)
+		var door_length: float = clampf(L * (0.066 if nose else 0.098), 1.5 if nose else 2.4, 3.1 if nose else 5.4)
+		var pair: Array = _gear_bay_door_pair(parent, center, full_width, door_length, "Nose" if nose else "Main%d" % i)
+		doors.append_array(pair)
+	return doors
+
+# Убор/выпуск: стойки и колёса двигаются как прежде; створки ниш анимируются отдельно.
 func _gear_anim(g: Node3D, gp: float, steer: float, spin: float) -> void:
 	var legs: Array = g.get_meta("legs", [])
 	if legs.size() < 3: return
@@ -1200,9 +1988,14 @@ func _gear_anim(g: Node3D, gp: float, steer: float, spin: float) -> void:
 		lg.position = Vector3(float(lg.get_meta("in")) * t, 0.0, float(lg.get_meta("up")) * t)
 		for w in lg.get_meta("wheels"): (w as Node3D).rotation.x = -spin
 	(legs[0] as Node3D).rotation = Vector3(0, 0, deg_to_rad(steer) * gp)
+	var door_open: float = sin(clampf(gp, 0.0, 1.0) * PI * 0.5)
+	for door_value in g.get_meta("doors", []):
+		var door := door_value as Node3D
+		if is_instance_valid(door):
+			door.rotation.z = float(door.get_meta("open_angle", 0.0)) * door_open
 
 # стоящие на стоянке самолёты (для осмотра и погрузки): модель + шасси, земля на уровне gnd текущего самолёта
-func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> Node3D:
+func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float, floor_y := NAN) -> Node3D:
 	var root := Node3D.new(); parent.add_child(root)
 	var inst: Node3D = load("res://assets/planes/%s_nologo.glb" % m).instantiate()
 	var L: float = float(MODEL_LEN[m]) * (1.04 if m == "B737" else 1.0)
@@ -1221,8 +2014,9 @@ func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float) -> No
 			lowest = minf(lowest, (inst.transform * (nd as Node3D).transform * ab).position.y)
 	var pl_ := _place(m, k, lowest, L)
 	var g_: float = float(pl_.gnd)
-	_gear_into(root, L, pl_)
-	root.position = Vector3(pos.x, gnd - g_ + pos.y, pos.z); root.rotation_degrees.y = yaw_deg
+	root.set_meta("gear", _gear_into(root, L, pl_))
+	root.set_meta("len", L)
+	root.position = Vector3(pos.x, (gnd if is_nan(floor_y) else floor_y) - g_ + pos.y, pos.z); root.rotation_degrees.y = yaw_deg
 	return root
 
 var movers: Array = []
@@ -1234,7 +2028,7 @@ func _movers_tick(t: float) -> void:
 	_movers_last_time = t
 	for m in movers:
 		var n: Node3D = m.n
-		if not is_instance_valid(n): continue
+		if not is_instance_valid(n) or not n.is_visible_in_tree(): continue
 		var x0 := float(m.x0)
 		var x1 := float(m.x1)
 		var lane_z := float(m.z)
@@ -1612,39 +2406,78 @@ func _build_boarding(L: float):
 		var p := _person(Color(0.08, 0.12, 0.3) if crew else cols[i % cols.size()], crew, i % 3 == 1)
 		board.add_child(p.root); p["t0"] = 0.4 + i * 0.2 if crew else 1.6 + (i - 4) * 0.21; p["lane"] = randf_range(-0.8, 0.8); pax.append(p)
 	bd["pax"] = pax
+	# Автобусная доставка части пассажиров от терминала к стоянке самолёта.
+	var shuttle := Node3D.new()
+	shuttle.name = "PassengerShuttleBus"
+	board.add_child(shuttle)
+	if _ground_model(shuttle, "apron-passenger-bus-c46aef", Vector3.ZERO, PI, 10.0) == null:
+		_veh_bus(shuttle, Vector3.ZERO, PI)
+	bd["shuttle"] = shuttle
+	# Первая группа пассажиров выходит к трапу после прибытия автобуса.
+	for pi in range(mini(8, pax.size())):
+		# Пассажиры начинают путь только после того, как автобус подъехал к зоне высадки.
+		pax[pi]["t0"] = float(pax[pi]["t0"]) + 7.0
 	# наземный персонал: регулировщик у носа, заправщик, багаж
 	var mar := _person(Color(1.0, 0.5, 0.1), false); board.add_child(mar.root); mar.root.position = Vector3(-3.5, gs, -L * 0.5 - 7); mar.root.rotation.y = PI; bd["mar"] = mar
 	var rmp := _person(Color(1.0, 0.5, 0.1), false); board.add_child(rmp.root); rmp.root.position = Vector3(9.5, gs, -L * 0.06); rmp.root.rotation.y = PI * 0.5; bd["rmp"] = rmp
 	var fuel := Node3D.new(); board.add_child(fuel); bd["fuel"] = fuel
-	var fuel_model := _ground_model(fuel, "aviation-fuel-tanker-truck-37ed29", Vector3(17, 0, -L * 0.03), PI, 8.0)
+	var fuel_model := _ground_model(fuel, "aviation-fuel-tanker-truck-37ed29", Vector3.ZERO, PI, 8.0)
 	if fuel_model == null:
-		_veh_fuel(fuel, Vector3(17, 0, -L * 0.03), 0.0).rotation.y = 0.0
+		_veh_fuel(fuel, Vector3.ZERO, 0.0).rotation.y = 0.0
 	# багажный погрузчик: наклонная лента и чемоданы
 	var belt_model := _ground_model(board, "belt-loader-3d84fd", Vector3(5.2, gs, L * 0.12), 0.0, 6.0)
+	var baggage_tug: Node3D = null
 	if belt_model == null:
 		var belt := _box(board, Vector3(6.4, 0.16, 0.9), Color(0.2, 0.2, 0.22), Vector3(5.2, gs + 1.35, L * 0.12))
 		belt.rotation_degrees = Vector3(0, 0, 24)
-		_veh_tractor(board, Vector3(10.5, gs, L * 0.12), 0.0, 2).rotation.y = PI * 0.5
+		baggage_tug = _veh_tractor(board, Vector3(10.5, gs, L * 0.12), 0.0, 2)
+		baggage_tug.rotation.y = PI * 0.5
 	else:
-		var baggage_tug := _ground_model(board, "baggage-tug-fb69f7", Vector3(10.5, gs, L * 0.12), PI * 0.5, 3.2)
+		baggage_tug = _gate_vehicle(board, "baggage-tug-fb69f7", 3.2)   # держатель, чтобы тягач ехал носом вперёд
 		if baggage_tug != null:
+			baggage_tug.position = Vector3(10.5, gs, L * 0.12); baggage_tug.rotation.y = -PI * 0.5
 			_ground_baggage_carts(baggage_tug, 2)
 		else:
-			_veh_tractor(board, Vector3(10.5, gs, L * 0.12), 0.0, 2).rotation.y = PI * 0.5
+			baggage_tug = _veh_tractor(board, Vector3(10.5, gs, L * 0.12), 0.0, 2)
+			baggage_tug.rotation.y = PI * 0.5
+	bd["baggage_tug"] = baggage_tug
 	var bags := []
 	for i in range(6):
 		var bg := _box(board, Vector3(0.7, 0.4, 0.5), Color.from_hsv(randf(), 0.5, 0.6), Vector3(0, 0, 0)); bags.append(bg)
 	bd["bags"] = bags
 	# кейтеринг на задней левой двери
 	var cat := Node3D.new(); board.add_child(cat); bd["cat"] = cat
-	if _ground_model(cat, "catering-truck-496150", Vector3(-9.5, 0, L * 0.30), PI * 0.5, 6.0) == null:
-		_veh_catering(cat, Vector3(-9.5, 0, L * 0.30), 0.0).rotation.y = PI * 0.5
+	if _ground_model(cat, "catering-truck-496150", Vector3.ZERO, PI * 0.5, 6.0) == null:
+		_veh_catering(cat, Vector3.ZERO, 0.0).rotation.y = PI * 0.5
 	var gpu := Node3D.new(); gpu.name = "GroundPowerUnit"; board.add_child(gpu); bd["gpu"] = gpu
 	if _ground_model(gpu, "ground-power-unit-326361", Vector3.ZERO, PI * 0.5, 2.5) == null:
 		_box(gpu, Vector3(1.7, 1.1, 2.5), Color(0.24, 0.27, 0.3), Vector3(0, 0.95, 0))
 		_wheels(gpu, [-0.72, 0.72], [-0.72, 0.72], 0.24, 0.0)
 	gpu.visible = false
-	var plat := _box(cat, Vector3(2.4, 0.2, 2.2), Color(0.7, 0.72, 0.78), Vector3(-5.0, 1.4, L * 0.30)); bd["plat"] = plat
+	# Кабель наземного питания: появляется только после остановки GPU у борта.
+	var gpu_cable := Node3D.new(); gpu_cable.name = "GroundPowerCable"; board.add_child(gpu_cable); bd["gpu_cable"] = gpu_cable
+	var cable_span := maxf(4.0, 8.8)
+	var cable := _box(gpu_cable, Vector3(0.11, 0.10, cable_span), Color(0.045, 0.05, 0.055), Vector3(-7.6, gs + 0.22, -L * 0.18))
+	cable.rotation.y = PI * 0.5
+	var cable_connector := _box(gpu_cable, Vector3(0.28, 0.22, 0.42), Color(0.92, 0.68, 0.12), Vector3(-3.2, gs + 0.28, -L * 0.18))
+	cable_connector.rotation.y = PI * 0.5
+	gpu_cable.visible = false
+	# Небольшая уборочная бригада обслуживает салон у задней двери.
+	var cleaners: Array = []
+	for ci in range(2):
+		var cleaner := _person(Color(0.12, 0.32, 0.72), false)
+		board.add_child(cleaner.root)
+		cleaner.root.position = Vector3(-13.0 - float(ci) * 1.1, gs, L * 0.22 + float(ci) * 2.0)
+		cleaner.root.rotation.y = PI * 0.5
+		cleaner["service_offset"] = float(ci)
+		cleaners.append(cleaner)
+	bd["cleaners"] = cleaners
+	var cleaning_cart := Node3D.new(); cleaning_cart.name = "CabinCleaningCart"; board.add_child(cleaning_cart)
+	_box(cleaning_cart, Vector3(0.85, 0.72, 0.62), Color(0.9, 0.92, 0.94), Vector3.ZERO)
+	_box(cleaning_cart, Vector3(0.9, 0.12, 0.68), Color(0.12, 0.38, 0.72), Vector3(0, 0.42, 0))
+	_wheels(cleaning_cart, [-0.38, 0.38], [-0.22, 0.22], 0.13, -0.55)
+	bd["clean_cart"] = cleaning_cart
+	var plat := _box(cat, Vector3(2.4, 0.2, 2.2), Color(0.7, 0.72, 0.78), Vector3(6.0, 1.4, 0.0)); bd["plat"] = plat
 	# Автотрап подъезжает к передней двери с борта; поворот разворачивает лестницу к фюзеляжу.
 	var stairs := Node3D.new()
 	stairs.name = "PassengerStairs"
@@ -1661,9 +2494,53 @@ func _build_boarding(L: float):
 	var tug := Node3D.new(); board.add_child(tug); bd["tug"] = tug
 	if _ground_model(tug, "pushback-tug-8eab46", Vector3.ZERO, 0.0, 4.0) == null:
 		_veh_tug(tug, Vector3.ZERO, 0.0)
-	push_tug = Node3D.new(); plane.add_child(push_tug); push_tug.visible = false
-	if _ground_model(push_tug, "pushback-tug-8eab46", Vector3(0, gs, -L * 0.5 - 5.2), 0.0, 4.0) == null:
-		_veh_tug(push_tug, Vector3(0, gs, -L * 0.5 - 5.2), 0.0)
+	# Буксировщик ставится относительно фактической координаты носовой стойки
+	# из PLACE, а не по половине длины фюзеляжа: у разных самолётов стойка
+	# расположена на разном расстоянии от центра модели.
+	var nose_gear_z := float(plc.get("nz", -L * 0.28))
+	var nose_wheel_center := Vector3(0.0, gs + 1.0, nose_gear_z)
+	var nose_wheel_radius := 0.35
+	var nose_wheel_span := 0.16
+	# Центрируем захват по всем шинам носовой стойки: это важно для двухколёсных тележек.
+	if gear != null and is_instance_valid(gear):
+		var nose_legs: Array = gear.get_meta("legs", [])
+		if not nose_legs.is_empty():
+			var nose_leg := nose_legs[0] as Node3D
+			if nose_leg != null and is_instance_valid(nose_leg):
+				var nose_wheels: Array = nose_leg.get_meta("wheels", [])
+				var wheel_positions: Array[Vector3] = []
+				var wheel_radii: Array[float] = []
+				var wheel_spans: Array[float] = []
+				for wheel_value in nose_wheels:
+					var nose_wheel := wheel_value as Node3D
+					if nose_wheel == null or not is_instance_valid(nose_wheel): continue
+					var wheel_pos := plane.to_local(nose_wheel.global_position)
+					wheel_positions.append(wheel_pos)
+					wheel_radii.append(float(nose_wheel.get_meta("radius", nose_wheel_radius)))
+					wheel_spans.append(absf(wheel_pos.x) + float(nose_wheel.get_meta("tire_width", 0.28)) * 0.5)
+				if not wheel_positions.is_empty():
+					var center_sum := Vector3.ZERO
+					for wheel_pos in wheel_positions: center_sum += wheel_pos
+					nose_wheel_center = center_sum / float(wheel_positions.size())
+					nose_wheel_radius = wheel_radii.max()
+					nose_wheel_span = maxf(nose_wheel_span, wheel_spans.max())
+	var tug_pos := Vector3(0.0, gs, nose_gear_z - 3.0)
+	push_tug = Node3D.new(); push_tug.name = "PlayerPushbackTug"; plane.add_child(push_tug); push_tug.visible = false
+	if _ground_model(push_tug, "pushback-tug-8eab46", tug_pos, 0.0, 4.0) == null:
+		_veh_tug(push_tug, tug_pos, 0.0)
+	# Платформа towbarless-тягача расположена по центру реального колеса,
+	# а боковые направляющие берут шину в захват, а не упираются в нос фюзеляжа.
+	push_coupler = Node3D.new(); push_coupler.name = "NoseGearCoupler"; plane.add_child(push_coupler)
+	var cradle_mat := StandardMaterial3D.new()
+	cradle_mat.albedo_color = Color(0.32, 0.36, 0.41); cradle_mat.metallic = 0.78; cradle_mat.roughness = 0.32
+	var deck_mesh := BoxMesh.new(); deck_mesh.size = Vector3(maxf(0.72, (nose_wheel_span + 0.16) * 2.0), 0.13, maxf(0.72, nose_wheel_radius * 2.0))
+	var deck := MeshInstance3D.new(); deck.mesh = deck_mesh; deck.material_override = cradle_mat
+	deck.position = nose_wheel_center + Vector3(0.0, -nose_wheel_radius * 0.72, 0.0); push_coupler.add_child(deck)
+	for side in [-1.0, 1.0]:
+		var rail_mesh := BoxMesh.new(); rail_mesh.size = Vector3(0.10, maxf(0.20, nose_wheel_radius * 0.9), maxf(0.52, nose_wheel_radius * 1.5))
+		var rail := MeshInstance3D.new(); rail.mesh = rail_mesh; rail.material_override = cradle_mat
+		rail.position = nose_wheel_center + Vector3(float(side) * (nose_wheel_span + 0.06), -nose_wheel_radius * 0.18, 0.0); push_coupler.add_child(rail)
+	push_coupler.visible = false
 	# конусы
 	var cn := CylinderMesh.new(); cn.top_radius = 0.02; cn.bottom_radius = 0.22; cn.height = 0.6
 	for q in [[-5.5, -L * 0.5 - 3.0], [5.5, -L * 0.5 - 3.0], [-14.0, -L * 0.1], [14.0, L * 0.35], [-14.0, L * 0.4], [11.0, -L * 0.3]]:
@@ -1685,6 +2562,29 @@ func _jetway(par: Node3D, o: Vector3, z_end: float) -> void:
 		_box(par, Vector3(w, 3.0, zl / secs * 0.92), Color(0.82, 0.84, 0.88), Vector3(o.x, 5.0 - t * 0.6, zc))
 		_box(par, Vector3(w + 0.1, 0.9, zl / secs * 0.92), Color(0.25, 0.4, 0.55), Vector3(o.x, 5.3 - t * 0.6, zc))
 		_box(par, Vector3(w + 0.2, 3.1, 0.12), Color(0.35, 0.37, 0.4), Vector3(o.x, 5.0 - t * 0.6, zc - zl / secs * 0.47))
+	# Две тонкие LED-линии вдоль крыши телетрапа — включаются вместе с ночным светом.
+	var led_mat := StandardMaterial3D.new()
+	led_mat.albedo_color = Color(0.48, 0.82, 1.0)
+	led_mat.emission_enabled = true
+	led_mat.emission = Color(0.22, 0.62, 1.0)
+	led_mat.emission_energy_multiplier = 1.25
+	led_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for side in [-1.0, 1.0]:
+		var roof_led := _box(par, Vector3(0.12, 0.07, absf(zl) * 0.90), Color(0.48, 0.82, 1.0), Vector3(o.x + side * 1.18, 6.58, (o.z + z_end) * 0.5))
+		roof_led.material_override = led_mat
+		roof_led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		roof_led.visible = light_k > 0.5
+		roof_led.add_to_group("airport_jetway_lights")
+	# Световые маркеры переходной секции у двери самолёта.
+	var door_marker := _box(par, Vector3(0.28, 0.34, 0.10), Color(0.18, 0.92, 0.52), Vector3(o.x, 5.15, z_end - 2.1))
+	var door_mat := StandardMaterial3D.new()
+	door_mat.albedo_color = Color(0.12, 0.72, 0.42)
+	door_mat.emission_enabled = true
+	door_mat.emission = Color(0.08, 0.95, 0.48)
+	door_mat.emission_energy_multiplier = 0.85
+	door_marker.material_override = door_mat
+	door_marker.visible = light_k > 0.5
+	door_marker.add_to_group("airport_jetway_lights")
 	_cyl(par, 1.9, 3.2, Color(0.7, 0.72, 0.76), Vector3(o.x, 4.4, z_end - 1.0))
 	_box(par, Vector3(0.6, 4.0, 0.6), Color(0.9, 0.8, 0.1), Vector3(o.x - 1.2, 2.0, z_end + 1.5))
 	_box(par, Vector3(0.6, 4.0, 0.6), Color(0.9, 0.8, 0.1), Vector3(o.x + 1.2, 2.0, z_end + 1.5))
@@ -1716,6 +2616,7 @@ func _veh_fuel(par: Node3D, o: Vector3, gs: float) -> Node3D:
 	_cyl(v, 0.07, 6.0, Color(0.1, 0.1, 0.1), Vector3(-1.3, gs + 1.5, 1.0), Vector3(90, 0, 0))
 	_wheels(v, [-1.1, 1.1], [-3.0, 1.2, 2.9], 0.5, gs)
 	_box(v, Vector3(0.4, 0.15, 0.15), Color(1, 0.6, 0.1), Vector3(0, gs + 2.75, -3.1))
+	_add_service_beacon(v, Vector3(0.0, gs + 3.62, 1.1))
 	return v
 
 func _veh_tug(par: Node3D, o: Vector3, gs: float) -> Node3D:
@@ -1726,6 +2627,7 @@ func _veh_tug(par: Node3D, o: Vector3, gs: float) -> Node3D:
 	_box(v, Vector3(2.3, 0.08, 2.0), Color(0.2, 0.2, 0.22), Vector3(0, gs + 2.2, 0.7))
 	_wheels(v, [-1.0, 1.0], [-1.3, 1.3], 0.45, gs)
 	_box(v, Vector3(0.12, 0.12, 3.0), Color(0.2, 0.2, 0.22), Vector3(0, gs + 0.55, -3.2))
+	_add_service_beacon(v, Vector3(0.0, gs + 2.3, 0.7))
 	return v
 
 func _veh_tractor(par: Node3D, o: Vector3, gs: float, carts := 2) -> Node3D:
@@ -1741,6 +2643,7 @@ func _veh_tractor(par: Node3D, o: Vector3, gs: float, carts := 2) -> Node3D:
 		_wheels(v, [-0.8, 0.8], [z - 0.8, z + 0.8], 0.22, gs)
 		_box(v, Vector3(0.12, 0.12, 0.8), Color(0.2, 0.2, 0.22), Vector3(0, gs + 0.45, z + 1.6))
 		for q in range(3): _box(v, Vector3(0.6, 0.35, 0.45), Color.from_hsv(randf(), 0.5, 0.55), Vector3(-0.4 + q * 0.4, gs + 0.72, z + randf_range(-0.6, 0.6)))
+	_add_service_beacon(v, Vector3(0.0, gs + 1.68, 0.35))
 	return v
 
 func _veh_catering(par: Node3D, o: Vector3, gs: float) -> Node3D:
@@ -1751,6 +2654,7 @@ func _veh_catering(par: Node3D, o: Vector3, gs: float) -> Node3D:
 	_box(v, Vector3(2.4, 2.3, 3.6), Color(0.88, 0.9, 0.93), Vector3(0, gs + 2.0, 1.4))
 	_box(v, Vector3(2.5, 0.12, 3.7), Color(0.9, 0.2, 0.15), Vector3(0, gs + 3.2, 1.4))
 	_wheels(v, [-1.1, 1.1], [-2.1, 1.0, 2.4], 0.5, gs)
+	_add_service_beacon(v, Vector3(0.0, gs + 3.22, 1.4))
 	return v
 
 func _veh_bus(par: Node3D, o: Vector3, gs: float) -> Node3D:
@@ -1759,6 +2663,7 @@ func _veh_bus(par: Node3D, o: Vector3, gs: float) -> Node3D:
 	_box(v, Vector3(2.52, 0.9, 10.0), Color(0.2, 0.3, 0.4), Vector3(0, gs + 1.9, 0))
 	_box(v, Vector3(2.3, 0.1, 10.5), Color(0.95, 0.95, 0.95), Vector3(0, gs + 2.75, 0))
 	_wheels(v, [-1.1, 1.1], [-3.6, 3.6], 0.5, gs)
+	_add_service_beacon(v, Vector3(0.0, gs + 2.82, 0.0))
 	return v
 
 func _veh_stairs(par: Node3D, o: Vector3, gs: float) -> Node3D:
@@ -1768,6 +2673,7 @@ func _veh_stairs(par: Node3D, o: Vector3, gs: float) -> Node3D:
 	_box(v, Vector3(1.8, 0.12, 1.8), Color(0.55, 0.57, 0.6), Vector3(0, gs + 2.6, -0.6))
 	_box(v, Vector3(0.06, 0.9, 1.8), Color(0.9, 0.8, 0.1), Vector3(-0.85, gs + 3.0, -0.6)); _box(v, Vector3(0.06, 0.9, 1.8), Color(0.9, 0.8, 0.1), Vector3(0.85, gs + 3.0, -0.6))
 	_wheels(v, [-0.8, 0.8], [-1.0, 0.9], 0.4, gs)
+	_add_service_beacon(v, Vector3(0.0, gs + 3.5, -0.6))
 	return v
 
 func _walk(p: Dictionary, t: float, ph: float, amp := 0.7):
@@ -1782,12 +2688,16 @@ func board_phase(t: float) -> String:
 
 # деайсер подъезжает к крылу и поливает его жидкостью, пока идёт посадка
 func _deice_tick(t: float, gs: float) -> void:
-	var live := deice_rig != null and is_instance_valid(deice_rig) and deice_rig.get_parent() == board
+	if board == null or not is_instance_valid(board): return
+	var service_parent := board.get_parent() as Node3D
+	if not is_instance_valid(service_parent): return
+	var live := deice_rig != null and is_instance_valid(deice_rig) and deice_rig.get_parent() == service_parent
 	if not deice_on:
 		if live: deice_rig.visible = false
 		return
 	if not live:
-		deice_rig = Node3D.new(); board.add_child(deice_rig)
+		# Отдельный узел на самолёте: деайсер виден и вне экрана посадки пассажиров.
+		deice_rig = Node3D.new(); service_parent.add_child(deice_rig)
 		if _ground_model(deice_rig, "de-icing-truck-36f09e", Vector3.ZERO, 0.0, 8.0) == null:
 			_box(deice_rig, Vector3(2.6, 2.4, 8.0), Color(0.85, 0.85, 0.2), Vector3(0, 1.6, 0))
 		var p := CPUParticles3D.new(); p.name = "spray"
@@ -1799,11 +2709,12 @@ func _deice_tick(t: float, gs: float) -> void:
 		p.spread = 14.0; p.initial_velocity_min = 7.0; p.initial_velocity_max = 10.0; p.gravity = Vector3(0, -7, 0)
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		deice_rig.add_child(p); p.position = Vector3(0, 6.0, 0)
+	var service_time := deice_service_elapsed if deice_service_active else t
 	var spot := Vector3(board_L * 0.40 + 5.0, gs, board_L * 0.12)
-	_service_vehicle_trip(deice_rig, t, 0.6, 5.0, 12.8, 5.0, spot + Vector3(34.0, 0.0, 22.0), spot, Vector3(8.0, 0.0, -6.0))
+	_service_vehicle_trip(deice_rig, service_time, 0.6, 5.0, 12.8, 5.0, _svc_path("deice"))
 	var spray := deice_rig.get_node("spray") as CPUParticles3D
-	spray.emitting = t > 5.8 and t < 12.6
-	# струя всегда в сторону фюзеляжа, как бы ни повернулась машина
+	spray.emitting = service_time > 5.8 and service_time < 12.6
+	# Струя всегда направлена к фюзеляжу, независимо от разворота машины.
 	spray.direction = deice_rig.global_basis.orthonormalized().inverse() * Vector3(-1.0, 0.3, 0.0)
 
 # ---------- ручное меню наземных служб (режим осмотра самолёта) ----------
@@ -1815,7 +2726,12 @@ func _board_service_enabled(key: String, default_value := false) -> bool:
 	return bool(board_services.get(key, default_value))
 var deice_on := false   # заказана обработка от льда (из sim.js)
 var deice_rig: Node3D
+var deice_service_active := false
+var deice_service_complete := false
+var deice_service_seen := false
+var deice_service_elapsed := 0.0
 var push_tug: Node3D
+var push_coupler: Node3D
 var svc := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0, "gpu": 0.0}
 var svc_goal := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0, "gpu": 0.0}
 var walk_on := false
@@ -1857,68 +2773,96 @@ func _animate_ground_vehicle(vehicle: Node3D, travelled: float, steering_angle: 
 			var target_articulation := clampf(steering_angle * 0.62, -0.32, 0.32)
 			(trailer as Node3D).rotation.y = lerp_angle((trailer as Node3D).rotation.y, target_articulation, 0.18)
 
-# Движение служебной машины по плавному маршруту с поворотом по касательной.
-# Координаты маршрута заданы в локальном пространстве стоянки самолёта.
-func _ground_bezier_point(start: Vector3, finish: Vector3, bend: Vector3, t: float) -> Vector3:
-	var u := 1.0 - t
-	var c1 := start + bend
-	var c2 := finish - bend
-	return start * (u * u * u) + c1 * (3.0 * u * u * t) + c2 * (3.0 * u * t * t) + finish * (t * t * t)
+# Маршрут: ломаная со скруглёнными углами и накопленной длиной.
+func _make_path(pts: Array, r: float) -> Dictionary:
+	var out := PackedVector3Array()
+	out.append(pts[0])
+	for i in range(1, pts.size() - 1):
+		var c: Vector3 = pts[i]; var before: Vector3 = pts[i - 1]; var after: Vector3 = pts[i + 1]
+		var cut := minf(r, minf(c.distance_to(before), c.distance_to(after)) * 0.48)
+		var a := c + (before - c).normalized() * cut
+		var b := c + (after - c).normalized() * cut
+		for k in range(9):
+			var u := float(k) / 8.0
+			out.append(a.lerp(c, u).lerp(c.lerp(b, u), u))
+	out.append(pts[pts.size() - 1])
+	var d := PackedFloat32Array([0.0])
+	for i in range(1, out.size()): d.append(d[i - 1] + out[i - 1].distance_to(out[i]))
+	return {"p": out, "d": d, "len": d[d.size() - 1]}
 
-func _ground_bezier_t_for_progress(start: Vector3, finish: Vector3, bend: Vector3, progress: float) -> float:
-	var p := clampf(progress, 0.0, 1.0)
-	if p <= 0.0: return 0.0
-	if p >= 1.0: return 1.0
-	const SAMPLES := 24
-	var cumulative := PackedFloat32Array()
-	cumulative.resize(SAMPLES + 1)
-	var previous := start
-	for i in range(1, SAMPLES + 1):
-		var sample_t := float(i) / float(SAMPLES)
-		var sample_pos := _ground_bezier_point(start, finish, bend, sample_t)
-		cumulative[i] = cumulative[i - 1] + previous.distance_to(sample_pos)
-		previous = sample_pos
-	var target_distance := cumulative[SAMPLES] * p
-	for i in range(1, SAMPLES + 1):
-		if cumulative[i] >= target_distance:
-			var segment_length := cumulative[i] - cumulative[i - 1]
-			var segment_progress := (target_distance - cumulative[i - 1]) / maxf(segment_length, 0.0001)
-			return (float(i - 1) + segment_progress) / float(SAMPLES)
-	return 1.0
+func _path_pos(path: Dictionary, at: float) -> Vector3:
+	var pts: PackedVector3Array = path.p
+	var d: PackedFloat32Array = path.d
+	var i := clampi(d.bsearch(at), 1, d.size() - 1)
+	return pts[i - 1].lerp(pts[i], clampf((at - d[i - 1]) / maxf(d[i] - d[i - 1], 0.0001), 0.0, 1.0))
 
-# Машина движется по длине маршрута с постоянной скоростью, а не ускоряется
-# из-за коротких/длинных участков кривой. Кузов и колёса следуют реальному пути.
-func _drive_ground_vehicle(vehicle: Node3D, start: Vector3, finish: Vector3, progress: float, bend: Vector3, delta: float = 1.0 / 60.0) -> void:
-	if not is_instance_valid(vehicle): return
-	var curve_t := _ground_bezier_t_for_progress(start, finish, bend, progress)
-	var pos := _ground_bezier_point(start, finish, bend, curve_t)
-	var u := 1.0 - curve_t
-	var c1 := start + bend
-	var c2 := finish - bend
-	var tangent := (c1 - start) * (3.0 * u * u) + (c2 - c1) * (6.0 * u * curve_t) + (finish - c2) * (3.0 * curve_t * curve_t)
-	var previous_pos: Vector3 = vehicle.get_meta("ground_last_position", pos)
-	var displacement := pos - previous_pos
-	var travelled := displacement.length()
-	var tangent_dir := tangent.normalized() if tangent.length_squared() > 0.0025 else Vector3.FORWARD
-	if displacement.dot(tangent_dir) < 0.0: travelled = -travelled
-	var model_yaw_offset := 0.0
-	if vehicle.has_meta("ground_yaw_offset"):
-		model_yaw_offset = float(vehicle.get_meta("ground_yaw_offset"))
-	else:
-		for child in vehicle.get_children():
-			if child is Node3D and (child as Node3D).has_meta("ground_yaw_offset"):
-				model_yaw_offset = float((child as Node3D).get_meta("ground_yaw_offset"))
-				break
-	var wanted_yaw := atan2(tangent_dir.x, tangent_dir.z) - model_yaw_offset
-	var yaw_error := wrapf(wanted_yaw - vehicle.rotation.y, -PI, PI)
-	var steering_angle := clampf(yaw_error * 1.5, -0.55, 0.55)
+func _vehicle_yaw_offset(vehicle: Node3D) -> float:
+	if vehicle.has_meta("ground_yaw_offset"): return float(vehicle.get_meta("ground_yaw_offset"))
+	for child in vehicle.get_children():
+		if child is Node3D and (child as Node3D).has_meta("ground_yaw_offset"):
+			return float((child as Node3D).get_meta("ground_yaw_offset"))
+	return 0.0
+
+# Ставит машину в точку и поворачивает носом вдоль forward; колёса крутятся по пройденному пути.
+func _place_vehicle(vehicle: Node3D, pos: Vector3, forward: Vector3, delta: float) -> void:
+	var previous: Vector3 = vehicle.get_meta("ground_last_position", pos)
+	var displacement := pos - previous
+	var jumped := displacement.length() > 6.0 or not vehicle.has_meta("ground_last_position")
+	var travelled := 0.0 if jumped else displacement.length()
+	if displacement.dot(forward) < 0.0: travelled = -travelled
 	var frame_delta := maxf(delta, 1.0 / 240.0)
-	var turn_response := 1.0 - exp(-18.0 * frame_delta)
+	var wanted := vehicle.rotation.y
+	if Vector2(forward.x, forward.z).length_squared() > 0.000001:
+		wanted = atan2(forward.x, forward.z) - _vehicle_yaw_offset(vehicle)
+	var steering := clampf(wrapf(wanted - vehicle.rotation.y, -PI, PI) * 1.5, -0.55, 0.55)
 	vehicle.position = pos
-	vehicle.rotation.y = lerp_angle(vehicle.rotation.y, wanted_yaw, turn_response)
+	vehicle.rotation.y = wanted if jumped else lerp_angle(vehicle.rotation.y, wanted, 1.0 - exp(-12.0 * frame_delta))
 	vehicle.set_meta("ground_last_position", pos)
 	vehicle.set_meta("ground_speed_mps", absf(travelled) / frame_delta)
-	_animate_ground_vehicle(vehicle, travelled, steering_angle)
+	_animate_ground_vehicle(vehicle, travelled, steering)
+
+# progress 0 — начало пути, 1 — место обслуживания. Назад машина едет задним ходом по тому же пути.
+func _drive_path(vehicle: Node3D, path: Dictionary, progress: float, delta: float = 1.0 / 60.0) -> void:
+	if not is_instance_valid(vehicle) or path.is_empty(): return
+	var at := clampf(progress, 0.0, 1.0) * float(path.len)
+	_place_vehicle(vehicle, _path_pos(path, at), _path_pos(path, at + 1.5) - _path_pos(path, at - 1.5), delta)
+
+# Маршруты машин у самолёта игрока: не пересекают фюзеляж и крыло, заканчиваются у своей двери или люка.
+func _svc_path(key: String) -> Dictionary:
+	var L := board_L
+	var g := gnd
+	var fus := L * 0.045   # половина ширины фюзеляжа
+	var nose := -L * 0.5
+	var jet: bool = float(svc_goal.get("jet", 0.0)) > 0.5 if svc_manual else _board_service_enabled("jet")
+	var v := func(x: float, z: float) -> Vector3: return Vector3(x, g, z)
+	var pts: Array = []
+	match key:
+		"fuel":
+			var x := maxf(11.0, L * 0.36)
+			pts = [v.call(150.0, -14.0), v.call(x, -14.0), v.call(x, -L * 0.03 - 1.5)]
+		"cat":
+			pts = [v.call(150.0, L * 0.30), v.call(_cat_stop(), L * 0.30)]
+		"stairs":
+			# при телетрапе автотрап идёт к задней двери, без него — к передней
+			var z := L * 0.34 if jet else -L * 0.30
+			pts = [v.call(-44.0, z), v.call(-(fus + 3.3), z)]
+		"gpu":
+			pts = [v.call(-44.0, -L * 0.18), v.call(-maxf(12.5, fus + 6.0), -L * 0.18)]
+		"tug":
+			var stop := float(plc.get("nz", -L * 0.28)) - 3.0   # туда же, где тягач выталкивания
+			pts = [v.call(150.0, nose - 16.0), v.call(0.0, nose - 16.0), v.call(0.0, stop)]
+		"shuttle":
+			var z := maxf(31.0, L * 0.5 + 10.0)
+			pts = [v.call(150.0, z), v.call(20.0, z)]
+		"baggage":
+			pts = [v.call(150.0, L * 0.12), v.call(10.5, L * 0.12)]
+		"deice":
+			var x := L * 0.40 + 5.0
+			pts = [v.call(x + 34.0, -L * 0.12), v.call(x, -L * 0.12)]
+	return _make_path(pts, 6.0)
+
+func _cat_stop() -> float:
+	return maxf(3.0, board_L * 0.045 + 1.3) + 6.0
 
 func svc_tick(dt: float) -> void:
 	if board == null or not svc_manual: return
@@ -1935,43 +2879,34 @@ func svc_tick(dt: float) -> void:
 	for ch in br.get_children():
 		if ch is MeshInstance3D and ch.mesh is BoxMesh: (ch.mesh as BoxMesh).size.x = ex - base_x
 	var fuel_vehicle: Node3D = bd.fuel
-	var fuel_p := ease(float(svc.fuel), 0.7)
 	fuel_vehicle.visible = float(svc.fuel) > 0.01
-	_drive_ground_vehicle(fuel_vehicle, Vector3(133.0, gs, 42.0), Vector3(0.0, gs, -L * 0.03), fuel_p, Vector3(-45.0, 0.0, -8.0), dt)
+	_drive_path(fuel_vehicle, _svc_path("fuel"), ease(float(svc.fuel), 0.7), dt)
 	var catering_vehicle: Node3D = bd.cat
-	var cat_p := ease(float(svc.cat), 0.7)
 	catering_vehicle.visible = float(svc.cat) > 0.01
-	_drive_ground_vehicle(catering_vehicle, Vector3(159.5, gs, 27.0), Vector3(0.0, gs, L * 0.30), cat_p, Vector3(-45.0, 0.0, -6.0), dt)
-	var gpu: Node3D = bd.gpu; var ge := ease(float(svc.gpu), 0.7)
+	_drive_path(catering_vehicle, _svc_path("cat"), ease(float(svc.cat), 0.7), dt)
+	var gpu: Node3D = bd.gpu
 	gpu.visible = float(svc.gpu) > 0.01
-	_drive_ground_vehicle(gpu, Vector3(150.0, gs, 12.0), Vector3(-12.0, gs, -L * 0.18), ge, Vector3(-45.0, 0.0, -4.0), dt)
+	_drive_path(gpu, _svc_path("gpu"), ease(float(svc.gpu), 0.7), dt)
 	(bd.plat as MeshInstance3D).position.y = lerpf(1.4, 3.1, clampf((float(svc.cat) - 0.6) / 0.4, 0.0, 1.0))
-	var stair: Node3D = bd.stairs; var sk := ease(float(svc.stairs), 0.7)
+	var stair: Node3D = bd.stairs
 	stair.visible = float(svc.stairs) > 0.01
-	_drive_ground_vehicle(stair, Vector3(150.0, gs, -3.0), Vector3(-8.5, gs, zd), sk, Vector3(4.0, 0.0, -7.0), dt)
+	_drive_path(stair, _svc_path("stairs"), ease(float(svc.stairs), 0.7), dt)
 	var tug: Node3D = bd.tug; var k := ease(float(svc.tug), 0.7)
-	tug.visible = float(svc.tug) > 0.01
-	_drive_ground_vehicle(tug, Vector3(150.0, gs, -20.0), Vector3(0.0, gs, -L * 0.5 - 5.2), minf(k * 1.3, 1.0), Vector3(-45.0, 0.0, -5.0), dt)
+	tug.visible = float(svc.tug) > 0.01 and not push_tug.visible
+	_drive_path(tug, _svc_path("tug"), minf(k * 1.3, 1.0), dt)
 	(bd.beacon as MeshInstance3D).visible = float(svc.tug) > 0.5 and fmod(Time.get_ticks_msec() / 333.0, 1.0) < 0.5
 
 # Полный цикл обслуживания: плавный подъезд, короткая остановка у борта и выезд.
-func _service_vehicle_trip(vehicle: Node3D, elapsed: float, arrive_at: float, arrive_duration: float, dwell_until: float, depart_duration: float, start: Vector3, finish: Vector3, bend: Vector3) -> void:
+func _service_vehicle_trip(vehicle: Node3D, elapsed: float, arrive_at: float, arrive_duration: float, dwell_until: float, depart_duration: float, path: Dictionary) -> void:
 	var arrive_end := arrive_at + maxf(arrive_duration, 0.1)
 	var depart_end := dwell_until + maxf(depart_duration, 0.1)
 	var frame_delta := maxf(get_process_delta_time(), 1.0 / 240.0)
-	if elapsed < arrive_at:
-		vehicle.visible = false
-	elif elapsed < arrive_end:
-		vehicle.visible = true
-		_drive_ground_vehicle(vehicle, start, finish, _ai_smooth01((elapsed - arrive_at) / maxf(arrive_duration, 0.1)), bend, frame_delta)
-	elif elapsed < dwell_until:
-		vehicle.visible = true
-		_drive_ground_vehicle(vehicle, start, finish, 1.0, bend, frame_delta)
-	elif elapsed < depart_end:
-		vehicle.visible = true
-		_drive_ground_vehicle(vehicle, finish, start, _ai_smooth01((elapsed - dwell_until) / maxf(depart_duration, 0.1)), -bend, frame_delta)
-	else:
-		vehicle.visible = false
+	vehicle.visible = elapsed >= arrive_at and elapsed < depart_end
+	if not vehicle.visible: return
+	var progress := 1.0
+	if elapsed < arrive_end: progress = _ai_smooth01((elapsed - arrive_at) / maxf(arrive_duration, 0.1))
+	elif elapsed >= dwell_until: progress = 1.0 - _ai_smooth01((elapsed - dwell_until) / maxf(depart_duration, 0.1))   # задним ходом
+	_drive_path(vehicle, path, progress, frame_delta)
 
 func board_tick(on: bool, bt: float):
 	if board == null: return
@@ -1980,7 +2915,6 @@ func board_tick(on: bool, bt: float):
 	if not on:
 		for key in ["gpu", "fuel", "cat", "stairs"]:
 			if bd.has(key): (bd[key] as Node3D).visible = false
-		if deice_rig != null and is_instance_valid(deice_rig): deice_rig.visible = false
 		return
 	var t := bt
 	var frame_delta := maxf(get_process_delta_time(), 1.0 / 240.0)
@@ -1988,28 +2922,40 @@ func board_tick(on: bool, bt: float):
 	# Все машины въезжают с обозначенной служебной полосы.
 	var fuel_vehicle: Node3D = bd.fuel
 	if _board_service_enabled("fuel"):
-		_service_vehicle_trip(fuel_vehicle, t, 0.4, 8.0, 14.0, 7.0,
-			Vector3(133.0, gs, 42.0), Vector3(0.0, gs, -board_L * 0.03), Vector3(-45.0, 0.0, -8.0))
+		_service_vehicle_trip(fuel_vehicle, t, 0.4, 8.0, 14.0, 7.0, _svc_path("fuel"))
 	else: fuel_vehicle.visible = false
 	var catering_vehicle: Node3D = bd.cat
 	if _board_service_enabled("cat"):
-		_service_vehicle_trip(catering_vehicle, t, 2.1, 8.5, 14.5, 7.0,
-			Vector3(159.5, gs, 27.0), Vector3(0.0, gs, board_L * 0.30), Vector3(-45.0, 0.0, -6.0))
+		_service_vehicle_trip(catering_vehicle, t, 2.1, 8.5, 14.5, 7.0, _svc_path("cat"))
 	else: catering_vehicle.visible = false
 	var stairs_vehicle: Node3D = bd.stairs
 	if _board_service_enabled("stairs"):
-		_service_vehicle_trip(stairs_vehicle, t, 0.8, 7.5, 14.5, 7.0,
-			Vector3(150.0, gs, -3.0), Vector3(-8.5, gs, -board_L * 0.30), Vector3(4.0, 0.0, -7.0))
+		_service_vehicle_trip(stairs_vehicle, t, 0.8, 7.5, 14.5, 7.0, _svc_path("stairs"))
 	else: stairs_vehicle.visible = false
 	var gpu: Node3D = bd.gpu
 	if _board_service_enabled("gpu"):
-		var gpu_progress := _ai_smooth01((t - 1.0) / 7.0)
-		var gpu_departure := 1.0 - _ai_smooth01((t - 14.0) / 7.0)
-		gpu.visible = t < 9.5
-		var gpu_route_progress := minf(gpu_progress, gpu_departure)
-		_drive_ground_vehicle(gpu, Vector3(150.0, gs, 12.0), Vector3(-12.0, gs, -board_L * 0.18), gpu_route_progress, Vector3(-45.0, 0.0, -4.0), frame_delta)
-	else: gpu.visible = false
-	_deice_tick(t, gs)
+		_service_vehicle_trip(gpu, t, 1.0, 7.0, 14.0, 7.0, _svc_path("gpu"))
+		var gpu_cable: Node3D = bd.gpu_cable
+		gpu_cable.visible = t >= 8.0 and t < 14.0 and gpu.visible
+	else:
+		gpu.visible = false
+		(bd.gpu_cable as Node3D).visible = false
+	# Автобус подъезжает к зоне высадки, ждёт пассажиров и уезжает по служебной полосе.
+	var shuttle: Node3D = bd.shuttle
+	if _board_service_enabled("boarding"):
+		# Автобус прибывает, остаётся на остановке на время высадки и уезжает после пассажиров.
+		var shuttle_phase := clampf(t / 24.0, 0.0, 1.0)
+		var shuttle_progress := 0.0
+		if shuttle_phase < 0.30:
+			shuttle_progress = _ai_smooth01(shuttle_phase / 0.30) * 0.72
+		elif shuttle_phase < 0.82:
+			shuttle_progress = 0.72
+		else:
+			shuttle_progress = lerpf(0.72, 1.0, _ai_smooth01((shuttle_phase - 0.82) / 0.18))
+		_drive_path(shuttle, _svc_path("shuttle"), shuttle_progress / 0.72 if shuttle_progress <= 0.72 else 1.0 - (shuttle_progress - 0.72) / 0.28, frame_delta)
+		shuttle.visible = true
+	else:
+		shuttle.visible = false
 	var door_x := -2.55; var base_x := -8.5
 	# Телетрап показывается только если заказан. Автотрап — отдельная служба.
 	var br: Node3D = bd.bridge
@@ -2039,16 +2985,54 @@ func board_tick(on: bool, bt: float):
 	# регулировщик с жезлами и рабочий у погрузчика
 	var m: Dictionary = bd.mar; m.al.rotation.z = -2.4 + sin(t * 5.0) * 0.5; m.ar.rotation.z = 2.4 - sin(t * 5.0) * 0.5
 	var rp: Dictionary = bd.rmp; rp.ar.rotation.x = -1.2 + sin(t * 4.0) * 0.4
-	# чемоданы ползут по ленте, потом исчезают в люке
-	var i := 0
+	# Уборщики перемещаются вдоль борта, тележка следует за бригадой.
+	var cleaners: Array = bd.cleaners
+	for ci in range(cleaners.size()):
+		var cleaner: Dictionary = cleaners[ci]
+		var phase := fposmod(t * 0.10 + float(cleaner.service_offset) * 0.5, 1.0)
+		cleaner.root.visible = t < 18.0
+		cleaner.root.position = Vector3(-13.0 + _ai_smooth01(phase) * 4.2, gs, L * (0.22 + float(cleaner.service_offset) * 0.035))
+		cleaner.root.rotation.y = -PI * 0.5 if phase < 0.5 and phase > 0.05 else PI * 0.5
+		_walk(cleaner, t, float(cleaner.service_offset) * 2.0, 0.35)
+	var cleaning_cart: Node3D = bd.clean_cart
+	cleaning_cart.visible = t < 18.0
+	cleaning_cart.position = Vector3(-13.8 + _ai_smooth01(fposmod(t * 0.10, 1.0)) * 4.2, gs + 0.55, L * 0.29)
+	# Багажный тягач привозит тележки от служебной полосы к погрузчику и возвращается.
+	var baggage_tug: Node3D = bd.baggage_tug
+	if _board_service_enabled("baggage"):
+		_service_vehicle_trip(baggage_tug, t, 1.0, 8.0, 12.5, 7.0, _svc_path("baggage"))
+	else:
+		baggage_tug.visible = false
+	# Чемоданы проходят по ленте, затем укладываются в тележки багажного тягача.
+	var bag_i := 0
 	for bg in bd.bags:
 		if not _board_service_enabled("baggage"):
 			bg.visible = false
-			i += 1
+			bag_i += 1
 			continue
-		var u := fposmod(t * 0.45 + i / 6.0, 1.0)
-		bg.position = Vector3(lerpf(7.6, 2.8, u), gs + lerpf(0.9, 2.0, u), L * 0.12)
-		bg.rotation_degrees = Vector3(0, 0, 24); bg.visible = t < 9.0; i += 1
+		var belt_u := fposmod(t * 0.45 + float(bag_i) / 6.0, 1.0)
+		var belt_pos := Vector3(lerpf(7.6, 2.8, belt_u), gs + lerpf(0.9, 2.0, belt_u), L * 0.12)
+		var cart_slot := bag_i % 2
+		var cart_row := int(bag_i / 2)
+		var cart_local := Vector3(-0.28 + float(cart_slot) * 0.56, 0.98, -2.0 - float(cart_slot) * 2.7 - 0.95 + float(cart_row) * 0.9)
+		if t < 8.5:
+			bg.position = belt_pos
+			bg.rotation_degrees = Vector3(0, 0, 24)
+			bg.visible = true
+		elif t < 12.5:
+			var load_u := _ai_smooth01((t - 8.5) / 4.0)
+			var cart_world := baggage_tug.to_global(cart_local)
+			var cart_board := board.to_local(cart_world)
+			bg.position = belt_pos.lerp(cart_board, load_u)
+			bg.rotation_degrees = Vector3(0, 0, lerpf(24.0, 0.0, load_u))
+			bg.visible = true
+		elif t < 19.0:
+			bg.position = board.to_local(baggage_tug.to_global(cart_local))
+			bg.rotation_degrees = Vector3.ZERO
+			bg.visible = true
+		else:
+			bg.visible = false
+		bag_i += 1
 	# платформа кейтеринга поднимается к двери и опускается
 	var plat: MeshInstance3D = bd.plat
 	plat.visible = _board_service_enabled("cat")
@@ -2057,7 +3041,8 @@ func board_tick(on: bool, bt: float):
 	var tug: Node3D = bd.tug
 	if _board_service_enabled("tug"):
 		var k := clampf((t - 10.4) / 7.0, 0.0, 1.0)
-		_drive_ground_vehicle(tug, Vector3(150.0, gs, -20.0), Vector3(0.0, gs, -L * 0.5 - 5.2), _ai_smooth01(minf(k * 1.3, 1.0)), Vector3(-45.0, 0.0, -5.0), frame_delta)
+		tug.visible = t >= 10.4 and not push_tug.visible
+		_drive_path(tug, _svc_path("tug"), _ai_smooth01(minf(k * 1.3, 1.0)), frame_delta)
 	else: tug.visible = false
 	# маяк мигает только у заказанного буксировщика
 	(bd.beacon as MeshInstance3D).visible = _board_service_enabled("tug") and t > 9.5 and fmod(t * 3.0, 1.0) < 0.5
@@ -2092,7 +3077,7 @@ func _line_strip(st: SurfaceTool, pts: Array, width: float, y: float, col: Color
 
 # перрон: светлый бетон, швы плит, красные линии безопасности по краю
 func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, stand_start := -1.0) -> void:
-	var conc := Color(0.30, 0.31, 0.32); var joint := Color(0.20, 0.21, 0.22)
+	var conc := Color(0.60, 0.62, 0.64); var joint := Color(0.20, 0.21, 0.22)
 	var yellow := Color(0.96, 0.76, 0.12); var white := Color(0.92, 0.93, 0.91)
 	_quad(st, x0, x1, z0, z1, 0.30, conc)
 	# Плиты перрона и деформационные швы.
@@ -2117,11 +3102,11 @@ func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, 
 		# Въезд на стоянку плавно отходит от параллельной рулёжной линии.
 		var stand_path := _bezier_points(Vector2(stand_x - 18.0, z1 - 0.82), Vector2(stand_x - 5.0, z1 - 0.82), Vector2(stand_x, z0 + 48.0), Vector2(stand_x, z0 + 16.0), 16)
 		_line_strip(st, stand_path, 0.36, 0.36, yellow)
-		_quad(st, stand_x - 10.0, stand_x + 10.0, z0 + 80.0, z0 + 80.35, 0.37, white)
-		_quad(st, stand_x - 22.0, stand_x - 21.7, z0 + 38.0, z0 + 80.0, 0.35, white)
-		_quad(st, stand_x + 21.7, stand_x + 22.0, z0 + 38.0, z0 + 80.0, 0.35, white)
+		_quad(st, stand_x - 20.0, stand_x + 20.0, z0 + 80.0, z0 + 80.35, 0.37, white)
+		_quad(st, stand_x - 43.0, stand_x - 42.7, z0 + 38.0, z0 + 80.0, 0.35, white)
+		_quad(st, stand_x + 42.7, stand_x + 43.0, z0 + 38.0, z0 + 80.0, 0.35, white)
 		# Поперечная граница зоны остановки и короткие направляющие штрихи.
-		_quad(st, stand_x - 10.0, stand_x + 10.0, z0 + 37.5, z0 + 38.0, 0.365, white)
+		_quad(st, stand_x - 20.0, stand_x + 20.0, z0 + 37.5, z0 + 38.0, 0.365, white)
 		for dash in range(4):
 			var dash_z := z0 + 43.0 + float(dash) * 8.0
 			_quad(st, stand_x - 0.12, stand_x + 0.12, dash_z, dash_z + 3.2, 0.365, yellow)
@@ -2131,7 +3116,7 @@ func _apron_detail(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, 
 			for edge_dash in range(5):
 				var edge_z := z0 + 42.0 + float(edge_dash) * 7.0
 				_quad(st, edge_x - 0.10, edge_x + 0.10, edge_z, edge_z + 3.0, 0.355, Color(0.82, 0.18, 0.14))
-		stand_x += 62.0
+		stand_x += 92.0
 
 # Разметка соединительной рулёжной дорожки: осевая и стоп-линия перед ВПП.
 func _taxiway_connector(st: SurfaceTool, x: float, z0: float, z1: float, width: float) -> void:
@@ -2173,6 +3158,10 @@ func _append_taxiway_connector_lights(pts: Array, x: float, z0: float, z1: float
 	# Парные янтарные огни обозначают края точки ожидания перед ВПП.
 	for side in [-1.0, 1.0]:
 		pts.append([Vector3(x + side * (width * 0.5 + 1.5), 0.72, z0 + 7.5), amber])
+	# Красная стоп-линия из огней поперёк рулёжного съезда перед ВПП.
+	for stop_i in range(7):
+		var stop_x := x - width * 0.42 + float(stop_i) * width * 0.14
+		pts.append([Vector3(stop_x, 0.76, z0 + 5.5), Color(1.0, 0.12, 0.08)])
 
 # Стандартная разметка ВПП: покрытие 45 м, обочины до 60 м, пороги,
 # осевая, точки прицеливания и зоны приземления. Все размеры — в метрах.
@@ -2215,11 +3204,11 @@ func _airport_mesh(len: float) -> ArrayMesh:
 	_quad(st, -60, len + 60, -30, 30, 0.34, shoulder)
 	_quad(st, 0, len, -22.5, 22.5, 0.36, asph)
 	_runway_markings(st, len, 45.0)
-	var tz := 106.0; var gz := 205.0
+	var tz := 135.0; var gz := 205.0
 	var tw := asph.lightened(0.04)
 	if len >= 3600.0:
 		# Параллельные рулёжные дорожки шириной 30 м и соединительные съезды.
-		var tz2 := 196.0; var gzb := 305.0
+		var tz2 := 225.0; var gzb := 305.0
 		_quad(st, -40, len + 40, tz - 15, tz + 15, 0.30, tw)
 		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
@@ -2253,6 +3242,7 @@ func _airport_mesh(len: float) -> ArrayMesh:
 	var gm := ShaderMaterial.new()
 	gm.shader = load("res://shaders/airport_ground.gdshader")
 	gm.set_shader_parameter("detail", load("res://assets/tex/asphalt.jpg"))
+	gm.set_shader_parameter("concrete_detail", load("res://assets/tex/concrete.jpg"))
 	m.surface_set_material(0, gm)
 	ground_mats.append(gm)
 	# терминал
@@ -2269,11 +3259,16 @@ func _light_node(len: float, xia := false) -> Node3D:
 		pts.append([Vector3(x, 0.6, -31.0), c]); pts.append([Vector3(x, 0.6, 31.0), c]); x += 60.0
 	for k in range(-5, 6):
 		pts.append([Vector3(-1.5, 0.6, k * 5.0), G]); pts.append([Vector3(len + 1.5, 0.6, k * 5.0), Rr])
-	for k in range(1, 11):
-		var ax := -30.0 * k
-		pts.append([Vector3(ax, 1.0, 0), W])
-		if k % 2 == 0 or k <= 3:
-			for q in [-2, -1, 1, 2]: pts.append([Vector3(ax, 1.0, q * 3.0), W])
+	# Система огней захода: центральный ряд и поперечные световые планки
+	# на удалении 300, 600 и 900 м от обоих торцов ВПП.
+	for approach_side in [-1.0, 1.0]:
+		for step in range(1, 31):
+			var distance := float(step) * 30.0
+			var approach_x := -distance if approach_side < 0.0 else len + distance
+			pts.append([Vector3(approach_x, 0.68, 0.0), W])
+			if step % 10 == 0:
+				for cross in range(-4, 5):
+					pts.append([Vector3(approach_x, 0.68, float(cross) * 4.5), W])
 	for k in range(0, 6): pts.append([Vector3(len * 0.5 + k * 30.0 - 90.0, 0.6, 0.0), W])   # осевые
 	for k in range(4):
 		pts.append([Vector3(300.0, 0.8, -32.0 - k * 5.0), Rr if k < 2 else W])   # PAPI
@@ -2292,24 +3287,24 @@ func _light_node(len: float, xia := false) -> Node3D:
 			if int(ax / 30.0) % 2 == 0: pts.append([Vector3(ax, 0.72, 263.0), G])
 			ax += 30.0
 	while tx < len + 40.0 and not xia:
-		pts.append([Vector3(tx, 0.6, 106.0 - 18.0), B]); pts.append([Vector3(tx, 0.6, 106.0 + 18.0), B])
+		pts.append([Vector3(tx, 0.6, 135.0 - 18.0), B]); pts.append([Vector3(tx, 0.6, 135.0 + 18.0), B])
 		# Зелёные огни осевой линии рулёжки между синими боковыми огнями.
 		if int((tx + 40.0) / 45.0) % 2 == 0:
-			pts.append([Vector3(tx, 0.72, 106.0), G])
+			pts.append([Vector3(tx, 0.72, 135.0), G])
 		tx += 45.0
 	if xia: pass
 	elif len >= 3600.0:
 		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
-			_append_taxiway_connector_lights(pts, len * float(f) + 15.0, 22.5, 106.0, 30.0)
+			_append_taxiway_connector_lights(pts, len * float(f) + 15.0, 22.5, 135.0, 30.0)
 		for k in range(10): pts.append([Vector3(len * 0.2 + k * len * 0.05, 12.0, 345.0), W])
 		var bx := len * 0.2
 		while bx <= len * 0.7:
-			pts.append([Vector3(bx, 0.6, 196.0 - 18.0), B]); pts.append([Vector3(bx, 0.6, 196.0 + 18.0), B])
-			if int(bx / 45.0) % 2 == 0: pts.append([Vector3(bx, 0.72, 196.0), G])
+			pts.append([Vector3(bx, 0.6, 225.0 - 18.0), B]); pts.append([Vector3(bx, 0.6, 225.0 + 18.0), B])
+			if int(bx / 45.0) % 2 == 0: pts.append([Vector3(bx, 0.72, 225.0), G])
 			bx += 45.0
 	else:
 		for f in [0.06, 0.5, 0.93]:
-			_append_taxiway_connector_lights(pts, len * float(f) + 9.0, 22.5, 106.0, 24.0)
+			_append_taxiway_connector_lights(pts, len * float(f) + 9.0, 22.5, 135.0, 24.0)
 		for k in range(8): pts.append([Vector3(len * 0.28 + k * len * 0.045, 12.0, 235.0), W])
 	var qm := QuadMesh.new(); qm.size = Vector2(0.013, 0.013)
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
@@ -2323,8 +3318,9 @@ func _light_node(len: float, xia := false) -> Node3D:
 	mt.no_depth_test = false
 	light_mats.append(mt)
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mt
-	mi.custom_aabb = AABB(Vector3(-400, -5, -300), Vector3(len + 800, 60, 600)); mi.extra_cull_margin = 200.0
-	if xia: mi.custom_aabb = AABB(Vector3(-400, -5, -300), Vector3(len + 800, 60, 1700)); mi.extra_cull_margin = 300.0
+	# Учитываем выносные огни захода за оба торца ВПП при отсечении невидимой геометрии.
+	mi.custom_aabb = AABB(Vector3(-950, -5, -300), Vector3(len + 1900, 60, 600)); mi.extra_cull_margin = 220.0
+	if xia: mi.custom_aabb = AABB(Vector3(-950, -5, -300), Vector3(len + 1900, 60, 1700)); mi.extra_cull_margin = 320.0
 	return mi
 
 var _gt: GradientTexture2D
@@ -2415,22 +3411,40 @@ func _houses(n: Node3D, len: float, avoid := []) -> void:
 # Знаки декоративные и не меняют маршруты или физику самолёта.
 func _taxiway_signs(parent: Node3D, len: float) -> void:
 	var sign_xs: Array = [len * 0.22, len * 0.50, len * 0.78]
-	var labels: Array = ["A  →", "B  →", "RWY 09-27"]
+	var labels: Array = ["A  →", "B  →", "HOLD SHORT"]
+	var panel_colors: Array[Color] = [Color(0.96, 0.78, 0.12), Color(0.96, 0.78, 0.12), Color(0.72, 0.055, 0.045)]
 	for i in range(sign_xs.size()):
 		var sx := float(sign_xs[i])
 		var board_pos := Vector3(sx, 4.0, 130.5)
-		# Две опоры и жёлтая панель направления.
-		_box(parent, Vector3(0.16, 3.1, 0.16), Color(0.32, 0.34, 0.36), board_pos + Vector3(-2.35, -1.55, 0.0))
-		_box(parent, Vector3(0.16, 3.1, 0.16), Color(0.32, 0.34, 0.36), board_pos + Vector3(2.35, -1.55, 0.0))
-		_box(parent, Vector3(5.4, 1.65, 0.24), Color(0.96, 0.78, 0.12), board_pos)
+		var panel_color: Color = panel_colors[i]
+		var panel_width := 7.6 if i == 2 else 5.4
+		# Две опоры и панель направления; красная панель предупреждает о точке ожидания.
+		_box(parent, Vector3(0.16, 3.1, 0.16), Color(0.32, 0.34, 0.36), board_pos + Vector3(-panel_width * 0.44, -1.55, 0.0))
+		_box(parent, Vector3(0.16, 3.1, 0.16), Color(0.32, 0.34, 0.36), board_pos + Vector3(panel_width * 0.44, -1.55, 0.0))
+		var panel := _box(parent, Vector3(panel_width, 1.65, 0.24), panel_color, board_pos)
+		panel.material_override = _m(panel_color)
 		var label := Label3D.new()
 		label.text = str(labels[i])
-		label.font_size = 54
+		label.font_size = 40 if i == 2 else 54
 		label.pixel_size = 0.012
-		label.modulate = Color(0.08, 0.10, 0.11)
+		label.modulate = Color(1.0, 0.96, 0.94) if i == 2 else Color(0.08, 0.10, 0.11)
 		label.outline_size = 3
 		label.position = board_pos + Vector3(0.0, -0.12, -0.14)
 		parent.add_child(label)
+	# Дополнительные жёлтые указатели у въездов на служебную полосу.
+	for side in [-1.0, 1.0]:
+		var route_x := len * (0.18 if side < 0.0 else 0.82)
+		var small_pos := Vector3(route_x, 2.0, 184.0)
+		var small_panel := _box(parent, Vector3(4.0, 1.15, 0.18), Color(0.96, 0.78, 0.12), small_pos)
+		small_panel.material_override = _m(Color(0.96, 0.78, 0.12))
+		var small_label := Label3D.new()
+		small_label.text = "SERVICE  →" if side < 0.0 else "SERVICE  ←"
+		small_label.font_size = 25
+		small_label.pixel_size = 0.012
+		small_label.modulate = Color(0.08, 0.10, 0.11)
+		small_label.outline_size = 2
+		small_label.position = small_pos + Vector3(0.0, -0.08, -0.11)
+		parent.add_child(small_label)
 
 func set_airports(aps: Array, route_brg: float):
 	for a in airports: a.node.queue_free()
@@ -2497,6 +3511,30 @@ func _ground_bounds(node: Node, parent_xform: Transform3D, result: Dictionary) -
 			var child_xform: Transform3D = parent_xform * (child as Node3D).transform
 			_ground_bounds(child, child_xform, result)
 
+# Один общий материал и меш для мигающих янтарных маячков спецтехники.
+func _add_service_beacon(parent: Node3D, local_pos: Vector3, parent_scale: float = 1.0) -> void:
+	if _service_beacon_mesh == null:
+		_service_beacon_mesh = SphereMesh.new()
+		_service_beacon_mesh.radius = 0.5
+		_service_beacon_mesh.height = 1.0
+		_service_beacon_mesh.radial_segments = 8
+		_service_beacon_mesh.rings = 4
+	if _service_beacon_material == null:
+		_service_beacon_material = StandardMaterial3D.new()
+		_service_beacon_material.albedo_color = Color(1.0, 0.52, 0.08)
+		_service_beacon_material.emission_enabled = true
+		_service_beacon_material.emission = Color(1.0, 0.30, 0.025)
+		_service_beacon_material.emission_energy_multiplier = 2.1
+		_service_beacon_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var lamp := MeshInstance3D.new()
+	lamp.name = "GroundVehicleAmberBeacon"
+	lamp.mesh = _service_beacon_mesh
+	lamp.material_override = _service_beacon_material
+	lamp.scale = Vector3.ONE * (0.36 / maxf(parent_scale, 0.001))
+	lamp.position = local_pos
+	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(lamp)
+
 func _ground_model(parent: Node3D, model_id: String, pos: Vector3, yaw: float, target_length: float) -> Node3D:
 	var path := "res://assets/ground_services/%s.glb" % model_id
 	if not ResourceLoader.exists(path):
@@ -2524,6 +3562,8 @@ func _ground_model(parent: Node3D, model_id: String, pos: Vector3, yaw: float, t
 	model.rotation.y = yaw
 	model.set_meta("ground_yaw_offset", yaw)
 	model.position = pos - offset
+	# Маячок расположен по центру крыши; поправка учитывает масштаб исходного GLB.
+	_add_service_beacon(model, Vector3(center.x, bounds.position.y + bounds.size.y + 0.18 / maxf(scale_factor, 0.001), center.z), scale_factor)
 	var wheel_nodes: Array[Node3D] = []
 	var steering_nodes: Array[Node3D] = []
 	var stack: Array[Node] = [model]
@@ -2563,6 +3603,7 @@ func _ground_baggage_carts(parent: Node3D, count := 2) -> void:
 
 func _airport_details(par: Node3D, len: float, id := "") -> void:
 	var n := Node3D.new(); n.add_to_group("det"); par.add_child(n)
+	par.set_meta("airport_detail_root", n)
 	var pr: Dictionary = AP.P.get(id, {})
 	var tstyle: String = str(pr.get("t", "lin"))
 	var dz := 73.0 if len >= 3600.0 else -27.0   # терминал в 50 м перед носом самолёта на гейте (гейт z=205 / 305)
@@ -2626,98 +3667,88 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 	# детерминированно по аэропорту и гейту, чтобы сцены не мигали при перезагрузке.
 	var airport_plane_types: Array[String] = ["A320", "A321", "A330", "A350", "A388", "A3ST", "B737", "B748", "B767", "B77W", "B787", "CRJ200", "TU204"]
 	var airport_liveries: Array[String] = ["aeroflot", "s7", "turkish", "emirates", "ryanair", "lufthansa", "qatar", "delta", "united", "airfrance", "singapore", "ba", "redwings"]
-	var nac := int(clampf(tlen / 62.0, 2.0, 8.0))
+	var airport_taxi_z := 183.0 if id == "XIA" else (225.0 if big else 135.0)
+	var nac := int(clampf(tlen / 92.0, 2.0, 6.0))
 	for i in range(nac):
-		var gx := tx0 + 40.0 + i * 62.0
+		var gx := tx0 + 46.0 + i * 92.0
 		if absf(gx - len * 0.45) < 50.0: continue
 		if tstyle != "small": _jetway(n, Vector3(gx + 6.0, 0.0, 281.0 + dz), 252.0 + dz)
-		var ac_root := Node3D.new(); n.add_child(ac_root)
 		var pick := posmod(abs(hash(id)) + i * 7, airport_plane_types.size())
 		var model_id := airport_plane_types[pick]
-		var acs := load("res://assets/planes/%s_nologo.glb" % model_id) as PackedScene
-		if acs == null:
-			model_id = "A320"
-			acs = load("res://assets/planes/A320_nologo.glb") as PackedScene
-		if acs == null:
-			ac_root.queue_free()
-			continue
-		var ac: Node3D = acs.instantiate(); ac_root.add_child(ac)
-		var model_scale := 1.0 if REAL_SIZE.has(model_id) else 36.0 / float(MODEL_LEN.get(model_id, 37.7))
-		ac.scale = Vector3.ONE * model_scale; ac.rotation_degrees = Vector3(0, -90.0, 0); ac.position = Vector3.ZERO
-		var livery := airport_liveries[posmod(abs(hash(id)) + i * 5, airport_liveries.size())]
-		_polish_plane(ac, livery)
-		_liv_text(ac_root, _liv_metrics(ac), livery)
-		ac_root.position = Vector3(gx, 3.0, 232.0 + dz)
-		# Наземное обслуживание у гейта: машины стоят сбоку от самолёта и не перекрывают телетрап.
-		var service_z := 232.0 + dz + 23.0
-		var service := Node3D.new(); service.position = Vector3(gx, 0.0, service_z); n.add_child(service)
-		var fuel_model := _ground_model(service, "aviation-fuel-tanker-truck-37ed29", Vector3(22.0, 0.0, 0.0), 0.0, 8.0)
-		if fuel_model == null:
-			_veh_fuel(service, Vector3(22.0, 0.0, 0.0), 0.0).rotation.y = PI
-		var catering_model := _ground_model(service, "catering-truck-496150", Vector3(-22.0, 0.0, 3.0), 0.0, 6.0)
-		if catering_model == null:
-			_veh_catering(service, Vector3(-22.0, 0.0, 3.0), 0.0).rotation.y = PI
-		var baggage_model := _ground_model(service, "baggage-tug-fb69f7", Vector3(25.0, 0.0, 13.0), 0.0, 3.2)
-		if baggage_model == null:
-			_veh_tractor(service, Vector3(25.0, 0.0, 13.0), 0.0, 3)
-		else:
-			_ground_baggage_carts(baggage_model, 2)
-		if i % 2 == 0:
-			var bus_model := _ground_model(service, "apron-passenger-bus-c46aef", Vector3(-27.0, 0.0, 18.0), 0.0, 11.0)
-			if bus_model == null:
-				_veh_bus(service, Vector3(-27.0, 0.0, 18.0), 0.0)
-			var stairs_model := _ground_model(service, "airstairs-truck-de0f4b", Vector3(17.0, 0.0, -15.0), 0.0, 5.2)
-			if stairs_model == null:
-				_veh_stairs(service, Vector3(17.0, 0.0, -15.0), 0.0)
-		if i == 0:
-			_ground_model(service, "belt-loader-3d84fd", Vector3(10.0, 0.0, 25.0), 0.0, 6.0)
-			_ground_model(service, "ground-power-unit-326361", Vector3(-10.0, 0.0, 26.0), 0.0, 2.5)
-			_ground_model(service, "pushback-tug-8eab46", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
-		if i == 2:
-			_ground_model(service, "towbarless-pushback-tug-989602", Vector3(0.0, 0.0, -18.0), 0.0, 4.0)
+		var ac_root: Node3D = null
+		# Нос любого самолёта стоит у телетрапа: длинные отодвигаются хвостом к рулёжке.
+		var ac_len: float = float(MODEL_LEN[model_id]) * (1.04 if model_id == "B737" else 1.0)
+		var stand_z := 232.0 + dz + 19.0 - ac_len * 0.5
+		# Первый гейт отводим под движущийся AI-борт, второй оставляем свободным
+		# как безопасный интервал для размаха крыла. Остальные стоянки статические.
+		if i == 0 or i >= 2:
+			ac_root = parked_plane(n, model_id, Vector3(gx, 0.0, stand_z), 180.0, APRON_Y)
+		# Полный набор наземной техники ставим только у двух основных стоянок,
+		# чтобы остальные гейты не перегружали мобильный GPU десятками одинаковых машин.
+		var crew: Array = []
+		var tug: Node3D = null
+		var tug_home := Vector3(gx, APRON_Y - 0.06, stand_z + ac_len * 0.5 + 2.6)
 		if i == 0 or i == 2:
-			if airport_ops.size() < 6:
-				var airport_slot := 0
-				for existing_op in airport_ops:
-					if str(existing_op.get("airport_id", "")) == id: airport_slot += 1
-				airport_ops.append({"n": ac_root, "service": service, "home": Vector3(gx, 3.0, 232.0 + dz), "len": len, "taxi_z": 196.0 if big else 106.0, "gate_z": 232.0 + dz, "airport_id": id, "offset": float(airport_slot) * 120.0})
+			crew = _gate_crew(n, gx, stand_z, ac_len, 232.0 + dz + 26.0, tstyle == "small", i == 0)
+			tug = _gate_vehicle(n, "pushback-tug-8eab46" if i == 0 else "towbarless-pushback-tug-989602", 4.0)
+			if tug != null: _place_vehicle(tug, tug_home, Vector3(0, 0, -1), 0.016)
+		if i == 0 and is_instance_valid(ac_root) and airport_ops.size() < 6:
+			var home_pos: Vector3 = ac_root.position
+			var cx := len * 0.45
+			airport_ops.append({"n": ac_root, "home": home_pos, "len": len, "taxi_z": airport_taxi_z, "airport_id": id,
+				"legs": _bot_legs(gx, stand_z, airport_taxi_z, cx, len, home_pos.y), "leg": 0, "s": 0.0, "v": 0.0,
+				"t": float(airport_ops.size()) * -35.0 + 14.0, "orbit": {}, "pos": home_pos, "yaw": PI, "bot_state": "parked",
+				"runway_position": home_pos, "vehicles": crew, "tug": tug, "tug_home": tug_home, "tug_path": {}, "tug_p": 0.0})
 	# Движение транспорта по отдельной служебной полосе позади стоянок.
 	# Маршруты ограничены перроном и не пересекают ВПП или места стоянки самолётов.
 	if tlen > 75.0:
 		var lane_x0 := tx0 + 18.0
 		var lane_x1 := tx0 + tlen - 18.0
-		var lane_z := 232.0 + dz + 48.0
-		var shuttle_pos := Vector3(lane_x0, 0.0, lane_z)
-		var shuttle: Node3D = _ground_model(n, "apron-passenger-bus-c46aef", shuttle_pos, 0.0, 11.0)
-		if shuttle == null: shuttle = _veh_bus(n, shuttle_pos, 0.0)
-		movers.append({"n": shuttle, "x0": lane_x0, "x1": lane_x1, "z": lane_z, "v": 5.5, "ph": float(n.get_instance_id() % 37), "r": 7.0, "side": -1.0})
-		var baggage_pos := Vector3(lane_x1, 0.0, lane_z + 10.0)
-		var baggage: Node3D = _ground_model(n, "baggage-tug-fb69f7", baggage_pos, 0.0, 3.2)
-		if baggage == null:
-			baggage = _veh_tractor(n, baggage_pos, 0.0, 3)
-		else:
-			_ground_baggage_carts(baggage, 3)
-		movers.append({"n": baggage, "x0": lane_x0, "x1": lane_x1, "z": lane_z + 10.0, "v": 4.0, "ph": 19.0 + float(n.get_instance_id() % 23), "r": 3.5, "side": 1.0})
-		# Follow-me и противообледенительная машины тоже работают по служебным полосам,
-		# а не остаются неподвижными декорациями.
-		var follow_pos := Vector3(lane_x0, 0.0, lane_z + 22.0)
-		var follow_car: Node3D = _ground_model(n, "follow-me-car-b3c6a5", follow_pos, 0.0, 4.4)
-		if follow_car != null:
-			movers.append({"n": follow_car, "x0": lane_x0, "x1": lane_x1, "z": lane_z + 22.0, "v": 6.2, "ph": 11.0 + float(n.get_instance_id() % 17), "r": 3.0, "side": -1.0})
-		var deice_pos := Vector3(lane_x1, 0.0, lane_z + 32.0)
-		var deice_truck: Node3D = _ground_model(n, "de-icing-truck-36f09e", deice_pos, 0.0, 8.0)
-		if deice_truck != null:
-			movers.append({"n": deice_truck, "x0": lane_x0, "x1": lane_x1, "z": lane_z + 32.0, "v": 4.6, "ph": 29.0 + float(n.get_instance_id() % 13), "r": 5.0, "side": 1.0})
+		# Все машины идут по одной петле перед терминалом с равными интервалами:
+		# не въезжают в здание и не проезжают друг сквозь друга.
+		var first := movers.size()
+		var loop_z := 232.0 + dz + 26.0
+		for spec in [["apron-passenger-bus-c46aef", 11.0], ["baggage-tug-fb69f7", 3.2], ["follow-me-car-b3c6a5", 4.4], ["de-icing-truck-36f09e", 8.0]]:
+			var mover := _ground_model(n, str(spec[0]), Vector3(lane_x0, 0.0, loop_z), 0.0, float(spec[1]))
+			if mover == null: continue
+			if str(spec[0]).begins_with("baggage"): _ground_baggage_carts(mover, 2)
+			movers.append({"n": mover, "x0": lane_x0, "x1": lane_x1, "z": loop_z, "v": 4.5, "ph": 0.0, "r": 6.0, "side": 1.0})
+		var loop_len := (lane_x1 - lane_x0) * 2.0 + TAU * 6.0
+		for k in range(first, movers.size()):
+			movers[k].ph = float(k - first) * loop_len / float(movers.size() - first) / 4.5
 		# Пожарная машина дежурит на отдельной площадке за служебной полосой.
-		var fire_x := (lane_x0 + lane_x1) * 0.5
-		_ground_model(n, "airport-crash-tender-2422ba", Vector3(fire_x, 0.0, lane_z + 29.0), PI * 0.5, 8.5)
+		_ground_model(n, "airport-crash-tender-2422ba", Vector3(tx0 - 22.0, 0.0, loop_z + 6.0), PI * 0.5, 8.5)
 	var c1 := n.get_child_count()
-	_tower(n, str(pr.get("tw", "std")), Vector3(tx0 + tlen + 60.0, 0.0, 320 + dz))
+	var tower_style := str(pr.get("tw", "std"))
+	var tower_pos := Vector3(tx0 + tlen + 60.0, 0.0, 320 + dz)
+	_tower(n, tower_style, tower_pos)
+	# Красный авиационный огонь на верхушке диспетчерской башни.
+	var beacon_mesh := SphereMesh.new()
+	beacon_mesh.radius = 0.72
+	beacon_mesh.height = 1.44
+	beacon_mesh.radial_segments = 8
+	beacon_mesh.rings = 4
+	var beacon_mat := StandardMaterial3D.new()
+	beacon_mat.albedo_color = Color(0.9, 0.06, 0.035)
+	beacon_mat.emission_enabled = true
+	beacon_mat.emission = Color(1.0, 0.035, 0.015)
+	beacon_mat.emission_energy_multiplier = 2.2
+	beacon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beacon_mesh.material = beacon_mat
+	var tower_beacon := MeshInstance3D.new()
+	tower_beacon.name = "TowerObstructionBeacon"
+	tower_beacon.mesh = beacon_mesh
+	var tower_top := 115.0 if tower_style == "needle" else (78.0 if tower_style == "tulip" else (73.0 if tower_style == "square" else 74.0))
+	tower_beacon.position = tower_pos + Vector3(0.0, tower_top, 0.0)
+	tower_beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tower_beacon.add_to_group("airport_tower_beacons")
+	tower_beacon.visible = light_k > 0.5 and _tower_beacon_on
+	n.add_child(tower_beacon)
 	_concretize(n, c1)
 	_airport_surround(n, len, tx0, tlen, dz)
 	_apron_micro_detail(n, len, tx0, tlen, dz)
 	_airport_wayfinding(n, tx0, tlen, dz)
-	_terminal_interior(n, tx0, tlen, dz)
+	_terminal_interior(n, tx0, tlen, dz, id)
 	_cyl(n, 0.12, 9.0, Color(0.85, 0.85, 0.88), Vector3(len * 0.12, 4.5, -70))   # ветроуказатель
 	var ws := CylinderMesh.new(); ws.top_radius = 0.2; ws.bottom_radius = 0.6; ws.height = 3.5
 	var wi := MeshInstance3D.new(); wi.mesh = ws; wi.material_override = _m(Color(1.0, 0.45, 0.1)); wi.position = Vector3(len * 0.12 + 1.8, 8.6, -70); wi.rotation_degrees = Vector3(0, 0, 90); n.add_child(wi)
@@ -2728,6 +3759,43 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		_cyl(n, 0.4, h * 0.4, Color(0.3, 0.2, 0.12), Vector3(tx, h * 0.2, tz))
 		var cone := CylinderMesh.new(); cone.top_radius = 0.1; cone.bottom_radius = 3.0 + rnd.randf() * 2.0; cone.height = h
 		var ci := MeshInstance3D.new(); ci.mesh = cone; ci.material_override = _m(Color(0.1, 0.3 + rnd.randf() * 0.1, 0.14)); ci.position = Vector3(tx, h * 0.55, tz); n.add_child(ci)
+
+# держатель с моделью в центре: его можно свободно двигать и поворачивать
+func _gate_vehicle(parent: Node3D, model_id: String, length: float) -> Node3D:
+	var holder := Node3D.new(); parent.add_child(holder)
+	if _ground_model(holder, model_id, Vector3.ZERO, 0.0, length) == null:
+		holder.queue_free()
+		return null
+	return holder
+
+# техника у стоянки: подъезжает со служебной дороги и встаёт вокруг самолёта, не заезжая в него
+func _gate_crew(parent: Node3D, gx: float, sz: float, L: float, road_z: float, stairs: bool, full: bool) -> Array:
+	var fus := L * 0.045
+	var y := APRON_Y - 0.06
+	var at := func(x: float, z: float) -> Vector3: return Vector3(gx + x, y, sz + z)
+	var road := road_z - sz
+	var fx := maxf(11.0, L * 0.36)
+	var cx := fus + 7.3
+	var bx := maxf(32.0, L * 0.5 + 8.0)
+	var specs: Array = [
+		["aviation-fuel-tanker-truck-37ed29", 8.0, [at.call(fx + 22.0, road), at.call(fx, road), at.call(fx, -2.0)]],
+		["catering-truck-496150", 6.0, [at.call(-(cx + 14.0), road), at.call(-(cx + 14.0), -L * 0.28), at.call(-cx, -L * 0.28)]],
+		["baggage-tug-fb69f7", 3.2, [at.call(fus + 28.0, road), at.call(fus + 28.0, -L * 0.2), at.call(fus + 10.0, -L * 0.2)]],
+		["apron-passenger-bus-c46aef", 11.0, [at.call(-bx, road), at.call(-bx, 4.0)]],
+	]
+	if stairs: specs.append(["airstairs-truck-de0f4b", 5.2, [at.call(fus + 15.3, road), at.call(fus + 15.3, L * 0.3), at.call(fus + 3.3, L * 0.3)]])
+	if full:
+		specs.append(["belt-loader-3d84fd", 6.0, [at.call(fus + 16.0, road), at.call(fus + 16.0, -L * 0.2), at.call(fus + 3.8, -L * 0.2)]])
+		specs.append(["ground-power-unit-326361", 2.5, [at.call(-(fus + 13.5), road), at.call(-(fus + 13.5), L * 0.3), at.call(-(fus + 3.5), L * 0.3)]])
+	var out: Array = []
+	for spec in specs:
+		var holder := _gate_vehicle(parent, str(spec[0]), float(spec[1]))
+		if holder == null: continue
+		if str(spec[0]).begins_with("baggage"): _ground_baggage_carts(holder.get_child(0) as Node3D, 2)
+		var path := _make_path(spec[2], 5.0)
+		_drive_path(holder, path, 1.0, 0.016)
+		out.append({"n": holder, "path": path, "p": 1.0})
+	return out
 
 # Указатели терминала и зон обслуживания: единый стиль, минимум отдельных узлов.
 func _airport_wayfinding(parent: Node3D, tx0: float, tlen: float, dz: float) -> void:
@@ -2771,7 +3839,7 @@ func _airport_wayfinding(parent: Node3D, tx0: float, tlen: float, dz: float) -> 
 
 # Интерьер виден сквозь фасад: ожидание пассажиров, кресла и информационное табло.
 # Повторяющиеся пассажиры и кресла собраны в MultiMesh для мобильной производительности.
-func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> void:
+func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float, id := "") -> void:
 	if tlen < 100.0: return
 	var z_front := 300.0 + dz - 18.2
 	var x_center := tx0 + tlen * 0.5
@@ -2865,6 +3933,177 @@ func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> v
 		checkin_label.position = counter_pos + Vector3(0, 2.9, -0.82)
 		parent.add_child(checkin_label)
 
+		# Сотрудник за стойкой и короткая организованная очередь из трёх пассажиров.
+		var staff_parts := _person(Color(0.10, 0.22, 0.34), true)
+		var staff_root: Node3D = staff_parts["root"]
+		staff_root.position = Vector3(cx, 0.0, z_front + 19.2)
+		staff_root.rotation.y = PI
+		parent.add_child(staff_root)
+		var queue_body := MultiMesh.new()
+		queue_body.transform_format = MultiMesh.TRANSFORM_3D
+		queue_body.use_colors = true
+		queue_body.mesh = body_mesh
+		var queue_head := MultiMesh.new()
+		queue_head.transform_format = MultiMesh.TRANSFORM_3D
+		queue_head.use_colors = true
+		queue_head.mesh = head_mesh
+		var queue_origins: Array[Transform3D] = []
+		for qi in range(3):
+			var qpos := Vector3(cx + (0.0 if qi == 0 else (0.85 if qi % 2 == 1 else -0.85)), 3.0, z_front + 30.0 + float(qi) * 3.0)
+			var qbasis := Basis(Vector3.UP, PI)
+			queue_origins.append(Transform3D(qbasis, qpos))
+		queue_body.instance_count = queue_origins.size()
+		queue_head.instance_count = queue_origins.size()
+		for qi in range(queue_origins.size()):
+			queue_body.set_instance_transform(qi, queue_origins[qi])
+			queue_head.set_instance_transform(qi, Transform3D(queue_origins[qi].basis, queue_origins[qi].origin + Vector3(0, 0.95, 0)))
+			queue_body.set_instance_color(qi, clothes[(ci + qi + 1) % clothes.size()])
+			queue_head.set_instance_color(qi, Color(0.72, 0.55, 0.42))
+		var queue_bodies := MultiMeshInstance3D.new()
+		queue_bodies.multimesh = queue_body
+		queue_bodies.material_override = body_mat
+		queue_bodies.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(queue_bodies)
+		var queue_heads := MultiMeshInstance3D.new()
+		queue_heads.multimesh = queue_head
+		queue_heads.material_override = head_mat
+		queue_heads.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(queue_heads)
+		terminal_queue_groups.append({"body": queue_body, "head": queue_head, "origins": queue_origins, "phase": float(ci) * 0.9})
+
+		# Компактная багажная лента рядом со стойкой: движущаяся тёмная лента и ролики.
+		var belt_pos := Vector3(cx + 7.0, 0.72, z_front + 24.0)
+		_box(parent, Vector3(4.2, 0.42, 1.25), Color(0.16, 0.19, 0.22), belt_pos)
+		_box(parent, Vector3(3.8, 0.08, 0.92), Color(0.035, 0.045, 0.055), belt_pos + Vector3(0, 0.25, 0))
+		for roller_i in range(5):
+			_cyl(parent, 0.10, 0.94, Color(0.42, 0.46, 0.50), belt_pos + Vector3(-1.55 + float(roller_i) * 0.78, -0.12, 0), Vector3(90, 0, 0))
+		_box(parent, Vector3(0.08, 0.78, 1.35), Color(0.72, 0.76, 0.79), belt_pos + Vector3(-2.05, 0.15, 0))
+		_box(parent, Vector3(0.08, 0.78, 1.35), Color(0.72, 0.76, 0.79), belt_pos + Vector3(2.05, 0.15, 0))
+
+	# Небольшая кофейная зона у края зала ожидания: стойка, витрина и автоматы.
+	# Все элементы статические и используют уже имеющиеся примитивы — без новых draw-heavy систем.
+	var cafe_x := tx0 + 8.0
+	var cafe_z := z_front + 20.0
+	_box(parent, Vector3(7.2, 1.35, 2.0), Color(0.20, 0.25, 0.29), Vector3(cafe_x, 0.85, cafe_z))
+	_box(parent, Vector3(7.35, 0.16, 2.12), Color(0.48, 0.31, 0.19), Vector3(cafe_x, 1.58, cafe_z))
+	_box(parent, Vector3(2.6, 1.5, 0.12), Color(0.10, 0.16, 0.20), Vector3(cafe_x, 2.75, cafe_z - 0.96))
+	_box(parent, Vector3(2.25, 0.95, 0.08), Color(0.035, 0.075, 0.09), Vector3(cafe_x, 2.76, cafe_z - 0.88))
+	var cafe_sign := Label3D.new()
+	cafe_sign.text = "AIRPORT CAFE"
+	cafe_sign.font_size = 34
+	cafe_sign.pixel_size = 0.018
+	cafe_sign.modulate = Color(1.0, 0.78, 0.42)
+	cafe_sign.outline_size = 4
+	cafe_sign.position = Vector3(cafe_x, 3.75, cafe_z - 1.08)
+	parent.add_child(cafe_sign)
+	# Кофемашина, витрина с выпечкой и три небольших посадочных места.
+	_box(parent, Vector3(0.9, 0.9, 0.75), Color(0.18, 0.22, 0.25), Vector3(cafe_x - 2.2, 2.05, cafe_z))
+	_box(parent, Vector3(1.25, 0.55, 0.9), Color(0.72, 0.76, 0.78), Vector3(cafe_x + 2.0, 2.0, cafe_z))
+	_box(parent, Vector3(1.15, 0.08, 0.82), Color(0.72, 0.48, 0.22), Vector3(cafe_x + 2.0, 2.32, cafe_z))
+	for stool_i in range(3):
+		var stool_x := cafe_x - 2.2 + float(stool_i) * 2.2
+		_cyl(parent, 0.34, 0.18, Color(0.16, 0.20, 0.24), Vector3(stool_x, 0.95, cafe_z + 3.0))
+		_cyl(parent, 0.08, 0.82, Color(0.42, 0.46, 0.49), Vector3(stool_x, 0.48, cafe_z + 3.0))
+	# Два автомата с подсвеченными экранами на противоположном краю зоны.
+	for vending_i in range(2):
+		var vx := tx0 + tlen - 7.0 - float(vending_i) * 2.4
+		var vending := _box(parent, Vector3(1.7, 2.8, 1.0), Color(0.22, 0.27, 0.31), Vector3(vx, 1.45, cafe_z))
+		var screen := _box(parent, Vector3(1.25, 1.45, 0.08), Color(0.025, 0.10, 0.13), Vector3(vx, 1.72, cafe_z - 0.55))
+		var screen_mat := StandardMaterial3D.new()
+		screen_mat.albedo_color = Color(0.025, 0.10, 0.13)
+		screen_mat.emission_enabled = true
+		screen_mat.emission = Color(0.04, 0.28, 0.34)
+		screen_mat.emission_energy_multiplier = 0.65
+		screen.material_override = screen_mat
+		_box(parent, Vector3(1.1, 0.08, 0.12), Color(0.72, 0.78, 0.80), Vector3(vx, 0.62, cafe_z - 0.62))
+
+	# Две компактные линии досмотра после регистрации: рамки металлодетекторов и рентген багажа.
+	var security_count := mini(2, maxi(1, int(tlen / 150.0)))
+	for si in range(security_count):
+		var sx := x_center + (float(si) - float(security_count - 1) * 0.5) * 15.0
+		var sz := z_front + 39.0
+		var frame_mat := Color(0.20, 0.29, 0.36)
+		_box(parent, Vector3(0.18, 2.25, 0.18), frame_mat, Vector3(sx - 0.72, 1.15, sz))
+		_box(parent, Vector3(0.18, 2.25, 0.18), frame_mat, Vector3(sx + 0.72, 1.15, sz))
+		_box(parent, Vector3(1.62, 0.18, 0.18), Color(0.28, 0.39, 0.47), Vector3(sx, 2.27, sz))
+		# Рентгеновский тоннель и короткая роликовая подача лотков.
+		var scanner_pos := Vector3(sx + 2.45, 0.78, sz)
+		_box(parent, Vector3(2.7, 1.45, 1.9), Color(0.34, 0.39, 0.43), scanner_pos)
+		_box(parent, Vector3(1.45, 1.0, 1.45), Color(0.035, 0.055, 0.07), scanner_pos + Vector3(-0.02, 0.08, 0))
+		_box(parent, Vector3(3.6, 0.12, 0.82), Color(0.10, 0.14, 0.17), scanner_pos + Vector3(0, -0.78, 0))
+		for tray_i in range(3):
+			_box(parent, Vector3(0.72, 0.08, 0.52), Color(0.12, 0.20, 0.25), Vector3(sx - 2.1 + float(tray_i) * 0.82, 0.42, sz + 1.65))
+		var security_label := Label3D.new()
+		security_label.text = "SECURITY %02d" % (si + 1)
+		security_label.font_size = 26
+		security_label.pixel_size = 0.016
+		security_label.modulate = Color(0.82, 0.94, 1.0)
+		security_label.outline_size = 4
+		security_label.position = Vector3(sx, 2.85, sz - 0.12)
+		parent.add_child(security_label)
+
+	# Два пункта сканирования посадочных талонов перед выходом на телетрап.
+	# Они находятся между регистрацией и досмотром, не перекрывая центральный проход.
+	for gi in range(2):
+		var gate_x := tx0 + tlen * (0.18 if gi == 0 else 0.82)
+		var gate_z := z_front + 31.0
+		_box(parent, Vector3(6.2, 0.08, 7.0), Color(0.24, 0.28, 0.31), Vector3(gate_x, 0.16, gate_z))
+		for side in [-1.0, 1.0]:
+			_box(parent, Vector3(0.20, 1.42, 0.20), Color(0.48, 0.53, 0.58), Vector3(gate_x + side * 2.25, 0.78, gate_z + 0.3))
+			_box(parent, Vector3(0.12, 0.12, 3.4), Color(0.12, 0.24, 0.32), Vector3(gate_x + side * 2.25, 0.95, gate_z + 2.05))
+		var reader := _box(parent, Vector3(0.72, 1.35, 0.78), Color(0.18, 0.23, 0.28), Vector3(gate_x, 0.82, gate_z - 0.25))
+		var reader_screen := _box(parent, Vector3(0.48, 0.42, 0.08), Color(0.02, 0.08, 0.11), Vector3(gate_x, 1.18, gate_z - 0.66))
+		var reader_glow := StandardMaterial3D.new()
+		reader_glow.albedo_color = Color(0.02, 0.12, 0.10)
+		reader_glow.emission_enabled = true
+		reader_glow.emission = Color(0.12, 0.95, 0.48)
+		reader_glow.emission_energy_multiplier = 0.75
+		reader_screen.material_override = reader_glow
+		var boarding_label := Label3D.new()
+		boarding_label.text = "GATE %s  •  BOARDING" % ("A01" if gi == 0 else "A02")
+		boarding_label.font_size = 26
+		boarding_label.pixel_size = 0.016
+		boarding_label.modulate = Color(0.88, 0.97, 1.0)
+		boarding_label.outline_size = 4
+		boarding_label.position = Vector3(gate_x, 3.1, gate_z - 2.8)
+		parent.add_child(boarding_label)
+
+	# Зона выдачи багажа с движущимися чемоданами — отдельный визуальный контур прилёта.
+	var claim_center := Vector3(x_center, 0.0, z_front + 58.0)
+	_box(parent, Vector3(23.0, 0.62, 6.4), Color(0.20, 0.24, 0.28), claim_center + Vector3(0, 0.55, 0))
+	_box(parent, Vector3(22.2, 0.10, 5.6), Color(0.045, 0.065, 0.075), claim_center + Vector3(0, 0.91, 0))
+	_box(parent, Vector3(18.8, 0.10, 0.16), Color(0.48, 0.52, 0.56), claim_center + Vector3(0, 1.02, -2.72))
+	_box(parent, Vector3(18.8, 0.10, 0.16), Color(0.48, 0.52, 0.56), claim_center + Vector3(0, 1.02, 2.72))
+	_box(parent, Vector3(0.16, 0.10, 5.3), Color(0.48, 0.52, 0.56), claim_center + Vector3(-9.4, 1.02, 0))
+	_box(parent, Vector3(0.16, 0.10, 5.3), Color(0.48, 0.52, 0.56), claim_center + Vector3(9.4, 1.02, 0))
+	var claim_label := Label3D.new()
+	claim_label.text = "BAGGAGE CLAIM  •  BELT 01"
+	claim_label.font_size = 30
+	claim_label.pixel_size = 0.018
+	claim_label.modulate = Color(0.82, 0.94, 1.0)
+	claim_label.outline_size = 4
+	claim_label.position = claim_center + Vector3(0, 3.2, 3.8)
+	parent.add_child(claim_label)
+	var claim_items: Array = []
+	var claim_colors := [Color(0.12, 0.24, 0.58), Color(0.55, 0.16, 0.12), Color(0.18, 0.42, 0.30), Color(0.72, 0.48, 0.12), Color(0.28, 0.29, 0.34), Color(0.42, 0.20, 0.48), Color(0.12, 0.43, 0.48), Color(0.62, 0.62, 0.58)]
+	for bag_i in range(8):
+		var claim_bag := Node3D.new()
+		claim_bag.name = "ClaimBag_%02d" % bag_i
+		parent.add_child(claim_bag)
+		var case_mesh := BoxMesh.new()
+		case_mesh.size = Vector3(0.95, 0.52, 0.68)
+		var case_instance := MeshInstance3D.new()
+		case_instance.mesh = case_mesh
+		var case_material := StandardMaterial3D.new()
+		case_material.albedo_color = claim_colors[bag_i % claim_colors.size()]
+		case_material.roughness = 0.82
+		case_instance.material_override = case_material
+		claim_bag.add_child(case_instance)
+		var handle := _box(claim_bag, Vector3(0.34, 0.07, 0.08), Color(0.16, 0.17, 0.19), Vector3(0, 0.29, 0))
+		handle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		claim_items.append(claim_bag)
+	terminal_baggage_groups.append({"items": claim_items, "center": claim_center, "half_x": 9.0, "half_z": 2.0, "phase": float(terminal_baggage_groups.size()) * 0.23})
+
 	# Экран табло с меняющимися рейсами. Текст обновляется редко, не каждый кадр.
 	var board_pos := Vector3(x_center, 10.0, z_front + 3.0)
 	var board := _box(parent, Vector3(minf(tlen * 0.42, 46.0), 5.2, 0.42), Color(0.015, 0.035, 0.055), board_pos)
@@ -2883,11 +4122,27 @@ func _terminal_interior(parent: Node3D, tx0: float, tlen: float, dz: float) -> v
 	board_label.outline_size = 2
 	board_label.outline_modulate = Color(0.0, 0.02, 0.04)
 	board_label.position = board_pos + Vector3(0, -0.10, -0.23)
+	board_label.set_meta("airport_id", id)
 	# Label3D faces -Z by default, toward the apron through the glass facade.
 	parent.add_child(board_label)
 	terminal_board_labels.append(board_label)
 
 func _process(delta: float) -> void:
+	# Мигающие маячки спецтехники используют общий материал, без обновления каждого объекта.
+	if _service_beacon_material != null:
+		_service_beacon_clock += maxf(delta, 0.0)
+		if _service_beacon_clock >= 0.24:
+			_service_beacon_clock = 0.0
+			_service_beacon_on = not _service_beacon_on
+			_service_beacon_material.albedo_color = Color(1.0, 0.58, 0.12) if _service_beacon_on else Color(0.22, 0.13, 0.045)
+			_service_beacon_material.emission_energy_multiplier = 2.3 if _service_beacon_on else 0.08
+	# Проблесковый огонь башни обновляется редко, а не каждый кадр.
+	_tower_beacon_clock += maxf(delta, 0.0)
+	if _tower_beacon_clock >= 0.28:
+		_tower_beacon_clock = 0.0
+		_tower_beacon_on = not _tower_beacon_on
+		for beacon in get_tree().get_nodes_in_group("airport_tower_beacons"):
+			(beacon as Node3D).visible = light_k > 0.5 and _tower_beacon_on
 	# Пассажиры неспешно перемещаются по терминалу. Обновление ограничено ~8 Гц.
 	terminal_people_clock += maxf(delta, 0.0)
 	if terminal_people_clock >= 0.12:
@@ -2906,6 +4161,40 @@ func _process(delta: float) -> void:
 				var basis := Basis(Vector3.UP, yaw)
 				body_mm.set_instance_transform(pi, Transform3D(basis, base.origin + offset))
 				head_mm.set_instance_transform(pi, Transform3D(basis, base.origin + offset + Vector3(0, 0.95, 0)))
+		# Багаж движется по замкнутому контуру ленты выдачи в зале прилёта.
+		for group in terminal_baggage_groups:
+			var items: Array = group["items"]
+			var center: Vector3 = group["center"]
+			var half_x := float(group["half_x"])
+			var half_z := float(group["half_z"])
+			for bi in range(items.size()):
+				var bag: Node3D = items[bi]
+				var u := fposmod(walk_time * 0.035 + float(bi) / float(maxi(items.size(), 1)) + float(group["phase"]), 1.0)
+				var edge := u * 4.0
+				var local_pos := Vector3.ZERO
+				var yaw := 0.0
+				if edge < 1.0:
+					local_pos = Vector3(lerpf(-half_x, half_x, edge), 1.18, -half_z)
+				elif edge < 2.0:
+					local_pos = Vector3(half_x, 1.18, lerpf(-half_z, half_z, edge - 1.0))
+					yaw = PI * 0.5
+				elif edge < 3.0:
+					local_pos = Vector3(lerpf(half_x, -half_x, edge - 2.0), 1.18, half_z)
+					yaw = PI
+				else:
+					local_pos = Vector3(-half_x, 1.18, lerpf(half_z, -half_z, edge - 3.0))
+					yaw = -PI * 0.5
+				bag.position = center + local_pos
+				bag.rotation.y = yaw
+		for group in terminal_queue_groups:
+			var body_mm: MultiMesh = group["body"]
+			var head_mm: MultiMesh = group["head"]
+			var origins: Array = group["origins"]
+			for qi in range(origins.size()):
+				var base: Transform3D = origins[qi]
+				var bob := absf(sin(walk_time * 1.7 + float(qi) * 0.8 + float(group["phase"]))) * 0.025
+				body_mm.set_instance_transform(qi, Transform3D(base.basis, base.origin + Vector3(0, bob, 0)))
+				head_mm.set_instance_transform(qi, Transform3D(base.basis, base.origin + Vector3(0, bob + 0.95, 0)))
 	if terminal_board_labels.is_empty(): return
 	terminal_board_clock += maxf(delta, 0.0)
 	if terminal_board_clock < 18.0: return
@@ -2913,20 +4202,51 @@ func _process(delta: float) -> void:
 	terminal_board_cycle += 1
 	var destinations := ["FRANKFURT", "COPENHAGEN", "PARIS", "ISTANBUL", "LONDON", "VIENNA", "MADRID", "ROME"]
 	var codes := ["LH", "SK", "AF", "TK", "BA", "OS", "IB", "AZ"]
-	var statuses := ["BOARDING", "ON TIME", "GATE CHANGE", "FINAL CALL", "DELAYED"]
+	var status_names := {
+		"parked": "AT GATE", "pushback": "PUSHBACK", "taxi_out": "TAXI OUT",
+		"line_up": "LINE UP", "takeoff": "DEPARTING", "departure_circuit": "AIRBORNE",
+		"final_approach": "APPROACH", "landing_roll": "LANDING",
+		"runway_exit": "TAXI IN", "taxi_in": "TAXI IN"
+	}
 	for board in terminal_board_labels:
 		if not is_instance_valid(board): continue
+		var airport_id := str(board.get_meta("airport_id", ""))
 		var rows := PackedStringArray(["FLIGHT     DESTINATION       GATE     STATUS"])
-		for row in range(4):
-			var pick := posmod(terminal_board_cycle * 3 + row * 2, destinations.size())
-			var flight_no := 110 + posmod(terminal_board_cycle * 7 + row * 31, 870)
-			var gate := char(65 + posmod(row + terminal_board_cycle, 4)) + "%02d" % (1 + posmod(terminal_board_cycle + row * 3, 24))
-			var status: String = statuses[posmod(terminal_board_cycle + row, statuses.size())]
+		var row := 0
+		for op in airport_ops:
+			if str(op.get("airport_id", "")) != airport_id: continue
+			if row >= 4: break
+			var phase := str(op.get("bot_state", "parked"))
+			var pick := posmod(abs(hash(airport_id)) + row * 2 + terminal_board_cycle, destinations.size())
+			var flight_no := 110 + posmod(abs(hash(airport_id)) + row * 37, 870)
+			var gate := char(65 + posmod(row + abs(hash(airport_id)), 4)) + "%02d" % (1 + posmod(row * 3 + abs(hash(airport_id)), 24))
+			var status := str(status_names.get(phase, "SCHEDULED"))
 			rows.append("%s %03d  %-17s %-5s  %s" % [codes[pick], flight_no, destinations[pick], gate, status])
+			row += 1
+		while row < 4:
+			var pick := posmod(terminal_board_cycle * 3 + row * 2 + abs(hash(airport_id)), destinations.size())
+			var flight_no := 110 + posmod(terminal_board_cycle * 7 + row * 31 + abs(hash(airport_id)), 870)
+			var gate := char(65 + posmod(row + terminal_board_cycle, 4)) + "%02d" % (1 + posmod(terminal_board_cycle + row * 3, 24))
+			rows.append("%s %03d  %-17s %-5s  SCHEDULED" % [codes[pick], flight_no, destinations[pick], gate])
+			row += 1
 		board.text = "\n".join(rows)
 
 # Небольшие объекты аэропорта собраны в MultiMesh: меньше draw calls на Android.
 # Это только декорации перрона/терминала — маршруты и физика самолётов не меняются.
+# Разметка отдельных стоянок наземных служб; все полосы собираются в один MultiMesh.
+func _append_service_bay_markings(transforms: Array[Transform3D], colors: Array[Color], center: Vector3, half_width: float, half_length: float, color: Color) -> void:
+	var y := 0.405
+	var line_height := 0.035
+	var line_thickness := 0.16
+	transforms.append(Transform3D(Basis.from_scale(Vector3(half_width * 2.0, line_height, line_thickness)), center + Vector3(0, y, -half_length)))
+	colors.append(color)
+	transforms.append(Transform3D(Basis.from_scale(Vector3(half_width * 2.0, line_height, line_thickness)), center + Vector3(0, y, half_length)))
+	colors.append(color)
+	transforms.append(Transform3D(Basis.from_scale(Vector3(line_thickness, line_height, half_length * 2.0)), center + Vector3(-half_width, y, 0)))
+	colors.append(color)
+	transforms.append(Transform3D(Basis.from_scale(Vector3(line_thickness, line_height, half_length * 2.0)), center + Vector3(half_width, y, 0)))
+	colors.append(color)
+
 func _apron_micro_detail(parent: Node3D, len: float, tx0: float, tlen: float, dz: float) -> void:
 	if tlen < 40.0: return
 	var cones := MultiMesh.new()
@@ -2956,10 +4276,45 @@ func _apron_micro_detail(parent: Node3D, len: float, tx0: float, tlen: float, dz
 	var chock_transforms: Array[Transform3D] = []
 	var case_transforms: Array[Transform3D] = []
 	var case_colors: Array[Color] = []
+	var service_bay_transforms: Array[Transform3D] = []
+	var service_bay_colors: Array[Color] = []
 	var gate_count := int(clampf(tlen / 62.0, 2.0, 8.0))
+	var gate_label_index := 0
 	for i in range(gate_count):
 		var gx := tx0 + 40.0 + float(i) * 62.0
 		if absf(gx - len * 0.45) < 50.0: continue
+		gate_label_index += 1
+		# Цветные контуры отдельных мест для топливозаправщика, кейтеринга и багажа.
+		var service_z := 255.0 + dz
+		_append_service_bay_markings(service_bay_transforms, service_bay_colors, Vector3(gx + 22.0, 0.0, service_z), 4.8, 7.8, Color(0.98, 0.74, 0.12))
+		_append_service_bay_markings(service_bay_transforms, service_bay_colors, Vector3(gx - 22.0, 0.0, service_z + 3.0), 4.0, 6.4, Color(0.86, 0.91, 0.94))
+		_append_service_bay_markings(service_bay_transforms, service_bay_colors, Vector3(gx + 25.0, 0.0, service_z + 13.0), 3.4, 5.6, Color(0.28, 0.72, 0.88))
+		if i % 2 == 0:
+			_append_service_bay_markings(service_bay_transforms, service_bay_colors, Vector3(gx - 27.0, 0.0, service_z + 18.0), 5.2, 8.0, Color(0.28, 0.78, 0.48))
+		# Подсвеченный номер выхода размещён на фасаде над соответствующей стоянкой.
+		var gate_panel := MeshInstance3D.new()
+		var gate_panel_mesh := BoxMesh.new()
+		gate_panel_mesh.size = Vector3(8.0, 2.0, 0.22)
+		gate_panel.mesh = gate_panel_mesh
+		gate_panel.position = Vector3(gx, 13.5, 281.8 + dz - 0.42)
+		var gate_panel_mat := StandardMaterial3D.new()
+		gate_panel_mat.albedo_color = Color(0.025, 0.075, 0.11)
+		gate_panel_mat.emission_enabled = true
+		gate_panel_mat.emission = Color(0.025, 0.14, 0.20)
+		gate_panel_mat.emission_energy_multiplier = 0.55
+		gate_panel_mat.roughness = 0.72
+		gate_panel.material_override = gate_panel_mat
+		gate_panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(gate_panel)
+		var gate_label := Label3D.new()
+		gate_label.text = "GATE %02d" % gate_label_index
+		gate_label.font_size = 38
+		gate_label.pixel_size = 0.016
+		gate_label.modulate = Color(0.82, 0.96, 1.0)
+		gate_label.outline_size = 4
+		gate_label.outline_modulate = Color(0.01, 0.025, 0.04)
+		gate_label.position = Vector3(gx, 13.25, 281.8 + dz - 0.56)
+		parent.add_child(gate_label)
 		# Пара конусов и колодки у внешней стороны стоянки.
 		for side in [-1.0, 1.0]:
 			var cp := Vector3(gx + side * 13.0, 0.34, 232.0 + dz + 31.0)
@@ -2999,6 +4354,28 @@ func _apron_micro_detail(parent: Node3D, len: float, tx0: float, tlen: float, dz
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		instance.add_to_group("det")
 		parent.add_child(instance)
+	# Разметка сервисных парковок: один MultiMesh вместо отдельных мешей для каждой линии.
+	if not service_bay_transforms.is_empty():
+		var service_bays := MultiMesh.new()
+		service_bays.transform_format = MultiMesh.TRANSFORM_3D
+		service_bays.use_colors = true
+		var service_line_mesh := BoxMesh.new()
+		service_line_mesh.size = Vector3.ONE
+		service_bays.mesh = service_line_mesh
+		service_bays.instance_count = service_bay_transforms.size()
+		for i in range(service_bay_transforms.size()):
+			service_bays.set_instance_transform(i, service_bay_transforms[i])
+			service_bays.set_instance_color(i, service_bay_colors[i])
+		var service_bay_instance := MultiMeshInstance3D.new()
+		service_bay_instance.multimesh = service_bays
+		var service_bay_mat := StandardMaterial3D.new()
+		service_bay_mat.vertex_color_use_as_albedo = true
+		service_bay_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		service_bay_mat.roughness = 0.9
+		service_bay_instance.material_override = service_bay_mat
+		service_bay_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		service_bay_instance.add_to_group("det")
+		parent.add_child(service_bay_instance)
 	# Низкие скамьи и стойки очереди у фасада терминала.
 	var benches := MultiMesh.new()
 	benches.transform_format = MultiMesh.TRANSFORM_3D
@@ -3193,8 +4570,60 @@ func _terminal_lin(n: Node3D, col: Color, tx0: float, tlen: float, dz: float) ->
 func _airport_surround(n: Node3D, len: float, tx0: float, tlen: float, dz: float) -> void:
 	var zc := 300.0 + dz
 	var rr := RandomNumberGenerator.new(); rr.seed = int(len * 3.0)
-	# дорога вдоль терминала и парковка
-	_box(n, Vector3(tlen + 120.0, 0.3, 12.0), Color(0.2, 0.21, 0.23), Vector3(tx0 + tlen * 0.5, 0.2, zc + 40.0))
+	# Двухполосная подъездная дорога: покрытие, кромки, прерывистая осевая.
+	var road_x0 := tx0 - 60.0
+	var road_x1 := tx0 + tlen + 60.0
+	var road_z := zc + 40.0
+	_box(n, Vector3(tlen + 120.0, 0.3, 12.0), Color(0.2, 0.21, 0.23), Vector3(tx0 + tlen * 0.5, 0.2, road_z))
+	for side in [-1.0, 1.0]:
+		_box(n, Vector3(tlen + 112.0, 0.035, 0.16), Color(0.88, 0.89, 0.86), Vector3(tx0 + tlen * 0.5, 0.38, road_z + side * 4.9))
+	var lane_x := road_x0 + 10.0
+	while lane_x < road_x1 - 8.0:
+		_box(n, Vector3(5.0, 0.035, 0.18), Color(0.91, 0.82, 0.52), Vector3(lane_x, 0.385, road_z))
+		lane_x += 14.0
+	# Пешеходные переходы у обоих концов парковки.
+	for cross_x in [tx0 + 22.0, tx0 + tlen - 22.0]:
+		for stripe in range(7):
+			_box(n, Vector3(1.1, 0.045, 7.0), Color(0.92, 0.93, 0.91), Vector3(cross_x + float(stripe - 3) * 2.0, 0.405, road_z))
+	# Низкие бордюры отделяют тротуар от проезжей части.
+	for side in [-1.0, 1.0]:
+		_box(n, Vector3(tlen + 120.0, 0.22, 0.38), Color(0.52, 0.54, 0.55), Vector3(tx0 + tlen * 0.5, 0.31, road_z + side * 6.15))
+	# Две крытые автобусные остановки у терминала: прозрачные панели, лавка и указатель.
+	var shelter_glass := StandardMaterial3D.new()
+	shelter_glass.albedo_color = Color(0.38, 0.62, 0.75, 0.28)
+	shelter_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shelter_glass.roughness = 0.16
+	shelter_glass.metallic = 0.18
+	for stop_i in range(2):
+		var sx := tx0 + tlen * (0.18 if stop_i == 0 else 0.82)
+		var sz := road_z + 12.0
+		_box(n, Vector3(8.6, 0.28, 3.4), Color(0.18, 0.22, 0.27), Vector3(sx, 3.05, sz))
+		_box(n, Vector3(8.0, 0.12, 3.0), Color(0.10, 0.14, 0.18), Vector3(sx, 3.24, sz))
+		var shelter_strip := _box(n, Vector3(7.2, 0.06, 0.10), Color(0.45, 0.78, 1.0), Vector3(sx, 3.16, sz - 1.42))
+		var shelter_strip_mat := StandardMaterial3D.new()
+		shelter_strip_mat.albedo_color = Color(0.45, 0.78, 1.0)
+		shelter_strip_mat.emission_enabled = true
+		shelter_strip_mat.emission = Color(0.22, 0.58, 1.0)
+		shelter_strip_mat.emission_energy_multiplier = 1.15
+		shelter_strip.material_override = shelter_strip_mat
+		shelter_strip.visible = light_k > 0.5
+		shelter_strip.add_to_group("airport_shelter_lights")
+		_box(n, Vector3(7.8, 2.5, 0.10), Color(0.38, 0.62, 0.75), Vector3(sx, 1.65, sz + 1.48)).material_override = shelter_glass
+		_box(n, Vector3(0.10, 2.5, 2.9), Color(0.38, 0.62, 0.75), Vector3(sx - 3.9, 1.65, sz)).material_override = shelter_glass
+		_box(n, Vector3(0.10, 2.5, 2.9), Color(0.38, 0.62, 0.75), Vector3(sx + 3.9, 1.65, sz)).material_override = shelter_glass
+		for post_x in [-4.0, 4.0]:
+			for post_z in [-1.5, 1.5]:
+				_box(n, Vector3(0.16, 3.0, 0.16), Color(0.48, 0.52, 0.57), Vector3(sx + post_x, 1.5, sz + post_z))
+		_box(n, Vector3(6.6, 0.22, 0.72), Color(0.12, 0.18, 0.23), Vector3(sx, 0.72, sz + 0.55))
+		var stop_label := Label3D.new()
+		stop_label.text = "AIRPORT BUS"
+		stop_label.font_size = 28
+		stop_label.pixel_size = 0.018
+		stop_label.modulate = Color(0.82, 0.94, 1.0)
+		stop_label.outline_size = 4
+		stop_label.position = Vector3(sx, 2.35, sz - 1.56)
+		# Надпись обращена к подъездной дороге со стороны -Z.
+		n.add_child(stop_label)
 	var lots: Array = []
 	_box(n, Vector3(tlen * 0.8, 0.25, 70.0), Color(0.27, 0.28, 0.3), Vector3(tx0 + tlen * 0.5, 0.18, zc + 92.0))
 	var cc := [Color(0.85, 0.85, 0.88), Color(0.15, 0.16, 0.2), Color(0.7, 0.12, 0.12), Color(0.2, 0.35, 0.65), Color(0.75, 0.75, 0.2)]
@@ -3210,6 +4639,11 @@ func _airport_surround(n: Node3D, len: float, tx0: float, tlen: float, dz: float
 	for row in range(6):
 		ln.append([Vector3(tx0 + tlen * 0.5, 0.32, zc + 62.0 + row * 12.0), Vector3(tlen * 0.8, 0.05, 0.3)])
 	_merged(n, ln, Color(0.9, 0.9, 0.9))
+	# Стрелки направления движения на въездах к парковке.
+	for arrow_x in [tx0 + tlen * 0.18, tx0 + tlen * 0.82]:
+		var arrow_z := road_z
+		_box(n, Vector3(3.2, 0.045, 0.22), Color(0.92, 0.93, 0.91), Vector3(arrow_x, 0.405, arrow_z))
+		_box(n, Vector3(0.22, 0.045, 2.2), Color(0.92, 0.93, 0.91), Vector3(arrow_x + 1.35, 0.405, arrow_z - 0.9))
 	# деревья вдоль подъездной дороги и вокруг парковки
 	var tp: Array = []
 	var tx := tx0 + 20.0
@@ -3356,20 +4790,57 @@ func _rwy_mesh(rl: float) -> ArrayMesh:
 	return m
 
 func _profile_runway_lights(par: Node3D, rl: float) -> void:
-	# Огни кромки и торцов дополнительных ВПП: отдельный MultiMesh не создаёт сотни узлов.
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
-	var bulb := SphereMesh.new(); bulb.radius = 0.75; bulb.height = 1.5; bulb.radial_segments = 6; bulb.rings = 3
-	var matl := StandardMaterial3D.new(); matl.albedo_color = Color(0.65, 0.82, 1.0); matl.emission_enabled = true; matl.emission = Color(0.35, 0.65, 1.0); matl.emission_energy_multiplier = 1.4
-	bulb.material = matl; mm.mesh = bulb
+	# Кромочные, торцевые и заходные огни дополнительных ВПП одним MultiMesh.
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var bulb := SphereMesh.new()
+	bulb.radius = 0.68
+	bulb.height = 1.36
+	bulb.radial_segments = 6
+	bulb.rings = 3
+	var matl := StandardMaterial3D.new()
+	matl.vertex_color_use_as_albedo = true
+	matl.albedo_color = Color.WHITE
+	matl.emission_enabled = true
+	matl.emission = Color(0.72, 0.82, 0.95)
+	matl.emission_energy_multiplier = 1.25
+	bulb.material = matl
+	mm.mesh = bulb
 	var pts: Array[Vector3] = []
+	var colors: Array[Color] = []
 	var px := 0.0
 	while px <= rl:
-		pts.append(Vector3(px - rl * 0.5, 0.9, -24.0)); pts.append(Vector3(px - rl * 0.5, 0.9, 24.0))
+		pts.append(Vector3(px - rl * 0.5, 0.9, -24.0))
+		colors.append(Color(0.30, 0.58, 1.0))
+		pts.append(Vector3(px - rl * 0.5, 0.9, 24.0))
+		colors.append(Color(0.30, 0.58, 1.0))
 		px += 60.0
+	# Белые осевые огни и поперечные планки подхода с двух направлений.
+	for approach_side in [-1.0, 1.0]:
+		for step in range(1, 21):
+			var distance := float(step) * 30.0
+			var approach_x := -rl * 0.5 - distance if approach_side < 0.0 else rl * 0.5 + distance
+			pts.append(Vector3(approach_x, 0.9, 0.0))
+			colors.append(Color(0.96, 0.98, 1.0))
+			if step % 10 == 0:
+				for cross in range(-3, 4):
+					pts.append(Vector3(approach_x, 0.9, float(cross) * 5.0))
+					colors.append(Color(0.96, 0.98, 1.0))
+	# Четырёхламповые PAPI-индикаторы по обеим сторонам полосы.
+	for q in range(4):
+		var papi_color := Color(1.0, 0.18, 0.12) if q < 2 else Color(1.0, 0.98, 0.88)
+		pts.append(Vector3(-rl * 0.5 + 300.0, 0.95, -31.0 - float(q) * 4.0))
+		colors.append(papi_color)
+		pts.append(Vector3(rl * 0.5 - 300.0, 0.95, 31.0 + float(q) * 4.0))
+		colors.append(papi_color)
 	mm.instance_count = pts.size()
 	for i in range(pts.size()):
 		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, pts[i]))
-	var lights := MultiMeshInstance3D.new(); lights.multimesh = mm
+		mm.set_instance_color(i, colors[i])
+	var lights := MultiMeshInstance3D.new()
+	lights.multimesh = mm
+	lights.custom_aabb = AABB(Vector3(-rl * 0.5 - 650.0, -3.0, -42.0), Vector3(rl + 1300.0, 8.0, 84.0))
 	lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lights.visible = light_k > 0.5
 	lights.add_to_group("airport_runway_lights")
@@ -3425,6 +4896,9 @@ func _local(lat: float, lon: float, clat: float, clon: float) -> Vector2:
 # Mobile performance release build; visual assets and flight physics remain unchanged.
 # ---------- кадр ----------
 var rain_fx: CPUParticles3D
+var lightning_node: MeshInstance3D
+var lightning_material: StandardMaterial3D
+var lightning_timer := 0.0
 var flash_t := -10.0
 var base_amb := 1.0
 var _last_weather_wet := -1.0
@@ -3436,18 +4910,82 @@ var _last_rain_amount := -1
 var _last_rain_active := false
 var _last_snow_active := false
 var _last_dust_active := false
+var water_spray_fx: Array[CPUParticles3D] = []
+var water_spray_owner: Node3D
+
+func _lightning_add_segment(mesh: ImmediateMesh, a: Vector3, b: Vector3, width: float) -> void:
+	var delta := Vector2(b.x - a.x, b.y - a.y)
+	if delta.length_squared() < 0.0001: return
+	var side := Vector3(-delta.y, delta.x, 0.0).normalized() * width
+	mesh.surface_add_vertex(a + side)
+	mesh.surface_add_vertex(a - side)
+	mesh.surface_add_vertex(b + side)
+	mesh.surface_add_vertex(b + side)
+	mesh.surface_add_vertex(a - side)
+	mesh.surface_add_vertex(b - side)
+
+func _spawn_lightning() -> void:
+	if cam == null or not is_instance_valid(cam): return
+	if lightning_node == null or not is_instance_valid(lightning_node):
+		lightning_node = MeshInstance3D.new()
+		lightning_node.name = "StormLightning"
+		lightning_material = StandardMaterial3D.new()
+		lightning_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lightning_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		lightning_material.albedo_color = Color(0.78, 0.88, 1.0, 0.96)
+		lightning_material.emission_enabled = true
+		lightning_material.emission = Color(0.46, 0.70, 1.0)
+		lightning_material.emission_energy_multiplier = 6.0
+		lightning_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		lightning_node.material_override = lightning_material
+		lightning_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cam.add_child(lightning_node)
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var z := -randf_range(1050.0, 1550.0)
+	var x := randf_range(-210.0, 210.0)
+	var y := randf_range(230.0, 390.0)
+	var point := Vector3(x, y, z)
+	var path: Array[Vector3] = [point]
+	for i in range(7):
+		point += Vector3(randf_range(-48.0, 48.0), -randf_range(42.0, 76.0), randf_range(-8.0, 8.0))
+		path.append(point)
+	for i in range(path.size() - 1):
+		_lightning_add_segment(mesh, path[i], path[i + 1], 2.1 if i < 5 else 1.35)
+		if i == 2 or i == 4:
+			var branch := path[i]
+			var branch_end := branch + Vector3(randf_range(-95.0, 95.0), -randf_range(65.0, 120.0), randf_range(-12.0, 12.0))
+			var branch_mid := branch.lerp(branch_end, 0.52) + Vector3(randf_range(-14.0, 14.0), randf_range(-12.0, 12.0), 0.0)
+			_lightning_add_segment(mesh, branch, branch_mid, 1.35)
+			_lightning_add_segment(mesh, branch_mid, branch_end, 0.9)
+	mesh.surface_end()
+	lightning_node.mesh = mesh
+	lightning_node.visible = true
+	lightning_timer = 0.22 + randf_range(0.0, 0.08)
 
 func _weather_fx(s: Dictionary) -> void:
 	var wx: Dictionary = s.get("wx", {})
 	set_season(int(wx.get("season", 0)))
 	var vis := float(wx.get("vis", 10000.0)); var rain := float(wx.get("rain", 0.0))
+	var fog_amount := clampf(float(wx.get("fog", 0.0)), 0.0, 1.0)
+	var snow_amount := clampf(float(wx.get("snow", 0.0)), 0.0, 1.0)
 	set_cloud_cover(clampf(float(wx.get("cloud", 0.35)), 0.05, 1.0))
-	if bool(wx.get("fog", false)): vis = minf(vis, 1400.0)
+	if fog_amount > 0.001: vis = minf(vis, lerpf(10000.0, 520.0, fog_amount))
+	var wind_speed := maxf(0.0, float(wx.get("spd", 0.0)) + float(wx.get("gust", 0.0)) * 0.25)
+	var wind_from := deg_to_rad(float(wx.get("dir", 0.0)))
+	var wind_to := Vector2(sin(wind_from + PI), -cos(wind_from + PI))
+	var storminess := maxf(clampf(float(wx.get("storm", 0.0)), 0.0, 1.0), clampf((rain - 0.76) / 0.24, 0.0, 1.0))
+	var cloud_drift := clampf(wind_speed * 0.00018, 0.00015, 0.007)
+	for cloud_material in clouds:
+		(cloud_material as ShaderMaterial).set_shader_parameter("wind_dir", wind_to)
+		(cloud_material as ShaderMaterial).set_shader_parameter("drift_speed", cloud_drift)
+		(cloud_material as ShaderMaterial).set_shader_parameter("storm", storminess)
 	var fxd: Dictionary = s.get("fx", {})
 	var tb := float(fxd.get("turb", 0.0))
 	if tb > 0.3: rain = maxf(rain, clampf(tb / 1.6, 0.0, 1.0)); vis = minf(vis, 3500.0 / maxf(tb, 0.6))
 	var fog_density := maxf(0.00003, 2.6 / vis if vis < 9000.0 else 0.00003)
 	var fog_color := base_fog.lerp(Color(0.62, 0.66, 0.7), 0.5) if vis < 9000.0 else base_fog
+	fog_color = fog_color.lerp(Color(0.42, 0.48, 0.58), storminess * 0.48)
 	if absf(fog_density - _last_weather_fog) > 0.000001:
 		env.fog_density = fog_density
 		_last_weather_fog = fog_density
@@ -3463,21 +5001,33 @@ func _weather_fx(s: Dictionary) -> void:
 		var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.8, 0.85, 0.95, 0.35); rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; rm.cull_mode = BaseMaterial3D.CULL_DISABLED
 		qm.material = rm; rain_fx.mesh = qm; rain_fx.position = Vector3(0, 14, -8); rain_fx.local_coords = false; rain_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cam.add_child(rain_fx)
+	# Капли наклоняются по фактическому направлению ветра, а скорость усиливается порывами.
+	var rain_wind := clampf(wind_speed * 0.22, 0.0, 8.0)
+	rain_fx.direction = Vector3(wind_to.x * 0.30, -1.0, wind_to.y * 0.30).normalized()
+	rain_fx.initial_velocity_min = 36.0 + rain_wind * 0.75
+	rain_fx.initial_velocity_max = 44.0 + rain_wind
+	rain_fx.spread = lerpf(2.0, 8.0, clampf(wind_speed / 28.0, 0.0, 1.0))
 	var wetness := clampf(rain * 1.4, 0.0, 1.0)
 	if absf(wetness - _last_weather_wet) > 0.002:
 		mat.set_shader_parameter("wet", wetness)
 		_last_weather_wet = wetness
 
-	# Грозовые вспышки при сильном дожде остаются покадровыми.
+	# Молния видна на горизонте короткой вспышкой; генерация геометрии редкая,
+	# поэтому дополнительные вершины не создаются в обычную погоду.
 	flash_t -= get_process_delta_time()
-	if (bool(wx.get("storm", false)) or rain > 0.82) and flash_t < -4.0 and randf() < 0.035:
-		flash_t = 0.14 + randf() * 0.1
+	lightning_timer = maxf(0.0, lightning_timer - get_process_delta_time())
+	if lightning_timer <= 0.0 and lightning_node != null and is_instance_valid(lightning_node):
+		lightning_node.visible = false
+	if storminess > 0.48 and flash_t < -3.2 and randf() < 0.014 + storminess * 0.022:
+		flash_t = 0.11 + randf() * 0.13
+		_spawn_lightning()
 	var fl := clampf(flash_t / 0.12, 0.0, 1.0) if flash_t > 0.0 else 0.0
 	fl = maxf(fl, clampf(float(fxd.get("flash", 0.0)), 0.0, 1.0))
-	env.ambient_light_energy = base_amb + fl * 2.2
+	# Перед грозовой вспышкой не меняем яркость солнца: затемняется только рассеянный свет.
+	env.ambient_light_energy = base_amb * lerpf(1.0, 0.74, storminess) + fl * 2.2
 
-	var snowing := ("--snow" in _user_args) or (bool(wx.get("snow", false)) and rain > 0.08 and float(wx.get("temp", 14.0)) <= 0.0)
-	var snow_cover := 0.30 if snowing else (0.06 if current_season == 2 else 0.0)
+	var snowing := ("--snow" in _user_args) or (snow_amount > 0.08 and rain > 0.08 and float(wx.get("temp", 14.0)) <= 0.0)
+	var snow_cover := 0.30 * snow_amount if snowing else (0.06 if current_season == 2 else 0.0)
 	var ground_wetness := clampf(rain * 1.5, 0.0, 1.0)
 	if absf(ground_wetness - _last_ground_wetness) > 0.002 or absf(snow_cover - _last_weather_snow) > 0.001:
 		for gm in ground_mats:
@@ -3491,12 +5041,17 @@ func _weather_fx(s: Dictionary) -> void:
 	var rain_amount := int(300 + 700 * rain)
 	if rain_amount != _last_rain_amount: rain_fx.amount = rain_amount; _last_rain_amount = rain_amount
 	# Снег доступен на всех пресетах: на обычных настройках используется облегчённое число частиц.
-	var snow_particle_count := 700 if ultra_on else 180
+	var snow_particle_count := int((700 if ultra_on else 180) * clampf(0.25 + snow_amount * 0.75, 0.25, 1.0))
 	if snow_fx == null:
 		snow_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/snow_weather_particles.gdshader", snow_particle_count, 9.0, 0.14, Color(1, 1, 1, 0.9))
 	elif snow_fx.amount != snow_particle_count:
 		snow_fx.amount = snow_particle_count
 	if snowing != _last_snow_active: snow_fx.emitting = snowing; _last_snow_active = snowing
+	var snow_material := snow_fx.process_material as ShaderMaterial
+	if snow_material != null:
+		snow_material.set_shader_parameter("wind_direction", Vector3(wind_to.x, 0.0, wind_to.y))
+		snow_material.set_shader_parameter("wind_strength", clampf(wind_speed * 0.12, 0.0, 5.0))
+		snow_material.set_shader_parameter("fall_speed", clampf(1.35 + wind_speed * 0.025, 1.35, 2.8))
 	if ultra_on:
 		if dust_fx == null: dust_fx = _particles("res://shaders/packs/airport_atmosphere_pack_06/windblown_dust_particles.gdshader", 250, 6.0, 0.25, Color(0.72, 0.64, 0.5, 0.25))
 		var dust_active := float(wx.get("spd", 0.0)) > 12.0 and rain < 0.1 and not snowing
@@ -3504,6 +5059,66 @@ func _weather_fx(s: Dictionary) -> void:
 	elif dust_fx != null and dust_fx.emitting:
 		dust_fx.emitting = false
 		_last_dust_active = false
+
+func _water_spray_tick(s: Dictionary) -> void:
+	if plane == null or plc.is_empty(): return
+	if water_spray_owner != plane or water_spray_fx.size() != 2:
+		water_spray_fx.clear()
+		water_spray_owner = plane
+		for side in [-1.0, 1.0]:
+			var spray := CPUParticles3D.new()
+			spray.name = "MainWheelWaterSpray_%s" % ("L" if side < 0.0 else "R")
+			spray.amount = 76
+			spray.lifetime = 0.62
+			spray.preprocess = 0.18
+			spray.local_coords = true
+			spray.emitting = false
+			spray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			spray.emission_box_extents = Vector3(0.28, 0.07, 0.22)
+			spray.direction = Vector3(0.0, 0.42, 1.0).normalized()
+			spray.spread = 19.0
+			spray.initial_velocity_min = 3.0
+			spray.initial_velocity_max = 7.0
+			spray.gravity = Vector3(0.0, -3.2, 0.0)
+			spray.damping_min = 1.0
+			spray.damping_max = 2.2
+			spray.scale_amount_min = 0.45
+			spray.scale_amount_max = 1.35
+			var quad := QuadMesh.new()
+			quad.size = Vector2(0.38, 0.24)
+			var water_mat := StandardMaterial3D.new()
+			water_mat.albedo_color = Color(0.68, 0.82, 0.92, 0.38)
+			water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			water_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			water_mat.vertex_color_use_as_albedo = true
+			water_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			water_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			quad.material = water_mat
+			spray.mesh = quad
+			var ramp := Gradient.new()
+			ramp.colors = PackedColorArray([Color(0.76, 0.88, 0.98, 0.0), Color(0.65, 0.79, 0.91, 0.38), Color(0.86, 0.93, 1.0, 0.0)])
+			ramp.offsets = PackedFloat32Array([0.0, 0.28, 1.0])
+			spray.color_ramp = ramp
+			spray.position = Vector3(side * float(plc.mx), float(plc.gnd) + 0.25, float(plc.mz))
+			plane.add_child(spray)
+			water_spray_fx.append(spray)
+	var wx: Dictionary = s.get("wx", {})
+	var rain := clampf(float(wx.get("rain", 0.0)), 0.0, 1.0)
+	var snow := clampf(float(wx.get("snow", 0.0)), 0.0, 1.0)
+	var snowing := snow > 0.08 and float(wx.get("temp", 14.0)) <= 0.0
+	var on_ground := bool(s.get("onGround", false))
+	var speed := maxf(0.0, float(s.get("v", 0.0)))
+	var gear_down := float(s.get("gear", 1.0)) > 0.45
+	var active := on_ground and gear_down and speed > 6.0 and rain > 0.14 and not snowing
+	for spray in water_spray_fx:
+		if not is_instance_valid(spray): continue
+		spray.emitting = active
+		if active:
+			spray.initial_velocity_min = 2.5 + speed * 0.10
+			spray.initial_velocity_max = 4.5 + speed * 0.17
+			spray.spread = lerpf(14.0, 27.0, clampf(speed / 75.0, 0.0, 1.0))
+			spray.amount = int(48.0 + rain * 36.0)
 
 var tcas_ac: Node3D
 # встречный борт (событие TCAS): летит навстречу по курсу на заданной дистанции/превышении
@@ -3842,9 +5457,34 @@ func _refresh_proximity(lat: float, lon: float) -> void:
 	mat.set_shader_parameter("cty_n", cty_n)
 
 func update_state(s: Dictionary, delta: float):
+	# Буксировщик показывается только во время реального pushback у самолёта игрока.
+	if push_tug != null and is_instance_valid(push_tug):
+		var pushing := int(s.get("push", 0)) > 0
+		push_tug.visible = pushing
+		if push_coupler != null and is_instance_valid(push_coupler):
+			push_coupler.visible = pushing
 	_wreck_check(s, delta)
 	_crash_check(s)
-	deice_on = int((s.get("fx", {}) as Dictionary).get("deice", 0)) == 1
+	var deice_requested := int((s.get("fx", {}) as Dictionary).get("deice", 0)) == 1
+	if deice_requested and not deice_service_seen:
+		deice_service_seen = true
+		deice_service_active = true
+		deice_service_complete = false
+		deice_service_elapsed = 0.0
+	elif not deice_requested:
+		deice_service_seen = false
+		deice_service_complete = false
+	deice_on = deice_requested and not deice_service_complete
+	if deice_service_active:
+		deice_service_elapsed += maxf(delta, 0.0)
+		if deice_service_elapsed >= 14.0:
+			deice_service_active = false
+			deice_service_complete = true
+			deice_on = false
+	if deice_service_active or deice_on:
+		_deice_tick(deice_service_elapsed, gnd)
+	elif deice_rig != null and is_instance_valid(deice_rig):
+		deice_rig.visible = false
 	_evac_check(s)
 	_gear_failure_check(s)
 	_fighters_tick(s, delta)
@@ -3914,6 +5554,7 @@ func update_state(s: Dictionary, delta: float):
 		gear_spin = fmod(gear_spin + float(s.v) * delta / 0.6, TAU)
 		_gear_anim(gear, gp, steer_vis, gear_spin)
 		_dmg_tick(s)
+	_water_spray_tick(s)
 	if lland: lland.visible = gp > 0.5 and light_k > 0.5 and lights_on and bool(lg["land"])
 	if ltaxi: ltaxi.visible = gp > 0.5 and light_k > 0.5 and bool(lg["taxi"])
 	if llogo: llogo.visible = bool(lg["logo"]) and light_k > 0.2; logo_m.visible = llogo.visible
@@ -3933,6 +5574,9 @@ func update_state(s: Dictionary, delta: float):
 		var y := float(a.elev) - airport_distance * airport_distance / (2.0 * R_E)
 		a.node.position = Vector3(l.x, y, l.y)
 		a.node.visible = runway_distance < 120000.0
+		var detail_root := a.node.get_meta("airport_detail_root") as Node3D if a.node.has_meta("airport_detail_root") else null
+		if is_instance_valid(detail_root):
+			detail_root.visible = quality >= 1 and runway_distance < 36000.0
 	_proximity_clock += maxf(delta, 0.0)
 	if _proximity_refresh or _proximity_clock >= 0.35:
 		_proximity_clock = 0.0

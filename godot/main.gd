@@ -17,6 +17,8 @@ var sel := {"plane": "a320", "from": "SVO", "to": "LED"}
 var ready_ok := false
 var _user_args: PackedStringArray = []
 var _flight_opts: Dictionary = {}
+var _flight_starting := false
+var _flight_stage := "idle"
 func _ready():
 	_user_args = OS.get_cmdline_user_args()
 	# сначала рисуем экран загрузки и отдаём системе кадры между тяжёлыми шагами (слабые телефоны: иначе «приложение не отвечает»)
@@ -231,17 +233,29 @@ func _flight_load_hide() -> void:
 	flight_load_bar = null
 
 func _start(to := "", drill := ""):
+	if _flight_starting:
+		push_warning("Flight start ignored: another start is already running.")
+		return
+	_flight_starting = true
+	_flight_stage = "sim_begin"
+	var report_node := get_node_or_null("Report")
+	if report_node != null: report_node.note("Запуск рейса: начало; пункт назначения=%s, режим=%s" % [str(to), str(drill)])
 	_flight_load_show("Подготавливаем рейс…", 3.0)
 	await get_tree().process_frame
 	var r := Sim.begin(to, drill)
 	if r.is_empty():
+		_flight_stage = "sim_begin_failed"
+		if report_node != null: report_node.note("ОШИБКА запуска: Sim.begin вернул пустой результат; маршрут=%s, режим=%s" % [str(to), str(drill)])
+		_flight_starting = false
 		_flight_load_hide()
 		_show_menu()
 		if menu != null and is_instance_valid(menu):
 			menu.show_start_error("Не удалось начать рейс. Проверьте выбранный самолёт и аэропорт.")
 		push_warning("Flight start aborted: Sim.begin returned an empty result.")
 		return
-	# Закрываем экран выбора рейса только после успешного ответа симулятора.
+	_flight_stage = "world_setup"
+	if report_node != null: report_node.note("Симулятор создал рейс; аэропортов=%d" % int(r.get("aps", []).size()))
+	# Меню закрываем только после успешного ответа симулятора.
 	if menu != null and is_instance_valid(menu):
 		menu.close()
 	var hub_state: Dictionary = Sim.g("game_hub")
@@ -260,6 +274,8 @@ func _start(to := "", drill := ""):
 		if p.id == pid: col = Color(str(p.color))
 	_flight_load_show("Загружаем самолёт и кабину…", 18.0)
 	await get_tree().process_frame
+	_flight_stage = "build_plane"
+	if report_node != null: report_node.note("Загрузка модели самолёта: %s" % pid)
 	world.build_plane(pid, col)
 	await get_tree().process_frame
 	world.ckp.configure(pid)
@@ -267,9 +283,12 @@ func _start(to := "", drill := ""):
 	world.ckp.set_active(true)
 	_flight_load_show("Подготавливаем аэропорт…", 38.0)
 	await get_tree().process_frame
+	_flight_stage = "build_airports"
+	if report_node != null: report_node.note("Построение аэропортов: %d" % int(r.aps.size()))
 	world.set_airports(r.aps, float(r.brg))
+	await get_tree().process_frame
 	world.set_tod(int(r.tod) if tod < 0 else tod)
-	snd_opt = bool(_flight_opts.get("sound", true)); snd.on = snd_opt; snd.eng_vol = float(_flight_opts.get("engVol", 0.8)) / 0.8; snd.emg_vol = float(_flight_opts.get("emgVol", 0.8)) / 0.8; hud.set_pause(false); hud.set_lefty(bool(_flight_opts.get("lefty", false)))
+	snd_opt = bool(_flight_opts.get("sound", true)); snd.on = snd_opt; snd.eng_vol = float(_flight_opts.get("engVol", 0.8)) / 0.8; snd.emg_vol = float(_flight_opts.get("emgVol", 0.8)) / 0.8; snd.amb_vol = float(_flight_opts.get("ambVol", 0.8)) / 0.8; snd.sys_vol = float(_flight_opts.get("sysVol", 0.8)) / 0.8; hud.set_pause(false); hud.set_lefty(bool(_flight_opts.get("lefty", false)))
 	hud.mode = int(_flight_opts.get("mode", 0))
 	var qual: int = int(_flight_opts.get("quality", 1)) if not "--low" in _user_args else 0
 	if "--high" in _user_args: qual = 2
@@ -280,6 +299,8 @@ func _start(to := "", drill := ""):
 	world.bld.procedural_on = bool(_flight_opts.get("fakebld", true))
 	_flight_load_show("Загружаем окружение…", 56.0)
 	await get_tree().process_frame
+	_flight_stage = "load_environment"
+	if report_node != null: report_node.note("Загрузка окружения и зданий")
 	if not "--noboot" in _user_args: world.bld.fast_load(7.0)
 	_apply_poi(false)
 	world.tiles.set_enabled(bool(_flight_opts.get("sat", true)) and qual >= 1)
@@ -302,6 +323,9 @@ func _start(to := "", drill := ""):
 	hud.thr = [thr0, thr0]
 	hud.visible = true
 	playing = true; acc = 0.0; end_t = 0.0
+	_flight_stage = "ready"
+	_flight_starting = false
+	if report_node != null: report_node.note("Рейс запущен успешно; камера=%d" % world.cam_mode)
 	world.visible = true
 	hud.pads.queue_redraw()
 	_flight_load_show("Рейс готов. Приятного полёта!", 100.0)
@@ -415,6 +439,8 @@ func _atc_voice(s: Dictionary) -> void:
 			cur = line.substr(2).strip_edges(); speaker = "copilot"
 	if cur == "" or cur == last_atc: return
 	last_atc = cur
+	if snd != null and is_instance_valid(snd) and speaker != "copilot":
+		snd.radio_chirp(speaker == "pilot")
 	if not bool(_flight_opts.get("atcVoice", true)) or "--auto" in _user_args: return
 	# Второй пилот остаётся в субтитрах, чтобы не перегружать радиоэфир.
 	if speaker == "copilot": return
@@ -459,7 +485,27 @@ var rp_i := 0.0
 var rp_lb: Label
 var rp_speed := 1.0
 var snd_opt := true
+var airport_audio_clock := 0.0
+var airport_audio_mix := 0.0
 var taps := []   # отладка: --tap=x,y,t (касание), --drag=x,y,x2,y2,t
+
+func _update_airport_ambience(s: Dictionary, delta: float) -> void:
+	airport_audio_clock += maxf(delta, 0.0)
+	if airport_audio_clock >= 0.6:
+		airport_audio_clock = 0.0
+		var lat := float(s.get("lat", 0.0))
+		var lon := float(s.get("lon", 0.0))
+		var nearest_sq := 1.0e20
+		for ap in Sim.data.airports:
+			if not (ap is Dictionary): continue
+			var dx := (float(ap.lon) - lon) * 111320.0 * cos(deg_to_rad(lat))
+			var dz := (float(ap.lat) - lat) * 110574.0
+			nearest_sq = minf(nearest_sq, dx * dx + dz * dz)
+		var proximity := clampf(1.0 - sqrt(nearest_sq) / 7200.0, 0.0, 1.0)
+		var ground_factor := 1.0 if bool(s.get("onGround", false)) else 0.16 * clampf(1.0 - float(s.get("alt", 0.0)) / 2200.0, 0.0, 1.0)
+		airport_audio_mix = proximity * ground_factor
+	if snd != null and is_instance_valid(snd):
+		snd.airport_mix = airport_audio_mix
 
 func _process(delta: float) -> void:
 	if not ready_ok: return
@@ -490,6 +536,7 @@ func _process(delta: float) -> void:
 	if s.is_empty(): return
 	if is_instance_valid(coach): coach.tick(s, board_left)
 	world.update_state(s, dt)
+	world.ai_paused = hud.paused
 	# Передаём JS-ATC состояние тех же аэропортных ботов, которых видит игрок.
 	var dep_rwy: Dictionary = s.get("rw0", {})
 	var arr_rwy: Dictionary = s.get("rw1", {})
@@ -501,6 +548,7 @@ func _process(delta: float) -> void:
 	hud.cockpit = world.cam_mode == 1
 	snd.on = snd_opt and not hud.paused
 	if world.crash_boom: world.crash_boom = false; snd.boom_now()
+	_update_airport_ambience(s, delta)
 	snd.put(s)
 	hud.update_state(s)
 	world.cockpit_tick(s, hud.thr, hud.roll, hud.stick, dt)

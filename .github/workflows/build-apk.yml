@@ -1,11 +1,8 @@
+
 name: Build APK
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/build-apk.yml"
 
 permissions:
   contents: write
@@ -13,6 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -37,7 +35,7 @@ jobs:
           sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
           npx cap sync android
 
-      - name: Постоянная подпись (чтобы APK ставился поверх старого)
+      - name: Постоянная подпись
         run: |
           mkdir -p ~/.android
           cp tools/debug.keystore ~/.android/debug.keystore

@@ -83,12 +83,18 @@ func update(lon: float, lat: float, alt: float, terrain_mat: ShaderMaterial, nig
 	# 5x5 ячеек вместо 11x11 сохраняют детали рядом с полосой и снижают очередь CPU.
 	for a in apts:
 		var adx := (float(a[0]) - lon) * 111320.0 * cos(deg_to_rad(lat)); var ady := (float(a[1]) - lat) * 110574.0
-		if adx * adx + ady * ady > 12000.0 * 12000.0: continue
+		var apt_d2 := adx * adx + ady * ady
+		if apt_d2 > 12000.0 * 12000.0: continue
 		var ax0 := int(floor(float(a[0]) / STEP)); var ay0 := int(floor(float(a[1]) / STEP))
-		for dx in range(-2, 3):
-			for dy in range(-2, 3):
+		var live_airport_ring: bool = apt_d2 <= 6000.0 * 6000.0
+		var ring_cells := 1 if live_airport_ring else 2
+		for dx in range(-ring_cells, ring_cells + 1):
+			for dy in range(-ring_cells, ring_cells + 1):
 				var kp := "%d_%d" % [ax0 + dx, ay0 + dy]
-				if not want.has(kp): want[kp] = false
+				if live_airport_ring:
+					want[kp] = true
+				elif not want.has(kp):
+					want[kp] = false
 	for k in want.keys():
 		var q := (k as String).split("_")
 		if not cells.has(k): _want(int(q[0]), int(q[1]), k, bool(want[k]))
@@ -181,8 +187,8 @@ func _bounds(k: String) -> Array:
 func _upgrade(x: int, y: int, k: String) -> void:
 	# клетка была только придуманной, а теперь рядом самолёт — запрашиваем настоящие здания
 	cells[k].net = true
-	if FileAccess.file_exists("user://bld/%d_%d.json" % [x, y]):
-		var f := FileAccess.open("user://bld/%d_%d.json" % [x, y], FileAccess.READ)
+	if FileAccess.file_exists("user://bld/%d_%d_airport_v2.json" % [x, y]):
+		var f := FileAccess.open("user://bld/%d_%d_airport_v2.json" % [x, y], FileAccess.READ)
 		var data = JSON.parse_string(f.get_as_text())
 		if data is Array and data.size() > 0: _queue(k, _from_real(k, data), true)
 		return
@@ -190,7 +196,7 @@ func _upgrade(x: int, y: int, k: String) -> void:
 
 func _want(x: int, y: int, k: String, net := true) -> void:
 	cells[k] = {"node": null, "real": false, "net": net}
-	var path := "user://bld/%d_%d.json" % [x, y]
+	var path := "user://bld/%d_%d_airport_v2.json" % [x, y]
 	if FileAccess.file_exists(path):
 		var f := FileAccess.open(path, FileAccess.READ)
 		var data = JSON.parse_string(f.get_as_text())
@@ -262,8 +268,11 @@ func _from_real(k: String, data: Array) -> Array:
 		for i in range(0, pts.size() - 1, 2): poly.append(Vector2((float(pts[i + 1]) - o_lon) * 111320.0 * cl, (o_lat - float(pts[i])) * 110574.0))
 		if poly.size() > 3 and poly[0].distance_to(poly[poly.size() - 1]) < 0.5: poly.remove_at(poly.size() - 1)
 		if poly.size() < 3: continue
-		if _in_apt_zone(float(pts[1]), float(pts[0])): continue
 		var style: Dictionary = e[2] if e.size() > 2 and e[2] is Dictionary else {}
+		var aeroway_kind := str(style.get("aeroway", ""))
+		var building_kind := str(style.get("type", ""))
+		var airport_structure: bool = aeroway_kind in ["terminal", "hangar", "tower", "fire_station", "maintenance", "fuel"] or building_kind in ["terminal", "hangar", "control_tower", "fire_station"] or str(style.get("man_made", "")) == "tower"
+		if _in_apt_zone(float(pts[1]), float(pts[0])) and not airport_structure: continue
 		out.append([float(e[0]), poly, style])
 	return out
 
@@ -275,7 +284,7 @@ func prefetch(lon: float, lat: float) -> void:
 		for dy in range(-2, 3):
 			var x := cx + dx; var y := cy + dy
 			var k := "%d_%d" % [x, y]
-			if FileAccess.file_exists("user://bld/%d_%d.json" % [x, y]) or net_q.has(k) or (cells.has(k) and cells[k].get("net", false)):
+			if FileAccess.file_exists("user://bld/%d_%d_airport_v2.json" % [x, y]) or net_q.has(k) or (cells.has(k) and cells[k].get("net", false)):
 				continue
 			cells[k] = {"node": null, "real": false, "net": true}
 			net_q.append(k)
@@ -343,8 +352,19 @@ func _add_building(j: Dictionary, e: Array) -> void:
 	var style: Dictionary = e[2] if e.size() > 2 and e[2] is Dictionary else {}
 	var v: PackedVector3Array = j.v; var n: PackedVector3Array = j.n; var c: PackedColorArray = j.c; var idx: PackedInt32Array = j.idx
 	var r := _hash(int(poly[0].x * 7.0), int(poly[0].y * 5.0))
+	var airport_kind := str(style.get("aeroway", ""))
 	var col := _color(h, r, style)
+	if airport_kind == "terminal":
+		col = Color(0.48, 0.59, 0.66).lerp(col, 0.22)
+	elif airport_kind == "hangar":
+		col = Color(0.58, 0.62, 0.64).lerp(col, 0.28)
+	elif airport_kind == "tower":
+		col = Color(0.66, 0.72, 0.76).lerp(col, 0.35)
 	var roof := Color.from_string(str(style.get("roof_colour", "")), Color(0.25, 0.28, 0.31).lerp(col, 0.58))
+	if airport_kind == "terminal":
+		roof = Color(0.30, 0.37, 0.42).lerp(col, 0.25)
+	elif airport_kind == "hangar":
+		roof = Color(0.34, 0.39, 0.42).lerp(col, 0.30)
 	var roof_mat := str(style.get("roof_material", ""))
 	if roof_mat in ["metal", "tin", "zinc"]: roof = Color(0.36, 0.40, 0.43).lerp(col, 0.3)
 	elif roof_mat in ["tiles", "tile", "terracotta"]: roof = Color(0.48, 0.25, 0.18).lerp(col, 0.35)
@@ -370,24 +390,46 @@ func _add_building(j: Dictionary, e: Array) -> void:
 		v.append(Vector3(p.x, base_h, p.y)); v.append(Vector3(q.x, base_h, q.y)); v.append(Vector3(q.x, wall_top, q.y)); v.append(Vector3(p.x, wall_top, p.y))
 		for t in range(4): n.append(nm); c.append(col)
 		idx.append_array(PackedInt32Array([base, base + 2, base + 1, base, base + 3, base + 2]))
-		# Фасадные окна: повторяющиеся ряды с учётом длины стены и числа этажей OSM.
+		# Терминалы получают более широкое панорамное остекление, остальные здания — обычные окна.
 		if h > 5.0 and ln > 4.0:
-			var count := clampi(int(ln / 5.5), 1, 12)
-			var glass := Color(0.13, 0.22, 0.29).lerp(Color(0.42, 0.37, 0.28), r * 0.16)
-			for fl in range(mini(floors, int(h / 3.0))):
-				var y0 := base_h + 1.0 + float(fl) * 3.0
-				if y0 + 1.45 >= wall_top: continue
+			var terminal_glass := airport_kind == "terminal"
+			var tower_glass := airport_kind == "tower"
+			var panoramic := terminal_glass or tower_glass
+			var count := clampi(int(ln / (2.8 if tower_glass else (3.6 if terminal_glass else 5.5))), 1, 20 if tower_glass else (18 if terminal_glass else 12))
+			var glass := Color(0.08, 0.22, 0.31).lerp(Color(0.28, 0.50, 0.62), r * 0.18) if tower_glass else (Color(0.10, 0.24, 0.32).lerp(Color(0.30, 0.48, 0.57), r * 0.22) if terminal_glass else Color(0.13, 0.22, 0.29).lerp(Color(0.42, 0.37, 0.28), r * 0.16))
+			var floor_step := 3.8 if terminal_glass else 3.0
+			var window_height := 2.45 if terminal_glass else (2.1 if tower_glass else 1.45)
+			var first_window := 0.65 if terminal_glass else (0.45 if tower_glass else 1.0)
+			for fl in range(mini(floors, int(h / floor_step))):
+				# Кабина диспетчерской башни остеклена по периметру на верхнем уровне.
+				if tower_glass and fl < mini(floors, int(h / floor_step)) - 1: continue
+				var y0 := base_h + first_window + float(fl) * floor_step
+				if y0 + window_height >= wall_top: continue
 				for wi in range(count):
 					var center := (float(wi) + 0.5) / float(count)
-					var halfw := minf(0.62, ln / float(count) * 0.22)
+					var halfw := minf(0.78 if terminal_glass else 0.62, ln / float(count) * (0.38 if terminal_glass else 0.22))
 					var a := p.lerp(q, center - halfw / ln)
 					var b := p.lerp(q, center + halfw / ln)
-					var off := Vector3(nm.x * 0.035, 0.0, nm.z * 0.035)
+					var off := Vector3(nm.x * 0.045, 0.0, nm.z * 0.045)
 					var wb := v.size()
 					v.append(Vector3(a.x, y0, a.y) + off); v.append(Vector3(b.x, y0, b.y) + off)
-					v.append(Vector3(b.x, y0 + 1.45, b.y) + off); v.append(Vector3(a.x, y0 + 1.45, a.y) + off)
+					v.append(Vector3(b.x, y0 + window_height, b.y) + off); v.append(Vector3(a.x, y0 + window_height, a.y) + off)
 					for z in range(4): n.append(nm); c.append(glass)
 					idx.append_array(PackedInt32Array([wb, wb + 2, wb + 1, wb, wb + 3, wb + 2]))
+		# У ангаров — крупные секционные ворота вместо окон на главном фасаде.
+		if airport_kind == "hangar" and ln > 12.0 and i == 0:
+			var door_half := minf(ln * 0.34, 15.0)
+			var da := p.lerp(q, 0.5 - door_half / ln)
+			var db := p.lerp(q, 0.5 + door_half / ln)
+			var door_off := Vector3(nm.x * 0.07, 0.0, nm.z * 0.07)
+			var door_base := v.size()
+			var door_col := Color(0.17, 0.22, 0.26)
+			v.append(Vector3(da.x, base_h + 0.15, da.y) + door_off)
+			v.append(Vector3(db.x, base_h + 0.15, db.y) + door_off)
+			v.append(Vector3(db.x, minf(base_h + 7.0, wall_top - 0.25), db.y) + door_off)
+			v.append(Vector3(da.x, minf(base_h + 7.0, wall_top - 0.25), da.y) + door_off)
+			for z in range(4): n.append(nm); c.append(door_col)
+			idx.append_array(PackedInt32Array([door_base, door_base + 2, door_base + 1, door_base, door_base + 3, door_base + 2]))
 	var tri := Geometry2D.triangulate_polygon(poly)
 	if tri.size() >= 3:
 		var rb := v.size()
@@ -413,6 +455,11 @@ func _height(tg: Dictionary, id: int) -> float:
 	if hh > 0.0: return hh
 	if tg.has("man_made"): return 40.0
 	var r := _hash(id % 9973, 7)
+	match str(tg.get("aeroway", "")):
+		"tower": return 38.0 + 18.0 * r
+		"terminal": return 14.0 + 12.0 * r
+		"hangar": return 8.0 + 5.0 * r
+		"fire_station", "maintenance": return 7.0 + 5.0 * r
 	match str(tg.get("building", "yes")):
 		"house", "detached", "semidetached_house", "bungalow", "cabin", "hut", "shed", "garage", "garages", "carport", "static_caravan": return 4.0 + 3.0 * r
 		"residential", "apartments", "dormitory": return 15.0 + 30.0 * r * r
@@ -427,7 +474,7 @@ func _fetch(k: String) -> void:
 	net_n += 1
 	var b := _bounds(k)
 	var bb := "(%f,%f,%f,%f)" % [b[0], b[1], b[2], b[3]]
-	var q := "[out:json][timeout:25];(way[\"building\"]%s;way[\"building:part\"]%s;way[\"man_made\"~\"^(tower|chimney|mast)$\"]%s;);out tags geom;" % [bb, bb, bb]
+	var q := "[out:json][timeout:25];(way[\"building\"]%s;way[\"building:part\"]%s;way[\"aeroway\"~\"^(terminal|hangar|tower|fire_station|maintenance|fuel)$\"]%s;way[\"man_made\"~\"^(tower|chimney|mast)$\"]%s;);out tags geom;" % [bb, bb, bb, bb]
 	var rq := HTTPRequest.new(); rq.timeout = 30.0; rq.body_size_limit = 24 * 1024 * 1024; add_child(rq)
 	var fail := func() -> void:
 		var n: int = fails.get(k, 0) + 1; fails[k] = n
@@ -446,7 +493,11 @@ func _fetch(k: String) -> void:
 			var pts := []
 			for g in el.geometry: pts.append(snappedf(float(g.lat), 0.000001)); pts.append(snappedf(float(g.lon), 0.000001))
 			var style := {
-				"type": str(tg.get("building", "yes")),
+				"type": str(tg.get("building", tg.get("aeroway", "yes"))),
+				"aeroway": str(tg.get("aeroway", "")),
+				"man_made": str(tg.get("man_made", "")),
+				"name": str(tg.get("name", "")),
+				"operator": str(tg.get("operator", "")),
 				"material": str(tg.get("building:material", "")),
 				"roof_material": str(tg.get("roof:material", "")),
 				"roof_shape": str(tg.get("roof:shape", "flat")),
@@ -458,7 +509,7 @@ func _fetch(k: String) -> void:
 			}
 			data.append([snappedf(hh, 0.1), pts, style])
 		var p := k.split("_")
-		var f := FileAccess.open("user://bld/%d_%d.json" % [int(p[0]), int(p[1])], FileAccess.WRITE)
+		var f := FileAccess.open("user://bld/%d_%d_airport_v2.json" % [int(p[0]), int(p[1])], FileAccess.WRITE)
 		if f: f.store_string(JSON.stringify(data))
 		fails.erase(k)
 		if cells.has(k): _queue(k, _from_real(k, data), true)

@@ -2,6 +2,45 @@ extends Node
 # Объёмная кабина (по фото 737): левое место капитана и правое — второго пилота, у каждого свои PFD/ND,
 # по центру двигатели и системы, над головой потолочная панель, MCP на козырьке, пьедестал с CDU.
 # Рисуется отдельным прозрачным SubViewport поверх мира; камера мира повторяет поворот головы.
+
+class WindshieldWeatherOverlay:
+	extends Control
+	var rain_level := 0.0
+	var airspeed := 0.0
+	var elapsed := 0.0
+	var seeds: Array[Vector4] = []
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		for i in range(38):
+			seeds.append(Vector4(randf(), randf(), randf_range(0.45, 1.0), randf_range(-1.0, 1.0)))
+
+	func feed(rain: float, speed: float, dt: float, forward_view: float) -> void:
+		rain_level = clampf(rain, 0.0, 1.0) * clampf(forward_view, 0.0, 1.0)
+		airspeed = clampf(speed, 0.0, 320.0)
+		if rain_level > 0.025: elapsed += dt
+		visible = rain_level > 0.025
+		if visible: queue_redraw()
+
+	func _draw() -> void:
+		if rain_level <= 0.025: return
+		var w := size.x
+		var h := size.y
+		if w <= 1.0 or h <= 1.0: return
+		var airflow := clampf(airspeed / 240.0, 0.0, 1.0)
+		for i in range(seeds.size()):
+			var seed := seeds[i]
+			var x := fposmod(seed.x * w + seed.w * elapsed * (8.0 + airflow * 32.0), w)
+			var y := fposmod(seed.y * h - elapsed * (5.0 + airflow * 16.0) * seed.z, h)
+			var length := (3.0 + seed.z * 10.0) * (0.55 + airflow * 0.9)
+			var slant := 1.5 + airflow * 12.0 + seed.w * 2.0
+			var alpha := rain_level * (0.10 + seed.z * 0.20)
+			var tint := Color(0.76, 0.88, 1.0, alpha)
+			draw_line(Vector2(x, y), Vector2(x - slant, y + length), tint, 1.0 + seed.z * 0.8, true)
+			if i % 3 == 0:
+				draw_circle(Vector2(x, y), 0.7 + seed.z * 1.15, Color(0.84, 0.94, 1.0, alpha * 0.72))
+
 var SEAT_X := 0.52
 var glb := false
 var gscale := 7.5
@@ -27,6 +66,7 @@ var cam: Camera3D
 var root: Node3D
 var layer: CanvasLayer
 var rect: TextureRect
+var weather_overlay: Control
 var yaw := 0.0
 var def_pitch := -0.24
 var look_set := false
@@ -91,6 +131,9 @@ func setup(w: Node3D, h: Node, sn: Node) -> void:
 	rect = TextureRect.new(); rect.texture = vp.get_texture(); rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; rect.stretch_mode = TextureRect.STRETCH_SCALE; rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(rect)
+	weather_overlay = WindshieldWeatherOverlay.new()
+	weather_overlay.name = "WindshieldWeather"
+	layer.add_child(weather_overlay)
 	root = Node3D.new(); vp.add_child(root)
 	cam = Camera3D.new(); cam.near = 0.03; cam.far = 12.0; cam.fov = 70.0; cam.current = true; vp.add_child(cam)
 	var we := WorldEnvironment.new(); env = Environment.new(); env.background_mode = Environment.BG_CLEAR_COLOR
@@ -874,9 +917,26 @@ func _build_a320neo() -> void:
 	_bind_a320neo_button(m, "TurnoffLtSwtch", "light:taxi")
 	_bind_a320neo_button(m, "NavLogoLtSwtch", "light:navlogo")
 	_bind_a320neo_button(m, "DomeLtSwtch", "dome")
-	_bind_a320neo_button(m, "Eng1AntiIceBtn", "anti")
-	_bind_a320neo_button(m, "Eng2AntiIceBtn", "anti")
-	_bind_a320neo_button(m, "WingAntiIceBtn", "anti")
+	_bind_a320neo_button(m, "Eng1AntiIceBtn", "anti_engine_1")
+	_bind_a320neo_button(m, "Eng2AntiIceBtn", "anti_engine_2")
+	_bind_a320neo_button(m, "WingAntiIceBtn", "anti_wing")
+	_bind_a320neo_button(m, "ProbeHeatBtn", "anti_probe")
+	_bind_a320neo_button(m, "WindowHeatBtn", "window_heat")
+	# Optional aliases are ignored when the imported model has no matching mesh.
+	_bind_a320neo_button(m, "HydGreenPumpBtn", "hyd_green")
+	_bind_a320neo_button(m, "HydYellowPumpBtn", "hyd_yellow")
+	_bind_a320neo_button(m, "HydBluePumpBtn", "hyd_blue")
+	_bind_a320neo_button(m, "HydPTUBtn", "hyd_ptu")
+	_bind_a320neo_button(m, "FuelPumpLeftBtn", "fuel_pump_left")
+	_bind_a320neo_button(m, "FuelPumpRightBtn", "fuel_pump_right")
+	_bind_a320neo_button(m, "Pack1Btn", "pack_1")
+	_bind_a320neo_button(m, "Pack2Btn", "pack_2")
+	_bind_a320neo_button(m, "Eng1BleedBtn", "bleed_1")
+	_bind_a320neo_button(m, "Eng2BleedBtn", "bleed_2")
+	_bind_a320neo_button(m, "ApuBleedBtn", "apu_bleed")
+	_bind_a320neo_button(m, "PressAutoBtn", "press_auto")
+	_bind_a320neo_button(m, "OutflowValveBtn", "outflow")
+	_bind_a320neo_button(m, "PaxOxygenBtn", "cabin_oxy")
 	_bind_a320neo_button(m, "SeatBeltSwtch", "seatbelt")
 	_bind_a320neo_button(m, "LeftWiperKnb", "lamp:!wipers")
 	_bind_a320neo_button(m, "RightWiperKnb", "lamp:!wipers")
@@ -1324,7 +1384,7 @@ func _glareshield() -> void:
 		var it := _push(gs, Vector3(x, 0.0, 0), Vector2(0.034, 0.016), Color(0.22, 0.23, 0.26), str(mode_l[i][1]), str(mode_l[i][0]), Color(0.3, 1.0, 0.4))
 		it["hot"] = i
 	_tog(gs, Vector3(-0.43, 0.036, 0), "A/T", "at", true, Color(0.85, 0.85, 0.88), true)
-	_tog(gs, Vector3(-0.395, 0.036, 0), "F/D", "", true, Color(0.85, 0.85, 0.88), true)
+	_tog(gs, Vector3(-0.395, 0.036, 0), "F/D", "fd", true, Color(0.85, 0.85, 0.88), true)
 	_push(gs, Vector3(0.40, 0.034, 0), Vector2(0.036, 0.02), Color(0.2, 0.25, 0.3), "ap", "CMD A", Color(0.3, 1, 0.4))
 	_push(gs, Vector3(0.40, -0.012, 0), Vector2(0.036, 0.02), Color(0.2, 0.25, 0.3), "ap", "CMD B", Color(0.3, 1, 0.4))
 	_push(gs, Vector3(0.44, 0.034, 0), Vector2(0.036, 0.02), Color(0.25, 0.25, 0.28), "", "CWS A")
@@ -1352,17 +1412,28 @@ func _overhead() -> void:
 	for i in range(4): _push(ov, Vector3(-(-0.7 + i * 0.07), 0.345, 0), Vector2(0.04, 0.024), Color(0.22, 0.24, 0.27), "", ["FLT A", "FLT B", "SPLR A", "SPLR B"][i], Color(0.3, 0.9, 1))
 	_tog(ov, Vector3(0.62, 0.3, 0), "YAW DAMP", "", true)
 	sec.call("FUEL", Vector2(-0.58, 0.18), Vector2(0.34, 0.16))
-	for i in range(6): _push(ov, Vector3(-(-0.7 + i * 0.05), 0.2, 0), Vector2(0.034, 0.03), Color(0.22, 0.24, 0.27), "", ["L FWD", "L AFT", "R FWD", "R AFT", "CTR L", "CTR R"][i], Color(0.3, 1, 0.5), true)
-	_tog(ov, Vector3(0.52, 0.14, 0), "X-FEED", "", false)
+	var fuel_actions := ["fuel_pump_l_fwd", "fuel_pump_l_aft", "fuel_pump_r_fwd", "fuel_pump_r_aft", "fuel_center_l", "fuel_center_r"]
+	for i in range(6):
+		_tog(ov, Vector3(-(-0.7 + i * 0.05), 0.2, 0), ["L FWD", "L AFT", "R FWD", "R AFT", "CTR L", "CTR R"][i], fuel_actions[i], true)
+	_tog(ov, Vector3(0.52, 0.14, 0), "X-FEED", "xfeed", false)
 	_tog(ov, Vector3(0.58, 0.14, 0), "FUEL TEST", "", false)
 	sec.call("ELECTRICAL", Vector2(-0.6, 0.0), Vector2(0.32, 0.2))
-	for i in range(5): _tog(ov, Vector3(0.72 - i * 0.056, -0.04, 0), ["BAT", "GEN 1", "GEN 2", "APU GEN", "STBY"][i], "", i < 3, Color(0.82, 0.83, 0.86), false)
+	_tog(ov, Vector3(0.72, -0.04, 0), "BAT", "battery", true)
+	_tog(ov, Vector3(0.664, -0.04, 0), "GEN 1", "engine_gen_1", false)
+	_tog(ov, Vector3(0.608, -0.04, 0), "GEN 2", "engine_gen_2", false)
+	_tog(ov, Vector3(0.552, -0.04, 0), "APU GEN", "apu_gen", false)
+	_tog(ov, Vector3(0.496, -0.04, 0), "AVIONICS", "avionics", true)
 	_knob(ov, Vector3(0.72, 0.03, 0), "AC", 5, "", 0.012, 2); _knob(ov, Vector3(0.64, 0.03, 0), "DC", 5, "", 0.012, 2); _knob(ov, Vector3(0.56, 0.03, 0), "STBY", 3, "", 0.012, 1)
 	for i in range(4): _push(ov, Vector3(0.72 - i * 0.056, -0.09, 0), Vector2(0.034, 0.02), Color(0.22, 0.24, 0.27), "", ["BUS 1", "BUS 2", "TR1", "TR2"][i], Color(1, 0.7, 0.1))
 	sec.call("HYDRAULICS", Vector2(-0.6, -0.2), Vector2(0.32, 0.16))
-	for i in range(4): _push(ov, Vector3(0.72 - i * 0.07, -0.19, 0), Vector2(0.04, 0.028), Color(0.22, 0.24, 0.27), "", ["ENG 1", "ENG 2", "ELEC 1", "ELEC 2"][i], Color(1, 0.7, 0.1), true)
+	_tog(ov, Vector3(0.72, -0.19, 0), "GREEN PUMP", "hyd_green", true)
+	_tog(ov, Vector3(0.62, -0.19, 0), "YELLOW PUMP", "hyd_yellow", true)
+	_tog(ov, Vector3(0.52, -0.19, 0), "BLUE ELEC", "hyd_blue", false)
+	_tog(ov, Vector3(0.42, -0.19, 0), "PTU", "hyd_ptu", true)
 	sec.call("AIR COND / BLEED", Vector2(-0.6, -0.36), Vector2(0.34, 0.14))
-	for i in range(5): _push(ov, Vector3(0.74 - i * 0.065, -0.35, 0), Vector2(0.04, 0.026), Color(0.22, 0.24, 0.27), "", ["L PACK", "R PACK", "BLD 1", "BLD 2", "APU BLD"][i], Color(0.3, 1, 0.5), i < 4)
+	var air_actions := ["pack_1", "pack_2", "bleed_1", "bleed_2", "apu_bleed"]
+	for i in range(5):
+		_tog(ov, Vector3(0.74 - i * 0.065, -0.35, 0), ["L PACK", "R PACK", "BLD 1", "BLD 2", "APU BLD"][i], air_actions[i], i < 4)
 	# --- центральный блок: двигатели, APU, IRS, ANTI-ICE
 	sec.call("ENGINE START", Vector2(0.0, 0.33), Vector2(0.4, 0.15))
 	_knob(ov, Vector3(0.1, 0.34, 0), "START 1", 4, "start", 0.016, 1); _knob(ov, Vector3(-0.1, 0.34, 0), "START 2", 4, "start", 0.016, 1)
@@ -1370,9 +1441,11 @@ func _overhead() -> void:
 	_push(ov, Vector3(0.27, 0.33, 0), Vector2(0.06, 0.06), Color(0.9, 0.06, 0.04), "ext", "ENG 1 FIRE", Color(1.0, 0.2, 0.1)); _push(ov, Vector3(-0.27, 0.33, 0), Vector2(0.06, 0.06), Color(0.9, 0.06, 0.04), "ext", "ENG 2 FIRE", Color(1.0, 0.2, 0.1))
 	_tog(ov, Vector3(0.16, 0.32, 0), "L EEC", "", true); _tog(ov, Vector3(-0.16, 0.32, 0), "R EEC", "", true)
 	sec.call("ANTI-ICE", Vector2(0.0, 0.17), Vector2(0.4, 0.12))
-	for i in range(6): _tog(ov, Vector3(0.16 - i * 0.064, 0.15, 0), ["ENG 1", "ENG 2", "WING", "PROBE A", "PROBE B", "WSHLD"][i], "", false)
+	var anti_actions := ["anti_engine_1", "anti_engine_2", "anti_wing", "anti_probe", "anti_probe", "window_heat"]
+	for i in range(6):
+		_tog(ov, Vector3(0.16 - i * 0.064, 0.15, 0), ["ENG 1", "ENG 2", "WING", "PROBE A", "PROBE B", "WSHLD"][i], anti_actions[i], false)
 	sec.call("APU", Vector2(0.0, 0.02), Vector2(0.4, 0.12))
-	_knob(ov, Vector3(0.08, 0.02, 0), "APU", 3, "", 0.016, 0); _tog(ov, Vector3(-0.02, 0.02, 0), "MAINT", "", false)
+	_tog(ov, Vector3(0.08, 0.02, 0), "APU", "apu", false); _tog(ov, Vector3(-0.02, 0.02, 0), "MAINT", "", false)
 	_push(ov, Vector3(-0.1, 0.02, 0), Vector2(0.044, 0.026), Color(0.3, 0.1, 0.1), "", "APU FIRE", Color(1, 0.15, 0.1)); _push(ov, Vector3(0.16, 0.02, 0), Vector2(0.036, 0.026), Color(0.22, 0.24, 0.27), "", "LOW OIL", Color(1, 0.7, 0.1))
 	sec.call("IRS / NAV", Vector2(0.0, -0.13), Vector2(0.4, 0.14))
 	_knob(ov, Vector3(0.12, -0.13, 0), "IRS L", 4, "", 0.014, 2); _knob(ov, Vector3(-0.12, -0.13, 0), "IRS R", 4, "", 0.014, 2)
@@ -1398,8 +1471,13 @@ func _overhead() -> void:
 	for i in range(4): _push(ov, Vector3(-(0.45 + i * 0.05), -0.17, 0), Vector2(0.034, 0.024), Color(0.22, 0.24, 0.27), "", ["L SIDE", "L FWD", "R FWD", "R SIDE"][i], Color(0.3, 1, 0.5), true)
 	_knob(ov, Vector3(-0.7, -0.17, 0), "WIPER L", 4, "", 0.014, 0); _knob(ov, Vector3(-0.76, -0.17, 0), "WIPER R", 4, "", 0.014, 0)
 	sec.call("PRESSURIZATION", Vector2(0.6, -0.34), Vector2(0.36, 0.14))
-	_knob(ov, Vector3(-0.46, -0.34, 0), "FLT ALT", 5, "", 0.013, 2); _knob(ov, Vector3(-0.54, -0.34, 0), "LAND ALT", 5, "", 0.013, 2); _knob(ov, Vector3(-0.62, -0.34, 0), "MODE", 3, "", 0.013, 0)
-	_tog(ov, Vector3(-0.7, -0.34, 0), "OUTFLOW", "", false); _tog(ov, Vector3(-0.76, -0.34, 0), "PAX OXY", "", false)
+	_push(ov, Vector3(-0.46, -0.34, 0), Vector2(0.034, 0.022), Color(0.22, 0.24, 0.27), "press_alt_down", "CAB −")
+	_push(ov, Vector3(-0.54, -0.34, 0), Vector2(0.034, 0.022), Color(0.22, 0.24, 0.27), "press_alt_up", "CAB +")
+	_push(ov, Vector3(-0.62, -0.34, 0), Vector2(0.034, 0.022), Color(0.22, 0.24, 0.27), "press_land_down", "LDG −")
+	_push(ov, Vector3(-0.68, -0.34, 0), Vector2(0.034, 0.022), Color(0.22, 0.24, 0.27), "press_land_up", "LDG +")
+	_tog(ov, Vector3(-0.74, -0.34, 0), "AUTO", "press_auto", true)
+	_tog(ov, Vector3(-0.8, -0.34, 0), "OUTFLOW", "outflow", false)
+	_tog(ov, Vector3(-0.86, -0.34, 0), "PAX OXY", "cabin_oxy", true)
 	_lab(ov, "OVERHEAD", Vector3(-0.0, -0.405, 0), 0.01, Color(0.6, 0.62, 0.66))
 func _pedestal() -> void:
 	var dk := Color(0.1, 0.105, 0.115); var md := Color(0.2, 0.21, 0.23)
@@ -1474,9 +1552,12 @@ func _pedestal() -> void:
 		for yy in [0.085, 0.115]:
 			_sc(rp.transform * _xf(Vector3(side * 0.136, yy, 0.006), Vector3(90, 0, 0)), 0.0025, 0.0015, Color(0.72, 0.74, 0.78))
 	mcp["com"] = _lab(rp, "118.100    121.500", Vector3(-0.065, 0.113, 0), 0.015, Color(1.0, 0.55, 0.15))
+	mcp["nav1"] = _lab(rp, "NAV1 108.30 MHz", Vector3(-0.09, 0.087, 0), 0.011, Color(0.35, 1.0, 0.55))
 	var ra := _push(rp, Vector3(-0.1, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "radio", "RADIO"); ra["lit_on"] = false
 	_push(rp, Vector3(0.0, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "", "XFER"); _push(rp, Vector3(0.1, 0.06, 0), Vector2(0.044, 0.022), Color(0.25, 0.3, 0.35), "", "TEST")
 	_knob(rp, Vector3(-0.1, 0.0, 0), "COM", 4, "", 0.016, 1); _knob(rp, Vector3(0.1, 0.0, 0), "NAV", 4, "", 0.016, 1); _knob(rp, Vector3(0.0, 0.0, 0), "VOL", 5, "", 0.014, 3)
+	_push(rp, Vector3(-0.12, -0.105, 0), Vector2(0.048, 0.020), Color(0.25, 0.3, 0.35), "nav1-", "NAV1 −", Color(0.35, 1.0, 0.55))
+	_push(rp, Vector3(-0.055, -0.105, 0), Vector2(0.048, 0.020), Color(0.25, 0.3, 0.35), "nav1+", "NAV1 +", Color(0.35, 1.0, 0.55))
 	for i in range(8):
 		var key_x := -0.115 + i * 0.033
 		var ch := _push(rp, Vector3(key_x, -0.06, 0), Vector2(0.024, 0.016), Color(0.25, 0.26, 0.3), "radioch:%d" % i, ["VHF1", "VHF2", "HF", "INT", "CAB", "PA", "NAV", "ADF"][i], Color(0.3, 1, 0.5), i == radio_channel)
@@ -1773,6 +1854,9 @@ func tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> vo
 	yaw = lerpf(yaw, tyaw, minf(1.0, dt * 9.0)); pitch = lerpf(pitch, tpitch, minf(1.0, dt * 9.0))
 	fov_now = lerpf(fov_now, (38.0 if zoom else 72.0) * pinch, minf(1.0, dt * 8.0))
 	cam.fov = fov_now
+	var wx: Dictionary = s.get("wx", {})
+	var forward_view := clampf(1.0 - absf(yaw) / 1.0, 0.0, 1.0)
+	weather_overlay.call("feed", float(wx.get("rain", 0.0)), float(s.get("ias", 0.0)), dt, forward_view)
 	var ex := -SEAT_X if seat == 0 else SEAT_X
 	cam.transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0), EULER_ORDER_YXZ), Vector3(ex, EYE_Y, 0) + head_off() + view_offset)
 	for pilot_index in range(mini(pilots.size(), 2)):
@@ -1891,7 +1975,22 @@ func _world_light_state(kind: String) -> bool:
 	if kind == "navlogo":
 		return bool(state.get("nav", false)) and bool(state.get("logo", false))
 	return bool(state.get(kind, false))
+func _needs_electrical_power(act: String) -> bool:
+	return act.begins_with("light:") or act.begins_with("mcdu:") or act.begins_with("ecam:") or act.begins_with("bright:") or act.begins_with("ndfilter:") or act.begins_with("radioch:") or act in [
+		"radio", "mcdu", "ap", "fd", "at", "appr", "nav", "nav1+", "nav1-", "hdgm", "hdg+", "hdg-", "spd+", "spd-", "spda", "altu", "altd", "vs+", "vs-",
+		"dome", "chrono", "chrono_reset", "seatbelt", "anti", "anti_engine_1", "anti_engine_2", "anti_wing", "anti_probe", "window_heat",
+		"xfeed", "fuel_pump_left", "fuel_pump_right", "fuel_pump_l_fwd", "fuel_pump_l_aft", "fuel_pump_r_fwd", "fuel_pump_r_aft", "fuel_center_l", "fuel_center_r",
+		"hyd_green", "hyd_yellow", "hyd_yellow_elec", "hyd_blue", "hyd_ptu", "bleed_1", "bleed_2", "apu_bleed", "pack_1", "pack_2", "press_auto", "outflow", "press_alt_up", "press_alt_down", "press_land_up", "press_land_down", "cabin_oxy",
+		"ndrange", "ndmode", "qnh+", "qnh-", "qnhstd"
+	]
+
 func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
+	var elec: Dictionary = s.get("elec", {})
+	var screens_powered := bool(elec.get("available", false)) and bool(elec.get("avionics", false))
+	for display_data in scr.values():
+		if display_data is Dictionary and display_data.has("ins"):
+			var display_control := display_data["ins"] as Control
+			if is_instance_valid(display_control): display_control.visible = screens_powered
 	var tt := Time.get_ticks_msec() * 0.001
 	var warn: bool = s.alerts.size() > 0 or s.warnings.size() > 0
 	if chrono_running: chrono_elapsed += maxf(0.0, dt)
@@ -1901,6 +2000,11 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			clock_instrument.set("chrono_seconds", chrono_elapsed)
 			clock_instrument.queue_redraw()
 	var gear_position := float(s.get("gear", 0.0))
+	var system_state: Dictionary = s.get("systems", {})
+	var fuel_state: Dictionary = system_state.get("fuel", {})
+	var hyd_state: Dictionary = system_state.get("hyd", {})
+	var air_state: Dictionary = system_state.get("air", {})
+	var anti_state: Dictionary = system_state.get("anti", {})
 	for lamp_data in cockpit_lamps:
 		var lamp_node := lamp_data.node as MeshInstance3D
 		if not is_instance_valid(lamp_node): continue
@@ -1921,6 +2025,8 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 					if alert_text.contains("ДВИГАТЕЛЬ " + str(fault_engine_index + 1)) or alert_text.contains("ОБА ДВИГАТЕЛЯ"):
 						engine_fault = true
 				lamp_node.visible = engine_fault
+	if mcp.has("nav1") and is_instance_valid(mcp["nav1"]):
+		(mcp["nav1"] as Label3D).text = "NAV1 %.2f MHz" % float(c.get("nav1Freq", 110.30))
 	if not fcu_lbl.is_empty():
 		# На Airbus FCU скорость выводится в км/ч, высота — в метрах.
 		(fcu_lbl["spd"] as Label3D).text = str(int(round(float(c.spdSel) * 3.6))) if c.get("spdSel") != null else "АВТО"
@@ -1934,6 +2040,12 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 		# состояние из симулятора
 		match act:
 			"gear": it["on"] = bool(c.gear)
+			"battery": it["on"] = bool(s.get("elec", {}).get("battery", false))
+			"apu": it["on"] = bool(s.get("elec", {}).get("apu", false))
+			"apu_gen": it["on"] = bool(s.get("elec", {}).get("apuGen", false))
+			"engine_gen_1": it["on"] = bool(s.get("elec", {}).get("engineGen1", false))
+			"engine_gen_2": it["on"] = bool(s.get("elec", {}).get("engineGen2", false))
+			"avionics": it["on"] = bool(s.get("elec", {}).get("avionics", false))
 			"ap": it["on"] = bool(c.apOn)
 			"fd": it["on"] = bool(c.get("fdOn", false))
 			"at": it["on"] = bool(c.atOn)
@@ -1944,7 +2056,32 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			"rev": it["on"] = bool(c.rev)
 			"dome": it["on"] = dome
 			"chrono": it["on"] = chrono_running
-			"anti": it["on"] = bool(s.get("fx", {}).get("anti", false))
+			"anti": it["on"] = bool(air_state.get("antiActive", false))
+			"anti_engine_1": it["on"] = bool(anti_state.get("engine1", false))
+			"anti_engine_2": it["on"] = bool(anti_state.get("engine2", false))
+			"anti_wing": it["on"] = bool(anti_state.get("wing", false))
+			"anti_probe": it["on"] = bool(anti_state.get("probe", false))
+			"window_heat": it["on"] = bool(anti_state.get("window", false))
+			"fuel_pump_left": it["on"] = bool(fuel_state.get("pumpLF", false)) or bool(fuel_state.get("pumpLA", false))
+			"fuel_pump_right": it["on"] = bool(fuel_state.get("pumpRF", false)) or bool(fuel_state.get("pumpRA", false))
+			"fuel_pump_l_fwd": it["on"] = bool(fuel_state.get("pumpLF", false))
+			"fuel_pump_l_aft": it["on"] = bool(fuel_state.get("pumpLA", false))
+			"fuel_pump_r_fwd": it["on"] = bool(fuel_state.get("pumpRF", false))
+			"fuel_pump_r_aft": it["on"] = bool(fuel_state.get("pumpRA", false))
+			"fuel_center_l": it["on"] = bool(fuel_state.get("centerL", false))
+			"fuel_center_r": it["on"] = bool(fuel_state.get("centerR", false))
+			"hyd_green": it["on"] = bool(hyd_state.get("pumpGreen", false))
+			"hyd_yellow": it["on"] = bool(hyd_state.get("pumpYellow", false))
+			"hyd_blue": it["on"] = bool(hyd_state.get("electricPump", false))
+			"hyd_ptu": it["on"] = bool(hyd_state.get("ptu", false))
+			"bleed_1": it["on"] = bool(air_state.get("bleed1", false))
+			"bleed_2": it["on"] = bool(air_state.get("bleed2", false))
+			"apu_bleed": it["on"] = bool(air_state.get("apuBleed", false))
+			"pack_1": it["on"] = bool(air_state.get("pack1", false))
+			"pack_2": it["on"] = bool(air_state.get("pack2", false))
+			"press_auto": it["on"] = bool(air_state.get("pressAuto", false))
+			"outflow": it["on"] = bool(air_state.get("outflowOpen", false))
+			"cabin_oxy": it["on"] = bool(air_state.get("oxygenOn", false))
 			"xfeed": it["on"] = bool(s.get("xfeed", false))
 			"hdgm": it["on"] = bool(c.get("hdgM", false))
 			"spda": it["on"] = c.get("spdSel") != null
@@ -2030,6 +2167,12 @@ func knob_step(it: Dictionary, dir: int) -> void:
 	it["t"] = 1.0
 	if snd: snd.call("click", 900.0)
 	var command := str((it.acts as Array)[1 if dir > 0 else 0])
+	if _needs_electrical_power(command):
+		var live_state: Dictionary = Sim.state()
+		var live_elec: Dictionary = live_state.get("elec", {})
+		if not bool(live_elec.get("available", false)) or not bool(live_elec.get("avionics", false)):
+			if hud != null and is_instance_valid(hud): hud.call("_toast", "Нет питания авионики. Включите аккумулятор или генератор и авионику.")
+			return
 	if command.begins_with("bright:"): _brightness_action(command)
 	else: hud.call("_on_act", command)
 
@@ -2070,6 +2213,12 @@ func _hit(pos: Vector2) -> Dictionary:
 func _activate(it: Dictionary, pos: Vector2) -> void:
 	var act: String = it.act
 	var kind: String = it.kind
+	if _needs_electrical_power(act):
+		var live_state: Dictionary = Sim.state()
+		var live_elec: Dictionary = live_state.get("elec", {})
+		if not bool(live_elec.get("available", false)) or not bool(live_elec.get("avionics", false)):
+			if hud != null and is_instance_valid(hud): hud.call("_toast", "Нет питания авионики. Включите аккумулятор или генератор и авионику.")
+			return
 	if kind == "mthrottle":
 		hud.call("_step_3d_throttle", int(it.get("index", 0)), 1)
 	if kind == "mlever" and act == "fl":
@@ -2083,6 +2232,12 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 			var dir := 1 if lx > 0.0 else -1
 			it["tgt"] = float(it.tgt) + 0.55 * float(dir)
 			act = str((it.acts as Array)[1 if dir > 0 else 0])
+	if _needs_electrical_power(act):
+		var live_state_after_pick: Dictionary = Sim.state()
+		var live_elec_after_pick: Dictionary = live_state_after_pick.get("elec", {})
+		if not bool(live_elec_after_pick.get("available", false)) or not bool(live_elec_after_pick.get("avionics", false)):
+			if hud != null and is_instance_valid(hud): hud.call("_toast", "Нет питания авионики. Включите аккумулятор или генератор и авионику.")
+			return
 	it["t"] = 1.0
 	if snd: snd.call("click", 1500.0 if kind == "push" else (2400.0 if kind == "tog" else 900.0))
 	if kind == "tog": it["on"] = not bool(it["on"])

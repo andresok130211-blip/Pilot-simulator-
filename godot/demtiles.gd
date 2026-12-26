@@ -2,7 +2,7 @@ extends Node
 # Настоящий рельеф: плитки высот Terrarium (AWS Open Data, SRTM и др.), 3x3 вокруг самолёта, кеш на устройстве.
 # Шейдер (terrain_h.gdshaderinc) берёт высоты из этой текстуры, где она есть, а иначе из вшитой грубой карты.
 const URL := "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/%d/%d/%d.png"
-const Z := 10
+const Z := 12
 const GRID := 3
 var enabled := true
 var mats: Array = []

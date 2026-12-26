@@ -10,6 +10,7 @@ on:
       - "tools/buildsim.mjs"
       - "tools/bot.mjs"
       - "tools/qa-100.mjs"
+      - "tools/systems-test.mjs"
       - "tools/smoke.sh"
       - ".github/workflows/validate-godot.yml"
   workflow_dispatch:
@@ -47,6 +48,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      - name: Test aircraft electrical and auxiliary systems
+        run: node tools/systems-test.mjs
 
       - name: Build embedded JavaScript
         run: node tools/buildsim.mjs
