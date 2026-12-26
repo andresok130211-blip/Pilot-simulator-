@@ -150,7 +150,7 @@ export class Flight {
         bleed1: systemsAuto, bleed2: systemsAuto, apuBleed: false,
         pack1: systemsAuto, pack2: systemsAuto, pressAuto: systemsAuto, outflowOpen: false,
         cabinAlt: 0, cabinTemp: 22, cabinDiff: 0, pressTarget: 2200,
-        landingAlt: Number(this.toAp && this.toAp.elev) || 0, bleedPressure: 0, packFlow: 0, oxygenOn: !this.cold
+        landingAlt: Number(this.toAp && this.toAp.elev) || 0, bleedPressure: 0, packFlow: 0, oxygenOn: !this.cold, oxygenDeployed: false
       },
       anti: { engine1: false, engine2: false, wing: false, probe: false, window: false }
     };
@@ -391,11 +391,11 @@ export class Flight {
     fuel.transferL = fuel.centerL && dc && this.tk[2] > 0 ? 1.0 : 0.0;
     fuel.transferR = fuel.centerR && dc && this.tk[2] > 0 ? 1.0 : 0.0;
     if (fuel.transferL > 0 && this.tk[0] < this.p.fuelCap * 0.42) {
-      const moved = Math.min(this.tk[2], dt * 13.0);
+      const moved = Math.min(this.tk[2], dt * 0.35);
       this.tk[2] -= moved; this.tk[0] += moved;
     }
     if (fuel.transferR > 0 && this.tk[1] < this.p.fuelCap * 0.42) {
-      const moved = Math.min(this.tk[2], dt * 13.0);
+      const moved = Math.min(this.tk[2], dt * 0.35);
       this.tk[2] -= moved; this.tk[1] += moved;
     }
     this.fuel = Math.max(0, this.tk[0] + this.tk[1] + this.tk[2]);
@@ -436,6 +436,7 @@ export class Flight {
 
     // Ice-protection circuits report their actual switch state and electrical demand.
     air.antiActive = !!(sys.anti.engine1 || sys.anti.engine2 || sys.anti.wing || sys.anti.probe || sys.anti.window);
+    if (air.oxygenOn && air.cabinAlt >= 4267.0) air.oxygenDeployed = true;
   }
   startTick(dt) {
     if (!this.startReq) return;
@@ -1222,6 +1223,7 @@ export class Flight {
     set('hydpress', this.airborneOnce && !this.hyd && Math.max(sys.hyd.green, sys.hyd.yellow, sys.hyd.blue) < 700);
     set('bleed', this.airborneOnce && altitude > 3000 && sys.air.packFlow <= 0);
     set('cabin_alt', this.airborneOnce && sys.air.cabinAlt > 3000);
+    set('oxy', this.airborneOnce && sys.air.cabinAlt > 4267 && !sys.air.oxygenOn);
     set('fuelpump', this.eng.some((value, i) => value > 0.5 && (i === 0 ? sys.fuel.pressureL : sys.fuel.pressureR) < 0.5));
   }
 
