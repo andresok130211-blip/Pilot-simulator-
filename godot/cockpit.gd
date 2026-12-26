@@ -1420,11 +1420,31 @@ func _glareshield() -> void:
 
 func _overhead() -> void:
 	var up := Vector3(0, -0.664, -0.748)
-	var ov := _panel(Vector3(0, 0.66, -0.56), Vector3(0, -0.748, 0.664), up, Vector2(1.5, 0.86), Color(0.34, 0.36, 0.4))
+	# Тёмная многосекционная потолочная панель: матовый графит, холодная окантовка
+	# и аккуратные светлые названия функциональных групп.
+	var ov := _panel(Vector3(0, 0.66, -0.56), Vector3(0, -0.748, 0.664), up, Vector2(1.5, 0.86), Color(0.065, 0.078, 0.10))
+	var trim := Color(0.38, 0.47, 0.58)
+	for edge_y in [-0.425, 0.425]:
+		_sb(ov.transform * _xf(Vector3(0, edge_y, 0.006)), Vector3(1.47, 0.006, 0.004), trim)
+	for edge_x in [-0.745, 0.745]:
+		_sb(ov.transform * _xf(Vector3(edge_x, 0, 0.006)), Vector3(0.006, 0.84, 0.004), trim)
+	# Тонкая голубая линия подчёркивает границу между панелью и потолком.
+	_sb(ov.transform * _xf(Vector3(0, 0.414, 0.008)), Vector3(1.43, 0.0025, 0.002), Color(0.22, 0.48, 0.68))
 	# x в локали панели зеркален: мировой +x = локальный -x. Секции раскладываем как видит пилот.
 	var sec := func(title: String, c: Vector2, sz: Vector2) -> void:
-		_sb(ov.transform * _xf(Vector3(-c.x, c.y, 0.0)), Vector3(sz.x, sz.y, 0.004), Color(0.21, 0.23, 0.27))
-		_lab(ov, title, Vector3(-c.x - sz.x * 0.5 + 0.01, c.y + sz.y * 0.5 - 0.011, 0), 0.0075, Color(0.95, 0.95, 0.97))
+		var cx := -c.x
+		var section_color := Color(0.105, 0.125, 0.16)
+		var section_trim := Color(0.32, 0.40, 0.50)
+		_sb(ov.transform * _xf(Vector3(cx, c.y, 0.001)), Vector3(sz.x, sz.y, 0.004), section_color)
+		# Тонкие металлические края каждой группы — визуально отделяют системы друг от друга.
+		for edge_y in [-1.0, 1.0]:
+			_sb(ov.transform * _xf(Vector3(cx, c.y + edge_y * (sz.y * 0.5 - 0.002), 0.004)), Vector3(sz.x - 0.006, 0.002, 0.002), section_trim)
+		for edge_x in [-1.0, 1.0]:
+			_sb(ov.transform * _xf(Vector3(cx + edge_x * (sz.x * 0.5 - 0.002), c.y, 0.004)), Vector3(0.002, sz.y - 0.006, 0.002), section_trim)
+		# Заголовок — на отдельной тёмной полосе, как на настоящем overhead-пульте.
+		var title_y := c.y + sz.y * 0.5 - 0.014
+		_sb(ov.transform * _xf(Vector3(cx, title_y, 0.005)), Vector3(sz.x - 0.012, 0.018, 0.002), Color(0.045, 0.07, 0.10))
+		_lab(ov, title, Vector3(cx - sz.x * 0.5 + 0.01, title_y - 0.004, 0.006), 0.0075, Color(0.58, 0.82, 0.98))
 	# --- левый блок: FLT CONTROL, FUEL, ELEC, HYD (x от -0.72 до -0.3)
 	sec.call("FLIGHT CONTROL", Vector2(-0.6, 0.35), Vector2(0.28, 0.12))
 	for i in range(4): _push(ov, Vector3(-(-0.7 + i * 0.07), 0.345, 0), Vector2(0.04, 0.024), Color(0.22, 0.24, 0.27), "", ["FLT A", "FLT B", "SPLR A", "SPLR B"][i], Color(0.3, 0.9, 1))
