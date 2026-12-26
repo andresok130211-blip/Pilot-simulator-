@@ -188,6 +188,14 @@ func toggle_radio():
 	var air: bool = bool(last_s.get("air", false)) and not bool(last_s.get("onGround", false))
 	var phase := "ЗЕМЛЯ" if gnd else ("ПОЛЁТ" if air else "ПОСЛЕ ПОСАДКИ")
 	var phase_label := _lbl(14); phase_label.text = "Фаза: " + phase + "   •   121.900 / игровая частота"; v.add_child(phase_label)
+	var ils_data: Dictionary = last_s.get("ils", {}) if last_s.get("ils", {}) is Dictionary else {}
+	var ils_title := _lbl(18); ils_title.text = "NAV1 / ILS — УЧЕБНЫЙ ПРИЁМНИК"; v.add_child(ils_title)
+	var ils_freq := _lbl(15); ils_freq.text = "NAV1: %.2f MHz    СТАНЦИЯ: %.2f MHz" % [float(ils_data.get("nav1Freq", 110.30)), float(ils_data.get("stationFreq", 110.30))]; v.add_child(ils_freq)
+	var ils_status := _lbl(13); ils_status.text = "СИГНАЛ: " + ("ЗАХВАЧЕН" if bool(ils_data.get("available", false)) else ("НЕВЕРНАЯ ЧАСТОТА" if bool(ils_data.get("inRange", false)) and not bool(ils_data.get("tuned", false)) else "НЕТ СИГНАЛА")); v.add_child(ils_status)
+	var ils_controls := HBoxContainer.new(); ils_controls.add_theme_constant_override("separation", 6); v.add_child(ils_controls)
+	var nav_down := _button("NAV1 − 0.05", "nav1-", 130); nav_down.custom_minimum_size = Vector2(130, 40); ils_controls.add_child(nav_down)
+	var nav_up := _button("NAV1 + 0.05", "nav1+", 130); nav_up.custom_minimum_size = Vector2(130, 40); ils_controls.add_child(nav_up)
+	var ils_note := _lbl(11); ils_note.text = "Частоты назначаются генератором игры и не соответствуют реальным аэродромным частотам."; ils_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(ils_note)
 	var ecam_heading := _lbl(18); ecam_heading.text = "ECAM — СИСТЕМНАЯ ИНДИКАЦИЯ"; v.add_child(ecam_heading)
 	var page_row := HBoxContainer.new(); page_row.add_theme_constant_override("separation", 3); v.add_child(page_row)
 	for page in ["STATUS", "ENG", "ELEC", "HYD", "FUEL", "AIR", "ANTI-ICE"]:
