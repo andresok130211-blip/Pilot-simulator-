@@ -412,7 +412,7 @@ func _ecam_elec(sz: Vector2i) -> void:
 	_t(Vector2(12, 205), "EXT PWR  %s" % ("ON" if elec.get("externalPower", false) else "OFF"), 11, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 232), "NETWORK LOAD  %d%%  (%.2f units)" % [int(elec.get("loadPct", 0)), float(elec.get("loadUnits", 0.0))], 11, Color(0.45, 1.0, 0.62) if int(elec.get("loadPct", 0)) < 85 else Color(1.0, 0.72, 0.25))
 	_t(Vector2(12, 258), "RAT  " + ("DEPLOYED" if elec.get("ratDeployed", false) else "STOWED") + "  OUT %d%%" % int(elec.get("ratPowerPct", 0)), 11, Color(0.45, 1.0, 0.62) if elec.get("ratReady", false) else Color(1.0, 0.72, 0.25))
-	_t(Vector2(12, 282), "ESS DC  " + ("ON" if elec.get("essentialBus", false) else "OFF") + "   LOAD SHED  " + ("ON" if elec.get("loadShed", false) else "OFF"), 10, Color(0.45, 1.0, 0.62) if elec.get("essentialBus", false) else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 282), "ESS DC " + ("ON" if elec.get("essentialBus", false) else "OFF") + "  RAT AC " + ("ON" if elec.get("emergencyAcBus", false) else "OFF") + "  SHED " + ("ON" if elec.get("loadShed", false) else "OFF"), 10, Color(0.45, 1.0, 0.62) if elec.get("essentialBus", false) else Color(1.0, 0.72, 0.25))
 
 func _ecam_bleed(sz: Vector2i) -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
