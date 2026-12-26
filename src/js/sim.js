@@ -739,7 +739,7 @@ export class Flight {
     }
     if (sys.hyd && this.airborneOnce && sys.hyd.accumulatorActive) ecam.push({ source: 'ECAM', code: 'HYD RESERVE', text: 'Работает резерв гидроаккумулятора.' });
     const failed = checks.filter(x => !x.ok).length;
-    return { checks, failed, status: failed ? 'ТРЕБУЕТ ПРОВЕРКИ' : 'ПОКАЗАНИЯ В НОРМЕ', ecam, ecamCount: ecam.length, ecamStatus: ecam.length ? 'АКТИВНЫЕ СООБЩЕНИЯ' : 'АКТИВНЫХ СООБЩЕНИЙ НЕТ' };
+    return { checks, failed, status: failed || ecam.length ? 'ТРЕБУЕТ ПРОВЕРКИ' : 'ПОКАЗАНИЯ В НОРМЕ', ecam, ecamCount: ecam.length, ecamStatus: ecam.length ? 'АКТИВНЫЕ СООБЩЕНИЯ' : 'АКТИВНЫХ СООБЩЕНИЙ НЕТ' };
   }
   atcTick() {
     this.paTick();
