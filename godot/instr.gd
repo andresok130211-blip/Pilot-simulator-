@@ -734,9 +734,8 @@ func _radar(c: Vector2, R: float):
 			var rr := (4500.0 + float((q * 53) % 7) * 900.0) * k
 			var ec := Color(0.2, 0.85, 0.3, 0.45) if q % 3 != 0 else (Color(1.0, 0.85, 0.2, 0.5) if float(wp[1]) < 0.7 else Color(1.0, 0.25, 0.2, 0.55))
 			draw_circle(cp, rr, ec); draw_circle(cp, rr * 0.5, Color(ec.r, ec.g, ec.b, ec.a * 0.9))
-	# ND filters: WPT hides the route/airports, CSTR hides IAF/FAF constraints.
+	# WPT filter controls the route and airport labels; no synthetic procedure fixes are drawn.
 	var show_wpts := kind != "nd" or bool(nd_filters.get("wpt", true))
-	var show_cstr := kind != "nd" or bool(nd_filters.get("cstr", true))
 	var dd := b - a
 	if dd.length() > 1.0:
 		var u := dd.normalized()
@@ -779,7 +778,8 @@ func _radar(c: Vector2, R: float):
 			draw_arc(cl, 6, 0, TAU, 14, oc, 2.0); draw_line(cl - Vector2(4, 0), cl + Vector2(4, 0), oc, 1.5); draw_line(cl - Vector2(0, 4), cl + Vector2(0, 4), oc, 1.5)
 			_t(cl + Vector2(9, 4), str(al[2]) + ("" if inside else " ▸"), 12, oc)
 		# север: метка «С» на кольце
-	var heading_rad := deg_to_rad(float(s.hdg))
+	# Heading-up modes keep ownship pointing up; PLAN is north-up and rotates the symbol by aircraft heading.
+	var heading_rad := deg_to_rad(float(s.hdg)) if kind == "nd" and nd_mode == 2 else 0.0
 	var ownship := PackedVector2Array([
 		c + Vector2(0, -13).rotated(heading_rad),
 		c + Vector2(-8, 9).rotated(heading_rad),
