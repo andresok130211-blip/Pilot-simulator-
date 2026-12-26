@@ -134,7 +134,9 @@ export class Flight {
     this.elec = {
       battery: !this.cold, batteryCharge: 1.0, externalPower: false,
       apuGen: false, engineGen1: !this.cold, engineGen2: !this.cold,
-      avionics: !this.cold, dcBus: !this.cold, acBus: !this.cold, voltage: this.cold ? 0 : 28
+      avionics: !this.cold, dcBus: !this.cold, acBus: !this.cold, voltage: this.cold ? 0 : 28,
+      ratDeployed: false, ratSpool: 0, ratReady: false, ratPowerPct: 0,
+      emergencyPower: false, emergencyAcBus: false, essentialBus: !this.cold, loadShed: false
     };
     const systemsAuto = !this.cold;
     this.systems = {
@@ -145,7 +147,7 @@ export class Flight {
       },
       hyd: {
         pumpGreen: systemsAuto, pumpYellow: systemsAuto, yellowElectricPump: false, electricPump: false, ptu: systemsAuto,
-        green: 0, yellow: 0, blue: 0
+        green: 0, yellow: 0, blue: 0, accumulatorPressure: systemsAuto ? 2800 : 0, accumulatorActive: false, ratAvailable: false
       },
       air: {
         bleed1: systemsAuto, bleed2: systemsAuto, apuBleed: false,
@@ -341,7 +343,7 @@ export class Flight {
       this.elec.externalPower ||
       (this.elec.battery && this.elec.batteryCharge > 0) ||
       this.elec.engineGen1 || this.elec.engineGen2 ||
-      (this.apu && this.elec.apuGen)
+      (this.apu && this.elec.apuGen) || this.elec.ratReady
     );
   }
   systemsTick(dt) {
@@ -349,29 +351,48 @@ export class Flight {
     const enginePower = !!(e.engineGen1 || e.engineGen2);
     const apuPower = !!(this.apu && e.apuGen);
     const external = !!e.externalPower;
+    const normalGeneration = enginePower || apuPower || external;
+
+    // RAT is deployed automatically after loss of all normal generators in flight.
+    // Its electrical output is available only after a short spin-up and sufficient airflow.
+    if (!this.onGround && !normalGeneration && !e.ratDeployed) {
+      e.ratDeployed = true;
+      e.ratSpool = 0;
+      this.msg('ОТКАЗ ГЕНЕРАТОРОВ — RAT автоматически выпущена.');
+    }
+    if (e.ratDeployed && !this.onGround) {
+      e.ratSpool = Math.min(4.0, e.ratSpool + Math.max(0, dt));
+      const airflow = clamp((this.ias - 32.0) / 38.0, 0.0, 1.0);
+      e.ratPowerPct = Math.round(airflow * 100);
+      e.ratReady = e.ratSpool >= 4.0 && airflow >= 0.15;
+    } else {
+      e.ratReady = false;
+      e.ratPowerPct = 0;
+    }
+    e.emergencyPower = !!e.ratReady && !normalGeneration;
+    e.emergencyAcBus = !!e.ratReady;
+    e.loadShed = !!e.emergencyPower;
+
     const fuelPumpCount = Number(!!fuel.pumpLF) + Number(!!fuel.pumpLA) + Number(!!fuel.pumpRF) + Number(!!fuel.pumpRA) + Number(!!fuel.centerL) + Number(!!fuel.centerR);
-    // Условная нагрузка бортовой сети: базовые цепи, авионика, насосы и электрообогрев.
-    // Это влияет только на электропитание и запас аккумулятора, не на лётную динамику.
-    const electricalLoad = 0.35
-      + (e.avionics ? 0.65 : 0.10)
-      + fuelPumpCount * 0.16
-      + (hyd.electricPump ? 0.85 : 0)
-      + (hyd.yellowElectricPump ? 0.55 : 0)
-      + (sys.anti.probe ? 0.22 : 0)
-      + (sys.anti.window ? 0.38 : 0)
-      + (this.apuRequested ? 0.90 : 0);
+    // RAT operation uses a reduced essential-load profile; non-essential electric pumps and heaters are shed.
+    const normalLoad = 0.35 + (e.avionics ? 0.65 : 0.10) + fuelPumpCount * 0.16
+      + (hyd.electricPump ? 0.85 : 0) + (hyd.yellowElectricPump ? 0.55 : 0)
+      + (sys.anti.probe ? 0.22 : 0) + (sys.anti.window ? 0.38 : 0) + (this.apuRequested ? 0.90 : 0);
+    const electricalLoad = e.emergencyPower ? 0.70 + (e.avionics ? 0.35 : 0.10) + (sys.anti.probe ? 0.12 : 0) : normalLoad;
     e.loadUnits = Math.round(electricalLoad * 100) / 100;
     e.loadPct = Math.min(100, Math.round(electricalLoad / 4.5 * 100));
     const dc = this.hasElectricalPower();
     const ac = enginePower || apuPower || external;
+    e.essentialBus = dc;
     e.dcBus = dc;
     e.acBus = ac;
-    e.voltage = !dc ? 0 : ac
-      ? Math.max(26.0, 28.0 - Math.max(0, electricalLoad - 4.5) * 0.18)
+    e.voltage = !dc ? 0 : e.ratReady && !ac
+      ? 26.0 + 1.2 * (e.ratPowerPct / 100.0)
+      : ac ? Math.max(26.0, 28.0 - Math.max(0, electricalLoad - 4.5) * 0.18)
       : Math.max(20.0, 25.2 - electricalLoad * 0.42);
 
     // Battery consumption rises with the connected electrical load.
-    if (e.battery && !enginePower && !apuPower && !external) {
+    if (e.battery && !normalGeneration && !e.ratReady) {
       e.batteryCharge = Math.max(0, e.batteryCharge - dt * electricalLoad / 4200.0);
       if (e.batteryCharge <= 0) {
         e.battery = false;
@@ -381,7 +402,7 @@ export class Flight {
     } else if (e.battery && (enginePower || apuPower || external)) {
       e.batteryCharge = Math.min(1.0, e.batteryCharge + dt / 2100.0);
     }
-    if (!dc) e.avionics = false;
+    if (!dc && !e.ratDeployed) e.avionics = false;
 
     // APU uses the battery for its starter; it reaches stable speed after a short spool-up.
     if (this.apuRequested && !this.apu) {
@@ -428,12 +449,13 @@ export class Flight {
     }
 
     // Fuel boost pumps and center-tank transfer pumps are independent circuits.
-    const leftBoost = (fuel.pumpLF || fuel.pumpLA) && dc;
-    const rightBoost = (fuel.pumpRF || fuel.pumpRA) && dc;
+    const normalElectricLoads = dc && !e.emergencyPower;
+    const leftBoost = (fuel.pumpLF || fuel.pumpLA) && normalElectricLoads;
+    const rightBoost = (fuel.pumpRF || fuel.pumpRA) && normalElectricLoads;
     fuel.pressureL = leftBoost ? 4.0 : (this.eng[0] > 0.5 && this.tk[0] > 0 ? 1.2 : 0.0);
     fuel.pressureR = rightBoost ? 4.0 : (this.eng[1] > 0.5 && this.tk[1] > 0 ? 1.2 : 0.0);
-    fuel.transferL = fuel.centerL && dc && this.tk[2] > 0 ? 1.0 : 0.0;
-    fuel.transferR = fuel.centerR && dc && this.tk[2] > 0 ? 1.0 : 0.0;
+    fuel.transferL = fuel.centerL && normalElectricLoads && this.tk[2] > 0 ? 1.0 : 0.0;
+    fuel.transferR = fuel.centerR && normalElectricLoads && this.tk[2] > 0 ? 1.0 : 0.0;
     if (fuel.transferL > 0 && this.tk[0] < this.p.fuelCap * 0.42) {
       const moved = Math.min(this.tk[2], dt * 0.35);
       this.tk[2] -= moved; this.tk[0] += moved;
@@ -447,8 +469,10 @@ export class Flight {
     // Three hydraulic circuits: engine-driven green/yellow and electric blue.
     const hydRate = 720.0 * dt;
     const greenTarget = !this.hyd && hyd.pumpGreen && this.eng[0] > 0.65 ? 3000.0 : 0.0;
-    const yellowTarget = !this.hyd && ((hyd.pumpYellow && this.eng[1] > 0.65) || (hyd.yellowElectricPump && dc)) ? 3000.0 : 0.0;
-    const blueTarget = !this.hyd && hyd.electricPump && dc ? 3000.0 : 0.0;
+    const yellowTarget = !this.hyd && ((hyd.pumpYellow && this.eng[1] > 0.65) || (hyd.yellowElectricPump && normalElectricLoads)) ? 3000.0 : 0.0;
+    const ratBlueTarget = e.ratReady ? 2500.0 * (e.ratPowerPct / 100.0) : 0.0;
+    const blueTarget = ratBlueTarget > 0 ? ratBlueTarget : (!this.hyd && hyd.electricPump && normalElectricLoads ? 3000.0 : 0.0);
+    hyd.ratAvailable = !!e.ratReady;
     hyd.green += clamp(greenTarget - hyd.green, -hydRate, hydRate);
     hyd.yellow += clamp(yellowTarget - hyd.yellow, -hydRate, hydRate);
     hyd.blue += clamp(blueTarget - hyd.blue, -hydRate, hydRate);
@@ -458,6 +482,13 @@ export class Flight {
       if (hyd.green < hyd.yellow) hyd.green += transfer;
       else hyd.yellow += transfer;
     }
+    const mainHydraulicPressure = Math.max(hyd.green, hyd.yellow, hyd.blue);
+    if (!this.hyd && mainHydraulicPressure > 700.0) {
+      hyd.accumulatorPressure = Math.min(3000.0, hyd.accumulatorPressure + dt * 180.0);
+    } else {
+      hyd.accumulatorPressure = Math.max(0.0, hyd.accumulatorPressure - dt * 75.0);
+    }
+    hyd.accumulatorActive = mainHydraulicPressure < 700.0 && hyd.accumulatorPressure > 700.0;
 
     // Bleed air, packs and cabin pressurisation are tied to the available air sources.
     const bleed1 = air.bleed1 && this.eng[0] > 0.65;
@@ -729,13 +760,19 @@ export class Flight {
   setFlaps(n) {
     const c = this.c;
     n = clamp(n, 0, 4);
-    const hydraulicPressure = this.systems ? Math.max(this.systems.hyd.green, this.systems.hyd.yellow) : 3000.0;
-    if ((this.hyd || this.fx.flapJam || hydraulicPressure < 700.0) && n !== c.flaps) {
+    const hydState = this.systems ? this.systems.hyd : null;
+    const hydraulicPressure = hydState ? Math.max(hydState.green, hydState.yellow, hydState.accumulatorPressure || 0) : 3000.0;
+    const reserveHydAvailable = !!hydState && hydraulicPressure >= 700.0 && (hydraulicPressure === (hydState.accumulatorPressure || 0) || Math.max(hydState.green, hydState.yellow) < 700.0);
+    if (((this.hyd && !reserveHydAvailable) || this.fx.flapJam || hydraulicPressure < 700.0) && n !== c.flaps) {
       if (this.time - this.flapMsgT > 3) {
-        this.msg(this.hyd || this.fx.flapJam ? 'Закрылки заклинило — гидравлика отказала' : 'Закрылки: недостаточное давление гидравлики');
+        this.msg(this.fx.flapJam || (this.hyd && !reserveHydAvailable) ? 'Закрылки заклинило — нет резервного давления гидравлики' : 'Закрылки: недостаточное давление гидравлики');
         this.flapMsgT = this.time;
       }
       return false;
+    }
+    if (n !== c.flaps && hydState && Math.max(hydState.green, hydState.yellow) < 700.0 && hydState.accumulatorPressure > 700.0) {
+      hydState.accumulatorPressure = Math.max(0.0, hydState.accumulatorPressure - Math.abs(n - c.flaps) * 650.0);
+      hydState.accumulatorActive = hydState.accumulatorPressure > 700.0;
     }
     if (n > c.flaps) {
       const lim = this.p.flapLim[n];
@@ -749,10 +786,12 @@ export class Flight {
   setGear(down) {
     const c = this.c;
     if (down === c.gear) return true;
-    const gearHydPressure = this.systems ? Math.max(this.systems.hyd.green, this.systems.hyd.yellow, this.systems.hyd.blue * 0.65) : 3000.0;
-    if (down && (this.hyd || this.fx.gearStuck || gearHydPressure < 700.0) && !this.altGear) {
+    const hydState = this.systems ? this.systems.hyd : null;
+    const gearHydPressure = hydState ? Math.max(hydState.green, hydState.yellow, hydState.blue * 0.65, hydState.accumulatorPressure || 0) : 3000.0;
+    const reserveHydAvailable = !!hydState && gearHydPressure >= 700.0 && (hydState.blue > 700.0 || (hydState.accumulatorPressure || 0) > 700.0);
+    if (down && ((this.hyd && !reserveHydAvailable) || this.fx.gearStuck || gearHydPressure < 700.0) && !this.altGear) {
       if (this.time - this.flapMsgT > 3) {
-        this.msg(this.hyd || this.fx.gearStuck ? 'Шасси не выпускается — нажмите ЗАПАС. ШАССИ' : 'Шасси: недостаточное давление гидравлики');
+        this.msg(this.fx.gearStuck || (this.hyd && !reserveHydAvailable) ? 'Шасси не выпускается — нет резервного давления' : 'Шасси: недостаточное давление гидравлики');
         this.flapMsgT = this.time;
       }
       return false;
@@ -1294,7 +1333,10 @@ export class Flight {
     if (this.fuel <= 0 && this.Tavail === 0) set('fuel0', true);
     const sys = this.systems, altitude = Math.max(0, this.h + this.elev);
     set('elec', this.airborneOnce && !this.hasElectricalPower());
-    set('hydpress', this.airborneOnce && !this.hyd && Math.max(sys.hyd.green, sys.hyd.yellow, sys.hyd.blue) < 700);
+    set('rat_low', this.airborneOnce && this.elec.ratDeployed && !this.elec.ratReady);
+    set('rat_deployed', this.airborneOnce && this.elec.ratDeployed);
+    set('hydreserve', this.airborneOnce && sys.hyd.accumulatorActive);
+    set('hydpress', this.airborneOnce && !this.hyd && Math.max(sys.hyd.green, sys.hyd.yellow, sys.hyd.blue, sys.hyd.accumulatorPressure || 0) < 700);
     set('bleed', this.airborneOnce && altitude > 3000 && sys.air.packFlow <= 0);
     set('cabin_alt', this.airborneOnce && sys.air.cabinAlt > 3000);
     set('oxy', this.airborneOnce && sys.air.cabinAlt > 4267 && !sys.air.oxygenOn);
@@ -1387,6 +1429,8 @@ export class Flight {
     if (this.apLock > 0) a.add('ОТКАЗ АВТОПИЛОТА');
     if (this.atLock > 0) a.add('ОТКАЗ АВТОМАТА ТЯГИ');
     if (this.ev) { const al = EVENT_DEFS[this.ev.id].alert; if (al) { const x = al(this, this.ev); if (x) for (const y of [].concat(x)) a.add(y); } }
+    if (this.elec.emergencyPower) a.add('АВАРИЙНОЕ ПИТАНИЕ — RAT / ОГРАНИЧЕННАЯ СЕТЬ');
+    if (this.elec.ratDeployed && !this.elec.ratReady) a.add('RAT ВЫПУЩЕНА — НЕДОСТАТОЧНЫЙ ВЫХОД');
     if (this.imb > 600 && !this.xfeed) a.add('ДИСБАЛАНС ТОПЛИВА — ПЕРЕКАЧКА');
     if (this.engCount < 2 && !this.cold && !this.evacOn && !(this.fire && !this.fire.ext)) a.add(this.engCount ? 'ДВИГАТЕЛЬ ' + (this.eng[0] < 0.01 ? 1 : 2) + ' — ОТКАЗ' : 'ОБА ДВИГАТЕЛЯ ОТКАЗАЛИ');
   }
