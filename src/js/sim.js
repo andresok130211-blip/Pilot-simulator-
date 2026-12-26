@@ -716,9 +716,9 @@ export class Flight {
     addData('АККУМУЛЯТОР', this.elec && this.elec.batteryCharge != null ? Math.round(this.elec.batteryCharge * 100) : null, '%',
       this.elec ? (this.elec.battery ? 'включён' : 'выключен') : '');
     if (sys.hyd) {
-      addData('ГИДРАВЛИКА GREEN', sys.hyd.green, ' бар');
-      addData('ГИДРАВЛИКА YELLOW', sys.hyd.yellow, ' бар');
-      addData('ГИДРАВЛИКА BLUE', sys.hyd.blue, ' бар',
+      addData('ГИДРАВЛИКА GREEN', sys.hyd.green, '');
+      addData('ГИДРАВЛИКА YELLOW', sys.hyd.yellow, '');
+      addData('ГИДРАВЛИКА BLUE', sys.hyd.blue, '',
         sys.hyd.accumulatorActive ? 'активен резерв гидроаккумулятора' : '');
     } else addData('ГИДРАВЛИКА', null, '', 'данные системы не переданы');
     if (sys.fuel) {
@@ -729,7 +729,7 @@ export class Flight {
     }
     if (air) {
       addData('ВЫСОТА В КАБИНЕ', air.cabinAlt, ' м');
-      addData('ПЕРЕПАД ДАВЛЕНИЯ', air.cabinDiff, ' кПа');
+      addData('ПЕРЕПАД ДАВЛЕНИЯ', air.cabinDiff, '');
       addData('PACK FLOW', air.packFlow, '');
       addData('BLEED 1 / 2', air.bleed1 != null && air.bleed2 != null
         ? (air.bleed1 ? 'ON' : 'OFF') + ' / ' + (air.bleed2 ? 'ON' : 'OFF') : null, '');
