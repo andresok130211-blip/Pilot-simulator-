@@ -465,6 +465,15 @@ func _ecam_cond(sz: Vector2i) -> void:
 	_t(Vector2(12, 119), "TOTAL FLOW  %.0f%%" % (float(air.get("packFlow", 0.0)) * 100.0), 13, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 151), "CABIN TEMP  %.1f C" % float(air.get("cabinTemp", 22.0)), 13, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 184), "BLEED SOURCE  " + ("APU" if air.get("apuBleed", false) and bool(s.get("apu", false)) else ("ENGINES" if float(air.get("bleedPressure", 0.0)) > 0 else "NONE")), 12, Color(0.8, 0.9, 0.95))
+	var cabin_altitude := float(air.get("cabinAlt", 0.0))
+	var cabin_diff := float(air.get("cabinDiff", 0.0))
+	var cabin_color := Color(1.0, 0.35, 0.25) if cabin_altitude > 3000.0 else (Color(1.0, 0.72, 0.25) if cabin_altitude > 2400.0 else Color(0.45, 1.0, 0.62))
+	_t(Vector2(12, 211), "CABIN ALT  %.0f M" % cabin_altitude, 12, cabin_color)
+	_t(Vector2(12, 235), "CABIN DIFF  %.2f BAR" % cabin_diff, 11, Color(0.8, 0.9, 0.95))
+	var oxy_on := bool(air.get("oxygenOn", false))
+	var oxy_deployed := bool(air.get("oxygenDeployed", false))
+	var oxy_text := "MASKS DEPLOYED" if oxy_deployed else ("OXYGEN ARMED" if oxy_on else "OXYGEN OFF")
+	_t(Vector2(12, 258), "PASSENGER OXY  " + oxy_text, 10, Color(0.45, 1.0, 0.62) if oxy_on else Color(1.0, 0.35, 0.25))
 
 func _ecam_apu(sz: Vector2i) -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
