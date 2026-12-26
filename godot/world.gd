@@ -5046,7 +5046,7 @@ func _real_secondary_runway_lights(parent: Node3D, row: Array, origin_lat: float
 	for approach_sign in [-1.0, 1.0]:
 		for step in range(1, 31):
 			var distance := float(step) * 30.0
-			var ax := approach_sign * (half + distance)
+			var ax: float = float(approach_sign) * (half + distance)
 			points.append(Vector3(ax, 0.72, 0.0))
 			colors.append(Color(0.96, 0.98, 1.0))
 			if step % 10 == 0:
