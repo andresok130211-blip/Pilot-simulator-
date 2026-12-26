@@ -138,6 +138,15 @@ export function sim_act(a) {
       f.msg('Гидравлика: ' + ({ hyd_green: 'насос GREEN', hyd_yellow: 'насос YELLOW', hyd_blue: 'электронасос BLUE', hyd_ptu: 'PTU' }[a]) + ' ' + (f.systems.hyd[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
       break;
     }
+    case 'fuel_pump_left': case 'fuel_pump_right': {
+      const left = a === 'fuel_pump_left';
+      const fuel = f.systems.fuel;
+      const next = !(left ? (fuel.pumpLF || fuel.pumpLA) : (fuel.pumpRF || fuel.pumpRA));
+      if (left) { fuel.pumpLF = next; fuel.pumpLA = next; }
+      else { fuel.pumpRF = next; fuel.pumpRA = next; }
+      f.msg('Насосы ' + (left ? 'ЛЕВОГО' : 'ПРАВОГО') + ' бака ' + (next ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
     case 'fuel_pump_l_fwd': case 'fuel_pump_l_aft': case 'fuel_pump_r_fwd': case 'fuel_pump_r_aft': case 'fuel_center_l': case 'fuel_center_r': {
       const map = { fuel_pump_l_fwd: 'pumpLF', fuel_pump_l_aft: 'pumpLA', fuel_pump_r_fwd: 'pumpRF', fuel_pump_r_aft: 'pumpRA', fuel_center_l: 'centerL', fuel_center_r: 'centerR' };
       const key = map[a]; f.systems.fuel[key] = !f.systems.fuel[key];
@@ -202,6 +211,11 @@ export function sim_act(a) {
       const stopped = f.onGround && f.v < 0.5 && f.eng.every(x => x < 0.05);
       if (!stopped) { f.msg('Противообледенительная обработка доступна только на стоянке с выключенными двигателями.'); break; }
       f.deiced = true; f.frost = 0; f.fx.ice = 0; f.msg('Противообледенительная обработка завершена. Крылья очищены от льда.'); break;
+    }
+    case 'cabin_oxy': {
+      f.systems.air.oxygenOn = !f.systems.air.oxygenOn;
+      f.msg('Кислородная система пассажиров ' + (f.systems.air.oxygenOn ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
     }
     case 'start':
       if (f.cold) {
