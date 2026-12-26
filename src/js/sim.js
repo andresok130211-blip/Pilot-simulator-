@@ -349,7 +349,7 @@ export class Flight {
     const enginePower = !!(e.engineGen1 || e.engineGen2);
     const apuPower = !!(this.apu && e.apuGen);
     const external = !!e.externalPower;
-    const fuelPumpCount = [fuel.pumpLF, fuel.pumpLA, fuel.pumpRF, fuel.pumpRA, fuel.centerL, fuel.centerR].filter(Boolean).length;
+    const fuelPumpCount = Number(!!fuel.pumpLF) + Number(!!fuel.pumpLA) + Number(!!fuel.pumpRF) + Number(!!fuel.pumpRA) + Number(!!fuel.centerL) + Number(!!fuel.centerR);
     // Условная нагрузка бортовой сети: базовые цепи, авионика, насосы и электрообогрев.
     // Это влияет только на электропитание и запас аккумулятора, не на лётную динамику.
     const electricalLoad = 0.35
@@ -486,8 +486,13 @@ export class Flight {
       probe: !!sys.anti.probe && dc,
       window: !!sys.anti.window && e.acBus
     };
-    air.antiActive = Object.values(air.antiStatus).some(Boolean);
-    air.antiUnavailable = Object.keys(sys.anti).some(key => !!sys.anti[key] && !air.antiStatus[key]);
+    air.antiActive = air.antiStatus.engine1 || air.antiStatus.engine2 || air.antiStatus.wing || air.antiStatus.probe || air.antiStatus.window;
+    air.antiUnavailable =
+      (sys.anti.engine1 && !air.antiStatus.engine1) ||
+      (sys.anti.engine2 && !air.antiStatus.engine2) ||
+      (sys.anti.wing && !air.antiStatus.wing) ||
+      (sys.anti.probe && !air.antiStatus.probe) ||
+      (sys.anti.window && !air.antiStatus.window);
     if (air.oxygenOn && air.cabinAlt >= 4267.0) air.oxygenDeployed = true;
   }
   startTick(dt) {
