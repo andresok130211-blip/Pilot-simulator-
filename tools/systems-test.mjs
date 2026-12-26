@@ -148,6 +148,23 @@ groundPowerLoss.elec.engineGen2 = false;
 groundPowerLoss.systemsTick(5);
 assert(!groundPowerLoss.elec.ratDeployed, 'RAT must not auto-deploy while the aircraft is on the ground');
 
+// Preserve the AVIONICS switch command while the RAT spins up, then restore the essential bus.
+const ratRecovery = makeFlight();
+ratRecovery.onGround = false;
+ratRecovery.airborneOnce = true;
+ratRecovery.ias = 70;
+ratRecovery.elec.battery = false;
+ratRecovery.elec.engineGen1 = false;
+ratRecovery.elec.engineGen2 = false;
+ratRecovery.elec.apuGen = false;
+ratRecovery.elec.avionics = true;
+ratRecovery.systemsTick(2.0);
+assert(ratRecovery.elec.ratDeployed && !ratRecovery.elec.ratReady, 'RAT must remain in spin-up before its emergency generator is ready');
+assert(!ratRecovery.hasElectricalPower() && ratRecovery.elec.avionics, 'AVIONICS switch command must be retained while the displays have no power');
+ratRecovery.systemsTick(2.0);
+assert(ratRecovery.elec.ratReady && ratRecovery.hasElectricalPower(), 'RAT must restore emergency power after its spin-up');
+assert(ratRecovery.elec.avionics && ratRecovery.elec.essentialBus, 'essential avionics must recover without cycling the AVIONICS switch');
+
 // Hydraulic accumulator reserves pressure for emergency gear and flap actuation.
 const reserveGear = makeFlight();
 reserveGear.onGround = false;
