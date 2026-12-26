@@ -366,7 +366,8 @@ func toggle_radio():
 		hyd_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(hyd_note)
 	var page_note := _lbl(11); page_note.text = "Только чтение. НЕТ ДАННЫХ означает, что параметр не передан; это не норма."; page_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_note)
-	var options := [["ATIS / погода", "atis", true], ["Доклад о местоположении", "position", true], ["Запрос руления", "taxi", gnd], ["Запрос взлёта", "to", gnd], ["Запрос эшелона выше", "climb", air], ["Запрос посадки", "land", air], ["Запрос стоянки", "stand", gnd and bool(last_s.get("tut", {}).get("td", false))], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]
+	var tut_radio: Dictionary = last_s.get("tut", {}) if last_s.get("tut", {}) is Dictionary else {}
+	var options := [["ATIS / погода", "atis", true], ["Разрешение на вылет", "clearance", gnd and not bool(last_s.get("air", false))], ["Запрос выталкивания и запуска", "push", gnd and bool(tut_radio.get("cold", false)) and bool(tut_radio.get("gate", false))], ["Запрос руления", "taxi", gnd], ["Готовность к вылету", "ready", gnd and bool(tut_radio.get("lined", false))], ["Запрос взлёта", "to", gnd], ["Запрос эшелона выше", "climb", air], ["Запрос снижения", "descent", air], ["Запрос посадки", "land", air], ["Доклад об уходе на второй круг", "goaround", air], ["Доклад об освобождении ВПП", "vacated", gnd and bool(tut_radio.get("td", false))], ["Запрос руления к стоянке", "taxi_in", gnd and bool(tut_radio.get("td", false))], ["Запрос стоянки", "stand", gnd and bool(tut_radio.get("td", false))], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]
 	var crew: Dictionary = last_s.get("crewDialogue", {}) if last_s.get("crewDialogue", null) is Dictionary else {}
 	if not crew.is_empty():
 		var crew_title := _lbl(16); crew_title.text = "ВТОРОЙ ПИЛОТ / " + str(crew.get("title", "ПРОВЕРКА")).to_upper(); v.add_child(crew_title)
