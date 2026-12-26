@@ -925,6 +925,7 @@ func _build_a320neo() -> void:
 	# Optional aliases are ignored when the imported model has no matching mesh.
 	_bind_a320neo_button(m, "HydGreenPumpBtn", "hyd_green")
 	_bind_a320neo_button(m, "HydYellowPumpBtn", "hyd_yellow")
+	_bind_a320neo_button(m, "HydYellowElecPumpBtn", "hyd_yellow_elec")
 	_bind_a320neo_button(m, "HydBluePumpBtn", "hyd_blue")
 	_bind_a320neo_button(m, "HydPTUBtn", "hyd_ptu")
 	_bind_a320neo_button(m, "FuelPumpLeftBtn", "fuel_pump_left")
@@ -1977,7 +1978,7 @@ func _needs_electrical_power(act: String) -> bool:
 		"radio", "mcdu", "ap", "fd", "at", "appr", "nav", "hdgm", "hdg+", "hdg-", "spd+", "spd-", "spda", "altu", "altd",
 		"dome", "chrono", "chrono_reset", "seatbelt", "anti", "anti_engine_1", "anti_engine_2", "anti_wing", "anti_probe", "window_heat",
 		"xfeed", "fuel_pump_left", "fuel_pump_right", "fuel_pump_l_fwd", "fuel_pump_l_aft", "fuel_pump_r_fwd", "fuel_pump_r_aft", "fuel_center_l", "fuel_center_r",
-		"hyd_green", "hyd_yellow", "hyd_blue", "hyd_ptu", "bleed_1", "bleed_2", "apu_bleed", "pack_1", "pack_2", "press_auto", "outflow", "press_alt_up", "press_alt_down", "press_land_up", "press_land_down", "cabin_oxy",
+		"hyd_green", "hyd_yellow", "hyd_yellow_elec", "hyd_blue", "hyd_ptu", "bleed_1", "bleed_2", "apu_bleed", "pack_1", "pack_2", "press_auto", "outflow", "press_alt_up", "press_alt_down", "press_land_up", "press_land_down", "cabin_oxy",
 		"ndrange", "ndmode", "qnh+", "qnh-", "qnhstd"
 	]
 
