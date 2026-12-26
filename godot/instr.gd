@@ -390,12 +390,16 @@ func _ecam_hyd(sz: Vector2i) -> void:
 	var systems: Dictionary = s.get("systems", {})
 	var hyd: Dictionary = systems.get("hyd", {})
 	_t(Vector2(10, 20), "HYD  /  PRESSURE PSI", 15, Color(0.55, 1.0, 0.65))
-	var failed := bool(s.get("hyd", false))
+	var main_pressure := maxf(float(hyd.get("green", 0.0)), maxf(float(hyd.get("yellow", 0.0)), float(hyd.get("blue", 0.0))))
+	var accumulator_pressure := float(hyd.get("accumulatorPressure", 0.0))
+	var backup_available := bool(hyd.get("ratAvailable", false)) or accumulator_pressure > 700.0
+	var failed := bool(s.get("hyd", false)) or main_pressure < 700.0
+	var status_text := "MAIN FAIL / BACKUP AVAILABLE" if failed and backup_available else ("SYSTEM FAILURE" if failed else "HYDRAULIC PRESSURE AVAILABLE")
 	_t(Vector2(12, 50), "GREEN   %04d PSI   %s" % [int(hyd.get("green", 0.0)), "ON" if hyd.get("pumpGreen", false) else "OFF"], 13, Color(0.45, 1.0, 0.62) if float(hyd.get("green", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
 	_t(Vector2(12, 82), "YELLOW %04d  ENG:%s ELEC:%s" % [int(hyd.get("yellow", 0.0)), "ON" if hyd.get("pumpYellow", false) else "OFF", "ON" if hyd.get("yellowElectricPump", false) else "OFF"], 12, Color(0.45, 1.0, 0.62) if float(hyd.get("yellow", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
 	_t(Vector2(12, 114), "BLUE    %04d PSI   %s" % [int(hyd.get("blue", 0.0)), "ON" if hyd.get("electricPump", false) else "OFF"], 13, Color(0.45, 1.0, 0.62) if float(hyd.get("blue", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
 	_t(Vector2(12, 150), "PTU  " + ("ACTIVE" if hyd.get("ptu", false) and absf(float(hyd.get("green", 0.0)) - float(hyd.get("yellow", 0.0))) > 450.0 else "STANDBY"), 12, Color(0.8, 0.9, 0.95))
-	_t(Vector2(12, 176), "SYSTEM FAILURE" if failed else "HYDRAULIC PRESSURE AVAILABLE", 11, Color(1.0, 0.35, 0.25) if failed else Color(0.45, 1.0, 0.62))
+	_t(Vector2(12, 176), status_text, 11, Color(1.0, 0.72, 0.25) if failed and backup_available else (Color(1.0, 0.35, 0.25) if failed else Color(0.45, 1.0, 0.62)))
 	_t(Vector2(12, 202), "ACCUMULATOR  %04d PSI  %s" % [int(hyd.get("accumulatorPressure", 0.0)), "RESERVE" if hyd.get("accumulatorActive", false) else "CHARGING / STBY"], 11, Color(0.45, 1.0, 0.62) if float(hyd.get("accumulatorPressure", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
 	_t(Vector2(12, 228), "RAT BLUE PUMP  " + ("AVAILABLE" if hyd.get("ratAvailable", false) else "OFF"), 10, Color(0.45, 1.0, 0.62) if hyd.get("ratAvailable", false) else Color(0.7, 0.78, 0.84))
 
