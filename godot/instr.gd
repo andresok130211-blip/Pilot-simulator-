@@ -432,7 +432,8 @@ func _ecam_press(sz: Vector2i) -> void:
 	_t(Vector2(12, 119), "CABIN TEMP  %.1f C" % float(air.get("cabinTemp", 22.0)), 13, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 150), "AUTO MODE  " + ("ON" if air.get("pressAuto", false) else "OFF"), 12, Color(0.45, 1.0, 0.62) if air.get("pressAuto", false) else Color(1.0, 0.72, 0.25))
 	_t(Vector2(12, 180), "OUTFLOW  " + ("OPEN" if air.get("outflowOpen", false) else "AUTO / CLOSED"), 12, Color(1.0, 0.72, 0.25) if air.get("outflowOpen", false) else Color(0.45, 1.0, 0.62))
-	_t(Vector2(12, 207), "TARGET CABIN ALT  %d M" % int(air.get("pressTarget", 2200)), 10, Color(0.8, 0.9, 0.95))
+	_t(Vector2(12, 201), "TARGET CABIN ALT  %d M" % int(air.get("pressTarget", 2200)), 10, Color(0.8, 0.9, 0.95))
+	_t(Vector2(12, 220), "PAX OXY  " + ("DEPLOYED" if air.get("oxygenDeployed", false) else ("ARMED" if air.get("oxygenOn", false) else "OFF")), 10, Color(0.45, 1.0, 0.62) if air.get("oxygenOn", false) else Color(1.0, 0.72, 0.25))
 
 func _ecam_cond(sz: Vector2i) -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
