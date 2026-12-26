@@ -94,6 +94,12 @@ func toggle_radio():
 	var phase := "ЗЕМЛЯ" if gnd else ("ПОЛЁТ" if air else "ПОСЛЕ ПОСАДКИ")
 	var phase_label := _lbl(14); phase_label.text = "Фаза: " + phase + "   •   121.900 / игровая частота"; v.add_child(phase_label)
 	var options := [["ATIS / погода", "atis", true], ["Доклад о местоположении", "position", true], ["Запрос руления", "taxi", gnd], ["Запрос взлёта", "to", gnd], ["Запрос эшелона выше", "climb", air], ["Запрос посадки", "land", air], ["Запрос стоянки", "stand", gnd and bool(last_s.get("tut", {}).get("td", false))], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]
+	var pending: Dictionary = last_s.get("pendingReadback", {}) if last_s.get("pendingReadback", null) is Dictionary else {}
+	if not pending.is_empty():
+		var rb_title := _lbl(16); rb_title.text = "ТРЕБУЕТСЯ ПОДТВЕРЖДЕНИЕ"; v.add_child(rb_title)
+		var rb_phrase := _lbl(14); rb_phrase.text = "Повторите: " + str(pending.get("phrase", "")); rb_phrase.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(rb_phrase)
+		options.append(["✓ Повторить правильно", "readback", true])
+		options.append(["Повторить с ошибкой (тренировка)", "readback_wrong", true])
 	for d in options:
 		if d[2]:
 			var b := _button(d[0], "radio:" + d[1], 390)
