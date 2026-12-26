@@ -99,16 +99,16 @@ func _link_look():
 	for st in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(st, sb)
 	b.modulate = Color.WHITE
 
-const LAMPS := [["Посадочные\nогни", "land"], ["Рулёжные\nогни", "taxi"], ["Стробы", "strobe"], ["Навигац.\nогни", "nav"], ["ЗАПУСК\nДВИГАТЕЛЕЙ", "!start"], ["Табло\nремни", "!belt"], ["Маяк", "beacon"], ["Логотип", "logo"], ["Плафон", "!dome"], ["Дворники", "!wipers"]]
+const LAMPS := [["Посадочные\nогни", "land"], ["Рулёжные\nогни", "taxi"], ["Стробы", "strobe"], ["Навигац.\nогни", "nav"], ["ЗАПУСК\nДВИГАТЕЛЕЙ", "!start"], ["Табло\nремни", "!belt"], ["Маяк", "beacon"], ["Логотип", "logo"], ["Плафон", "!dome"], ["Дворники", "!wipers"], ["АККУМУЛЯТОР", "battery"], ["ВСУ", "apu"], ["ГЕНЕРАТОР\nВСУ", "apu_gen"], ["АВИОНИКА", "avionics"]]
 func _build_lightp() -> void:
 	lightp = Control.new(); lightp.visible = false; lightp.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(lightp)
-	var bg := Panel.new(); bg.position = Vector2(140, 150); bg.size = Vector2(1000, 330); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := Panel.new(); bg.position = Vector2(140, 90); bg.size = Vector2(1000, 500); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.03, 0.04, 0.06, 0.82); sb.set_corner_radius_all(150); sb.border_color = Color(0.96, 0.94, 0.88, 0.95); sb.set_border_width_all(6); bg.add_theme_stylebox_override("panel", sb); lightp.add_child(bg)
-	var t := _lbl(24); t.text = "ПОТОЛОЧНАЯ ПАНЕЛЬ — нажимайте, чтобы включить/выключить"; t.position = Vector2(300, 175); lightp.add_child(t)
+	var t := _lbl(24); t.text = "ПОТОЛОЧНАЯ ПАНЕЛЬ — нажимайте, чтобы включить/выключить"; t.position = Vector2(300, 112); lightp.add_child(t)
 	for i in range(LAMPS.size()):
 		var col := i % 5; var row := i / 5
 		var b := _button(str(LAMPS[i][0]), "lamp:" + str(LAMPS[i][1]), 150)
-		b.custom_minimum_size = Vector2(150, 108); b.size = Vector2(150, 108); b.position = Vector2(205 + col * 172, 225 + row * 118)
+		b.custom_minimum_size = Vector2(150, 96); b.size = Vector2(150, 96); b.position = Vector2(205 + col * 172, 170 + row * 108)
 		b.add_theme_font_size_override("font_size", 17)
 		var sbb := StyleBoxFlat.new(); sbb.bg_color = Color(0.08, 0.1, 0.16, 0.95); sbb.set_corner_radius_all(54); sbb.border_color = Color(0.96, 0.94, 0.88, 0.9); sbb.set_border_width_all(4)
 		for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sbb)
@@ -121,7 +121,34 @@ func _lamp_look(k: String, on: bool) -> void:
 	var sbb := StyleBoxFlat.new(); sbb.bg_color = Color(0.1, 0.45, 0.2, 0.95) if on else Color(0.08, 0.1, 0.16, 0.95); sbb.set_corner_radius_all(54); sbb.border_color = Color(0.5, 1, 0.6) if on else Color(0.96, 0.94, 0.88, 0.9); sbb.set_border_width_all(4)
 	for st in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(st, sbb)
 
+func _sync_power_buttons() -> void:
+	var state := Sim.state()
+	if not state is Dictionary: return
+	var elec: Dictionary = state.get("elec", {})
+	var values := {"battery": bool(elec.get("battery", false)), "apu": bool(elec.get("apu", false)), "apu_gen": bool(elec.get("apuGen", false)), "avionics": bool(elec.get("avionics", false))}
+	for key in values:
+		lamp_on[key] = values[key]
+		_lamp_look(key, values[key])
+
+var _power_ui_refresh := 0.0
+func _process(delta: float) -> void:
+	if lightp == null or not is_instance_valid(lightp) or not lightp.visible: return
+	_power_ui_refresh += delta
+	if _power_ui_refresh >= 0.2:
+		_power_ui_refresh = 0.0
+		_sync_power_buttons()
+
 func _lamp(k: String) -> void:
+	if k in ["battery", "apu", "apu_gen", "avionics"]:
+		Sim.act(k)
+		_sync_power_buttons()
+		return
+	if k != "!start":
+		var state := Sim.state()
+		var elec: Dictionary = state.get("elec", {}) if state is Dictionary else {}
+		if not bool(elec.get("available", false)) or not bool(elec.get("avionics", false)):
+			_toast("Нет электропитания. Включите аккумулятор или генератор и авионику.")
+			return
 	var on: bool = not bool(lamp_on.get(k, false)); lamp_on[k] = on
 	_lamp_look(k, on)
 	var w: Node3D = get_parent().world
