@@ -330,6 +330,15 @@ export class Flight {
       if (this.dist > 25000 || this.onGround) say(cs + ', доложите на дальности двадцать.');
       else if (this.rwyBusy('land1') || (this.externalRunway && this.externalRunway.arrBusy)) say(cs + ', ожидайте, полоса занята другим бортом.');
       else say(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ' ' + Math.round((this.wx && this.wx.spd) || 0) + ' м/с, посадку разрешаю.');
+    } else if (k === 'atis') {
+      const wx = this.wx || {};
+      say(cs + ', информация игрового ATIS: ветер ' + Math.round(wx.dir || 0) + ' градусов, ' + Math.round(wx.spd || 0) + ' метров в секунду, QNH ' + Math.round(wx.qnh || 1013) + '. Подтвердите получение.');
+    } else if (k === 'position') {
+      const phase = this.onGround ? (this.td ? 'после посадки на земле' : 'на земле') : 'в воздухе';
+      say(cs + ', ваше положение принято: ' + phase + ', высота ' + Math.round(this.h || 0) + ' метров, до пункта назначения ' + Math.round((this.dist || 0) / 1000) + ' километров.');
+    } else if (k === 'stand') {
+      if (this.onGround && this.td) say(cs + ', следуйте к стоянке по рулёжной дорожке. Доложите о прибытии.');
+      else say(cs + ', запрос стоянки пока недоступен.');
     } else if (k === 'pan' || k === 'may') {
       if (this.ev && !this.declared) {
         this.declared = k; this.trf = []; this.hold = null; this.starOff = 0; this.clrTo = true; this.holdTo = false;
