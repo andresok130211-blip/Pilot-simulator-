@@ -179,7 +179,13 @@ func _sync_power_buttons() -> void:
 		lamp_on[key] = values[key]
 		_lamp_look(key, values[key])
 	if lamp_btn.has("rat"):
-		(lamp_btn["rat"] as Button).text = "RAT\nВЫПУЩЕНА" if bool(elec.get("ratDeployed", false)) else "RAT\nАВАРИЙНОЕ ПИТАНИЕ"
+		var rat_button := lamp_btn["rat"] as Button
+		if bool(elec.get("ratReady", false)):
+			rat_button.text = "RAT\nГОТОВА %d%%" % int(elec.get("ratPowerPct", 0))
+		elif bool(elec.get("ratDeployed", false)):
+			rat_button.text = "RAT\nРАСКРУТКА %d%%" % int(elec.get("ratSpoolProgress", 0))
+		else:
+			rat_button.text = "RAT\nРЕЗЕРВ"
 	if lamp_btn.has("press_alt_down"): (lamp_btn["press_alt_down"] as Button).text = "CAB ALT −\n%d M" % int(air.get("pressTarget", 2200))
 	if lamp_btn.has("press_alt_up"): (lamp_btn["press_alt_up"] as Button).text = "CAB ALT +\n%d M" % int(air.get("pressTarget", 2200))
 	if lamp_btn.has("press_land_down"): (lamp_btn["press_land_down"] as Button).text = "LDG ALT −\n%d M" % int(air.get("landingAlt", 0))
