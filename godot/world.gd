@@ -3281,7 +3281,7 @@ func _airport_osm_surface(st: SurfaceTool, airport_id: String, origin_lat: float
 		var pavement := Color(0.20, 0.21, 0.23) if asphalt else Color(0.60, 0.62, 0.64)
 		_line_strip(st, pts, width, 0.30, pavement)
 		if not asphalt and pts.size() >= 3:
-			_tax iway_concrete_curve_joints(st, pts, width, 0.31, 28.0)
+			_taxiway_concrete_curve_joints(st, pts, width, 0.31, 28.0)
 		_line_strip(st, pts, 0.42, 0.365, Color(0.96, 0.76, 0.12))
 	# Линии стояночных мест; они совпадают с геометрией OSM parking_position.
 	for parking_row in layout.get("parking", []):
