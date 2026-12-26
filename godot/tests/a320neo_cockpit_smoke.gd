@@ -31,8 +31,17 @@ func _run_smoke_test() -> void:
 		quit(1)
 		return
 	var cockpit_source := FileAccess.get_file_as_string("res://cockpit.gd")
-	if not cockpit_source.contains("Vector2i(448, 368)"):
-		push_error("A320neo PFD/ND resolution enhancement is missing.")
+	if not cockpit_source.contains("Vector2i(512, 416)") or not cockpit_source.contains("Viewport.MSAA_4X") or not cockpit_source.contains("COCKPIT_RENDER_SCALE"):
+		push_error("High-quality cockpit rendering and sharper A320neo displays are missing.")
+		instance.free()
+		quit(1)
+		return
+	var instrument_source := FileAccess.get_file_as_string("res://instr.gd")
+	if not instrument_source.contains("МАРШРУТ") or not instrument_source.contains("ДИСТАНЦИЯ") or not instrument_source.contains("ОСТАЛОСЬ"):
+		push_error("The redesigned flight status panel is incomplete.")
+		instance.free()
+		quit(1)
+		return
 		instance.free()
 		quit(1)
 		return
