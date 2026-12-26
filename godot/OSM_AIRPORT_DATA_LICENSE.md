@@ -20,3 +20,14 @@ Source snapshot provenance:
 The data is an offline visual reference and is not an authoritative navigation
 source. All runway-performance and flight-model parameters remain outside this
 OSM dataset.
+
+## Offline packaging
+
+The airport catalogue, runway geometry, and the five detailed OSM surface layouts
+are shipped as local Godot project resources. These bundled airport records do
+not require a network request during flight or airport loading. Online map tiles
+and optional terrain imagery are separate presentation layers; previously
+cached map tiles remain available when the device is offline.
+
+The bundled OSM layout is a visual reference only and must not be used as an
+authoritative source for navigation or flight procedures.
