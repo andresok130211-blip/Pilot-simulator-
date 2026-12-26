@@ -1973,7 +1973,13 @@ func _world_light_state(kind: String) -> bool:
 		return bool(state.get("nav", false)) and bool(state.get("logo", false))
 	return bool(state.get(kind, false))
 func _needs_electrical_power(act: String) -> bool:
-	return act.begins_with("light:") or act.begins_with("mcdu:") or act.begins_with("ecam:") or act.begins_with("bright:") or act.begins_with("ndfilter:") or act.begins_with("radioch:") or act in ["radio", "mcdu", "ap", "fd", "at", "appr", "nav", "hdgm", "hdg+", "hdg-", "spd+", "spd-", "spda", "altu", "altd", "dome", "chrono", "chrono_reset", "seatbelt", "anti", "xfeed", "ndrange", "ndmode", "qnh+", "qnh-", "qnhstd"]
+	return act.begins_with("light:") or act.begins_with("mcdu:") or act.begins_with("ecam:") or act.begins_with("bright:") or act.begins_with("ndfilter:") or act.begins_with("radioch:") or act in [
+		"radio", "mcdu", "ap", "fd", "at", "appr", "nav", "hdgm", "hdg+", "hdg-", "spd+", "spd-", "spda", "altu", "altd",
+		"dome", "chrono", "chrono_reset", "seatbelt", "anti", "anti_engine_1", "anti_engine_2", "anti_wing", "anti_probe", "window_heat",
+		"xfeed", "fuel_pump_left", "fuel_pump_right", "fuel_pump_l_fwd", "fuel_pump_l_aft", "fuel_pump_r_fwd", "fuel_pump_r_aft", "fuel_center_l", "fuel_center_r",
+		"hyd_green", "hyd_yellow", "hyd_blue", "hyd_ptu", "bleed_1", "bleed_2", "apu_bleed", "pack_1", "pack_2", "press_auto", "outflow", "press_alt_up", "press_alt_down", "press_land_up", "press_land_down", "cabin_oxy",
+		"ndrange", "ndmode", "qnh+", "qnh-", "qnhstd"
+	]
 
 func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 	var elec: Dictionary = s.get("elec", {})
@@ -1991,6 +1997,11 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			clock_instrument.set("chrono_seconds", chrono_elapsed)
 			clock_instrument.queue_redraw()
 	var gear_position := float(s.get("gear", 0.0))
+	var system_state: Dictionary = s.get("systems", {})
+	var fuel_state: Dictionary = system_state.get("fuel", {})
+	var hyd_state: Dictionary = system_state.get("hyd", {})
+	var air_state: Dictionary = system_state.get("air", {})
+	var anti_state: Dictionary = system_state.get("anti", {})
 	for lamp_data in cockpit_lamps:
 		var lamp_node := lamp_data.node as MeshInstance3D
 		if not is_instance_valid(lamp_node): continue
@@ -2040,7 +2051,32 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 			"rev": it["on"] = bool(c.rev)
 			"dome": it["on"] = dome
 			"chrono": it["on"] = chrono_running
-			"anti": it["on"] = bool(s.get("fx", {}).get("anti", false))
+			"anti": it["on"] = bool(air_state.get("antiActive", false))
+			"anti_engine_1": it["on"] = bool(anti_state.get("engine1", false))
+			"anti_engine_2": it["on"] = bool(anti_state.get("engine2", false))
+			"anti_wing": it["on"] = bool(anti_state.get("wing", false))
+			"anti_probe": it["on"] = bool(anti_state.get("probe", false))
+			"window_heat": it["on"] = bool(anti_state.get("window", false))
+			"fuel_pump_left": it["on"] = bool(fuel_state.get("pumpLF", false)) or bool(fuel_state.get("pumpLA", false))
+			"fuel_pump_right": it["on"] = bool(fuel_state.get("pumpRF", false)) or bool(fuel_state.get("pumpRA", false))
+			"fuel_pump_l_fwd": it["on"] = bool(fuel_state.get("pumpLF", false))
+			"fuel_pump_l_aft": it["on"] = bool(fuel_state.get("pumpLA", false))
+			"fuel_pump_r_fwd": it["on"] = bool(fuel_state.get("pumpRF", false))
+			"fuel_pump_r_aft": it["on"] = bool(fuel_state.get("pumpRA", false))
+			"fuel_center_l": it["on"] = bool(fuel_state.get("centerL", false))
+			"fuel_center_r": it["on"] = bool(fuel_state.get("centerR", false))
+			"hyd_green": it["on"] = bool(hyd_state.get("pumpGreen", false))
+			"hyd_yellow": it["on"] = bool(hyd_state.get("pumpYellow", false))
+			"hyd_blue": it["on"] = bool(hyd_state.get("electricPump", false))
+			"hyd_ptu": it["on"] = bool(hyd_state.get("ptu", false))
+			"bleed_1": it["on"] = bool(air_state.get("bleed1", false))
+			"bleed_2": it["on"] = bool(air_state.get("bleed2", false))
+			"apu_bleed": it["on"] = bool(air_state.get("apuBleed", false))
+			"pack_1": it["on"] = bool(air_state.get("pack1", false))
+			"pack_2": it["on"] = bool(air_state.get("pack2", false))
+			"press_auto": it["on"] = bool(air_state.get("pressAuto", false))
+			"outflow": it["on"] = bool(air_state.get("outflowOpen", false))
+			"cabin_oxy": it["on"] = bool(air_state.get("oxygenOn", false))
 			"xfeed": it["on"] = bool(s.get("xfeed", false))
 			"hdgm": it["on"] = bool(c.get("hdgM", false))
 			"spda": it["on"] = c.get("spdSel") != null
