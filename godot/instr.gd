@@ -681,14 +681,13 @@ func _pfd(o: Vector2, r: float):
 	if s.c.apOn: _t(Vector2(ax, top - 4), "ЦЕЛЬ %d" % float(s.c.apAlt), 15, Color(1, 0.4, 1))
 	var ils: Dictionary = s.get("ils", {})
 	if bool(ils.get("available", false)):
-		var loc_dev := float(ils.get("locDevM", 0.0))
-		var gs_dev := float(ils.get("gsDevM", 0.0))
-		var loc_text := "LOC %+.0f M" % loc_dev
-		var gs_text := "GS %+.0f M" % gs_dev
-		var loc_state := "LOC*" if bool(ils.get("locCaptured", false)) else "LOC"
-		var gs_state := "GS*" if bool(ils.get("gsCaptured", false)) else "GS"
-		var ils_color := Color(0.35, 1.0, 0.55) if bool(ils.get("captured", false)) else Color(1.0, 0.78, 0.3)
-		_t(Vector2(c.x - 92, bot + 70), loc_state + " " + loc_text + "   " + gs_state + " " + gs_text, 13, ils_color)
+		var loc_dev: float = float(ils.get("locDevM", 0.0))
+		var gs_dev: float = float(ils.get("gsDevM", 0.0))
+		var loc_state: String = "LOC*" if bool(ils.get("locCaptured", false)) else "LOC"
+		var gs_state: String = "GS*" if bool(ils.get("gsCaptured", false)) else "GS"
+		var ils_color: Color = Color(0.35, 1.0, 0.55) if bool(ils.get("captured", false)) else Color(1.0, 0.78, 0.3)
+		_draw_ils_deviation(c + Vector2(0, rc * 0.48), ils)
+		_t(Vector2(c.x - 92, bot + 70), "%s %+.0fM   %s %+.0fM" % [loc_state, loc_dev, gs_state, gs_dev], 13, ils_color)
 		_t(Vector2(c.x - 55, bot + 88), "SIM GUIDANCE  %.1f KM" % float(ils.get("rangeKm", 0.0)), 10, Color(0.65, 0.78, 0.9))
 	else:
 		_t(Vector2(c.x - 40, bot + 70), "APP — НЕТ ДАННЫХ", 13, Color(0.65, 0.7, 0.75))
@@ -832,6 +831,36 @@ func _radar(c: Vector2, R: float):
 
 
 # NAV1 receiver state is shared by the PFD and ND; values come from the simulated receiver.
+
+func _draw_ils_deviation(center: Vector2, ils: Dictionary) -> void:
+	# Учебный индикатор отклонения: LOC по горизонтали, GS по вертикали.
+	# Без действительного приёма не рисуем фиктивные указатели.
+	var loc_dev: float = float(ils.get("locDevM", 0.0))
+	var gs_dev: float = float(ils.get("gsDevM", 0.0))
+	var half_w: float = 43.0
+	var half_h: float = 22.0
+	var box := Rect2(center - Vector2(half_w + 10.0, half_h + 9.0), Vector2((half_w + 10.0) * 2.0, (half_h + 9.0) * 2.0))
+	draw_rect(box, Color(0.0, 0.0, 0.0, 0.72), true)
+	draw_line(center + Vector2(-half_w, 0), center + Vector2(half_w, 0), Color(0.75, 0.82, 0.88), 1.5)
+	draw_line(center + Vector2(0, -half_h), center + Vector2(0, half_h), Color(0.75, 0.82, 0.88), 1.5)
+	for step in range(-2, 3):
+		var mark_x: float = center.x + float(step) * half_w / 2.0
+		var mark_y: float = center.y + float(step) * half_h / 2.0
+		draw_line(Vector2(mark_x, center.y - 3.0), Vector2(mark_x, center.y + 3.0), Color(0.7, 0.78, 0.85), 1.0)
+		draw_line(Vector2(center.x - 3.0, mark_y), Vector2(center.x + 3.0, mark_y), Color(0.7, 0.78, 0.85), 1.0)
+	var loc_offset: float = clampf(loc_dev / 300.0, -1.0, 1.0) * half_w
+	var gs_offset: float = clampf(gs_dev / 120.0, -1.0, 1.0) * half_h
+	var loc_diamond := PackedVector2Array([
+		center + Vector2(loc_offset, -5.0), center + Vector2(loc_offset + 5.0, 0.0),
+		center + Vector2(loc_offset, 5.0), center + Vector2(loc_offset - 5.0, 0.0)
+	])
+	var gs_diamond := PackedVector2Array([
+		center + Vector2(-5.0, gs_offset), center + Vector2(0.0, gs_offset + 5.0),
+		center + Vector2(5.0, gs_offset), center + Vector2(0.0, gs_offset - 5.0)
+	])
+	draw_colored_polygon(loc_diamond, Color(1.0, 0.82, 0.2))
+	draw_colored_polygon(gs_diamond, Color(0.3, 0.95, 1.0))
+
 func _draw_ils_receiver_status(pos: Vector2, width: float, font_size: int) -> void:
 	var ils: Dictionary = s.get("ils", {})
 	var nav_freq := float(ils.get("nav1Freq", 110.30))
