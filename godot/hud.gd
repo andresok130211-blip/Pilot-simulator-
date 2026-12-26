@@ -79,6 +79,7 @@ func _button(text: String, act: String, w := 128.0) -> Button:
 
 var _ck_prev := false
 var radio_p: PanelContainer
+var ecam_page := "STATUS"
 var last_s := {}
 func toggle_radio():
 	if radio_p and radio_p.visible: radio_p.visible = false; return
@@ -93,6 +94,58 @@ func toggle_radio():
 	var air: bool = bool(last_s.get("air", false)) and not bool(last_s.get("onGround", false))
 	var phase := "ЗЕМЛЯ" if gnd else ("ПОЛЁТ" if air else "ПОСЛЕ ПОСАДКИ")
 	var phase_label := _lbl(14); phase_label.text = "Фаза: " + phase + "   •   121.900 / игровая частота"; v.add_child(phase_label)
+	var ecam_heading := _lbl(18); ecam_heading.text = "ECAM — СИСТЕМНАЯ ИНДИКАЦИЯ"; v.add_child(ecam_heading)
+	var page_row := HBoxContainer.new(); page_row.add_theme_constant_override("separation", 3); v.add_child(page_row)
+	for page in ["STATUS", "ENG", "ELEC", "HYD", "FUEL", "AIR"]:
+		var page_button := _button(page, "radio_page:" + page, 62)
+		page_button.custom_minimum_size = Vector2(62, 38)
+		page_row.add_child(page_button)
+	var page_title := _lbl(15); page_title.text = "СТРАНИЦА: " + ecam_page; v.add_child(page_title)
+	var page_lines: Array = []
+	var elec_data: Dictionary = last_s.get("elec", {}) if last_s.get("elec", {}) is Dictionary else {}
+	var systems_data: Dictionary = last_s.get("systems", {}) if last_s.get("systems", {}) is Dictionary else {}
+	var hyd_data: Dictionary = systems_data.get("hyd", {}) if systems_data.get("hyd", {}) is Dictionary else {}
+	var fuel_data: Dictionary = systems_data.get("fuel", {}) if systems_data.get("fuel", {}) is Dictionary else {}
+	var air_data: Dictionary = systems_data.get("air", {}) if systems_data.get("air", {}) is Dictionary else {}
+	match ecam_page:
+		"ENG":
+			var engines: Array = last_s.get("eng", []) if last_s.get("eng", []) is Array else []
+			page_lines.append("Двигатель №1: " + (str(engines[0]) if engines.size() > 0 else "НЕТ ДАННЫХ"))
+			page_lines.append("Двигатель №2: " + (str(engines[1]) if engines.size() > 1 else "НЕТ ДАННЫХ"))
+			page_lines.append("Расход топлива: " + str(last_s.get("fuelFlowKgH", "НЕТ ДАННЫХ")) + " кг/ч")
+			page_lines.append("Топливо: " + str(last_s.get("fuel", "НЕТ ДАННЫХ")) + " кг")
+		"ELEC":
+			page_lines.append("Напряжение: " + str(elec_data.get("voltage", "НЕТ ДАННЫХ")) + " В")
+			page_lines.append("Аккумулятор: " + str(elec_data.get("batteryCharge", "НЕТ ДАННЫХ")) + "%")
+			for key in ["battery", "externalPower", "apuGen", "engineGen1", "engineGen2", "dcBus", "acBus", "essentialBus", "emergencyPower", "ratDeployed", "loadShed"]:
+				page_lines.append(key + ": " + ("ВКЛ" if bool(elec_data.get(key, false)) else "ВЫКЛ"))
+		"HYD":
+			for key in ["green", "yellow", "blue", "accumulatorPressure"]:
+				page_lines.append(key.to_upper() + ": " + str(hyd_data.get(key, "НЕТ ДАННЫХ")))
+			for key in ["pumpGreen", "pumpYellow", "yellowElectricPump", "electricPump", "ptu", "accumulatorActive", "ratAvailable"]:
+				page_lines.append(key + ": " + ("ВКЛ" if bool(hyd_data.get(key, false)) else "ВЫКЛ"))
+		"FUEL":
+			page_lines.append("Общий остаток: " + str(last_s.get("fuel", "НЕТ ДАННЫХ")) + " кг")
+			page_lines.append("Расход: " + str(last_s.get("fuelFlowKgH", "НЕТ ДАННЫХ")) + " кг/ч")
+			var tanks: Array = last_s.get("fuelTanks", []) if last_s.get("fuelTanks", []) is Array else []
+			for i in range(tanks.size()):
+				page_lines.append("Бак " + str(i + 1) + ": " + str(tanks[i]) + " кг")
+			for key in ["pressureL", "pressureR", "transferL", "transferR"]:
+				page_lines.append(key + ": " + str(fuel_data.get(key, "НЕТ ДАННЫХ")))
+		"AIR":
+			for key in ["cabinAlt", "cabinTemp", "cabinDiff", "pressTarget", "landingAlt", "bleedPressure", "packFlow"]:
+				page_lines.append(key + ": " + str(air_data.get(key, "НЕТ ДАННЫХ")))
+			for key in ["bleed1", "bleed2", "apuBleed", "pack1", "pack2", "pressAuto", "outflowOpen", "oxygenOn", "oxygenDeployed"]:
+				page_lines.append(key + ": " + ("ВКЛ" if bool(air_data.get(key, false)) else "ВЫКЛ"))
+		_:
+			var warning_list: Array = last_s.get("warnings", []) if last_s.get("warnings", []) is Array else []
+			var alert_list: Array = last_s.get("alerts", []) if last_s.get("alerts", []) is Array else []
+			page_lines.append("Активные WARN: " + (", ".join(warning_list) if not warning_list.is_empty() else "нет"))
+			page_lines.append("Активные ECAM: " + (", ".join(alert_list) if not alert_list.is_empty() else "нет"))
+			page_lines.append("Скорость: " + str(last_s.get("ias", "НЕТ ДАННЫХ")) + "   Высота: " + str(last_s.get("h", "НЕТ ДАННЫХ")) + " м")
+	for line in page_lines:
+		var page_line := _lbl(13); page_line.text = str(line); page_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_line)
+	var page_note := _lbl(11); page_note.text = "Только чтение. НЕТ ДАННЫХ означает, что параметр не передан; это не норма."; page_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_note)
 	var options := [["ATIS / погода", "atis", true], ["Доклад о местоположении", "position", true], ["Запрос руления", "taxi", gnd], ["Запрос взлёта", "to", gnd], ["Запрос эшелона выше", "climb", air], ["Запрос посадки", "land", air], ["Запрос стоянки", "stand", gnd and bool(last_s.get("tut", {}).get("td", false))], ["PAN-PAN", "pan", true], ["MAYDAY", "may", true]]
 	var crew: Dictionary = last_s.get("crewDialogue", {}) if last_s.get("crewDialogue", null) is Dictionary else {}
 	if not crew.is_empty():
@@ -616,6 +669,13 @@ func _on_act(a: String):
 		if checklist_buttons.has(key) and is_instance_valid(checklist_buttons[key]):
 			(checklist_buttons[key] as Button).text = ("✓  " if checked else "□  ") + str(checklist_buttons[key].get_meta("check_label", key))
 		_refresh_checklist_progress()
+		return
+	if a.begins_with("radio_page:"):
+		ecam_page = a.substr(11)
+		if radio_p != null:
+			radio_p.queue_free()
+			radio_p = null
+		toggle_radio()
 		return
 	if a.begins_with("ev:"):
 		var tx := {"avoid": "Обходим грозу — отклонение ≈ 25 км", "belts": "Пассажиры пристёгнуты"}
