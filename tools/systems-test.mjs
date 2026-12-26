@@ -101,4 +101,54 @@ f.systems.air.outflowOpen = false;
 f.systemsTick(1);
 assert(f.systems.air.cabinAlt < 3000, 'pressurization must drive cabin altitude toward the selected target');
 
-console.log('PASS: electrical buses/load, battery drain, hydraulics, fuel pumps, bleed air, anti-ice source logic and cabin pressurization.');
+// APU fuel consumption and automatic shutdown on fuel starvation.
+const apuFuel = makeFlight();
+apuFuel.apu = true;
+apuFuel.elec.battery = true;
+apuFuel.elec.apuGen = true;
+const apuFuelBefore = apuFuel.tk.reduce((sum, value) => sum + value, 0);
+apuFuel.systemsTick(360);
+const apuFuelAfter = apuFuel.tk.reduce((sum, value) => sum + value, 0);
+assert(apuFuel.apuFuelFlowKgH === 115, 'running APU must report its auxiliary fuel flow');
+assert(apuFuel.apuFuelUsedKg > 10 && apuFuel.apuFuelUsedKg < 13, 'APU must consume fuel over time');
+assert(apuFuelAfter < apuFuelBefore, 'APU fuel use must reduce the available tank quantity');
+
+const starvedApu = makeFlight();
+starvedApu.tk = [0.01, 0, 0];
+starvedApu.apu = true;
+starvedApu.elec.battery = true;
+starvedApu.elec.apuGen = true;
+starvedApu.systems.air.apuBleed = true;
+starvedApu.systemsTick(1);
+assert(!starvedApu.apu && !starvedApu.elec.apuGen, 'APU must shut down when all usable fuel is exhausted');
+assert(!starvedApu.systems.air.apuBleed, 'APU bleed air must stop when the APU shuts down');
+
+// Engine start must abort when the active engine loses boost-pump pressure.
+const failedStart = makeFlight();
+failedStart.apu = true;
+failedStart.elec.battery = true;
+failedStart.elec.avionics = true;
+failedStart.elec.apuGen = true;
+failedStart.systems.air.apuBleed = true;
+failedStart.systems.fuel.pressureL = 4;
+failedStart.systems.fuel.pressureR = 0;
+failedStart.startReq = true;
+failedStart.startTick(5.1);
+assert(!failedStart.startReq && failedStart.eng[1] === 0, 'engine 2 start must abort without right-side boost pressure');
+assert(failedStart.msgs.some(message => message.text.includes('давления топлива')), 'engine-start abort must explain the missing fuel pressure');
+
+// A supplied aircraft completes the normal two-engine start sequence.
+const completeStart = makeFlight();
+completeStart.apu = true;
+completeStart.elec.battery = true;
+completeStart.elec.avionics = true;
+completeStart.elec.apuGen = true;
+completeStart.systems.air.apuBleed = true;
+completeStart.systems.fuel.pressureL = 4;
+completeStart.systems.fuel.pressureR = 4;
+completeStart.startReq = true;
+for (let index = 0; index < 301 && completeStart.startReq; index++) completeStart.startTick(0.1);
+assert(!completeStart.startReq && !completeStart.cold, 'valid services must allow the start sequence to complete');
+assert(completeStart.eng[0] === 1 && completeStart.eng[1] === 1, 'both engines must reach idle after a successful start');
+
+console.log('PASS: electrical buses/load, APU fuel, starter interlocks, hydraulics, fuel pumps, bleed air, anti-ice and cabin pressurization.');
