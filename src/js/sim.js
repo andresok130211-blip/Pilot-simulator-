@@ -397,7 +397,7 @@ export class Flight {
       e.batteryCharge = Math.max(0, e.batteryCharge - dt * electricalLoad / 4200.0);
       if (e.batteryCharge <= 0) {
         e.battery = false;
-        e.avionics = false;
+        if (!e.ratDeployed) e.avionics = false;
         this.msg('АККУМУЛЯТОР РАЗРЯЖЕН — отключение электросистем');
       }
     } else if (e.battery && (enginePower || apuPower || external)) {
