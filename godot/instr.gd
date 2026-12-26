@@ -410,6 +410,41 @@ func _ecam_elec(sz: Vector2i) -> void:
 	_t(Vector2(12, 178), "APU GEN  %s" % ("ON" if elec.get("apuGen", false) else "OFF"), 12, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 205), "EXT PWR  %s" % ("ON" if elec.get("externalPower", false) else "OFF"), 11, Color(0.8, 0.9, 0.95))
 
+func _ecam_bleed(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	var systems: Dictionary = s.get("systems", {})
+	var air: Dictionary = systems.get("air", {})
+	_t(Vector2(10, 20), "BLEED / AIR CONDITIONING", 14, Color(0.55, 1.0, 0.65))
+	_t(Vector2(12, 52), "ENG 1 BLEED  " + ("ON" if air.get("bleed1", false) else "OFF"), 12, Color(0.45, 1.0, 0.62) if air.get("bleed1", false) else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 80), "ENG 2 BLEED  " + ("ON" if air.get("bleed2", false) else "OFF"), 12, Color(0.45, 1.0, 0.62) if air.get("bleed2", false) else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 108), "APU BLEED    " + ("ON" if air.get("apuBleed", false) else "OFF"), 12, Color(0.45, 1.0, 0.62) if air.get("apuBleed", false) else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 139), "PACK 1  " + ("ON" if air.get("pack1", false) else "OFF") + "    PACK 2  " + ("ON" if air.get("pack2", false) else "OFF"), 12, Color(0.8, 0.9, 0.95))
+	_t(Vector2(12, 170), "BLEED PRESSURE  %.0f PSI" % float(air.get("bleedPressure", 0.0)), 12, Color(0.45, 1.0, 0.62) if float(air.get("bleedPressure", 0.0)) > 0 else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 199), "PACK FLOW  %.0f%%" % (float(air.get("packFlow", 0.0)) * 100.0), 12, Color(0.8, 0.9, 0.95))
+
+func _ecam_press(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	var systems: Dictionary = s.get("systems", {})
+	var air: Dictionary = systems.get("air", {})
+	_t(Vector2(10, 20), "CABIN PRESSURIZATION", 14, Color(0.55, 1.0, 0.65))
+	_t(Vector2(12, 54), "CABIN ALT  %04d M" % int(round(float(air.get("cabinAlt", 0.0)))), 16, Color(0.45, 1.0, 0.62) if float(air.get("cabinAlt", 0.0)) < 3000.0 else Color(1.0, 0.35, 0.25))
+	_t(Vector2(12, 88), "DIFF PRESS  %.2f BAR" % float(air.get("cabinDiff", 0.0)), 13, Color(0.8, 0.9, 0.95))
+	_t(Vector2(12, 119), "CABIN TEMP  %.1f C" % float(air.get("cabinTemp", 22.0)), 13, Color(0.8, 0.9, 0.95))
+	_t(Vector2(12, 150), "AUTO MODE  " + ("ON" if air.get("pressAuto", false) else "OFF"), 12, Color(0.45, 1.0, 0.62) if air.get("pressAuto", false) else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 180), "OUTFLOW  " + ("OPEN" if air.get("outflowOpen", false) else "AUTO / CLOSED"), 12, Color(1.0, 0.72, 0.25) if air.get("outflowOpen", false) else Color(0.45, 1.0, 0.62))
+	_t(Vector2(12, 207), "TARGET CABIN ALT  %d M" % int(air.get("pressTarget", 2200)), 10, Color(0.8, 0.9, 0.95))
+
+func _ecam_cond(sz: Vector2i) -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
+	var systems: Dictionary = s.get("systems", {})
+	var air: Dictionary = systems.get("air", {})
+	_t(Vector2(10, 20), "AIR CONDITIONING", 14, Color(0.55, 1.0, 0.65))
+	_t(Vector2(12, 54), "PACK 1  " + ("FLOW" if air.get("pack1", false) and float(air.get("bleedPressure", 0.0)) > 0 else "OFF"), 13, Color(0.45, 1.0, 0.62) if air.get("pack1", false) and float(air.get("bleedPressure", 0.0)) > 0 else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 85), "PACK 2  " + ("FLOW" if air.get("pack2", false) and float(air.get("bleedPressure", 0.0)) > 0 else "OFF"), 13, Color(0.45, 1.0, 0.62) if air.get("pack2", false) and float(air.get("bleedPressure", 0.0)) > 0 else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 119), "TOTAL FLOW  %.0f%%" % (float(air.get("packFlow", 0.0)) * 100.0), 13, Color(0.8, 0.9, 0.95))
+	_t(Vector2(12, 151), "CABIN TEMP  %.1f C" % float(air.get("cabinTemp", 22.0)), 13, Color(0.8, 0.9, 0.95))
+	_t(Vector2(12, 184), "BLEED SOURCE  " + ("APU" if air.get("apuBleed", false) and bool(s.get("apu", false)) else ("ENGINES" if float(air.get("bleedPressure", 0.0)) > 0 else "NONE")), 12, Color(0.8, 0.9, 0.95))
+
 func _ecam_apu(sz: Vector2i) -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
 	var elec: Dictionary = s.get("elec", {})
