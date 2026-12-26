@@ -2428,9 +2428,27 @@ func _build_boarding(L: float):
 	var tug := Node3D.new(); board.add_child(tug); bd["tug"] = tug
 	if _ground_model(tug, "pushback-tug-8eab46", Vector3.ZERO, 0.0, 4.0) == null:
 		_veh_tug(tug, Vector3.ZERO, 0.0)
-	push_tug = Node3D.new(); plane.add_child(push_tug); push_tug.visible = false
-	if _ground_model(push_tug, "pushback-tug-8eab46", Vector3(0, gs, -L * 0.5 - 5.2), 0.0, 4.0) == null:
-		_veh_tug(push_tug, Vector3(0, gs, -L * 0.5 - 5.2), 0.0)
+	# Буксировщик ставится относительно фактической координаты носовой стойки
+	# из PLACE, а не по половине длины фюзеляжа: у разных самолётов стойка
+	# расположена на разном расстоянии от центра модели.
+	var nose_gear_z := float(plc.get("nz", -L * 0.28))
+	var tug_pos := Vector3(0.0, gs, nose_gear_z - 3.0)
+	push_tug = Node3D.new(); push_tug.name = "PlayerPushbackTug"; plane.add_child(push_tug); push_tug.visible = false
+	if _ground_model(push_tug, "pushback-tug-8eab46", tug_pos, 0.0, 4.0) == null:
+		_veh_tug(push_tug, tug_pos, 0.0)
+	# Контактная площадка towbarless-тягача: заходит под колесо носовой стойки,
+	# боковые направляющие охватывают шину и не оставляют видимого зазора.
+	push_coupler = Node3D.new(); push_coupler.name = "NoseGearCoupler"; plane.add_child(push_coupler)
+	var cradle_mat := StandardMaterial3D.new()
+	cradle_mat.albedo_color = Color(0.32, 0.36, 0.41); cradle_mat.metallic = 0.78; cradle_mat.roughness = 0.32
+	var deck_mesh := BoxMesh.new(); deck_mesh.size = Vector3(1.02, 0.13, 1.05)
+	var deck := MeshInstance3D.new(); deck.mesh = deck_mesh; deck.material_override = cradle_mat
+	deck.position = Vector3(0.0, gs + 0.62, nose_gear_z - 0.34); push_coupler.add_child(deck)
+	for side in [-1.0, 1.0]:
+		var rail_mesh := BoxMesh.new(); rail_mesh.size = Vector3(0.10, 0.24, 0.78)
+		var rail := MeshInstance3D.new(); rail.mesh = rail_mesh; rail.material_override = cradle_mat
+		rail.position = Vector3(float(side) * 0.46, gs + 0.76, nose_gear_z - 0.10); push_coupler.add_child(rail)
+	push_coupler.visible = false
 	# конусы
 	var cn := CylinderMesh.new(); cn.top_radius = 0.02; cn.bottom_radius = 0.22; cn.height = 0.6
 	for q in [[-5.5, -L * 0.5 - 3.0], [5.5, -L * 0.5 - 3.0], [-14.0, -L * 0.1], [14.0, L * 0.35], [-14.0, L * 0.4], [11.0, -L * 0.3]]:
@@ -2621,6 +2639,7 @@ var deice_service_complete := false
 var deice_service_seen := false
 var deice_service_elapsed := 0.0
 var push_tug: Node3D
+var push_coupler: Node3D
 var svc := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0, "gpu": 0.0}
 var svc_goal := {"jet": 0.0, "stairs": 0.0, "fuel": 0.0, "cat": 0.0, "tug": 0.0, "gpu": 0.0}
 var walk_on := false
@@ -5324,7 +5343,10 @@ func _refresh_proximity(lat: float, lon: float) -> void:
 func update_state(s: Dictionary, delta: float):
 	# Буксировщик показывается только во время реального pushback у самолёта игрока.
 	if push_tug != null and is_instance_valid(push_tug):
-		push_tug.visible = int(s.get("push", 0)) > 0
+		var pushing := int(s.get("push", 0)) > 0
+		push_tug.visible = pushing
+		if push_coupler != null and is_instance_valid(push_coupler):
+			push_coupler.visible = pushing
 	_wreck_check(s, delta)
 	_crash_check(s)
 	var deice_requested := int((s.get("fx", {}) as Dictionary).get("deice", 0)) == 1
