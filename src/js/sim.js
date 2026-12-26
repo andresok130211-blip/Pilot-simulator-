@@ -115,7 +115,7 @@ export class Flight {
     this.thrAct = 0; this.thrA = [0, 0]; this.Ti = [0, 0]; this.gearPos = 1; this.flapAct = 2;
     this.onGround = true; this.airborneOnce = false;
     this.time = 0; this.simTime = 0; this.acc = 0;
-    this.c = { stick: 0, thr: 0, gear: true, flaps: 2, brake: true, rev: false, abrk: 0, split: false, t1: 0, t2: 0, apOn: false, apAlt: 1500, appr: false, vsHold: false, vsSel: 0, atOn: false, warp: 1, roll: 0, nav: true, hdgM: false, hdgSel: null, spdSel: null, rud: 0, rudUse: !!o.rudUse, taxiAuto: false };
+    this.c = { stick: 0, thr: 0, gear: true, flaps: 2, brake: true, rev: false, abrk: 0, split: false, t1: 0, t2: 0, apOn: false, apAlt: 1500, appr: false, nav1Freq: 110.30, vsHold: false, vsSel: 0, atOn: false, warp: 1, roll: 0, nav: true, hdgM: false, hdgSel: null, spdSel: null, rud: 0, rudUse: !!o.rudUse, taxiAuto: false };
     this.apprCap = false; this.vsCmdS = 0; this.gHold = null;
     this.td = null; this.done = false; this.result = null;
     this.warnings = new Set(); this.incidents = []; this.msgs = []; this.crewStageDone = {}; this.crewDialogue = null; this.ecamPrevious = new Set(); this.ecamChanges = []; this.track = []; this.marks = []; this._rec = -9; this.radio = []; this.atcDone = {}; this.trf = []; this.hold = null; this.trfId = 0; this.clrTo = true; this.trfPlan = {};
