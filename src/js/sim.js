@@ -638,7 +638,6 @@ export class Flight {
     // Этапные переговоры PF/PM и ATC. Только радио-сообщения: команды системам
     // не отправляются, состояние управления и модель полёта не изменяются.
     const stage = (key, text) => this.atc('crewStage_' + key, text);
-    const csStage = this.cs;
     if (this.cold && this.onGround && this.gate && this.gate.done)
       stage('preflight', 'Второй пилот: Подготовка кабины завершена. Проверяем маршрут, топливо, массу и центровку.');
     if (this.pushbackRequested || (this.push && !this.push.done))
