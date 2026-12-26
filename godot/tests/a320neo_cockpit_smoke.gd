@@ -36,12 +36,8 @@ func _run_smoke_test() -> void:
 		instance.free()
 		quit(1)
 		return
-	var instrument_source := FileAccess.get_file_as_string("res://instr.gd")
 	if not instrument_source.contains("МАРШРУТ") or not instrument_source.contains("ДИСТАНЦИЯ") or not instrument_source.contains("ОСТАЛОСЬ"):
 		push_error("The redesigned flight status panel is incomplete.")
-		instance.free()
-		quit(1)
-		return
 		instance.free()
 		quit(1)
 		return
