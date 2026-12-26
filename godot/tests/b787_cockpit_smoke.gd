@@ -69,11 +69,12 @@ func _run_smoke_test() -> void:
 		instance.free()
 		quit(1)
 		return
-	if not instrument_source.contains("else \"MAN\""):
-		push_error("B787 PFD reports an unsupported V/S mode when autopilot is off.")
+	if not instrument_source.contains('if bool(c.get("apOn", false)):') or not instrument_source.contains('if bool(c.get("vsHold", false)): return "V/S"') or not instrument_source.contains('return "FD" if bool(c.get("fdOn", false)) else "PITCH"'):
+		push_error("B787 PFD must show V/S only with autopilot engaged and use FD/PITCH modes when it is off.")
 		instance.free()
 		quit(1)
 		return
+
 	var eicas_start := instrument_source.find("func _eicas_boeing")
 	var eicas_end := instrument_source.find("\n\n# Airbus PFD:", eicas_start)
 	if eicas_start < 0 or eicas_end <= eicas_start:
