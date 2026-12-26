@@ -318,7 +318,7 @@ export class Flight {
     const cs = this.cs;
     const say = t => { this.msgs.push({ t: this.time, text: '📻 ' + t }); if (this.msgs.length > 6) this.msgs.shift(); this.radio.push(t); if (this.radio.length > 4) this.radio.shift(); };
     const grant = (reply, phrase) => { this.pendingReadback = { phrase, kind: k }; say(reply + ' Повторите разрешение.'); };
-    this.msgs.push({ t: this.time, text: '🧑‍✈️ ' + ({ taxi: 'Запрашиваю руление', to: 'Запрашиваю взлёт', climb: 'Прошу эшелон выше', land: 'Запрашиваю посадку', stand: 'Запрашиваю стоянку', atis: 'Запрашиваю ATIS', position: 'Докладываю местоположение', pan: 'PAN-PAN, PAN-PAN, PAN-PAN', may: 'MAYDAY, MAYDAY, MAYDAY' }[k] || k) });
+    this.msgs.push({ t: this.time, text: '🧑‍✈️ ' + ({ clearance: 'Запрашиваю разрешение на вылет', push: 'Запрашиваю выталкивание и запуск', taxi: 'Запрашиваю руление', ready: 'Докладываю готовность к вылету', to: 'Запрашиваю взлёт', climb: 'Прошу эшелон выше', descent: 'Запрашиваю снижение', land: 'Запрашиваю посадку', goaround: 'Докладываю уход на второй круг', vacated: 'Докладываю освобождение ВПП', taxi_in: 'Запрашиваю руление к стоянке', stand: 'Запрашиваю стоянку', atis: 'Запрашиваю ATIS', position: 'Докладываю местоположение', pan: 'PAN-PAN, PAN-PAN, PAN-PAN', may: 'MAYDAY, MAYDAY, MAYDAY' }[k] || k) });
     if (k === 'crew_confirm') {
       if (!this.crewDialogue) { say(cs + ', активного пункта экипажа нет.'); return; }
       const d = this.crewDialogue;
@@ -347,7 +347,16 @@ export class Flight {
       say(cs + ', повторите разрешение полностью, проверьте номер полосы и условия.');
       return;
     }
-    if (k === 'taxi') { if (this.onGround && !this.airborneOnce) grant(cs + ', руление разрешено, держите связь.', 'Руление разрешено.'); else say(cs + ', отказ, вы в воздухе.'); }
+    if (k === 'clearance') {
+      if (this.onGround && !this.airborneOnce) grant(cs + ', разрешён вылет по загруженному плану. Сверьте маршрут и ограничения.', 'Вылет разрешён по загруженному плану.');
+      else say(cs + ', разрешение на вылет запрашивается только до начала полёта.');
+    } else if (k === 'push') {
+      if (this.onGround && !this.airborneOnce && this.cold && !this.startReq && this.gate && this.gate.done && !this.pushbackDone) grant(cs + ', выталкивание и запуск разрешены. Направление подтвердите с наземной службой.', 'Выталкивание и запуск разрешены.');
+      else say(cs + ', выталкивание сейчас недоступно: проверьте стоянку, двигатели и готовность борта.');
+    } else if (k === 'ready') {
+      if (this.onGround && !this.airborneOnce && this.lined) say(cs + ', готовность к вылету принята. Ожидайте отдельного разрешения на взлёт.');
+      else say(cs + ', доложите готовность после занятия предварительного старта.');
+    } else if (k === 'taxi') { if (this.onGround && !this.airborneOnce) grant(cs + ', руление разрешено, держите связь.', 'Руление разрешено.'); else say(cs + ', отказ, вы в воздухе.'); }
     else if (k === 'to') {
       if (!this.onGround || this.airborneOnce) say(cs + ', отказ.');
       else if (this.rwyBusy('land0') || (this.externalRunway && this.externalRunway.depBusy)) say(cs + ', ожидайте, полоса занята.');
@@ -356,10 +365,25 @@ export class Flight {
       if (!this.airborneOnce || this.onGround || this.dist < 150000 || this.ev) say(cs + ', эшелон сейчас недоступен.');
       else if (this.c.apAlt >= this.ceilLim - 600) say(cs + ', выше набрать нельзя, это ваш потолок.');
       else { this.c.apAlt = Math.min(this.ceilLim - 400, Math.round((this.c.apAlt + 1200) / 100) * 100); grant(cs + ', набор разрешён до ' + this.c.apAlt + ' метров.', 'Набор разрешён до ' + this.c.apAlt + ' метров.'); }
+    } else if (k === 'descent') {
+      if (!this.airborneOnce || this.onGround || this.h < 1200) say(cs + ', снижение по запросу пока недоступно.');
+      else {
+        const target = Math.max(300, Math.round((Math.max(0, this.h - 800)) / 100) * 100);
+        grant(cs + ', снижение разрешено до ' + target + ' метров. Контролируйте ограничения маршрута.', 'Снижение разрешено до ' + target + ' метров.');
+      }
     } else if (k === 'land') {
       if (this.dist > 25000 || this.onGround) say(cs + ', доложите на дальности двадцать.');
       else if (this.rwyBusy('land1') || (this.externalRunway && this.externalRunway.arrBusy)) say(cs + ', ожидайте, полоса занята другим бортом.');
       else grant(cs + ', ветер ' + Math.round(((this.wx && this.wx.dir) || 0) / 10) * 10 + ' ' + Math.round((this.wx && this.wx.spd) || 0) + ' м/с, посадку разрешаю.', 'Посадку разрешили.');
+    } else if (k === 'goaround') {
+      if (!this.airborneOnce || this.onGround) say(cs + ', сообщение об уходе на второй круг принято только в полёте.');
+      else say(cs + ', уход на второй круг принят. Выполняйте опубликованную схему, ожидайте дальнейших указаний.');
+    } else if (k === 'vacated') {
+      if (this.onGround && this.td) grant(cs + ', освобождение ВПП принято. Доложите о занятии безопасной рулёжной дорожки.', 'ВПП освобождена, продолжаем по рулёжной дорожке.');
+      else say(cs + ', освобождение ВПП пока не подтверждено.');
+    } else if (k === 'taxi_in') {
+      if (this.onGround && this.td) grant(cs + ', рулите к назначенной стоянке по свободной рулёжной дорожке.', 'Руление к назначенной стоянке разрешено.');
+      else say(cs + ', руление к стоянке доступно после посадки.');
     } else if (k === 'atis') {
       const wx = this.wx || {};
       grant(cs + ', информация игрового ATIS: ветер ' + Math.round(wx.dir || 0) + ' градусов, ' + Math.round(wx.spd || 0) + ' метров в секунду, QNH ' + Math.round(wx.qnh || 1013) + '.', 'Информация ATIS принята.');
