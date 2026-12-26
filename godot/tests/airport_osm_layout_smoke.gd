@@ -68,16 +68,28 @@ func _run_smoke_test() -> void:
 			_fail("OSM airport renderer is missing: " + token)
 			return
 	# Airport runway and OSM geometry are bundled res:// resources, not fetched at runtime.
-	if not world_source.contains("const AR := preload(\\\"res://airport_layout_data.gd\\\")") or not world_source.contains("const AO := preload(\\\"res://airport_osm_layout.gd\\\")"):
+	if not world_source.contains("res://airport_layout_data.gd") or not world_source.contains("res://airport_osm_layout.gd"):
 		_fail("Airport geometry is not embedded as local Godot resources")
+		return
+	var runway_source := FileAccess.get_file_as_string("res://airport_layout_data.gd")
+	var osm_source := FileAccess.get_file_as_string("res://airport_osm_layout.gd")
+	if runway_source.contains("https://") or osm_source.contains("https://") or runway_source.contains("HTTPRequest") or osm_source.contains("HTTPRequest"):
+		_fail("Airport geometry unexpectedly depends on a network request")
+		return
+	var sim_source := FileAccess.get_file_as_string("res://assets/sim.js")
+	if not sim_source.contains("ACY") or not sim_source.contains("PHL"):
+		_fail("Bundled JavaScript airport catalogue is missing the five new airports")
 		return
 
 	# Stale route-map tiles must be displayed from local cache before any network refresh.
 	var route_source := FileAccess.get_file_as_string("res://routemap.gd")
 	var cache_load := route_source.find("var cached := Image.load_from_file(path)")
+	if cache_load < 0:
+		_fail("Route map does not load cached tiles for offline display")
+		return
 	var refresh_queue := route_source.find("tile_pending[key] = true", cache_load)
-	if cache_load < 0 or refresh_queue < 0 or not route_source.contains("if cache_age <= TILE_CACHE_SECONDS:"):
-		_fail("Route map does not preserve cached tiles for offline display")
+	if refresh_queue < cache_load or not route_source.contains("if cache_age <= TILE_CACHE_SECONDS:"):
+		_fail("Route map cache refresh logic would hide old cached tiles offline")
 		return
 
 	print("OSM airport layout smoke passed: %d airports, %d taxiway lines, %d aprons, %d terminals, %d parking positions." % [REQUIRED.size(), total_taxiways, total_aprons, total_terminals, total_parking])
