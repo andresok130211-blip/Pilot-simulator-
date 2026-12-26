@@ -70,7 +70,7 @@ export function sim_act(a) {
   const f = F, c = f.c;
   const poweredSystems = new Set([
     'ap', 'at', 'appr', 'fd', 'nav', 'hdgm', 'hdg+', 'hdg-', 'spd+', 'spd-', 'spda', 'altu', 'altd',
-    'hyd_green', 'hyd_yellow', 'hyd_blue', 'hyd_ptu',
+    'engine_gen_1', 'engine_gen_2', 'hyd_green', 'hyd_yellow', 'hyd_blue', 'hyd_ptu',
     'fuel_pump_left', 'fuel_pump_right', 'fuel_pump_l_fwd', 'fuel_pump_l_aft', 'fuel_pump_r_fwd', 'fuel_pump_r_aft', 'fuel_center_l', 'fuel_center_r',
     'bleed_1', 'bleed_2', 'apu_bleed', 'pack_1', 'pack_2', 'press_auto', 'outflow',
     'press_alt_up', 'press_alt_down', 'press_land_up', 'press_land_down', 'cabin_oxy',
