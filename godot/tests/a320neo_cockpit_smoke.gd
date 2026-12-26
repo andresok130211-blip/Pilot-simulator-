@@ -42,7 +42,7 @@ func _run_smoke_test() -> void:
 		quit(1)
 		return
 	var avionics_gate_start := cockpit_source.find("func _needs_avionics_power(act: String) -> bool:")
-	var avionics_gate_end := cockpit_source.find("\\nfunc _can_operate_action", avionics_gate_start)
+	var avionics_gate_end := cockpit_source.find("\nfunc _can_operate_action", avionics_gate_start)
 	if avionics_gate_start < 0 or avionics_gate_end <= avionics_gate_start:
 		push_error("Cockpit avionics dependency list is malformed.")
 		instance.free()
