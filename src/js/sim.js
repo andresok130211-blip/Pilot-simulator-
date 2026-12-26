@@ -362,7 +362,8 @@ export class Flight {
     }
     if (e.ratDeployed && !this.onGround) {
       e.ratSpool = Math.min(4.0, e.ratSpool + Math.max(0, dt));
-      const airflow = clamp((this.ias - 32.0) / 38.0, 0.0, 1.0);
+      // Emergency generator output becomes usable only near normal RAT operating speed.
+      const airflow = clamp((this.ias - 51.4) / 18.6, 0.0, 1.0);
       e.ratPowerPct = Math.round(airflow * 100);
       e.ratReady = e.ratSpool >= 4.0 && airflow >= 0.15;
     } else {
@@ -402,7 +403,7 @@ export class Flight {
     } else if (e.battery && (enginePower || apuPower || external)) {
       e.batteryCharge = Math.min(1.0, e.batteryCharge + dt / 2100.0);
     }
-    if (!dc && !e.ratDeployed) e.avionics = false;
+    if (!dc) e.avionics = false;
 
     // APU uses the battery for its starter; it reaches stable speed after a short spool-up.
     if (this.apuRequested && !this.apu) {
@@ -795,6 +796,13 @@ export class Flight {
         this.flapMsgT = this.time;
       }
       return false;
+    }
+    const normalGearPressure = hydState ? Math.max(hydState.green, hydState.yellow, hydState.blue * 0.65) : gearHydPressure;
+    if (down && hydState && normalGearPressure < 700.0 && hydState.accumulatorPressure > 700.0) {
+      // Emergency accumulator provides a limited reserve for one extension cycle.
+      hydState.accumulatorPressure = Math.max(0.0, hydState.accumulatorPressure - 1200.0);
+      hydState.accumulatorActive = hydState.accumulatorPressure > 700.0;
+      this.msg('Шасси выпускается от аварийного гидроаккумулятора.');
     }
     if (!down && this.fx.noRetract) { if (this.time - this.flapMsgT > 3) { this.msg('Шасси не убирается — неисправность'); this.flapMsgT = this.time; } return false; }
     if (!down && this.altGear) { this.msg('Шасси зафиксировано вручную — убрать нельзя'); return false; }
