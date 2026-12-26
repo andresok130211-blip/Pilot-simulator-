@@ -317,7 +317,7 @@ export class Flight {
   radioReq(k) {
     const cs = this.cs;
     const say = t => { this.msgs.push({ t: this.time, text: '📻 ' + t }); if (this.msgs.length > 6) this.msgs.shift(); this.radio.push(t); if (this.radio.length > 4) this.radio.shift(); };
-    const grant = (reply, phrase) => { this.pendingReadback = { phrase, kind: k }; say(reply + ' Повторите разрешение.'); };
+    const grant = (reply, phrase) => { const readbackPhrase = String(phrase || '').replace(/[.\\s]+$/, '') + ', ' + cs + '.'; this.pendingReadback = { phrase: readbackPhrase, kind: k }; say(reply + ' Повторите разрешение, включая позывной.'); };
     this.msgs.push({ t: this.time, text: '🧑‍✈️ ' + ({ clearance: 'Запрашиваю разрешение на вылет', push: 'Запрашиваю выталкивание и запуск', taxi: 'Запрашиваю руление', ready: 'Докладываю готовность к вылету', to: 'Запрашиваю взлёт', climb: 'Прошу эшелон выше', descent: 'Запрашиваю снижение', land: 'Запрашиваю посадку', goaround: 'Докладываю уход на второй круг', vacated: 'Докладываю освобождение ВПП', taxi_in: 'Запрашиваю руление к стоянке', stand: 'Запрашиваю стоянку', atis: 'Запрашиваю ATIS', position: 'Докладываю местоположение', pan: 'PAN-PAN, PAN-PAN, PAN-PAN', may: 'MAYDAY, MAYDAY, MAYDAY' }[k] || k) });
     if (k === 'crew_confirm') {
       if (!this.crewDialogue) { say(cs + ', активного пункта экипажа нет.'); return; }
