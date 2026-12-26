@@ -113,6 +113,44 @@ f.systems.air.outflowOpen = false;
 f.systemsTick(1);
 assert(f.systems.air.cabinAlt < 3000, 'pressurization must drive cabin altitude toward the selected target');
 
+// Electrical warning coverage: distinguish AC/DC bus faults and low battery reserve.
+const acWarning = makeFlight();
+acWarning.airborneOnce = true;
+acWarning.elec.engineGen1 = false;
+acWarning.elec.engineGen2 = false;
+acWarning.elec.apuGen = false;
+acWarning.elec.externalPower = false;
+acWarning.elec.battery = true;
+acWarning.elec.batteryCharge = 0.1;
+acWarning.systemsTick(0.1);
+acWarning.updateWarnings(0);
+assert(acWarning.warnings.has('battery_low'), 'low battery reserve without a generator must be announced');
+assert(!acWarning.warnings.has('elec_ac'), 'battery-only DC operation must not report a separate AC fault when no normal source is available');
+
+const dcWarning = makeFlight();
+dcWarning.airborneOnce = true;
+dcWarning.elec.battery = false;
+dcWarning.elec.engineGen1 = false;
+dcWarning.elec.engineGen2 = false;
+dcWarning.elec.apuGen = false;
+dcWarning.elec.externalPower = false;
+dcWarning.systemsTick(0.1);
+dcWarning.updateWarnings(0);
+assert(dcWarning.warnings.has('elec_dc'), 'loss of the DC bus without RAT output must be announced');
+
+const acBusWarning = makeFlight();
+acBusWarning.airborneOnce = true;
+acBusWarning.elec.engineGen1 = true;
+acBusWarning.elec.engineGen2 = false;
+acBusWarning.elec.apuGen = false;
+acBusWarning.elec.externalPower = false;
+acBusWarning.elec.battery = true;
+acBusWarning.elec.avionics = true;
+acBusWarning.systemsTick(0.1);
+acBusWarning.elec.acBus = false;
+acBusWarning.updateWarnings(0);
+assert(acBusWarning.warnings.has('elec_ac'), 'AC bus loss with a normal electrical source must be announced');
+
 // RAT emergency power, automatic deployment and emergency blue hydraulics.
 const ratFlight = makeFlight();
 ratFlight.onGround = false;
