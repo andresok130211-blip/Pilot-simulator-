@@ -713,7 +713,11 @@ func _eng(o: Vector2):
 	var gr := float(s.gear)
 	_t(o + Vector2(0, 214), "ШАССИ " + ("ВЫПУЩЕНО" if gr > 0.98 else ("УБРАНО" if gr < 0.02 else "в движении")), 17, Color(0.4, 1, 0.5) if gr > 0.98 else Color.WHITE)
 	_t(o + Vector2(0, 238), "А/П %s   А/Т %s   ЗАХОД %s" % ["ВКЛ" if s.c.apOn else "—", "ВКЛ" if s.c.atOn else "—", "ВКЛ" if s.c.appr else "—"], 16)
-	_t(o + Vector2(0, 262), "Ветер %d°/%d м/с  QNH %d" % [float(s.wx.dir), float(s.wx.spd), float(s.wx.qnh)], 16)
+	var wind_gust_display := int(round(float(s.wx.get("gust", 0.0))))
+	var wind_display := "Ветер %d°/%d м/с" % [int(round(float(s.wx.dir))), int(round(float(s.wx.spd)))]
+	if wind_gust_display > int(round(float(s.wx.spd))):
+		wind_display += " порывы %d" % wind_gust_display
+	_t(o + Vector2(0, 262), "%s  QNH %d" % [wind_display, int(round(float(s.wx.qnh)))], 16)
 	_t(o + Vector2(0, 286), "Темп. %d°C  Число М %.2f" % [float(s.wx.temp), float(s.mach)], 16)
 	_t(o + Vector2(0, 310), "Тормоз %s  Реверс %s" % ["ДА" if s.c.brake else "нет", "ДА" if s.c.rev else "нет"], 16)
 
@@ -810,6 +814,10 @@ func _radar(c: Vector2, R: float):
 		var wind_data: Dictionary = s.get("wx", {})
 		var wind_dir: float = float(wind_data.get("dir", 0.0))
 		var wind_speed: int = int(round(float(wind_data.get("spd", 0.0))))
+		var wind_gust: int = int(round(float(wind_data.get("gust", 0.0))))
+		var wind_label: String = "W %03d/%02d" % [int(round(wind_dir)) % 360, wind_speed]
+		if wind_gust > wind_speed:
+			wind_label += "G%d" % wind_gust
 		var wind_ref: float = 0.0 if nd_mode == 2 else float(s.get("hdg", 0.0))
 		var wind_angle: float = deg_to_rad(wind_dir - wind_ref)
 		var wind_pos := Vector2(r.end.x - 28.0, r.position.y + 42.0)
@@ -819,7 +827,7 @@ func _radar(c: Vector2, R: float):
 		var wind_side: Vector2 = Vector2(0.0, -5.0).rotated(wind_angle)
 		draw_line(wind_tip, wind_tip - wind_side.rotated(0.55), wind_color, 1.5)
 		draw_line(wind_tip, wind_tip - wind_side.rotated(-0.55), wind_color, 1.5)
-		_t(Vector2(r.end.x - 74.0, r.position.y + 63.0), "W %03d/%02d" % [int(round(wind_dir)) % 360, wind_speed], 9, wind_color)
+		_t(Vector2(r.end.x - 82.0, r.position.y + 63.0), wind_label, 9, wind_color)
 		var cross_track_km := float(s.get("y", 0.0)) / 1000.0
 		var crosstrack_text := "XTK %+.1f KM" % cross_track_km
 		_t(Vector2(r.position.x + 5, r.position.y + 27), crosstrack_text, 10, Color(1.0, 0.78, 0.35) if absf(cross_track_km) > 1.0 else Color(0.55, 1.0, 0.7))
