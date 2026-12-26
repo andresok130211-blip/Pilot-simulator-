@@ -61,6 +61,18 @@ heavy.systemsTick(120);
 assert(heavy.elec.loadPct > light.elec.loadPct, 'connected electrical consumers must increase network load');
 assert(heavy.elec.batteryCharge < light.elec.batteryCharge, 'higher electrical load must drain the battery faster');
 
+// The YELLOW electric pump must build pressure from the DC bus without an engine.
+const yellowElectric = makeFlight();
+yellowElectric.elec.battery = true;
+yellowElectric.elec.avionics = true;
+yellowElectric.systems.hyd.yellowElectricPump = true;
+yellowElectric.systemsTick(2);
+assert(yellowElectric.systems.hyd.yellow > 1000, 'YELLOW electric pump must build pressure from DC power');
+const yellowPressure = yellowElectric.systems.hyd.yellow;
+yellowElectric.elec.battery = false;
+yellowElectric.systemsTick(3);
+assert(yellowElectric.systems.hyd.yellow < yellowPressure, 'YELLOW electric-pump pressure must decay after loss of DC power');
+
 // Engine-driven hydraulics, fuel boost pumps and bleed air.
 f.eng[0] = 1;
 f.systems.hyd.pumpGreen = true;
