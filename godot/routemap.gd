@@ -120,11 +120,15 @@ func _queue_visible_tiles() -> void:
 			var wx := posmod(tx, n); var key := _tile_key(z, wx, ty)
 			if tile_textures.has(key) or tile_pending.has(key): continue
 			var path := _tile_path(z, wx, ty)
-			if FileAccess.file_exists(path) and Time.get_unix_time_from_system() - FileAccess.get_modified_time(path) <= TILE_CACHE_SECONDS:
-				var im := Image.load_from_file(path)
-				if im != null and not im.is_empty():
-					tile_textures[key] = ImageTexture.create_from_image(im)
-					continue
+			if FileAccess.file_exists(path):
+				# Even an old cached map tile is useful offline. Show it immediately,
+				# then refresh it in the background when a network connection exists.
+				var cached := Image.load_from_file(path)
+				if cached != null and not cached.is_empty():
+					tile_textures[key] = ImageTexture.create_from_image(cached)
+					var cache_age := Time.get_unix_time_from_system() - FileAccess.get_modified_time(path)
+					if cache_age <= TILE_CACHE_SECONDS:
+						continue
 			tile_pending[key] = true
 			tile_queue.append([z, wx, ty])
 			requested += 1
