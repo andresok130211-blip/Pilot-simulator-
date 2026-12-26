@@ -118,6 +118,15 @@ func toggle_radio():
 					ecam_line.text = "⚠ " + str(item.get("source", "SYS")) + " / " + str(item.get("code", "СООБЩЕНИЕ")) + "\n" + str(item.get("text", "Требуется проверка.")) + "\nПАНЕЛЬ: " + str(item.get("page", "ECAM / STATUS")) + "\nПРИЧИНА: " + str(item.get("cause", "Требуется сверка показаний.")) + "\nПРОВЕРИТЬ: " + str(item.get("inspect", "Сверьте исходную индикацию.")) + "\n" + str(item.get("action", "Только проверка; управление не меняется."))
 					ecam_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 					v.add_child(ecam_line)
+		var ecam_history: Array = audit.get("changes", []) if audit.get("changes", []) is Array else []
+		if not ecam_history.is_empty():
+			var history_title := _lbl(14); history_title.text = "ИСТОРИЯ ИЗМЕНЕНИЙ ECAM"; v.add_child(history_title)
+			for change in ecam_history.slice(maxi(0, ecam_history.size() - 4)):
+				if change is Dictionary:
+					var change_line := _lbl(12)
+					change_line.text = str(change.get("text", ""))
+					change_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					v.add_child(change_line)
 		options.append(["✓ Подтвердить проверку", "crew_confirm", true])
 		options.append(["Пока не готово — проверить", "crew_unable", true])
 	var pending: Dictionary = last_s.get("pendingReadback", {}) if last_s.get("pendingReadback", null) is Dictionary else {}
