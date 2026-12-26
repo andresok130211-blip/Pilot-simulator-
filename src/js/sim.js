@@ -403,7 +403,7 @@ export class Flight {
     } else if (e.battery && (enginePower || apuPower || external)) {
       e.batteryCharge = Math.min(1.0, e.batteryCharge + dt / 2100.0);
     }
-    if (!dc) e.avionics = false;
+    if (!dc && !e.ratDeployed) e.avionics = false;
 
     // APU uses the battery for its starter; it reaches stable speed after a short spool-up.
     if (this.apuRequested && !this.apu) {
