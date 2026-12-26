@@ -800,6 +800,10 @@ export class Flight {
     if (!down && this.altGear) { this.msg('Шасси зафиксировано вручную — убрать нельзя'); return false; }
     if (!down) { if (this.onGround) return false; }
     else if (this.ias > this.p.gearLim) { this.msg('Шасси: слишком быстро (≤ ' + Math.round(this.p.gearLim * 3.6) + ' км/ч)'); return false; }
+    if (down && hydState && Math.max(hydState.green, hydState.yellow, hydState.blue * 0.65) < 700.0 && hydState.accumulatorPressure > 700.0) {
+      hydState.accumulatorPressure = Math.max(0.0, hydState.accumulatorPressure - 1200.0);
+      hydState.accumulatorActive = hydState.accumulatorPressure > 700.0;
+    }
     c.gear = down; return true;
   }
 
