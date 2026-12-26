@@ -68,7 +68,13 @@ export function sim_bot_runway(o) {
 export function sim_act(a) {
   if (!F || F.done) return;
   const f = F, c = f.c;
-  const poweredSystems = new Set(['ap', 'at', 'appr', 'fd', 'nav', 'hdgm', 'hdg+', 'hdg-', 'spd+', 'spd-', 'spda', 'altu', 'altd']);
+  const poweredSystems = new Set([
+    'ap', 'at', 'appr', 'fd', 'nav', 'hdgm', 'hdg+', 'hdg-', 'spd+', 'spd-', 'spda', 'altu', 'altd',
+    'hyd_green', 'hyd_yellow', 'hyd_blue', 'hyd_ptu',
+    'fuel_pump_l_fwd', 'fuel_pump_l_aft', 'fuel_pump_r_fwd', 'fuel_pump_r_aft', 'fuel_center_l', 'fuel_center_r',
+    'bleed_1', 'bleed_2', 'apu_bleed', 'pack_1', 'pack_2', 'press_auto', 'outflow',
+    'anti_engine_1', 'anti_engine_2', 'anti_wing', 'anti_probe', 'window_heat'
+  ]);
   if ((poweredSystems.has(a) || a.startsWith('radio:')) && (!f.hasElectricalPower() || !f.elec.avionics)) {
     f.msg('Нет питания авионики. Включите аккумулятор или генератор и авионику.');
     return;
@@ -82,20 +88,22 @@ export function sim_act(a) {
       break;
     }
     case 'apu': {
-      if (!f.apu && !f.elec.battery) { f.msg('Для запуска ВСУ сначала включите аккумулятор.'); break; }
-      f.apu = !f.apu;
-      if (!f.apu) f.elec.apuGen = false;
-      else {
-        f.msg('ВСУ запущена.');
-        if (f.cockpitLevel < 2) {
-          f.elec.apuGen = true;
-          f.elec.avionics = true;
-        }
+      if (f.apu || f.apuRequested) {
+        f.apu = false; f.apuRequested = false; f.apuStartT = 0;
+        f.elec.apuGen = false;
+        f.msg('ВСУ выключена.');
+      } else if (!f.elec.battery && !f.elec.externalPower) {
+        f.msg('Для запуска ВСУ сначала включите аккумулятор или наземное питание.');
+      } else if (f.elec.batteryCharge <= 0 && !f.elec.externalPower) {
+        f.msg('АККУМУЛЯТОР РАЗРЯЖЕН — запуск ВСУ невозможен.');
+      } else {
+        f.apuRequested = true; f.apuStartT = 0;
+        f.msg('Запуск ВСУ. Дождитесь выхода на рабочий режим.');
       }
       break;
     }
     case 'apu_gen': {
-      if (!f.apu) { f.msg('Сначала запустите ВСУ.'); break; }
+      if (!f.apu) { f.msg('Сначала запустите ВСУ и дождитесь её готовности.'); break; }
       f.elec.apuGen = !f.elec.apuGen;
       if (f.elec.apuGen && f.cockpitLevel < 2) f.elec.avionics = true;
       if (!f.hasElectricalPower()) f.elec.avionics = false;
@@ -114,6 +122,49 @@ export function sim_act(a) {
       const key = index === 0 ? 'engineGen1' : 'engineGen2';
       f.elec[key] = !f.elec[key];
       f.msg('Генератор двигателя ' + (index + 1) + ' ' + (f.elec[key] ? 'подключён' : 'отключён') + '.');
+      break;
+    }
+    case 'external_power': {
+      if (!f.onGround || f.v > 0.5) { f.msg('Наземное питание подключается только на неподвижной стоянке.'); break; }
+      if (!f.boardServices || !f.boardServices.gpu) { f.msg('Сначала закажите наземное питание GPU.'); break; }
+      f.elec.externalPower = !f.elec.externalPower;
+      if (f.cockpitLevel < 2 && f.elec.externalPower) f.elec.avionics = true;
+      f.msg('Наземное питание GPU ' + (f.elec.externalPower ? 'подключено' : 'отключено') + '.');
+      break;
+    }
+    case 'hyd_green': case 'hyd_yellow': case 'hyd_blue': case 'hyd_ptu': {
+      const map = { hyd_green: 'pumpGreen', hyd_yellow: 'pumpYellow', hyd_blue: 'electricPump', hyd_ptu: 'ptu' };
+      const key = map[a]; f.systems.hyd[key] = !f.systems.hyd[key];
+      f.msg('Гидравлика: ' + ({ hyd_green: 'насос GREEN', hyd_yellow: 'насос YELLOW', hyd_blue: 'электронасос BLUE', hyd_ptu: 'PTU' }[a]) + ' ' + (f.systems.hyd[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
+    case 'fuel_pump_l_fwd': case 'fuel_pump_l_aft': case 'fuel_pump_r_fwd': case 'fuel_pump_r_aft': case 'fuel_center_l': case 'fuel_center_r': {
+      const map = { fuel_pump_l_fwd: 'pumpLF', fuel_pump_l_aft: 'pumpLA', fuel_pump_r_fwd: 'pumpRF', fuel_pump_r_aft: 'pumpRA', fuel_center_l: 'centerL', fuel_center_r: 'centerR' };
+      const key = map[a]; f.systems.fuel[key] = !f.systems.fuel[key];
+      f.msg('Топливный насос ' + a.replaceAll('_', ' ').toUpperCase() + ' ' + (f.systems.fuel[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
+    case 'bleed_1': case 'bleed_2': case 'apu_bleed': case 'pack_1': case 'pack_2': case 'press_auto': case 'outflow': {
+      const map = { bleed_1: 'bleed1', bleed_2: 'bleed2', apu_bleed: 'apuBleed', pack_1: 'pack1', pack_2: 'pack2', press_auto: 'pressAuto', outflow: 'outflowOpen' };
+      const key = map[a]; f.systems.air[key] = !f.systems.air[key];
+      if (a === 'outflow') f.msg('Выпускной клапан ' + (f.systems.air.outflowOpen ? 'ОТКРЫТ' : 'ЗАКРЫТ') + '.');
+      else f.msg('Пневмосистема: ' + a.replaceAll('_', ' ').toUpperCase() + ' ' + (f.systems.air[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
+      break;
+    }
+    case 'press_alt_up': case 'press_alt_down': {
+      f.systems.air.pressTarget = Math.max(500, Math.min(3000, f.systems.air.pressTarget + (a === 'press_alt_up' ? 100 : -100)));
+      f.msg('Целевая высота кабины: ' + Math.round(f.systems.air.pressTarget) + ' м.');
+      break;
+    }
+    case 'press_land_up': case 'press_land_down': {
+      f.systems.air.landingAlt = Math.max(-300, Math.min(3000, f.systems.air.landingAlt + (a === 'press_land_up' ? 100 : -100)));
+      f.msg('Высота аэродрома назначения для наддува: ' + Math.round(f.systems.air.landingAlt) + ' м.');
+      break;
+    }
+    case 'anti_engine_1': case 'anti_engine_2': case 'anti_wing': case 'anti_probe': case 'window_heat': {
+      const map = { anti_engine_1: 'engine1', anti_engine_2: 'engine2', anti_wing: 'wing', anti_probe: 'probe', window_heat: 'window' };
+      const key = map[a]; f.systems.anti[key] = !f.systems.anti[key];
+      f.msg('ПРОТИВООБЛЕДЕНИТЕЛЬНАЯ СИСТЕМА ' + a.replaceAll('_', ' ').toUpperCase() + ' ' + (f.systems.anti[key] ? 'ВКЛ' : 'ВЫКЛ') + '.');
       break;
     }
     case 'gear': f.setGear(!c.gear); break;
@@ -159,24 +210,31 @@ export function sim_act(a) {
         if (f.cockpitLevel === 0) {
           // На лёгком уровне питание и подготовка ВСУ автоматические,
           // но сам запуск двигателей всё равно требует нажатия этой кнопки.
-          f.elec.battery = true; f.apu = true; f.elec.apuGen = true; f.elec.avionics = true;
+          f.elec.battery = true; f.elec.batteryCharge = Math.max(0.5, f.elec.batteryCharge);
+          f.apu = true; f.apuRequested = false; f.apuStartT = 8.0;
+          f.elec.apuGen = true; f.elec.avionics = true; f.systems.air.apuBleed = true;
+          Object.assign(f.systems.hyd, { pumpGreen: true, pumpYellow: true, electricPump: true, ptu: true });
+          Object.assign(f.systems.fuel, { pumpLF: true, pumpLA: true, pumpRF: true, pumpRA: true, centerL: true, centerR: true });
+          Object.assign(f.systems.air, { bleed1: true, bleed2: true, pack1: true, pack2: true, pressAuto: true, outflowOpen: false });
         } else if (f.cockpitLevel === 1) {
           if (!f.elec.battery) { f.msg('Шаг 1/2: включите аккумулятор.'); break; }
-          if (!f.apu) { f.msg('Шаг 2/2: запустите ВСУ.'); break; }
-          f.elec.apuGen = true; f.elec.avionics = true;
+          if (!f.apu) { f.msg('Шаг 2/2: запустите ВСУ и дождитесь её готовности.'); break; }
+          f.elec.apuGen = true; f.elec.avionics = true; f.systems.air.apuBleed = true;
         } else {
           if (!f.elec.battery) { f.msg('ПРО: включите аккумулятор.'); break; }
-          if (!f.apu) { f.msg('ПРО: запустите ВСУ.'); break; }
+          if (!f.apu) { f.msg('ПРО: запустите ВСУ и дождитесь её готовности.'); break; }
           if (!f.elec.apuGen) { f.msg('ПРО: подключите генератор ВСУ.'); break; }
           if (!f.elec.avionics) { f.msg('ПРО: включите авионику.'); break; }
+          if (!f.systems.air.apuBleed) { f.msg('ПРО: откройте подачу воздуха от ВСУ (APU BLEED).'); break; }
+          if (!(f.systems.fuel.pumpLF || f.systems.fuel.pumpLA) || !(f.systems.fuel.pumpRF || f.systems.fuel.pumpRA)) { f.msg('ПРО: включите топливные насосы левого и правого баков.'); break; }
         }
         if (!f.hasElectricalPower() || !f.elec.avionics) { f.msg('Нет питания систем. Проверьте электроснабжение.'); break; }
         f.startReq = true; f.startT = 0; f.msg('Команда запуска принята. Идёт запуск двигателей.');
       } else if (f.onGround && f.v < 2.5 && c.thr < 0.02) {
-        f.eng = [0, 0]; f.cold = true; f.startReq = false; f.startT = 0; f.apu = false;
-        f.elec.engineGen1 = false; f.elec.engineGen2 = false; f.elec.apuGen = false;
-        f.elec.battery = f.cockpitLevel === 0;
-        f.elec.avionics = f.elec.battery;
+        f.eng = [0, 0]; f.cold = true; f.startReq = false; f.startT = 0;
+        f.elec.engineGen1 = false; f.elec.engineGen2 = false;
+        f.elec.apuGen = !!f.apu && f.elec.apuGen;
+        if (!f.hasElectricalPower()) f.elec.avionics = false;
         f.c.apOn = false; f.c.atOn = false; f.msg('Двигатели выключены');
       } else f.msg('Выключить двигатели можно только на стоянке при остановленном самолёте и малом газе');
       break;
@@ -204,7 +262,10 @@ export function sim_state() {
     dmg: damageList(f), wreck: f.wreck, t: f.time, done: f.done, res: f.result, td: f.td ? { sink: f.td.sink, onDest: !!f.td.onDest } : null,
     lat: p[0], lon: p[1], hdg: f.heading, alt: f.h + ref, ref: ref, h: f.h, x: f.x, y: f.yPos, D: f.D, dist: f.dist, brg: f.brg,
     psi: f.psi, phi: f.phi, theta: f.theta, gamma: f.gamma, v: f.v, ias: f.ias, vs: f.vs, mach: f.mach,
-    push: f.push && !f.push.done ? 1 : 0, xfeed: !!f.xfeed, startReq: !!f.startReq, elec: { battery: !!f.elec.battery, apu: !!f.apu, apuGen: !!f.elec.apuGen, engineGen1: !!f.elec.engineGen1, engineGen2: !!f.elec.engineGen2, avionics: !!f.elec.avionics, available: f.hasElectricalPower() }, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
+    push: f.push && !f.push.done ? 1 : 0, xfeed: !!f.xfeed, startReq: !!f.startReq,
+    fuelTanks: f.tk.map(value => Math.max(0, Math.round(value))), fuelFlowKgH: Math.max(0, Math.round(f.fuelFlowKgH || 0)),
+    elec: { battery: !!f.elec.battery, batteryCharge: Math.round(f.elec.batteryCharge * 100), externalPower: !!f.elec.externalPower, apu: !!f.apu, apuStarting: !!f.apuRequested, apuStartProgress: Math.min(100, Math.round(f.apuStartT / 8 * 100)), apuGen: !!f.elec.apuGen, engineGen1: !!f.elec.engineGen1, engineGen2: !!f.elec.engineGen2, avionics: !!f.elec.avionics, dcBus: !!f.elec.dcBus, acBus: !!f.elec.acBus, voltage: Math.round(f.elec.voltage), available: f.hasElectricalPower() },
+    systems: { fuel: Object.assign({}, f.systems.fuel), hyd: Object.assign({}, f.systems.hyd), air: Object.assign({}, f.systems.air), anti: Object.assign({}, f.systems.anti) }, hyd: !!f.hyd, apu: !!f.apu, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
     onGround: f.onGround, air: f.airborneOnce, fuel: f.fuel, mass: f.mass, vr: f.vr, v1: f.v1, v2: f.v2,
     c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, fdOn: !!c.fdOn, atOn: c.atOn, apAlt: c.apAlt, hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
     warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text),
