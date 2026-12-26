@@ -321,7 +321,9 @@ func toggle_radio():
 		var blue_source := "RAT" if rat_available == true else "ЭЛЕКТРОНАСОС BLUE"
 		_ecam_add_flow_row(v, blue_source, "BLUE", blue_pressure > 0.0, "RAT: " + _ecam_switch_text(hyd_data, "ratAvailable") + " · насос BLUE: " + blue_electric)
 		var ptu_active := ptu_state == "ВКЛ" and green_pressure >= 0.0 and yellow_pressure >= 0.0 and absf(green_pressure - yellow_pressure) > 450.0
-		_ecam_add_flow_row(v, "GREEN", "YELLOW / PTU", ptu_active, "PTU: " + ptu_state + " · контуры не смешиваются")
+		var ptu_source := "YELLOW" if green_pressure < yellow_pressure else "GREEN"
+		var ptu_destination := "GREEN" if green_pressure < yellow_pressure else "YELLOW"
+		_ecam_add_flow_row(v, ptu_source, ptu_destination + " / PTU", ptu_active, "PTU: " + ptu_state + " · контуры не смешиваются")
 		_ecam_add_flow_row(v, "ГИДРОАККУМУЛЯТОР", "РЕЗЕРВ", hyd_data.get("accumulatorActive", false) == true, "Давление: " + (str(accumulator_pressure) + " ед. модели" if accumulator_pressure >= 0.0 else "НЕТ ДАННЫХ"))
 		var hyd_note := _lbl(10)
 		hyd_note.text = "Стрелки показывают состояние модельных источников и давление в контурах. Давление дано в условных единицах модели, не в PSI или bar. PTU передаёт давление между GREEN и YELLOW без смешивания жидкости. BLUE может получать давление от электронасоса или RAT."
