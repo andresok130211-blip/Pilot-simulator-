@@ -68,7 +68,46 @@ export function sim_bot_runway(o) {
 export function sim_act(a) {
   if (!F || F.done) return;
   const f = F, c = f.c;
+  const poweredSystems = new Set(['ap', 'at', 'appr', 'nav', 'hdgm', 'hdg+', 'hdg-', 'spd+', 'spd-', 'spda', 'altu', 'altd']);
+  if (poweredSystems.has(a) && (!f.hasElectricalPower() || !f.elec.avionics)) {
+    f.msg('Нет питания авионики. Включите аккумулятор или генератор и авионику.');
+    return;
+  }
   switch (a) {
+    case 'battery': {
+      f.elec.battery = !f.elec.battery;
+      if (!f.hasElectricalPower()) f.elec.avionics = false;
+      else if (f.cockpitLevel < 2) f.elec.avionics = true;
+      f.msg('Аккумулятор ' + (f.elec.battery ? 'включён' : 'выключен') + '.');
+      break;
+    }
+    case 'apu': {
+      if (!f.apu && !f.elec.battery) { f.msg('Для запуска ВСУ сначала включите аккумулятор.'); break; }
+      f.apu = !f.apu;
+      if (!f.apu) f.elec.apuGen = false;
+      else {
+        f.msg('ВСУ запущена.');
+        if (f.cockpitLevel < 2) {
+          f.elec.apuGen = true;
+          f.elec.avionics = true;
+        }
+      }
+      break;
+    }
+    case 'apu_gen': {
+      if (!f.apu) { f.msg('Сначала запустите ВСУ.'); break; }
+      f.elec.apuGen = !f.elec.apuGen;
+      if (f.elec.apuGen && f.cockpitLevel < 2) f.elec.avionics = true;
+      if (!f.hasElectricalPower()) f.elec.avionics = false;
+      f.msg('Генератор ВСУ ' + (f.elec.apuGen ? 'подключён' : 'отключён') + '.');
+      break;
+    }
+    case 'avionics': {
+      if (!f.hasElectricalPower()) { f.msg('Авионику нельзя включить без источника электропитания.'); break; }
+      f.elec.avionics = !f.elec.avionics;
+      f.msg('Авионика ' + (f.elec.avionics ? 'включена' : 'выключена') + '.');
+      break;
+    }
     case 'gear': f.setGear(!c.gear); break;
     case 'fl-': f.setFlaps(c.flaps - 1); break;
     case 'fl+': f.setFlaps(c.flaps + 1); break;
@@ -104,9 +143,32 @@ export function sim_act(a) {
       f.deiced = true; f.frost = 0; f.fx.ice = 0; f.msg('Противообледенительная обработка завершена. Крылья очищены от льда.'); break;
     }
     case 'start':
-      if (f.cold) { if (f.startReq) break; if (f.gate.done) f.startReq = true; else f.msg('Дождитесь окончания обслуживания'); }
-      else if (f.onGround && f.v < 2.5 && c.thr < 0.02) { f.eng = [0, 0]; f.cold = true; f.startReq = false; f.startT = 0; f.apu = false; f.c.apOn = false; f.c.atOn = false; f.msg('Двигатели выключены'); }
-      else f.msg('Выключить двигатели можно только на стоянке при остановленном самолёте и малом газе');
+      if (f.cold) {
+        if (f.startReq) break;
+        if (!f.gate.done) { f.msg('Дождитесь окончания обслуживания'); break; }
+        if (f.cockpitLevel === 0) {
+          // На лёгком уровне питание и подготовка ВСУ автоматические,
+          // но сам запуск двигателей всё равно требует нажатия этой кнопки.
+          f.elec.battery = true; f.apu = true; f.elec.apuGen = true; f.elec.avionics = true;
+        } else if (f.cockpitLevel === 1) {
+          if (!f.elec.battery) { f.msg('Шаг 1/2: включите аккумулятор.'); break; }
+          if (!f.apu) { f.msg('Шаг 2/2: запустите ВСУ.'); break; }
+          f.elec.apuGen = true; f.elec.avionics = true;
+        } else {
+          if (!f.elec.battery) { f.msg('ПРО: включите аккумулятор.'); break; }
+          if (!f.apu) { f.msg('ПРО: запустите ВСУ.'); break; }
+          if (!f.elec.apuGen) { f.msg('ПРО: подключите генератор ВСУ.'); break; }
+          if (!f.elec.avionics) { f.msg('ПРО: включите авионику.'); break; }
+        }
+        if (!f.hasElectricalPower() || !f.elec.avionics) { f.msg('Нет питания систем. Проверьте электроснабжение.'); break; }
+        f.startReq = true; f.startT = 0; f.msg('Команда запуска принята. Идёт запуск двигателей.');
+      } else if (f.onGround && f.v < 2.5 && c.thr < 0.02) {
+        f.eng = [0, 0]; f.cold = true; f.startReq = false; f.startT = 0; f.apu = false;
+        f.elec.engineGen = false; f.elec.apuGen = false;
+        f.elec.battery = f.cockpitLevel === 0;
+        f.elec.avionics = f.elec.battery;
+        f.c.apOn = false; f.c.atOn = false; f.msg('Двигатели выключены');
+      } else f.msg('Выключить двигатели можно только на стоянке при остановленном самолёте и малом газе');
       break;
     case 'warp': { const w = [1, 2, 4, 8, 16, 32, 60, 120]; const i = w.indexOf(c.warp); c.warp = w[(i + 1) % w.length]; if (c.warp > f.allowedWarp()) c.warp = 1; break; }
     case 'ga': f.goAround(); break;
@@ -132,7 +194,7 @@ export function sim_state() {
     dmg: damageList(f), wreck: f.wreck, t: f.time, done: f.done, res: f.result, td: f.td ? { sink: f.td.sink, onDest: !!f.td.onDest } : null,
     lat: p[0], lon: p[1], hdg: f.heading, alt: f.h + ref, ref: ref, h: f.h, x: f.x, y: f.yPos, D: f.D, dist: f.dist, brg: f.brg,
     psi: f.psi, phi: f.phi, theta: f.theta, gamma: f.gamma, v: f.v, ias: f.ias, vs: f.vs, mach: f.mach,
-    push: f.push && !f.push.done ? 1 : 0, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
+    push: f.push && !f.push.done ? 1 : 0, elec: { battery: !!f.elec.battery, apu: !!f.apu, apuGen: !!f.elec.apuGen, engineGen: !!f.elec.engineGen, avionics: !!f.elec.avionics, available: f.hasElectricalPower() }, gear: f.gearPos, flaps: f.flapAct, flapsCmd: c.flaps, flapName: FLAP_NAMES[c.flaps], thr: f.thrAct, eng: f.eng,
     onGround: f.onGround, air: f.airborneOnce, fuel: f.fuel, mass: f.mass, vr: f.vr, v1: f.v1, v2: f.v2,
     c: { stick: c.stick, thr: c.thr, brake: c.brake, rev: c.rev, apOn: c.apOn, atOn: c.atOn, apAlt: c.apAlt, hdgM: c.hdgM, hdgSel: c.hdgSel, spdSel: c.spdSel, appr: c.appr, nav: c.nav, taxiAuto: c.taxiAuto, gear: c.gear, flaps: c.flaps, warp: c.warp, abrk: c.abrk, roll: c.roll || 0, rud: c.rud || 0, steer: f.steerAng || 0 },
     warnings: [...f.warnings], alerts: [...f.alerts], msgs: f.msgs.slice(-5).map(m => m.text),
@@ -187,7 +249,7 @@ export function sim_debug(o) {
 // ======================= карьера (то же, что в main.js, без DOM) =======================
 const RANKS = [['Курсант', 0], ['Второй пилот', 500], ['Пилот', 1500], ['Командир', 3500], ['Капитан-инструктор', 7000], ['Легенда авиации', 15000]];
 function rankOf(xp) { let i = 0; for (let k = 0; k < RANKS.length; k++) if (xp >= RANKS[k][1]) i = k; const nx = RANKS[i + 1]; return { name: RANKS[i][0], i, next: nx ? nx[0] : null, from: RANKS[i][1], to: nx ? nx[1] : RANKS[i][1], pct: nx ? (xp - RANKS[i][1]) / (nx[1] - RANKS[i][1]) : 1 }; }
-const save = { broken: {}, money: 12000, serviceStarterFund: false, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, wxMode: 0, wxCloud: 0.48, wxRain: 0.25, wxWind: 0.32, wxGust: 0.2, wxVis: 0.88, wxTemp: 0.52, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fuel: {}, nextServices: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
+const save = { broken: {}, cockpitLevel: 1, money: 12000, serviceStarterFund: false, owned: ['ssj'], plane: 'ssj', loc: 'SVO', flights: 0, landings: 0, bestSink: null, pax: 0, assistAuto: true, assistCfg: true, assistTaxi: true, taxiOps: true, cam: 0, hints: true, sat: true, mode: 0, tod: 'rnd', sound: true, emerg: 2, wxLvl: 1, season: 0, wxMode: 0, wxCloud: 0.48, wxRain: 0.25, wxWind: 0.32, wxGust: 0.2, wxVis: 0.88, wxTemp: 0.52, xp: 0, evOk: 0, evLate: 0, evFail: 0, wear: {}, fuel: {}, nextServices: {}, fatigue: 0, fuelMul: 1, crews: 0, school: {}, daily: {}, top: [], stat: { maxKm: 0, streak: 0, best: 0, min: 0 }, rep: 50, lease: {}, copilot: false, story: { done: {}, final: null } };
 let contractCur = null, lastResult = null, applied = false;
 const wearOf = id => Math.round(save.wear[id] || 0);
 const fleetIds = () => [...save.owned, ...Object.keys(save.lease).filter(k => save.lease[k] > 0 && !save.owned.includes(k))];
@@ -253,7 +315,7 @@ export function game_hub() {
   return { money: save.money, moneyText: fmtRub(save.money), loc: ap.id, city: ap.city, locName: ap.name, plane: p.id, planeName: p.name, short: p.short, flights: save.flights, landings: save.landings, pax: save.pax,
     bestSink: save.bestSink, rank: rankOf(save.xp), xp: save.xp, fatigue: Math.round(save.fatigue || 0), rep: Math.round(save.rep), crews: save.crews || 0, copilot: !!save.copilot, fuelMul: save.fuelMul || 1,
     fuel: tankOf(p.id), fuelCap: p.fuelCap, fuelPercent: Math.round(tankOf(p.id) / p.fuelCap * 100),
-    opts: { assistAuto: save.assistAuto, assistCfg: save.assistCfg, taxiOps: save.taxiOps, hints: save.hints, sat: save.sat !== false, sound: save.sound !== false, mode: save.mode || 0, quality: save.quality == null ? 1 : save.quality, driftIdx: save.driftIdx == null ? 1 : save.driftIdx, trackHold: save.trackHold !== false, lefty: !!save.lefty, fakebld: save.fakebld !== false, poi: save.poi || "", emerg: save.emerg, wxLvl: save.wxLvl, tod: save.tod, season: save.season, engVol: save.engVol == null ? 0.8 : save.engVol, atcVol: save.atcVol == null ? 0.8 : save.atcVol, emgVol: save.emgVol == null ? 0.8 : save.emgVol, routePlan: save.routePlan || [], assistTaxi: save.assistTaxi !== false, wxMode: save.wxMode == null ? 0 : save.wxMode, wxCloud: save.wxCloud == null ? 0.48 : save.wxCloud, wxRain: save.wxRain == null ? 0.25 : save.wxRain, wxWind: save.wxWind == null ? 0.32 : save.wxWind, wxGust: save.wxGust == null ? 0.2 : save.wxGust, wxVis: save.wxVis == null ? 0.88 : save.wxVis, wxTemp: save.wxTemp == null ? 0.52 : save.wxTemp },
+    opts: { assistAuto: save.assistAuto, assistCfg: save.assistCfg, taxiOps: save.taxiOps, hints: save.hints, sat: save.sat !== false, sound: save.sound !== false, mode: save.mode || 0, quality: save.quality == null ? 1 : save.quality, driftIdx: save.driftIdx == null ? 1 : save.driftIdx, trackHold: save.trackHold !== false, lefty: !!save.lefty, fakebld: save.fakebld !== false, poi: save.poi || "", emerg: save.emerg, wxLvl: save.wxLvl, tod: save.tod, season: save.season, engVol: save.engVol == null ? 0.8 : save.engVol, atcVol: save.atcVol == null ? 0.8 : save.atcVol, emgVol: save.emgVol == null ? 0.8 : save.emgVol, routePlan: save.routePlan || [], assistTaxi: save.assistTaxi !== false, cockpitLevel: save.cockpitLevel == null ? 1 : save.cockpitLevel, wxMode: save.wxMode == null ? 0 : save.wxMode, wxCloud: save.wxCloud == null ? 0.48 : save.wxCloud, wxRain: save.wxRain == null ? 0.25 : save.wxRain, wxWind: save.wxWind == null ? 0.32 : save.wxWind, wxGust: save.wxGust == null ? 0.2 : save.wxGust, wxVis: save.wxVis == null ? 0.88 : save.wxVis, wxTemp: save.wxTemp == null ? 0.52 : save.wxTemp },
     stat: save.stat, journal: (save.journal || []).slice(0, 40), top: (save.top || []).slice(0, 10), fleet: fleetIds().map(id => ({ id, short: PL_BY[id].short, name: PL_BY[id].name })) };
 }
 export function game_leg_ok(a, b) { const p = PL_BY[save.plane], A = AP_BY[a], B = AP_BY[b]; if (!A || !B || a === b) return false; const km = distKm(A, B); return km >= 250 && km <= maxRangeKm(p) && A.rwy >= p.minRwy && B.rwy >= p.minRwy; }
@@ -524,7 +586,7 @@ export function game_begin(to, drill, kind, id, pf) {
   contractCur = c; lastResult = null; applied = false;
   F = new Flight({ rudUse: true, rnd: o.rnd || Math.random, wx, plane: p, from: from2, to: to2, bearing: brg, distM: rf ? rf.distM : c.km * 1000, hd0: rf ? rf.hd0 : null, hd1: rf ? rf.hd1 : null, pax: c.pax, fuelKg: o.fuel != null ? o.fuel : Math.min(p.fuelCap, c.fuel + ((save.emerg || drill) ? p.burnHr * 0.25 : 0)),
     driftK: [1, 0.5, 0.15, 0][save.driftIdx == null ? 1 : save.driftIdx], trackHold: save.trackHold !== false, cold: !drill && !lessonCur && !o.air, flex: !!o.flex, cg: o.cg || 0.25, extraEv: o.extraEv, frost: !!o.frost, deiced: !!o.deiced, emerg, taxi: drill ? false : true, drill: !!drill, force: drill ? [drill] : undefined,
-    copilot: save.copilot, fatigue: storyCur ? 0 : (save.fatigue || 0), assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tugService: !(!drill && !lessonCur && !storyCur && kind !== 'daily' && !tut) || !!(o.services && o.services.tug), tod, recAlt: recommendedCruise(c.km) });
+    copilot: save.copilot, fatigue: storyCur ? 0 : (save.fatigue || 0), assist: { auto: drill ? true : (save.mode ? false : save.assistAuto), config: drill ? true : (save.mode > 1 ? false : save.assistCfg), hints: save.mode > 1 ? false : save.hints, taxi: save.mode > 1 ? false : save.assistTaxi }, tugService: !(!drill && !lessonCur && !storyCur && kind !== 'daily' && !tut) || !!(o.services && o.services.tug), cockpitLevel: Math.max(0, Math.min(2, Math.round(Number(save.cockpitLevel) || 0))), tod, recAlt: recommendedCruise(c.km) });
   F.unloadedFuel = Math.max(0, Number(o.unloadedFuel) || 0);
   const flightServices = o.services || Object.assign({}, STARTER_SERVICES);
   F.serviceOrdersApplied = !drill && !lessonCur && !storyCur && kind !== 'daily' && !tut;
