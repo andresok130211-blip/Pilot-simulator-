@@ -2,7 +2,7 @@ import { damageList, smash } from './damage.js';
 // Программный интерфейс для Godot: вся логика (sim.js, events.js, data.js) остаётся прежней,
 // Godot вызывает эти функции через встроенный JS-движок и рисует результат.
 import { AIRPORTS, AP_BY, PLANES, PL_BY, PAX_KG, bearing, distKm, contractsFor, makeContract, makeWeather, metarText, windComp, tripFuel, maxRangeKm, recommendedCruise, fmtRub, frostOn } from './data.js';
-import { Flight, DEG, FLAP_NAMES, settle, loadInfo } from './sim.js';
+import { Flight, DEG, FLAP_NAMES, AIM_OFFSET, glideH, settle, loadInfo } from './sim.js';
 import { EVENT_DEFS, EVENT_IDS } from './events.js';
 import { toWorld } from './terrain.js';
 import { geoCities } from './geo.js';
