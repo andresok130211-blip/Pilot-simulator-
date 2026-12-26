@@ -536,6 +536,7 @@ func _process(delta: float) -> void:
 	if s.is_empty(): return
 	if is_instance_valid(coach): coach.tick(s, board_left)
 	world.update_state(s, dt)
+	world.ai_paused = hud.paused
 	# Передаём JS-ATC состояние тех же аэропортных ботов, которых видит игрок.
 	var dep_rwy: Dictionary = s.get("rw0", {})
 	var arr_rwy: Dictionary = s.get("rw1", {})
