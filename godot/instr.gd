@@ -681,12 +681,12 @@ func _pfd(o: Vector2, r: float):
 	if bool(ils.get("available", false)):
 		var loc_dev := float(ils.get("locDevM", 0.0))
 		var gs_dev := float(ils.get("gsDevM", 0.0))
-		var loc_text := "LOC %+.0f M" % loc_dev
-		var gs_text := "GS %+.0f M" % gs_dev
+		var loc_text := "APP LOC %+.0f M" % loc_dev
+		var gs_text := "APP GS %+.0f M" % gs_dev
 		var ils_color := Color(0.35, 1.0, 0.55) if bool(ils.get("captured", false)) else Color(1.0, 0.78, 0.3)
 		_t(Vector2(c.x - 75, bot + 70), loc_text + "   " + gs_text, 15, ils_color)
 	else:
-		_t(Vector2(c.x - 40, bot + 70), "ILS — НЕТ ДАННЫХ", 13, Color(0.65, 0.7, 0.75))
+		_t(Vector2(c.x - 40, bot + 70), "APP — НЕТ ДАННЫХ", 13, Color(0.65, 0.7, 0.75))
 	if cockpit: return
 	_t(Vector2(c.x - 110, bot + 24), "КУРС %03d°   В/С %+d М/МИН" % [float(s.hdg), int(round(float(s.vs) * 60.0))], 20)
 	_t(Vector2(c.x - 110, bot + 48), "V1 %d  Vr %d  V2 %d" % [float(s.v1) * 3.6, float(s.vr) * 3.6, float(s.v2) * 3.6], 15, Color(0.7, 0.85, 1))
@@ -809,7 +809,12 @@ func _radar(c: Vector2, R: float):
 		_t(Vector2(r.position.x + 5, r.end.y - 19), "%s  %.1f KM" % [str(s.rw1.id), remaining_km], 10, Color(0.75, 0.9, 1.0))
 	else:
 		_t(c + Vector2(-R * 0.12, R * 0.8), "%d км" % (rng / 1000.0), 14 if R > 80 else 11, Color(0.7, 1, 0.8))
-	if kind == "nd" and bool(nd_filters.get("ils", false)): _t(Vector2(8, 34), "ILS: NO LIVE DATA", 9, Color(1.0, 0.72, 0.25))
+	if kind == "nd" and bool(nd_filters.get("ils", false)):
+		var ils: Dictionary = s.get("ils", {})
+		if bool(ils.get("available", false)):
+			_t(Vector2(8, 34), "APP LOC %+.0fM  GS %+.0fM" % [float(ils.get("locDevM", 0.0)), float(ils.get("gsDevM", 0.0))], 9, Color(0.35, 1.0, 0.55) if bool(ils.get("captured", false)) else Color(1.0, 0.72, 0.25))
+		else:
+			_t(Vector2(8, 34), "APP: NO LIVE GUIDANCE", 9, Color(1.0, 0.72, 0.25))
 	if kind == "nd" and bool(nd_filters.get("vor", false)): _t(Vector2(8, 46), "VOR: NO LIVE DATA", 9, Color(1.0, 0.72, 0.25))
 	var tb := _rp(c, 1.0, float(s.D), 0.0, px, pz, cs, sn)
 	var ang := rad_to_deg(atan2(tb.x - c.x, -(tb.y - c.y)))
