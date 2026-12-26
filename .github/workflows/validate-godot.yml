@@ -99,6 +99,49 @@ jobs:
           print(f"Validated {len(names)} airport GLB models.")
           PY
 
+      - name: Verify airport concrete taxiways and apron connections
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("godot/world.gd").read_text(encoding="utf-8")
+
+          def section(start, end):
+              a = source.index(start)
+              b = source.index(end, a + len(start))
+              return source[a:b]
+
+          rect = section("func _taxiway_concrete_rect", "func _taxiway_concrete_curve_joints")
+          curve = section("func _taxiway_concrete_curve_joints", "func _apron_detail")
+          connector = section("func _taxiway_connector", "func _append_taxiway_connector_lights")
+          airport = section("func _airport_mesh", "func _light_node")
+
+          required = [
+              "Color(0.60, 0.62, 0.64)",
+              "Color(0.20, 0.21, 0.22)",
+              "while x < x1",
+              "while z < z1",
+          ]
+          for token in required:
+              if token not in rect:
+                  raise SystemExit("Concrete taxiway slab helper missing: " + token)
+          if "_line_strip(st, pts, width, 0.30, Color(0.60, 0.62, 0.64))" not in connector:
+              raise SystemExit("Curved taxiway is not concrete.")
+          if "_taxiway_concrete_curve_joints(st, pts, width, 0.31)" not in connector:
+              raise SystemExit("Curved taxiway slab joints are missing.")
+          if "Color(0.19, 0.20, 0.22)" in connector or "asph" in connector:
+              raise SystemExit("Asphalt remains in a curved taxiway connector.")
+          if "_taxiway_concrete_rect" not in airport or "var tw := asph.lightened" in airport:
+              raise SystemExit("Straight taxiways are not consistently concrete.")
+          if "_taxiway_concrete_rect(st, len * 0.45 - 20" not in airport:
+              raise SystemExit("Large-airport asphalt apron overlay was not replaced.")
+          if "_taxiway_concrete_rect(st, len * 0.45 - 12" not in airport:
+              raise SystemExit("Compact-airport asphalt apron overlay was not replaced.")
+          if "_quad(st, 0, len, -22.5, 22.5, 0.36, asph)" not in airport:
+              raise SystemExit("Runway asphalt surface was changed unexpectedly.")
+          print("Airport taxiways, curved connectors and apron access lanes use concrete slabs; runway asphalt is preserved.")
+          PY
+
       - name: Verify A320 cockpit is shared with A321
         run: |
           python3 - <<'PY'
