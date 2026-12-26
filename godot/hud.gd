@@ -111,7 +111,7 @@ func _build_lightp() -> void:
 	lightp = Control.new(); lightp.visible = false; lightp.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(lightp)
 	var bg := Panel.new(); bg.position = Vector2(130, 62); bg.size = Vector2(1020, 588); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.03, 0.04, 0.06, 0.82); sb.set_corner_radius_all(150); sb.border_color = Color(0.96, 0.94, 0.88, 0.95); sb.set_border_width_all(6); bg.add_theme_stylebox_override("panel", sb); lightp.add_child(bg)
-	var t := _lbl(22); t.text = "СИСТЕМЫ САМОЛЁТА — питание, топливо, гидравлика и кондиционирование"; t.position = Vector2(225, 82); t.light = false; lightp.add_child(t)
+	var t := _lbl(22); t.text = "СИСТЕМЫ САМОЛЁТА — питание, топливо, гидравлика и кондиционирование"; t.position = Vector2(225, 82); lightp.add_child(t)
 	for i in range(LAMPS.size()):
 		var col := i % 5; var row := i / 5
 		var b := _button(str(LAMPS[i][0]), "lamp:" + str(LAMPS[i][1]), 150)
