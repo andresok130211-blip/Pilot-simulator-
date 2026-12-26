@@ -130,6 +130,7 @@ export class Flight {
     this.cold = !!o.cold; this.startReq = false; this.startT = 0; this.apu = false; this.flex = !!o.flex; this.cg = o.cg || 0.25;
     this.cockpitLevel = Math.max(0, Math.min(2, Math.round(Number(o.cockpitLevel) || 0)));
     this.apuRequested = false; this.apuStartT = 0;
+    this.apuFuelFlowKgH = 0; this.apuFuelUsedKg = 0;
     this.elec = {
       battery: !this.cold, batteryCharge: 1.0, externalPower: false,
       apuGen: false, engineGen1: !this.cold, engineGen2: !this.cold,
@@ -398,6 +399,33 @@ export class Flight {
       }
     }
 
+    // The APU continuously draws fuel while running. The model distributes
+    // this small auxiliary demand across the available tanks and stops the APU
+    // cleanly when no usable fuel remains.
+    this.apuFuelFlowKgH = this.apu ? 115.0 : 0.0;
+    if (this.apu && dt > 0) {
+      let remainingApuFuel = this.apuFuelFlowKgH * dt / 3600.0;
+      let burnedApuFuel = 0.0;
+      for (const tankIndex of [0, 2, 1]) {
+        const available = Math.max(0.0, Number(this.tk[tankIndex]) || 0.0);
+        const take = Math.min(available, remainingApuFuel);
+        this.tk[tankIndex] = available - take;
+        remainingApuFuel -= take;
+        burnedApuFuel += take;
+        if (remainingApuFuel <= 1e-8) break;
+      }
+      this.apuFuelUsedKg += burnedApuFuel;
+      if (remainingApuFuel > 1e-6) {
+        this.apu = false;
+        this.apuRequested = false;
+        this.apuStartT = 0;
+        e.apuGen = false;
+        air.apuBleed = false;
+        this.apuFuelFlowKgH = 0.0;
+        this.msg('ВСУ ОСТАНОВЛЕНА: в баках закончилось топливо.');
+      }
+    }
+
     // Fuel boost pumps and center-tank transfer pumps are independent circuits.
     const leftBoost = (fuel.pumpLF || fuel.pumpLA) && dc;
     const rightBoost = (fuel.pumpRF || fuel.pumpRA) && dc;
@@ -465,6 +493,22 @@ export class Flight {
   startTick(dt) {
     if (!this.startReq) return;
     this.startT += dt; const t = this.startT;
+    // Keep the starter sequence tied to live services: DC power, APU bleed air,
+    // and boost-pump pressure for the engine currently being started.
+    const startingEngine = t <= 17 ? 1 : 0;
+    const fuelPressure = startingEngine === 1 ? this.systems.fuel.pressureR : this.systems.fuel.pressureL;
+    const hasStarterAir = this.apu && this.systems.air.apuBleed;
+    const hasStarterPower = this.hasElectricalPower();
+    if (!hasStarterPower || !hasStarterAir || (t > 5 && fuelPressure < 2.0)) {
+      this.eng[startingEngine] = 0;
+      this.startReq = false;
+      this.startT = 0;
+      const reason = !hasStarterPower ? 'нет электропитания стартера'
+        : !hasStarterAir ? 'нет подачи воздуха от ВСУ'
+        : 'нет давления топлива от подкачивающего насоса';
+      this.msg('ЗАПУСК ДВИГАТЕЛЯ ' + (startingEngine + 1) + ' ПРЕРВАН: ' + reason + '.');
+      return;
+    }
     if (t > 5 && t <= 17) this.eng[1] = Math.min(1, (t - 5) / 12);
     if (t > 17 && t <= 29) { this.eng[1] = 1; this.eng[0] = Math.min(1, (t - 17) / 12); }
     // На лёгком и среднем уровнях генераторы двигателей подключаются автоматически.
