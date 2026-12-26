@@ -125,7 +125,9 @@ func _sync_power_buttons() -> void:
 	var state := Sim.state()
 	if not state is Dictionary: return
 	var elec: Dictionary = state.get("elec", {})
-	var values := {"battery": bool(elec.get("battery", false)), "apu": bool(elec.get("apu", false)), "apu_gen": bool(elec.get("apuGen", false)), "avionics": bool(elec.get("avionics", false))}
+	var engines: Array = state.get("eng", [])
+	var both_engines_running := engines.size() >= 2 and float(engines[0]) > 0.5 and float(engines[1]) > 0.5
+	var values := {"battery": bool(elec.get("battery", false)), "apu": bool(elec.get("apu", false)), "apu_gen": bool(elec.get("apuGen", false)), "avionics": bool(elec.get("avionics", false)), "!start": bool(state.get("startReq", false)) or both_engines_running}
 	for key in values:
 		lamp_on[key] = values[key]
 		_lamp_look(key, values[key])
@@ -139,8 +141,8 @@ func _process(delta: float) -> void:
 		_sync_power_buttons()
 
 func _lamp(k: String) -> void:
-	if k in ["battery", "apu", "apu_gen", "avionics"]:
-		Sim.act(k)
+	if k in ["battery", "apu", "apu_gen", "avionics", "!start"]:
+		Sim.act("start" if k == "!start" else k)
 		_sync_power_buttons()
 		return
 	if k != "!start":
