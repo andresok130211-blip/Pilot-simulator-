@@ -392,7 +392,7 @@ func _ecam_hyd(sz: Vector2i) -> void:
 	_t(Vector2(10, 20), "HYD  /  PRESSURE PSI", 15, Color(0.55, 1.0, 0.65))
 	var failed := bool(s.get("hyd", false))
 	_t(Vector2(12, 50), "GREEN   %04d PSI   %s" % [int(hyd.get("green", 0.0)), "ON" if hyd.get("pumpGreen", false) else "OFF"], 13, Color(0.45, 1.0, 0.62) if float(hyd.get("green", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
-	_t(Vector2(12, 82), "YELLOW  %04d PSI   %s" % [int(hyd.get("yellow", 0.0)), "ON" if hyd.get("pumpYellow", false) else "OFF"], 13, Color(0.45, 1.0, 0.62) if float(hyd.get("yellow", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 82), "YELLOW %04d  ENG:%s ELEC:%s" % [int(hyd.get("yellow", 0.0)), "ON" if hyd.get("pumpYellow", false) else "OFF", "ON" if hyd.get("yellowElectricPump", false) else "OFF"], 12, Color(0.45, 1.0, 0.62) if float(hyd.get("yellow", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
 	_t(Vector2(12, 114), "BLUE    %04d PSI   %s" % [int(hyd.get("blue", 0.0)), "ON" if hyd.get("electricPump", false) else "OFF"], 13, Color(0.45, 1.0, 0.62) if float(hyd.get("blue", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
 	_t(Vector2(12, 150), "PTU  " + ("ACTIVE" if hyd.get("ptu", false) and absf(float(hyd.get("green", 0.0)) - float(hyd.get("yellow", 0.0))) > 450.0 else "STANDBY"), 12, Color(0.8, 0.9, 0.95))
 	_t(Vector2(12, 184), "SYSTEM FAILURE" if failed else "HYDRAULIC PRESSURE AVAILABLE", 11, Color(1.0, 0.35, 0.25) if failed else Color(0.45, 1.0, 0.62))
