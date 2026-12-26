@@ -395,9 +395,9 @@ func _ecam_hyd(sz: Vector2i) -> void:
 	_t(Vector2(12, 82), "YELLOW %04d  ENG:%s ELEC:%s" % [int(hyd.get("yellow", 0.0)), "ON" if hyd.get("pumpYellow", false) else "OFF", "ON" if hyd.get("yellowElectricPump", false) else "OFF"], 12, Color(0.45, 1.0, 0.62) if float(hyd.get("yellow", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
 	_t(Vector2(12, 114), "BLUE    %04d PSI   %s" % [int(hyd.get("blue", 0.0)), "ON" if hyd.get("electricPump", false) else "OFF"], 13, Color(0.45, 1.0, 0.62) if float(hyd.get("blue", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
 	_t(Vector2(12, 150), "PTU  " + ("ACTIVE" if hyd.get("ptu", false) and absf(float(hyd.get("green", 0.0)) - float(hyd.get("yellow", 0.0))) > 450.0 else "STANDBY"), 12, Color(0.8, 0.9, 0.95))
-	_t(Vector2(12, 184), "SYSTEM FAILURE" if failed else "HYDRAULIC PRESSURE AVAILABLE", 11, Color(1.0, 0.35, 0.25) if failed else Color(0.45, 1.0, 0.62))
-	_t(Vector2(12, 184), "ACCUMULATOR  %04d PSI  %s" % [int(hyd.get("accumulatorPressure", 0.0)), "RESERVE" if hyd.get("accumulatorActive", false) else "CHARGING / STBY"], 11, Color(0.45, 1.0, 0.62) if float(hyd.get("accumulatorPressure", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
-	_t(Vector2(12, 207), "RAT BLUE PUMP  " + ("AVAILABLE" if hyd.get("ratAvailable", false) else "OFF"), 10, Color(0.45, 1.0, 0.62) if hyd.get("ratAvailable", false) else Color(0.7, 0.78, 0.84))
+	_t(Vector2(12, 176), "SYSTEM FAILURE" if failed else "HYDRAULIC PRESSURE AVAILABLE", 11, Color(1.0, 0.35, 0.25) if failed else Color(0.45, 1.0, 0.62))
+	_t(Vector2(12, 202), "ACCUMULATOR  %04d PSI  %s" % [int(hyd.get("accumulatorPressure", 0.0)), "RESERVE" if hyd.get("accumulatorActive", false) else "CHARGING / STBY"], 11, Color(0.45, 1.0, 0.62) if float(hyd.get("accumulatorPressure", 0.0)) > 700.0 else Color(1.0, 0.72, 0.25))
+	_t(Vector2(12, 228), "RAT BLUE PUMP  " + ("AVAILABLE" if hyd.get("ratAvailable", false) else "OFF"), 10, Color(0.45, 1.0, 0.62) if hyd.get("ratAvailable", false) else Color(0.7, 0.78, 0.84))
 
 func _ecam_elec(sz: Vector2i) -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.005, 0.012, 0.015))
