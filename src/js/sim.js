@@ -635,6 +635,37 @@ export class Flight {
   atcTick() {
     this.paTick();
     this.trafficTick(1 / 60);
+    // Этапные переговоры PF/PM и ATC. Только радио-сообщения: команды системам
+    // не отправляются, состояние управления и модель полёта не изменяются.
+    const stage = (key, text) => this.atc('crewStage_' + key, text);
+    const csStage = this.cs;
+    if (this.cold && this.onGround && this.gate && this.gate.done)
+      stage('preflight', 'Второй пилот: Подготовка кабины завершена. Проверяем маршрут, топливо, массу и центровку.');
+    if (this.pushbackRequested || (this.push && !this.push.done))
+      stage('pushback', 'Диспетчер: Буксировка разрешена. Экипаж: стояночный тормоз отпущен, контролируем pushback.');
+    if (this.pushbackDone)
+      stage('pushbackDone', 'Второй пилот: Буксировка завершена. Проверяем запуск двигателей и готовность к рулению.');
+    if (this.onGround && !this.airborneOnce && !this.td && this.guide && this.guide.label)
+      stage('taxi', 'Второй пилот: Следуем по маршруту руления. Контролируем осевую линию и знаки.');
+    if (this.onGround && !this.airborneOnce && this.lined && !this.td)
+      stage('lineup', 'Второй пилот: На исполнительном. Проверяем полосу, закрылки и показания приборов.');
+    if (this.airborneOnce && !this.onGround && this.h < 1500)
+      stage('initialClimb', 'Второй пилот: Начальный набор. Контролируем скорость, вертикальную скорость и конфигурацию.');
+    if (this.airborneOnce && !this.onGround && this.h >= 1500 && this.h < 6000)
+      stage('climb', 'Диспетчер: Продолжайте набор по маршруту. Второй пилот: Контролируем высоту и параметры двигателей.');
+    if (this.airborneOnce && !this.onGround && this.h >= 6000 && this.dist > 120000)
+      stage('cruise', 'Второй пилот: Крейсерский этап. Контролируем топливо, системы и маршрут.');
+    if (this.airborneOnce && !this.onGround && this.dist <= 120000 && this.dist > 45000 && !this.diverted)
+      stage('descent', 'Диспетчер: Начинайте снижение к аэродрому назначения. Экипаж: проверяем ATIS и план захода.');
+    if (this.airborneOnce && !this.onGround && this.dist <= 45000 && this.dist > 9000 && !this.diverted)
+      stage('approach', 'Второй пилот: Подготовка к заходу. Проверяем давление, скорость, закрылки и выпуск шасси по карте.');
+    if (this.td && this.td.onDest)
+      stage('landing', 'Второй пилот: Посадка выполнена. Контролируем торможение и освобождение ВПП.');
+    if (this.td && this.td.onDest && this.v < 25)
+      stage('taxiIn', 'Диспетчер: Освободите полосу и следуйте на стоянку. Экипаж: проверяем послепосадочную конфигурацию.');
+    if (this.parked)
+      stage('parking', 'Второй пилот: Стоянка достигнута. Завершаем процедуры после полёта и фиксируем данные рейса.');
+
     if (this.airborneOnce && !this.diverted && !this.ev && this.c.apOn && this.c.apAlt >= 6000 && Math.abs(this.c.apAlt - this.h) < 150 && this.dist > 160000 && this.hopt - this.c.apAlt >= 600 && this.c.apAlt + 600 <= this.ceilLim - 300) {
       const na = Math.round((this.c.apAlt + 600) / 100) * 100; this.atc('sc' + this.scN, this.cs + ', разрешаю набор эшелона ' + na + ' м.'); this.scN++;
       if (this.assist.auto) this.c.apAlt = na;
