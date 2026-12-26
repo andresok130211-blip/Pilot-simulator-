@@ -774,6 +774,26 @@ export class Flight {
       if (air.antiUnavailable) ecam.push({ source: 'ECAM', code: 'ANTI-ICE', text: 'Противообледенение недоступно: нет требуемого источника воздуха или питания.' });
     }
     if (sys.hyd && this.airborneOnce && sys.hyd.accumulatorActive) ecam.push({ source: 'ECAM', code: 'HYD RESERVE', text: 'Работает резерв гидроаккумулятора.' });
+    // Подсказки экипажу: причина, соответствующая страница/группа индикации
+    // и что именно сверить. Никакие переключатели автоматически не меняются.
+    const guidance = [
+      { match: /ПОЖАР ДВИГАТЕЛЯ|ДВИГАТЕЛЬ|ОБА ДВИГАТЕЛЯ|ENGINE|FUEL PUMP/i, page: 'ENG / FIRE', cause: 'Сигнал связан с двигателем или его подачей топлива.', inspect: 'Сверьте индикацию обоих двигателей, топливное давление и сообщения системы.' },
+      { match: /РАЗГЕРМЕТИЗАЦИЯ|ВЫСОТА В КАБИНЕ|CABIN ALT|OXY|PACK FLOW|BLEED|НЕТ ПОДАЧИ ВОЗДУХА|PACK 1|PACK 2/i, page: 'AIR / PRESS', cause: 'Возможна проблема с подачей воздуха или поддержанием давления в кабине.', inspect: 'Сверьте CAB ALT, перепад давления, PACK 1/2, BLEED и состояние кислородной системы.' },
+      { match: /ГИДРАВЛИК|HYD|RAT/i, page: 'HYD / ELEC', cause: 'Сообщение относится к давлению гидросистемы или резервному питанию.', inspect: 'Сверьте GREEN, YELLOW, BLUE, давление аккумулятора и статус RAT.' },
+      { match: /ЭЛЕКТРО|ELEC|DC BUS|AC BUS|BAT LOW|АВАРИЙНОЕ ПИТАНИЕ/i, page: 'ELEC', cause: 'Возможна потеря нормального источника питания или отключение шины.', inspect: 'Сверьте напряжение, заряд батареи, генераторы, DC/AC BUS и аварийную шину.' },
+      { match: /ТОПЛИВ|FUEL|ДИСБАЛАНС/i, page: 'FUEL', cause: 'Сообщение связано с остатком, давлением или распределением топлива.', inspect: 'Сверьте общий остаток, баки, давление насосов и баланс топлива.' },
+      { match: /ANTI-ICE|ПРОТИВООБЛЕДЕНИТЕЛЬ/i, page: 'ANTI-ICE / AIR', cause: 'Система не подтверждает доступность требуемого источника питания или воздуха.', inspect: 'Сверьте доступность bleed air и электрического питания противообледенения.' },
+      { match: /ПОЛОСА ЗАНЯТА|УХОД С МАРШРУТА|АВТОПИЛОТ|АВТОМАТА ТЯГИ/i, page: 'FMA / NAV / ATC', cause: 'Сообщение относится к траектории, автоматике или занятости ВПП.', inspect: 'Сверьте режимы автоматики, навигационные отклонения и указания диспетчера.' },
+      { match: /STALL|OVERSPEED|SINK RATE|PULL UP|GEAR|FLAPS|TERRAIN/i, page: 'PFD / WARNING', cause: 'Сработало предупреждение параметров полёта или конфигурации.', inspect: 'Сверьте скорость, высоту, вертикальную скорость, конфигурацию и внешние условия.' }
+    ];
+    for (const item of ecam) {
+      const code = String(item.code || '');
+      const hint = guidance.find(g => g.match.test(code) || g.match.test(String(item.text || '')));
+      item.page = hint ? hint.page : (item.source === 'DATA' ? 'SYSTEM DATA' : 'ECAM / STATUS');
+      item.cause = hint ? hint.cause : 'Симулятор зарегистрировал это сообщение; точная причина требует сверки исходных показаний.';
+      item.inspect = hint ? hint.inspect : 'Сверьте исходное сообщение и соответствующую индикацию; не меняйте конфигурацию только по этой подсказке.';
+      item.action = 'Только проверить — управление самолётом не изменяется.';
+    }
     const failed = checks.filter(x => !x.ok).length;
     return { checks, failed, status: failed || ecam.length ? 'ТРЕБУЕТ ПРОВЕРКИ' : 'ПОКАЗАНИЯ В НОРМЕ', ecam, ecamCount: ecam.length, ecamStatus: ecam.length ? 'АКТИВНЫЕ СООБЩЕНИЯ' : 'АКТИВНЫХ СООБЩЕНИЙ НЕТ' };
   }
