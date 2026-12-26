@@ -647,6 +647,47 @@ export class Flight {
     if (this.airborneOnce && !this.onGround && (fx.turb || 0) > 0.35) this.pa('tb' + Math.floor(this.time / 240), 'Самолёт входит в зону турбулентности. Просим всех оставаться на местах.');
     if (this.td && this.td.onDest && this.v < 25) this.pa('ar', 'Добро пожаловать в ' + this.toAp.city + '. Температура за бортом ' + Math.round((this.wx && this.wx.level ? this.wx.temp : 14)) + ' градусов. Благодарим за полёт!');
   }
+  crewAudit(key) {
+    const c = this.c || {}, sys = this.systems || {}, air = sys.air || {};
+    const checks = [];
+    const engines = Array.isArray(this.eng) ? this.eng : [];
+    const enginesRunning = engines.length >= 2 && engines[0] > 0.5 && engines[1] > 0.5;
+    const gearDown = !!c.gear && (this.gearPos || 0) > 0.9;
+    const gearUp = !c.gear && (this.gearPos || 0) < 0.1;
+    const warningKeys = this.warnings instanceof Set ? [...this.warnings] : [];
+    const add = (ok, good, bad) => checks.push({ ok: !!ok, text: ok ? good : bad });
+    if (key === 'preflight' || key === 'pushback' || key === 'pushbackDone') {
+      add(engines.length >= 2, 'Данные обоих двигателей доступны.', 'Нет полных данных по двум двигателям.');
+      add((this.fuel || 0) > 0, 'Топливо присутствует: ' + Math.round(this.fuel) + ' кг.', 'Топливо отсутствует или данные недоступны.');
+      add(!warningKeys.includes('fuel0'), 'Нет предупреждения о полном отсутствии топлива.', 'Есть предупреждение FUEL 0.');
+      add(!!(sys.elec && sys.elec.battery), 'Аккумулятор включён.', 'Аккумулятор выключен.');
+    } else if (key === 'taxi' || key === 'lineup') {
+      add(enginesRunning, 'Оба двигателя работают.', 'Проверьте запуск обоих двигателей.');
+      add(!!c.brake || this.v < 1, 'Тормоза доступны / самолёт почти неподвижен.', 'Самолёт движется, а тормоза не отмечены включёнными.');
+      add(Number(c.flaps) > 0, 'Закрылки выпущены на ' + c.flaps + '.', 'Закрылки не выпущены.');
+      add(gearDown, 'Шасси выпущено.', 'Положение шасси не подтверждено выпущенным.');
+    } else if (key === 'initialClimb' || key === 'climb') {
+      add(enginesRunning, 'Оба двигателя работают.', 'Проверьте показания двигателей.');
+      add(gearUp, 'Шасси убрано.', 'Шасси не подтверждено убранным.');
+      add(!warningKeys.includes('stall'), 'Нет предупреждения STALL.', 'Активно предупреждение STALL.');
+      add(!warningKeys.includes('over'), 'Нет предупреждения о превышении скорости.', 'Активно предупреждение о превышении скорости.');
+    } else if (key === 'cruise') {
+      add(enginesRunning, 'Оба двигателя работают.', 'Проверьте показания двигателей.');
+      add((this.fuel || 0) > (this.p ? this.p.fuelCap * 0.05 : 0), 'Остаток топлива: ' + Math.round(this.fuel) + ' кг.', 'Остаток топлива очень мал или данные недоступны.');
+      add(!!air.pressAuto, 'Автоматическое управление давлением включено.', 'Автоматическое управление давлением выключено.');
+      add(!!air.pack1 && !!air.pack2, 'PACK 1 и PACK 2 включены.', 'Проверьте PACK 1 / PACK 2.');
+    } else if (key === 'descent' || key === 'approach') {
+      add(enginesRunning, 'Оба двигателя работают.', 'Проверьте показания двигателей.');
+      add(!!air.pressAuto, 'Автоматическое управление давлением включено.', 'Автоматическое управление давлением выключено.');
+      add(!warningKeys.includes('fuel0') && !warningKeys.includes('lowfuel'), 'Нет предупреждения о низком топливе.', 'Есть предупреждение о низком топливе.');
+      if (key === 'approach') add(gearDown || !c.gear, gearDown ? 'Шасси выпущено.' : 'Шасси пока убрано; сверяйте момент выпуска с процедурой.', gearDown ? '' : ''); 
+    } else if (key === 'landing' || key === 'taxiIn' || key === 'parking') {
+      add(!!this.onGround, 'Самолёт находится на земле.', 'Самолёт ещё не подтверждён на земле.');
+      add((this.v || 0) < 35, 'Скорость снижена: ' + Math.round(this.v || 0) + ' м/с.', 'Скорость ещё высокая для завершения наземных процедур.');
+    }
+    const failed = checks.filter(x => !x.ok).length;
+    return { checks, failed, status: failed ? 'ТРЕБУЕТ ПРОВЕРКИ' : 'ПОКАЗАНИЯ В НОРМЕ' };
+  }
   atcTick() {
     this.paTick();
     this.trafficTick(1 / 60);
@@ -658,7 +699,7 @@ export class Flight {
       if (this.copilot && this.crewDialogue && this.crewDialogue.key !== key) return;
       this.atc('crewStage_' + key, text);
       if (this.copilot && !this.crewDialogue) {
-        this.crewDialogue = { key, title, question, confirm, response };
+        this.crewDialogue = { key, title, question, confirm, response, audit: this.crewAudit(key) };
         this.msgs.push({ t: this.time, text: '🎧 Второй пилот: ' + question });
       }
     };
