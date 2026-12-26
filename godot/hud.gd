@@ -630,7 +630,7 @@ func _on_act(a: String):
 		"link": linked = not linked; _link_look()
 		"radio": toggle_radio()
 		"radio_close":
-			if radio_p != null: radio_p.visible = false\n		"radio_close":\n			if radio_p != null: radio_p.visible = false
+			if radio_p != null: radio_p.visible = false
 		"mcdu": get_parent().world.ckp.cycle_mcdu()
 		"checklist": toggle_checklist()
 		_:
