@@ -497,7 +497,12 @@ export class Flight {
     const apuBleed = air.apuBleed && this.apu;
     air.bleedPressure = bleed1 || bleed2 || apuBleed ? (bleed1 || bleed2 ? 42.0 : 35.0) : 0.0;
     const bleedAvailable = bleed1 || bleed2 || apuBleed;
-    air.packFlow = (air.pack1 && bleedAvailable ? 0.5 : 0.0) + (air.pack2 && bleedAvailable ? 0.5 : 0.0);
+    air.pack1Flow = air.pack1 && bleedAvailable ? 0.5 : 0.0;
+    air.pack2Flow = air.pack2 && bleedAvailable ? 0.5 : 0.0;
+    air.packFlow = air.pack1Flow + air.pack2Flow;
+    air.bleedSource = bleed1 || bleed2 ? (apuBleed ? "ENGINES + APU" : "ENGINES") : (apuBleed ? "APU" : "NONE");
+    air.pack1Available = !!(air.pack1 && bleedAvailable);
+    air.pack2Available = !!(air.pack2 && bleedAvailable);
     const aircraftAltitude = Math.max(0, this.h + this.elev);
     const approachFactor = clamp(1.0 - this.dist / 60000.0, 0.0, 1.0);
     const scheduledCabinTarget = air.pressTarget + (air.landingAlt - air.pressTarget) * approachFactor;
