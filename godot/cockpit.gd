@@ -1977,7 +1977,7 @@ func _world_light_state(kind: String) -> bool:
 	return bool(state.get(kind, false))
 func _needs_electrical_power(act: String) -> bool:
 	return act.begins_with("light:") or act.begins_with("mcdu:") or act.begins_with("ecam:") or act.begins_with("bright:") or act.begins_with("ndfilter:") or act.begins_with("radioch:") or act in [
-		"radio", "mcdu", "ap", "fd", "at", "appr", "nav", "hdgm", "hdg+", "hdg-", "spd+", "spd-", "spda", "altu", "altd", "vs+", "vs-",
+		"radio", "mcdu", "ap", "fd", "at", "appr", "nav", "nav1+", "nav1-", "hdgm", "hdg+", "hdg-", "spd+", "spd-", "spda", "altu", "altd", "vs+", "vs-",
 		"dome", "chrono", "chrono_reset", "seatbelt", "anti", "anti_engine_1", "anti_engine_2", "anti_wing", "anti_probe", "window_heat",
 		"xfeed", "fuel_pump_left", "fuel_pump_right", "fuel_pump_l_fwd", "fuel_pump_l_aft", "fuel_pump_r_fwd", "fuel_pump_r_aft", "fuel_center_l", "fuel_center_r",
 		"hyd_green", "hyd_yellow", "hyd_yellow_elec", "hyd_blue", "hyd_ptu", "bleed_1", "bleed_2", "apu_bleed", "pack_1", "pack_2", "press_auto", "outflow", "press_alt_up", "press_alt_down", "press_land_up", "press_land_down", "cabin_oxy",
