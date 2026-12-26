@@ -797,8 +797,10 @@ func _mcdu(sz: Vector2i) -> void:
 	var c: Dictionary = s.get("c", {})
 	var wx: Dictionary = s.get("wx", {})
 	var engines: Array = s.get("eng", [0.0, 0.0])
-	var tanks: Array = s.get("fuelTanks", [0, 0])
+	var tanks: Array = s.get("fuelTanks", [0, 0, 0])
 	var warnings: Array = s.get("warnings", [])
+	var systems: Dictionary = s.get("systems", {})
+	var fuel_system: Dictionary = systems.get("fuel", {})
 	var metar_qnh := float(wx.get("qnh", 1013.25))
 	var selected_qnh: Variant = c.get("qnh", null)
 	var qnh := metar_qnh if selected_qnh == null else float(selected_qnh)
@@ -854,11 +856,11 @@ func _mcdu(sz: Vector2i) -> void:
 				"TOTAL    %d KG" % int(maxf(0.0, float(s.get("fuel", 0.0)))),
 				"LEFT     %d KG" % int(tanks[0]) if tanks.size() > 0 else "LEFT     N/A",
 				"RIGHT    %d KG" % int(tanks[1]) if tanks.size() > 1 else "RIGHT    N/A",
+				"CENTER   %d KG" % int(tanks[2]) if tanks.size() > 2 else "CENTER   N/A",
+				"L PUMPS  " + ("ON" if fuel_system.get("pumpLF", false) or fuel_system.get("pumpLA", false) else "OFF"),
+				"R PUMPS  " + ("ON" if fuel_system.get("pumpRF", false) or fuel_system.get("pumpRA", false) else "OFF"),
 				"X-FEED   " + ("ON" if bool(s.get("xfeed", false)) else "OFF"),
-				"ENG 1    " + ("RUN" if engines.size() > 0 and float(engines[0]) > 0.5 else "OFF"),
-				"ENG 2    " + ("RUN" if engines.size() > 1 and float(engines[1]) > 0.5 else "OFF"),
-				"LOW FUEL " + ("CHECK" if warnings.has("lowfuel") or warnings.has("fuel0") else "NO FLAG"),
-				"FLOW     NOT MODELLED"
+				"FLOW     %d KG/H" % int(s.get("fuelFlowKgH", 0))
 			]
 		"DATA":
 			rows = [
