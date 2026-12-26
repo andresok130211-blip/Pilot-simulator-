@@ -642,6 +642,7 @@ const MODELS := {"ssj": "CRJ200", "crj2": "CRJ200", "e190": "A320", "e175": "CRJ
 	"a223": "A320", "a321": "A321", "b763": "B767", "a333": "A330", "b789": "B787", "a359": "A350", "b77w": "B77W", "b748": "B748", "a388": "A388", "a3st": "A3ST"}
 const AP := preload("res://airport_profiles.gd")
 const AR := preload("res://airport_layout_data.gd")
+const AO := preload("res://airport_osm_layout.gd")
 const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4,
 	"A321": 44.51, "TU204": 46.14, "CRJ200": 26.77, "A330": 63.69, "B767": 54.94, "B77W": 73.86, "B748": 76.3, "A388": 72.72, "A3ST": 56.16}
 const REAL_SIZE := ["A321", "TU204", "CRJ200", "A330", "B767", "B77W", "B748", "A388", "A3ST"]   # модели уже в метрах, в натуральную величину
@@ -3250,6 +3251,51 @@ func _airport_quad_rotated(st: SurfaceTool, x0: float, x1: float, z0: float, z1:
 		var p := center + corner.rotated(angle)
 		st.add_vertex(Vector3(p.x, y, p.y))
 
+func _airport_osm_surface(st: SurfaceTool, airport_id: String, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
+	var layout: Dictionary = AO.DATA.get(airport_id, {})
+	# Реальные контуры перронов из OSM, триангулируются в одну поверхность.
+	for ring_data in layout.get("aprons", []):
+		var polygon := PackedVector2Array()
+		for coord in ring_data:
+			polygon.append(_airport_ll_to_local(float(coord[1]), float(coord[0]), origin_lat, origin_lon, airport_hd))
+		if polygon.size() > 3 and polygon[0].distance_to(polygon[polygon.size() - 1]) < 0.05:
+			polygon.remove_at(polygon.size() - 1)
+		if polygon.size() < 3:
+			continue
+		var triangles: PackedInt32Array = Geometry2D.triangulate_polygon(polygon)
+		for index in triangles:
+			var p: Vector2 = polygon[index]
+			st.set_color(Color(0.60, 0.62, 0.64))
+			st.add_vertex(Vector3(p.x, 0.30, p.y))
+	# Рулёжки и taxilane — реальные осевые линии с буферизацией по опубликованной ширине.
+	var paths: Array = layout.get("taxiways", []) + layout.get("taxilanes", [])
+	for row in paths:
+		var pts: Array = []
+		for coord in row[3]:
+			pts.append(_airport_ll_to_local(float(coord[1]), float(coord[0]), origin_lat, origin_lon, airport_hd))
+		if pts.size() < 2:
+			continue
+		var width := clampf(float(row[1]), 8.0, 65.0)
+		var surface_name := str(row[2]).to_lower()
+		var asphalt := surface_name.contains("asphalt") or surface_name.contains("paved") or surface_name.contains("bitumen")
+		var pavement := Color(0.20, 0.21, 0.23) if asphalt else Color(0.60, 0.62, 0.64)
+		_line_strip(st, pts, width, 0.30, pavement)
+		if not asphalt and pts.size() >= 3:
+			_tax iway_concrete_curve_joints(st, pts, width, 0.31, 28.0)
+		_line_strip(st, pts, 0.42, 0.365, Color(0.96, 0.76, 0.12))
+	# Линии стояночных мест; они совпадают с геометрией OSM parking_position.
+	for parking_row in layout.get("parking", []):
+		var parking_pts: Array = []
+		for coord in parking_row[1]:
+			parking_pts.append(_airport_ll_to_local(float(coord[1]), float(coord[0]), origin_lat, origin_lon, airport_hd))
+		if parking_pts.size() >= 2:
+			_line_strip(st, parking_pts, 0.24, 0.385, Color(0.93, 0.94, 0.91))
+	# Hold-short positions отмечены поперечной жёлтой линией на реальной точке.
+	for hold in layout.get("holding", []):
+		var hp := _airport_ll_to_local(float(hold[2]), float(hold[1]), origin_lat, origin_lon, airport_hd)
+		_quad(st, hp.x - 10.0, hp.x + 10.0, hp.y - 0.24, hp.y + 0.24, 0.415, Color(0.98, 0.78, 0.12))
+
+
 func _airport_draw_real_runway(st: SurfaceTool, row: Array, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
 	var runway_len: float = float(row[1])
 	var runway_width: float = maxf(float(row[2]), 8.0)
@@ -3312,35 +3358,39 @@ func _airport_mesh(len: float, airport_id: String = "", origin_lat: float = 0.0,
 	else:
 		for runway_row in real_runways:
 			_airport_draw_real_runway(st, runway_row, origin_lat, origin_lon, airport_hd)
-	var tz := 135.0; var gz := 205.0
-	if len >= 3600.0:
-		# Параллельные рулёжные дорожки и перрон пока сохраняют существующий производительный шаблон;
-		# положение и геометрия каждой ВПП уже берутся из опубликованных координат торцов.
-		var tz2 := 225.0; var gzb := 305.0
-		_taxiway_concrete_rect(st, -40, len + 40, tz - 15, tz + 15, 0.30)
-		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
-		for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
-			var cx_big: float = len * f + 15.0
-			_taxiway_connector(st, cx_big, 22.5, tz, 30.0)
-		_taxiway_concrete_rect(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 15, tz2 + 15, 0.30)
-		for f in [0.2, 0.45, 0.7]:
-			_taxiway_concrete_rect(st, len * f - 12, len * f + 12, tz + 15, tz2 - 15, 0.30)
-		_apron_detail(st, len * 0.2, len * 0.7, tz2 + 15, 345, len * 0.3 + 40.0)
-		var gxp := len * 0.2 + 40.0
-		while gxp < len * 0.7 - 20.0:
-			_quad(st, gxp - 0.35, gxp + 0.35, tz2 + 15, gzb, 0.36, Color(0.96, 0.76, 0.12)); gxp += 60.0
-		_taxiway_concrete_rect(st, len * 0.45 - 20, len * 0.45 + 20, tz2 + 15, gzb, 0.34)
-		_quad(st, len * 0.45 - 0.5, len * 0.45 + 0.5, tz2 + 15, gzb, 0.37, Color(0.96, 0.76, 0.12))
-		_quad(st, len * 0.2, len * 0.7, tz2 - 0.35, tz2 + 0.35, 0.36, Color(0.96, 0.76, 0.12))
+	if AO.DATA.has(airport_id):
+		_airport_osm_surface(st, airport_id, origin_lat, origin_lon, airport_hd)
 	else:
-		_taxiway_concrete_rect(st, -40, len + 40, tz - 12, tz + 12, 0.30)
-		_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
-		for f in [0.06, 0.5, 0.93]:
-			var cx_small: float = len * f + 9.0
-			_taxiway_connector(st, cx_small, 22.5, tz, 24.0)
-		_apron_detail(st, len * 0.28, len * 0.62, tz + 12, 235, len * 0.30 + 40.0)
-		_taxiway_concrete_rect(st, len * 0.45 - 12, len * 0.45 + 12, tz + 12, gz, 0.33)
-		_quad(st, len * 0.45 - 0.4, len * 0.45 + 0.4, tz + 12, gz, 0.36, Color(0.96, 0.76, 0.12))
+		var tz := 135.0; var gz := 205.0
+		if len >= 3600.0:
+			# Параллельные рулёжные дорожки и перрон пока сохраняют существующий производительный шаблон;
+			# положение и геометрия каждой ВПП уже берутся из опубликованных координат торцов.
+			var tz2 := 225.0; var gzb := 305.0
+			_taxiway_concrete_rect(st, -40, len + 40, tz - 15, tz + 15, 0.30)
+			_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
+			for f in [0.05, 0.2, 0.5, 0.8, 0.94]:
+				var cx_big: float = len * f + 15.0
+				_taxiway_connector(st, cx_big, 22.5, tz, 30.0)
+			_taxiway_concrete_rect(st, len * 0.2 - 24, len * 0.7 + 24, tz2 - 15, tz2 + 15, 0.30)
+			for f in [0.2, 0.45, 0.7]:
+				_taxiway_concrete_rect(st, len * f - 12, len * f + 12, tz + 15, tz2 - 15, 0.30)
+			_apron_detail(st, len * 0.2, len * 0.7, tz2 + 15, 345, len * 0.3 + 40.0)
+			var gxp := len * 0.2 + 40.0
+			while gxp < len * 0.7 - 20.0:
+				_quad(st, gxp - 0.35, gxp + 0.35, tz2 + 15, gzb, 0.36, Color(0.96, 0.76, 0.12)); gxp += 60.0
+			_taxiway_concrete_rect(st, len * 0.45 - 20, len * 0.45 + 20, tz2 + 15, gzb, 0.34)
+			_quad(st, len * 0.45 - 0.5, len * 0.45 + 0.5, tz2 + 15, gzb, 0.37, Color(0.96, 0.76, 0.12))
+			_quad(st, len * 0.2, len * 0.7, tz2 - 0.35, tz2 + 0.35, 0.36, Color(0.96, 0.76, 0.12))
+		else:
+			_taxiway_concrete_rect(st, -40, len + 40, tz - 12, tz + 12, 0.30)
+			_quad(st, -40, len + 40, tz - 0.35, tz + 0.35, 0.34, Color(0.96, 0.76, 0.12))
+			for f in [0.06, 0.5, 0.93]:
+				var cx_small: float = len * f + 9.0
+				_taxiway_connector(st, cx_small, 22.5, tz, 24.0)
+			_apron_detail(st, len * 0.28, len * 0.62, tz + 12, 235, len * 0.30 + 40.0)
+			_taxiway_concrete_rect(st, len * 0.45 - 12, len * 0.45 + 12, tz + 12, gz, 0.33)
+			_quad(st, len * 0.45 - 0.4, len * 0.45 + 0.4, tz + 12, gz, 0.36, Color(0.96, 0.76, 0.12))
+
 	var m := st.commit()
 	var gm := ShaderMaterial.new()
 	gm.shader = load("res://shaders/airport_ground.gdshader")
@@ -3563,7 +3613,7 @@ func set_airports(aps: Array, route_brg: float):
 			_xia_airport(n, a, route_brg)
 			continue
 		var mi := MeshInstance3D.new(); mi.mesh = _airport_mesh(float(a.len), str(a.id), float(a.lat), float(a.lon), float(a.hd)); n.add_child(mi)
-		if ultra_on:
+		if ultra_on and not AO.DATA.has(airport_id):
 			var tsh: Shader = load("res://shaders/packs/airport_ground_pbr_pack_10/rubber_tire_marks_decal.gdshader"); var ttx: Texture2D = load("res://assets/tex/tire_marks.png")
 			for e in [0, 1]:
 				var pm := PlaneMesh.new(); pm.size = Vector2(700.0, 20.0)
@@ -3572,12 +3622,15 @@ func set_airports(aps: Array, route_brg: float):
 				tm.material_override = tmat; tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				tm.position = Vector3(600.0 if e == 0 else float(a.len) - 600.0, 0.37, 0.0); tm.rotation_degrees = Vector3(0, 0 if e == 0 else 180, 0)
 				n.add_child(tm)
-		n.add_child(_light_node(float(a.len)))   # терминал, башня и ангары строит _airport_details
-		_airport_details(n, float(a.len), str(a.id))
 		n.set_meta("airport_origin_lat", float(a.lat))
 		n.set_meta("airport_origin_lon", float(a.lon))
 		n.set_meta("airport_heading", float(a.hd) if a.has("hd") and a.hd != null else route_brg)
-		_taxiway_signs(n, float(a.len))
+		if AO.DATA.has(airport_id):
+			_airport_osm_details(n, airport_id, float(a.lat), float(a.lon), float(a.hd) if a.has("hd") and a.hd != null else route_brg)
+		else:
+			n.add_child(_light_node(float(a.len)))   # шаблонные огни только для аэропортов без OSM-схемы
+			_airport_details(n, float(a.len), str(a.id))
+			_taxiway_signs(n, float(a.len))
 		_airport_profile(n, str(a.id), float(a.len))
 		var avoid := _profile_avoid(str(a.id), float(a.len))
 		_trees(n, float(a.len), avoid)
@@ -4867,6 +4920,9 @@ func _terminal_style(n: Node3D, style: String, col: Color, tx0: float, tlen: flo
 # дополнительные полосы и особенности местности по профилю аэропорта
 func _profile_avoid(id: String, len: float) -> Array:
 	var out: Array = []
+	if AO.DATA.has(id):
+		# Block foliage and houses across the real OSM airport boundary and approach-side apron.
+		out.append(Rect2(-900.0, -2800.0, len + 1800.0, 5600.0))
 	var pr: Dictionary = AP.P.get(id, {})
 	for r in pr.get("rw", []):
 		var rl := float(r[1]); var ang := deg_to_rad(float(r[3])); var cx := len * 0.5 + float(r[2]); var cz := float(r[0])
@@ -5033,10 +5089,154 @@ func _real_secondary_runway_lights(parent: Node3D, row: Array, origin_lat: float
 	lights.add_to_group("airport_runway_lights")
 	holder.add_child(lights)
 
+func _airport_osm_building(parent: Node3D, row: Array, origin_lat: float, origin_lon: float, airport_hd: float, terminal: bool, terminal_color: Color) -> Vector2:
+	var polygon := PackedVector2Array()
+	for coord in row[2]:
+		polygon.append(_airport_ll_to_local(float(coord[1]), float(coord[0]), origin_lat, origin_lon, airport_hd))
+	if polygon.size() > 3 and polygon[0].distance_to(polygon[polygon.size() - 1]) < 0.05:
+		polygon.remove_at(polygon.size() - 1)
+	if polygon.size() < 3:
+		return Vector2.ZERO
+	var height := clampf(float(row[1]), 5.0, 65.0)
+	var tris: PackedInt32Array = Geometry2D.triangulate_polygon(polygon)
+	if tris.is_empty():
+		return Vector2.ZERO
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var roof_color := terminal_color if terminal else Color(0.57, 0.61, 0.66)
+	var wall_color := terminal_color.darkened(0.28) if terminal else Color(0.38, 0.43, 0.49)
+	for index in tris:
+		var p: Vector2 = polygon[index]
+		st.set_color(roof_color)
+		st.add_vertex(Vector3(p.x, height, p.y))
+	for i in range(polygon.size()):
+		var a: Vector2 = polygon[i]
+		var b: Vector2 = polygon[(i + 1) % polygon.size()]
+		st.set_color(wall_color)
+		st.add_vertex(Vector3(a.x, 0.34, a.y))
+		st.add_vertex(Vector3(b.x, 0.34, b.y))
+		st.add_vertex(Vector3(b.x, height, b.y))
+		st.add_vertex(Vector3(a.x, 0.34, a.y))
+		st.add_vertex(Vector3(b.x, height, b.y))
+		st.add_vertex(Vector3(a.x, height, a.y))
+	st.generate_normals()
+	var mesh := st.commit()
+	if mesh == null:
+		return Vector2.ZERO
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.72 if terminal else 0.86
+	material.metallic = 0.08 if terminal else 0.02
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(0, material)
+	var instance := MeshInstance3D.new()
+	instance.name = ("OSM_Terminal_" if terminal else "OSM_Hangar_") + str(row[0])
+	instance.mesh = mesh
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	instance.add_to_group("det")
+	parent.add_child(instance)
+	var center := Vector2.ZERO
+	for point in polygon:
+		center += point
+	return center / float(polygon.size())
+
+func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
+	var layout: Dictionary = AO.DATA.get(airport_id, {})
+	var detail := Node3D.new()
+	detail.name = "OpenStreetMapAirportLayout_" + airport_id
+	detail.add_to_group("det")
+	parent.add_child(detail)
+	parent.set_meta("airport_detail_root", detail)
+	var pr: Dictionary = AP.P.get(airport_id, {})
+	var terminal_color := Color.html(str(pr.get("tc", "d5dce2")))
+	var terminal_centers: Array[Vector2] = []
+	for row in layout.get("terminals", []):
+		var center := _airport_osm_building(detail, row, origin_lat, origin_lon, airport_hd, true, terminal_color)
+		if center != Vector2.ZERO:
+			terminal_centers.append(center)
+			if not str(row[0]).is_empty():
+				var terminal_label := Label3D.new()
+				terminal_label.text = str(row[0]).to_upper()
+				terminal_label.font_size = 34
+				terminal_label.pixel_size = 0.025
+				terminal_label.modulate = Color(0.92, 0.96, 1.0)
+				terminal_label.outline_size = 5
+				terminal_label.position = Vector3(center.x, float(row[1]) + 2.0, center.y)
+				detail.add_child(terminal_label)
+	for row in layout.get("hangars", []):
+		_airport_osm_building(detail, row, origin_lat, origin_lon, airport_hd, false, terminal_color)
+	# До шести самолётов ставим в центры настоящих стояночных позиций, ориентируя нос к терминалу.
+	var parking: Array = layout.get("parking", [])
+	var parked_count := mini(6, parking.size())
+	var plane_types: Array[String] = ["A320", "B737", "CRJ200", "A321", "A330", "B787"]
+	for i in range(parked_count):
+		var pick_index := int(floor((float(i) + 0.5) * float(parking.size()) / float(parked_count)))
+		var parking_row: Array = parking[pick_index]
+		var coords: Array = parking_row[1]
+		if coords.is_empty():
+			continue
+		var center_ll := Vector2.ZERO
+		for coord in coords:
+			center_ll += Vector2(float(coord[0]), float(coord[1]))
+		center_ll /= float(coords.size())
+		var stand := _airport_ll_to_local(center_ll.y, center_ll.x, origin_lat, origin_lon, airport_hd)
+		var target := Vector2(stand.x, stand.y + 1.0)
+		var best_distance := INF
+		for tc in terminal_centers:
+			var distance := stand.distance_to(tc)
+			if distance < best_distance:
+				best_distance = distance
+				target = tc
+		var direction := target - stand
+		if direction.length_squared() < 1.0:
+			direction = Vector2(0.0, 1.0)
+		var yaw := rad_to_deg(atan2(-direction.x, -direction.y))
+		var model_id := plane_types[posmod(abs(hash(airport_id)) + i * 3, plane_types.size())]
+		parked_plane(detail, model_id, Vector3(stand.x, 0.0, stand.y), yaw, APRON_Y)
+	# Маркеры настоящих выходов на посадку, с ограничением для мобильной производительности.
+	var gates: Array = layout.get("gates", [])
+	var gate_step := maxi(1, int(ceil(float(gates.size()) / 30.0)))
+	for i in range(0, gates.size(), gate_step):
+		var gate: Array = gates[i]
+		if str(gate[0]).is_empty():
+			continue
+		var gp := _airport_ll_to_local(float(gate[2]), float(gate[1]), origin_lat, origin_lon, airport_hd)
+		var gate_label := Label3D.new()
+		gate_label.text = "GATE " + str(gate[0])
+		gate_label.font_size = 24
+		gate_label.pixel_size = 0.018
+		gate_label.modulate = Color(0.98, 0.82, 0.34)
+		gate_label.outline_size = 4
+		gate_label.position = Vector3(gp.x, 1.35, gp.y)
+		detail.add_child(gate_label)
+	# Ветровые рукава с OSM-точек и простая диспетчерская башня возле реального терминала.
+	for windsock in layout.get("windsocks", []):
+		var wp := _airport_ll_to_local(float(windsock[1]), float(windsock[0]), origin_lat, origin_lon, airport_hd)
+		_cyl(detail, 0.12, 7.0, Color(0.78, 0.80, 0.84), Vector3(wp.x, 3.5, wp.y))
+		_box(detail, Vector3(2.6, 0.6, 0.6), Color(1.0, 0.46, 0.12), Vector3(wp.x + 1.0, 7.1, wp.y))
+	var tower_center := Vector2(0.0, 260.0)
+	if not terminal_centers.is_empty():
+		tower_center = terminal_centers[0] + Vector2(72.0, 48.0)
+	var tower_style := str(pr.get("tw", "std"))
+	_tower(detail, tower_style, Vector3(tower_center.x, 0.0, tower_center.y))
+	# Обязательная видимая атрибуция OSM на самой аэродромной сцене.
+	var attribution := Label3D.new()
+	attribution.text = "© OPENSTREETMAP CONTRIBUTORS  ·  ODbL 1.0"
+	attribution.font_size = 22
+	attribution.pixel_size = 0.016
+	attribution.modulate = Color(0.84, 0.88, 0.92)
+	attribution.outline_size = 4
+	attribution.position = Vector3(tower_center.x + 24.0, 2.0, tower_center.y + 24.0)
+	detail.add_child(attribution)
+
 func _airport_profile(n: Node3D, id: String, len: float) -> void:
 	var pr: Dictionary = AP.P.get(id, {})
 	var k := 0
-	if AR.DATA.has(id):
+	if AO.DATA.has(id):
+		var osm_rows: Array = AR.DATA.get(id, [])
+		for row_index in range(osm_rows.size()):
+			_real_secondary_runway_lights(n, osm_rows[row_index], float(n.get_meta("airport_origin_lat", 0.0)), float(n.get_meta("airport_origin_lon", 0.0)), float(n.get_meta("airport_heading", 0.0)), row_index)
+	elif AR.DATA.has(id):
 		var rows: Array = AR.DATA[id]
 		var main_index := 0
 		var longest := -1.0
