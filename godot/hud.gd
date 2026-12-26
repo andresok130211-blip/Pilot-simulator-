@@ -514,7 +514,7 @@ func _sync_checklist_from_state(state: Dictionary) -> void:
 		"cruise_systems": bool(air.get("pressAuto", false)) and bool(air.get("pack1", false)) and bool(air.get("pack2", false)),
 		"landing_gear": bool(c.get("gear", false)) and float(state.get("gear", 0.0)) > 0.9,
 		"after_apu": bool(elec.get("apu", false)),
-		"after_engines": bool(state.get("onGround", false)) and engines_stopped
+		"after_engines": bool(state.get("onGround", false)) and engines.size() >= 2 and engines_stopped
 	}
 	for key in CHECKLIST_AUTO_KEYS:
 		var checked := bool(values.get(key, false))
