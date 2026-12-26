@@ -102,7 +102,7 @@ func _link_look():
 const LAMPS := [
 	["Посадочные\nогни", "land"], ["Рулёжные\nогни", "taxi"], ["Стробы", "strobe"], ["Навигац.\nогни", "nav"], ["ЗАПУСК\nДВИГАТЕЛЕЙ", "!start"],
 	["Табло\nремни", "!belt"], ["Маяк", "beacon"], ["Логотип", "logo"], ["Плафон", "!dome"], ["Дворники", "!wipers"],
-	["АККУМУЛЯТОР", "battery"], ["ВСУ", "apu"], ["ГЕНЕРАТОР\nВСУ", "apu_gen"], ["ГЕНЕРАТОР\nДВИГАТЕЛЯ 1", "engine_gen_1"], ["ГЕНЕРАТОР\nДВИГАТЕЛЯ 2", "engine_gen_2"], ["АВИОНИКА", "avionics"], ["GPU\nНАЗЕМНОЕ ПИТАНИЕ", "external_power"],
+	["АККУМУЛЯТОР", "battery"], ["ВСУ", "apu"], ["ГЕНЕРАТОР\nВСУ", "apu_gen"], ["ГЕНЕРАТОР\nДВИГАТЕЛЯ 1", "engine_gen_1"], ["ГЕНЕРАТОР\nДВИГАТЕЛЯ 2", "engine_gen_2"], ["RAT\nАВАРИЙНОЕ ПИТАНИЕ", "rat"], ["АВИОНИКА", "avionics"], ["GPU\nНАЗЕМНОЕ ПИТАНИЕ", "external_power"],
 	["НАСОСЫ\nЛЕВОГО БАКА", "fuel_pump_left"], ["НАСОСЫ\nПРАВОГО БАКА", "fuel_pump_right"], ["ЦЕНТР. БАК L", "fuel_center_l"], ["ЦЕНТР. БАК R", "fuel_center_r"], ["ГИДР. GREEN", "hyd_green"],
 	["ГИДР. YELLOW", "hyd_yellow"], ["YELLOW ELEC", "hyd_yellow_elec"], ["ЭЛЕКТРОНАСОС BLUE", "hyd_blue"], ["PTU", "hyd_ptu"], ["PACK 1", "pack_1"], ["PACK 2", "pack_2"],
 	["BLEED 1", "bleed_1"], ["BLEED 2", "bleed_2"], ["APU BLEED", "apu_bleed"], ["АВТО НАДДУВА", "press_auto"], ["OUTFLOW", "outflow"],
@@ -153,6 +153,7 @@ func _sync_power_buttons() -> void:
 		"apu_gen": bool(elec.get("apuGen", false)),
 		"engine_gen_1": bool(elec.get("engineGen1", false)),
 		"engine_gen_2": bool(elec.get("engineGen2", false)),
+		"rat": bool(elec.get("ratDeployed", false)),
 		"avionics": bool(elec.get("avionics", false)),
 		"!start": bool(state.get("startReq", false)) or both_engines_running,
 		"external_power": bool(elec.get("externalPower", false)),
@@ -177,6 +178,8 @@ func _sync_power_buttons() -> void:
 	for key in values:
 		lamp_on[key] = values[key]
 		_lamp_look(key, values[key])
+	if lamp_btn.has("rat"):
+		(lamp_btn["rat"] as Button).text = "RAT\nВЫПУЩЕНА" if bool(elec.get("ratDeployed", false)) else "RAT\nАВАРИЙНОЕ ПИТАНИЕ"
 	if lamp_btn.has("press_alt_down"): (lamp_btn["press_alt_down"] as Button).text = "CAB ALT −\n%d M" % int(air.get("pressTarget", 2200))
 	if lamp_btn.has("press_alt_up"): (lamp_btn["press_alt_up"] as Button).text = "CAB ALT +\n%d M" % int(air.get("pressTarget", 2200))
 	if lamp_btn.has("press_land_down"): (lamp_btn["press_land_down"] as Button).text = "LDG ALT −\n%d M" % int(air.get("landingAlt", 0))
@@ -191,7 +194,7 @@ func _process(delta: float) -> void:
 		_sync_power_buttons()
 
 func _lamp(k: String) -> void:
-	var system_actions := ["battery", "apu", "apu_gen", "engine_gen_1", "engine_gen_2", "avionics", "!start", "external_power", "fuel_pump_left", "fuel_pump_right", "fuel_center_l", "fuel_center_r", "hyd_green", "hyd_yellow", "hyd_yellow_elec", "hyd_blue", "hyd_ptu", "pack_1", "pack_2", "bleed_1", "bleed_2", "apu_bleed", "press_auto", "outflow", "cabin_oxy"]
+	var system_actions := ["battery", "apu", "apu_gen", "engine_gen_1", "engine_gen_2", "rat", "avionics", "!start", "external_power", "fuel_pump_left", "fuel_pump_right", "fuel_center_l", "fuel_center_r", "hyd_green", "hyd_yellow", "hyd_yellow_elec", "hyd_blue", "hyd_ptu", "pack_1", "pack_2", "bleed_1", "bleed_2", "apu_bleed", "press_auto", "outflow", "cabin_oxy"]
 	if k in system_actions:
 		Sim.act("start" if k == "!start" else k)
 		_sync_power_buttons()
