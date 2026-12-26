@@ -1340,6 +1340,10 @@ export class Flight {
     if (this.fuel <= 0 && this.Tavail === 0) set('fuel0', true);
     const sys = this.systems, altitude = Math.max(0, this.h + this.elev);
     set('elec', this.airborneOnce && !this.hasElectricalPower());
+    const normalElectricalSource = !!(this.elec.engineGen1 || this.elec.engineGen2 || this.elec.apuGen || this.elec.externalPower);
+    set('elec_dc', this.airborneOnce && !this.elec.dcBus && !this.elec.ratReady);
+    set('elec_ac', this.airborneOnce && !this.elec.acBus && !this.elec.emergencyPower && normalElectricalSource);
+    set('battery_low', this.airborneOnce && this.elec.battery && this.elec.batteryCharge <= 0.2 && !normalElectricalSource && !this.elec.ratReady);
     set('rat_low', this.airborneOnce && this.elec.ratDeployed && !this.elec.ratReady);
     set('rat_deployed', this.airborneOnce && this.elec.ratDeployed);
     set('hydreserve', this.airborneOnce && sys.hyd.accumulatorActive);
