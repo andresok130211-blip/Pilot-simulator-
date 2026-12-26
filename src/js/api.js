@@ -220,6 +220,7 @@ export function sim_act(a) {
     }
     case 'cabin_oxy': {
       f.systems.air.oxygenOn = !f.systems.air.oxygenOn;
+      if (!f.systems.air.oxygenOn) f.systems.air.oxygenDeployed = false;
       f.msg('Кислородная система пассажиров ' + (f.systems.air.oxygenOn ? 'ВКЛ' : 'ВЫКЛ') + '.');
       break;
     }
