@@ -140,8 +140,8 @@ func toggle_radio():
 		_:
 			var warning_list: Array = last_s.get("warnings", []) if last_s.get("warnings", []) is Array else []
 			var alert_list: Array = last_s.get("alerts", []) if last_s.get("alerts", []) is Array else []
-			page_lines.append("Активные WARN: " + (", ".join(warning_list) if not warning_list.is_empty() else "нет"))
-			page_lines.append("Активные ECAM: " + (", ".join(alert_list) if not alert_list.is_empty() else "нет"))
+			page_lines.append("Активные WARN: " + (str(warning_list) if not warning_list.is_empty() else "нет"))
+			page_lines.append("Активные ECAM: " + (str(alert_list) if not alert_list.is_empty() else "нет"))
 			page_lines.append("Скорость: " + str(last_s.get("ias", "НЕТ ДАННЫХ")) + "   Высота: " + str(last_s.get("h", "НЕТ ДАННЫХ")) + " м")
 	for line in page_lines:
 		var page_line := _lbl(13); page_line.text = str(line); page_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(page_line)
