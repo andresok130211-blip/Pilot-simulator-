@@ -33,7 +33,7 @@ export function sim_start(o) {
   const brg = bearing(from, to);
   const wx = makeWeather(rnd, o.wx == null ? 1 : o.wx, brg, o.season || 0);
   F = new Flight({ rudUse: true,
-    rnd, wx, plane: p, from, to, bearing: brg, distM: c.km * 1000, pax: c.pax, fuelKg: Math.min(p.fuelCap, c.fuel + p.burnHr * 0.25),
+    rnd, wx, plane: p, from, to, bearing: brg, distM: c.km * 1000, pax: c.pax, fuelKg: Math.min(p.fuelCap, c.fuel + p.burnHr * 0.25), cockpitLevel: save.cockpitLevel == null ? 1 : save.cockpitLevel,
     tod: o.tod || 0, taxi: o.taxi !== false, emerg: o.emerg || 0, force: o.force && o.force.length ? o.force : undefined, drill: !!(o.force && o.force.length),
     assist: { auto: o.auto !== false, config: o.config !== false, hints: true, taxi: !!o.autotaxi }, km: c.km, cg: 0.25,
   });
@@ -68,8 +68,8 @@ export function sim_bot_runway(o) {
 export function sim_act(a) {
   if (!F || F.done) return;
   const f = F, c = f.c;
-  const poweredSystems = new Set(['ap', 'at', 'appr', 'nav', 'hdgm', 'hdg+', 'hdg-', 'spd+', 'spd-', 'spda', 'altu', 'altd']);
-  if (poweredSystems.has(a) && (!f.hasElectricalPower() || !f.elec.avionics)) {
+  const poweredSystems = new Set(['ap', 'at', 'appr', 'fd', 'nav', 'hdgm', 'hdg+', 'hdg-', 'spd+', 'spd-', 'spda', 'altu', 'altd']);
+  if ((poweredSystems.has(a) || a.startsWith('radio:')) && (!f.hasElectricalPower() || !f.elec.avionics)) {
     f.msg('Нет питания авионики. Включите аккумулятор или генератор и авионику.');
     return;
   }
