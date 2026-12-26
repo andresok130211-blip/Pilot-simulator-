@@ -140,6 +140,21 @@ ratFlight.systemsTick(1);
 assert(!ratFlight.elec.emergencyPower && !ratFlight.elec.loadShed, 'normal generator restoration must leave emergency load shedding');
 assert(ratFlight.elec.ratDeployed, 'RAT remains deployed until the aircraft is on the ground');
 
+// RAT generator remains unavailable below its operating airspeed, then recovers as airflow increases.
+const slowRat = makeFlight();
+slowRat.onGround = false;
+slowRat.airborneOnce = true;
+slowRat.ias = 45;
+slowRat.elec.battery = false;
+slowRat.elec.engineGen1 = false;
+slowRat.elec.engineGen2 = false;
+slowRat.elec.apuGen = false;
+slowRat.systemsTick(4.5);
+assert(slowRat.elec.ratDeployed && !slowRat.elec.ratReady, 'RAT must not provide generator output below its operating airspeed');
+slowRat.ias = 70;
+slowRat.systemsTick(0.1);
+assert(slowRat.elec.ratReady && slowRat.elec.ratPowerPct === 100, 'RAT emergency generator must recover when airflow becomes sufficient');
+
 // RAT must not auto-deploy on the ground.
 const groundPowerLoss = makeFlight();
 groundPowerLoss.elec.battery = false;
