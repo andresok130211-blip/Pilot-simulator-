@@ -254,6 +254,7 @@ func _pfd_boeing_wide(sz: Vector2i) -> void:
 	_t(Vector2(frame.position.x + frame.size.x * 0.43, h - 11), "V/S %+d" % int(round(float(s.get("vs", 0.0)) * 196.8504)), 9, muted)
 	_t(Vector2(frame.position.x + frame.size.x * 0.75, h - 11), "M %.2f" % float(s.get("mach", 0.0)), 9, muted)
 	_t(Vector2(8, h - 8), "QNH %d" % int(round(selected_qnh)), 8, muted)
+	_draw_ils_receiver_status(Vector2(8, h - 47), w, 9)
 
 
 # Boeing engine-indication screen. Only values actually present in sim_state are shown.
@@ -385,6 +386,7 @@ func _pfd_airbus(sz: Vector2i) -> void:
 		_t(Vector2(8, h - 22), "СКОР. %d КМ/Ч" % int(float(selected_speed) * 3.6), 10, fg)
 	_t(Vector2(w - 108, h - 8), "M %.2f" % float(s.get("mach", 0.0)), 10, Color(0.75, 0.9, 1.0))
 	_t(Vector2(w - 106, 44), "ВЫС %05d М" % int(float(c.get("apAlt", 0.0))), 10, fg)
+	_draw_ils_receiver_status(Vector2(8, h - 36), w, 9)
 
 func _ecam_selected(sz: Vector2i) -> void:
 	match ecam_page:
@@ -814,14 +816,33 @@ func _radar(c: Vector2, R: float):
 		_t(c + Vector2(-R * 0.12, R * 0.8), "%d км" % (rng / 1000.0), 14 if R > 80 else 11, Color(0.7, 1, 0.8))
 	if kind == "nd" and bool(nd_filters.get("ils", false)):
 		var ils: Dictionary = s.get("ils", {})
-		if bool(ils.get("available", false)):
-			_t(Vector2(8, 34), "APP LOC %+.0fM  GS %+.0fM" % [float(ils.get("locDevM", 0.0)), float(ils.get("gsDevM", 0.0))], 9, Color(0.35, 1.0, 0.55) if bool(ils.get("captured", false)) else Color(1.0, 0.72, 0.25))
-		else:
-			_t(Vector2(8, 34), "APP: NO LIVE GUIDANCE", 9, Color(1.0, 0.72, 0.25))
+		var nav_freq := float(ils.get("nav1Freq", 110.30))
+		var station_freq := float(ils.get("stationFreq", 110.30))
+		var receiver_state := "NO SIGNAL"
+		if bool(ils.get("inRange", false)):
+			receiver_state = "TUNED" if bool(ils.get("tuned", false)) else "WRONG FREQ"
+		var loc_state := "LOC CAP" if bool(ils.get("locCaptured", false)) else "LOC ---"
+		var gs_state := "GS CAP" if bool(ils.get("gsCaptured", false)) else "GS ---"
+		_t(Vector2(8, 34), "NAV1 %.2f / %.2f  %s" % [nav_freq, station_freq, receiver_state], 9, Color(0.35, 1.0, 0.55) if bool(ils.get("tuned", false)) and bool(ils.get("inRange", false)) else Color(1.0, 0.72, 0.25))
+		_t(Vector2(8, 46), "%s   %s   LOC %+.0fM GS %+.0fM" % [loc_state, gs_state, float(ils.get("locDevM", 0.0)), float(ils.get("gsDevM", 0.0))], 9, Color(0.35, 1.0, 0.55) if bool(ils.get("captured", false)) else Color(1.0, 0.72, 0.25))
 	if kind == "nd" and bool(nd_filters.get("vor", false)): _t(Vector2(8, 46), "VOR: NO LIVE DATA", 9, Color(1.0, 0.72, 0.25))
 	var tb := _rp(c, 1.0, float(s.D), 0.0, px, pz, cs, sn)
 	var ang := rad_to_deg(atan2(tb.x - c.x, -(tb.y - c.y)))
 	if absf(ang) > 2.0: _t(r.position + Vector2(R * 0.5, 26), "%s %d°" % ["ВПРАВО" if ang > 0 else "ВЛЕВО", int(absf(ang))], 20 if R > 80 else 11, Color(1, 0.75, 0.3))
+
+
+# NAV1 receiver state is shared by the PFD and ND; values come from the simulated receiver.
+func _draw_ils_receiver_status(pos: Vector2, width: float, font_size: int) -> void:
+	var ils: Dictionary = s.get("ils", {})
+	var nav_freq := float(ils.get("nav1Freq", 110.30))
+	var station_freq := float(ils.get("stationFreq", 110.30))
+	var state := "NO SIGNAL"
+	if bool(ils.get("inRange", false)):
+		state = "TUNED" if bool(ils.get("tuned", false)) else "WRONG FREQ"
+	var loc := "LOC CAP" if bool(ils.get("locCaptured", false)) else "LOC ---"
+	var gs := "GS CAP" if bool(ils.get("gsCaptured", false)) else "GS ---"
+	var colour := Color(0.35, 1.0, 0.55) if bool(ils.get("tuned", false)) and bool(ils.get("inRange", false)) else Color(1.0, 0.72, 0.25)
+	_t(pos, "NAV1 %.2f / %.2f  %s  %s  %s" % [nav_freq, station_freq, state, loc, gs], font_size, colour)
 
 func _rp(c: Vector2, k: float, tx: float, tz: float, px: float, pz: float, cs: float, sn: float) -> Vector2:
 	var dx := tx - px; var dz := tz - pz
