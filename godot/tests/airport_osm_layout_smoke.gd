@@ -8,6 +8,12 @@ func _initialize() -> void:
 	call_deferred("_run_smoke_test")
 
 func _run_smoke_test() -> void:
+	if RUNWAYS.DATA.size() != 82:
+		_fail("Expected embedded runway geometry for all 82 real airports")
+		return
+	if OSM.DATA.size() != REQUIRED.size():
+		_fail("Detailed OSM airport datasets are not fully embedded")
+		return
 	var total_taxiways := 0
 	var total_aprons := 0
 	var total_terminals := 0
