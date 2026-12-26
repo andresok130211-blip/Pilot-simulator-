@@ -489,9 +489,39 @@ func toggle_checklist() -> void:
 			checklist_buttons[key] = row
 			content.add_child(row)
 	var foot := _lbl(13)
-	foot.text = "Отмечайте пункты после личной проверки. Карта не управляет системами самолёта."
+	foot.text = "Пункты [АВТО] сверяются с состоянием систем. Остальные отмечайте вручную после проверки."
 	foot.add_theme_color_override("font_color", Color(0.72, 0.79, 0.88))
 	outer.add_child(foot)
+	_refresh_checklist_progress()
+
+const CHECKLIST_AUTO_KEYS := ["start_thrust", "taxi_flaps", "takeoff_gear", "cruise_systems", "landing_gear", "after_apu", "after_engines"]
+
+func _sync_checklist_from_state(state: Dictionary) -> void:
+	# Автоматически отмечаем только пункты, для которых симулятор публикует фактическое состояние.
+	var c: Dictionary = state.get("c", {})
+	var elec: Dictionary = state.get("elec", {})
+	var systems: Dictionary = state.get("systems", {})
+	var air: Dictionary = systems.get("air", {})
+	var engines: Array = state.get("eng", [])
+	var engines_running := engines.size() >= 2 and float(engines[0]) > 0.5 and float(engines[1]) > 0.5
+	var engines_stopped := true
+	for value in engines:
+		if float(value) > 0.05: engines_stopped = false
+	var values := {
+		"start_thrust": engines_running and absf(float(c.get("thr", 0.0))) < 0.05,
+		"taxi_flaps": int(c.get("flaps", 0)) > 0,
+		"takeoff_gear": not bool(c.get("gear", true)) and float(state.get("gear", 0.0)) < 0.1,
+		"cruise_systems": bool(air.get("pressAuto", false)) and bool(air.get("pack1", false)) and bool(air.get("pack2", false)),
+		"landing_gear": bool(c.get("gear", false)) and float(state.get("gear", 0.0)) > 0.9,
+		"after_apu": bool(elec.get("apu", false)),
+		"after_engines": bool(state.get("onGround", false)) and engines_stopped
+	}
+	for key in CHECKLIST_AUTO_KEYS:
+		var checked := bool(values.get(key, false))
+		checklist_state[key] = checked
+		if checklist_buttons.has(key) and is_instance_valid(checklist_buttons[key]):
+			var button := checklist_buttons[key] as Button
+			button.text = ("✓  " if checked else "○  ") + str(button.get_meta("check_label", key)) + "  [АВТО]"
 	_refresh_checklist_progress()
 
 func _refresh_checklist_progress() -> void:
@@ -516,6 +546,9 @@ func _toast(t: String) -> void:
 func _on_act(a: String):
 	if a.begins_with("cl:"):
 		var key := a.substr(3)
+		if key in CHECKLIST_AUTO_KEYS:
+			_toast("Этот пункт обновляется автоматически по состоянию самолёта")
+			return
 		var checked := not bool(checklist_state.get(key, false))
 		checklist_state[key] = checked
 		if checklist_buttons.has(key) and is_instance_valid(checklist_buttons[key]):
@@ -955,6 +988,7 @@ func update_state(s: Dictionary):
 	if s.is_empty(): return
 	var c: Dictionary = s.c
 	last_s = s
+	_sync_checklist_from_state(s)
 	if ground_service_button != null:
 		var services_allowed := bool(s.get("onGround", false)) and float(s.get("v", 0.0)) < 0.7 and not viewer and not paused
 		ground_service_button.visible = services_allowed
