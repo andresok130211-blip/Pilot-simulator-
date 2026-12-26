@@ -771,16 +771,16 @@ export class Flight {
       }
       return false;
     }
-    if (n !== c.flaps && hydState && Math.max(hydState.green, hydState.yellow) < 700.0 && hydState.accumulatorPressure > 700.0) {
-      hydState.accumulatorPressure = Math.max(0.0, hydState.accumulatorPressure - Math.abs(n - c.flaps) * 650.0);
-      hydState.accumulatorActive = hydState.accumulatorPressure > 700.0;
-    }
     if (n > c.flaps) {
       const lim = this.p.flapLim[n];
       if (this.ias > lim) {
         if (this.time - this.flapMsgT > 3) { this.msg('Закрылки: слишком быстро (≤ ' + Math.round(lim * 3.6) + ' км/ч)'); this.flapMsgT = this.time; }
         return false;
       }
+    }
+    if (n !== c.flaps && hydState && Math.max(hydState.green, hydState.yellow) < 700.0 && hydState.accumulatorPressure > 700.0) {
+      hydState.accumulatorPressure = Math.max(0.0, hydState.accumulatorPressure - Math.abs(n - c.flaps) * 650.0);
+      hydState.accumulatorActive = hydState.accumulatorPressure > 700.0;
     }
     c.flaps = n; return true;
   }
@@ -797,20 +797,15 @@ export class Flight {
       }
       return false;
     }
-    const normalGearPressure = hydState ? Math.max(hydState.green, hydState.yellow, hydState.blue * 0.65) : gearHydPressure;
-    if (down && hydState && normalGearPressure < 700.0 && hydState.accumulatorPressure > 700.0) {
-      // Emergency accumulator provides a limited reserve for one extension cycle.
-      hydState.accumulatorPressure = Math.max(0.0, hydState.accumulatorPressure - 1200.0);
-      hydState.accumulatorActive = hydState.accumulatorPressure > 700.0;
-      this.msg('Шасси выпускается от аварийного гидроаккумулятора.');
-    }
     if (!down && this.fx.noRetract) { if (this.time - this.flapMsgT > 3) { this.msg('Шасси не убирается — неисправность'); this.flapMsgT = this.time; } return false; }
     if (!down && this.altGear) { this.msg('Шасси зафиксировано вручную — убрать нельзя'); return false; }
     if (!down) { if (this.onGround) return false; }
     else if (this.ias > this.p.gearLim) { this.msg('Шасси: слишком быстро (≤ ' + Math.round(this.p.gearLim * 3.6) + ' км/ч)'); return false; }
     if (down && hydState && Math.max(hydState.green, hydState.yellow, hydState.blue * 0.65) < 700.0 && hydState.accumulatorPressure > 700.0) {
+      // Emergency accumulator provides a limited reserve for one extension cycle.
       hydState.accumulatorPressure = Math.max(0.0, hydState.accumulatorPressure - 1200.0);
       hydState.accumulatorActive = hydState.accumulatorPressure > 700.0;
+      this.msg('Шасси выпускается от аварийного гидроаккумулятора.');
     }
     c.gear = down; return true;
   }
