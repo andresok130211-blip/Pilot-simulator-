@@ -31,17 +31,53 @@ func _draw():
 	_topbar()
 	_radar(radar_rect().get_center(), 112.0)
 
-# верхняя плашка: маршрут, остаток, время
+# Верхняя статус-панель: маршрут, оставшаяся дистанция и расчётное время.
+# Компоновка компактнее в кабине, чтобы не перекрывать быстрые кнопки.
 func _topbar():
-	# в кабине справа сверху стоят быстрые кнопки, поэтому плашка там короче
-	var r := Rect2(276, 14, 460, 54) if cockpit else Rect2(293, 14, 694, 54)
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.1, 0.13, 0.17, 0.82); sb.set_corner_radius_all(14); draw_style_box(sb, r)
-	_t(r.position + Vector2(10, 37), "%s → %s" % [str(s.rw0.id), str(s.rw1.id)], 26)
-	_t(r.position + Vector2(166 if cockpit else 285, 40), "%d км" % (float(s.dist) / 1000.0), 34, Color(0.4, 1, 0.55))
-	var dk := float(s.dist); var alt := float(s.alt)
-	var v := maxf(float(s.v), 120.0) if (alt > 4000.0 or dk < 120000.0) else maxf(float(s.v), 200.0)
-	var m := int(maxf(dk, 0.0) / v / 60.0)
-	_t(r.position + Vector2(318 if cockpit else 500, 38), "◷ %d ч %02d мин" % [m / 60, m % 60], 20 if cockpit else 24, Color(0.9, 0.95, 1))
+	var r := Rect2(276, 10, 460, 62) if cockpit else Rect2(250, 10, 780, 68)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.018, 0.035, 0.058, 0.90)
+	sb.border_color = Color(0.27, 0.48, 0.66, 0.72)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(14)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
+	sb.shadow_size = 9
+	draw_style_box(sb, r)
+	# Тонкий световой кант и нижняя линия придают панели глубину, не отвлекая от полёта.
+	draw_line(r.position + Vector2(16, 2), Vector2(r.end.x - 16, r.position.y + 2), Color(0.68, 0.84, 1.0, 0.20), 1.0, true)
+	draw_line(r.position + Vector2(14, r.size.y - 2), Vector2(r.end.x - 14, r.size.y - 2), Color(0.24, 0.62, 0.82, 0.32), 1.0, true)
+	var compact := cockpit
+	var route_w := r.size.x * (0.46 if compact else 0.45)
+	var distance_w := r.size.x * (0.26 if compact else 0.27)
+	var sep1 := r.position.x + route_w
+	var sep2 := sep1 + distance_w
+	draw_line(Vector2(sep1, r.position.y + 11), Vector2(sep1, r.end.y - 11), Color(0.48, 0.62, 0.76, 0.28), 1.0, true)
+	draw_line(Vector2(sep2, r.position.y + 11), Vector2(sep2, r.end.y - 11), Color(0.48, 0.62, 0.76, 0.28), 1.0, true)
+	var label_col := Color(0.62, 0.73, 0.84, 0.92)
+	var route_col := Color(0.94, 0.97, 1.0)
+	var value_col := Color(0.42, 0.92, 0.72)
+	var label_size := 10 if compact else 11
+	var route_size := 17 if compact else 21
+	var metric_size := 20 if compact else 25
+	_t(Vector2(r.position.x + 16, r.position.y + 20), "МАРШРУТ", label_size, label_col)
+	_t(Vector2(r.position.x + 16, r.position.y + (46 if compact else 49)), "%s  →  %s" % [str(s.rw0.id), str(s.rw1.id)], route_size, route_col)
+	var dist_km := maxi(0, roundi(float(s.dist) / 1000.0))
+	var distance_x := sep1 + (11 if compact else 18)
+	_t(Vector2(distance_x, r.position.y + 20), "ДИСТАНЦИЯ", label_size, label_col)
+	_t(Vector2(distance_x, r.position.y + (46 if compact else 50)), "%d км" % dist_km, metric_size, value_col)
+	var dk := maxf(float(s.dist), 0.0)
+	var alt := float(s.alt)
+	var speed := maxf(float(s.v), 120.0) if (alt > 4000.0 or dk < 120000.0) else maxf(float(s.v), 200.0)
+	var eta_minutes := int(dk / speed / 60.0)
+	var eta_text := "%02d:%02d" % [eta_minutes / 60, eta_minutes % 60]
+	var eta_x := sep2 + (10 if compact else 18)
+	_t(Vector2(eta_x, r.position.y + 20), "ОСТАЛОСЬ", label_size, label_col)
+	# Маленький индикатор времени рядом с ETA.
+	var clock_center := Vector2(eta_x + 5, r.position.y + (40 if compact else 43))
+	draw_arc(clock_center, 5.0, 0.0, TAU, 20, Color(0.62, 0.82, 0.94, 0.9), 1.2, true)
+	draw_line(clock_center, clock_center + Vector2(0, -3.0), Color(0.62, 0.82, 0.94, 0.9), 1.1, true)
+	draw_line(clock_center, clock_center + Vector2(2.5, 1.5), Color(0.62, 0.82, 0.94, 0.9), 1.1, true)
+	_t(Vector2(eta_x + 14, r.position.y + (46 if compact else 50)), eta_text, metric_size, route_col)
 
 # ленты скорости и высоты по бокам от самолёта
 func _tapes():
