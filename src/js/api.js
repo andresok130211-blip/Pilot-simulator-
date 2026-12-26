@@ -71,8 +71,9 @@ export function sim_act(a) {
   const poweredSystems = new Set([
     'ap', 'at', 'appr', 'fd', 'nav', 'hdgm', 'hdg+', 'hdg-', 'spd+', 'spd-', 'spda', 'altu', 'altd',
     'hyd_green', 'hyd_yellow', 'hyd_blue', 'hyd_ptu',
-    'fuel_pump_l_fwd', 'fuel_pump_l_aft', 'fuel_pump_r_fwd', 'fuel_pump_r_aft', 'fuel_center_l', 'fuel_center_r',
+    'fuel_pump_left', 'fuel_pump_right', 'fuel_pump_l_fwd', 'fuel_pump_l_aft', 'fuel_pump_r_fwd', 'fuel_pump_r_aft', 'fuel_center_l', 'fuel_center_r',
     'bleed_1', 'bleed_2', 'apu_bleed', 'pack_1', 'pack_2', 'press_auto', 'outflow',
+    'press_alt_up', 'press_alt_down', 'press_land_up', 'press_land_down', 'cabin_oxy',
     'anti_engine_1', 'anti_engine_2', 'anti_wing', 'anti_probe', 'window_heat'
   ]);
   if ((poweredSystems.has(a) || a.startsWith('radio:')) && (!f.hasElectricalPower() || !f.elec.avionics)) {
@@ -83,7 +84,12 @@ export function sim_act(a) {
     case 'battery': {
       f.elec.battery = !f.elec.battery;
       if (!f.hasElectricalPower()) f.elec.avionics = false;
-      else if (f.cockpitLevel < 2) f.elec.avionics = true;
+      else if (f.cockpitLevel < 2) {
+        f.elec.avionics = true;
+        Object.assign(f.systems.hyd, { pumpGreen: true, pumpYellow: true, electricPump: true, ptu: true });
+        Object.assign(f.systems.fuel, { pumpLF: true, pumpLA: true, pumpRF: true, pumpRA: true, centerL: true, centerR: true });
+        Object.assign(f.systems.air, { bleed1: true, bleed2: true, pack1: true, pack2: true, pressAuto: true, outflowOpen: false });
+      }
       f.msg('Аккумулятор ' + (f.elec.battery ? 'включён' : 'выключен') + '.');
       break;
     }
@@ -241,6 +247,8 @@ export function sim_act(a) {
           if (!f.elec.avionics) { f.msg('ПРО: включите авионику.'); break; }
           if (!f.systems.air.apuBleed) { f.msg('ПРО: откройте подачу воздуха от ВСУ (APU BLEED).'); break; }
           if (!(f.systems.fuel.pumpLF || f.systems.fuel.pumpLA) || !(f.systems.fuel.pumpRF || f.systems.fuel.pumpRA)) { f.msg('ПРО: включите топливные насосы левого и правого баков.'); break; }
+          if (!f.systems.hyd.pumpGreen || !f.systems.hyd.pumpYellow) { f.msg('ПРО: включите насосы гидросистем GREEN и YELLOW.'); break; }
+          if (!f.systems.air.pack1 || !f.systems.air.pack2 || !f.systems.air.pressAuto) { f.msg('ПРО: включите PACK 1, PACK 2 и автомат наддува.'); break; }
         }
         if (!f.hasElectricalPower() || !f.elec.avionics) { f.msg('Нет питания систем. Проверьте электроснабжение.'); break; }
         f.startReq = true; f.startT = 0; f.msg('Команда запуска принята. Идёт запуск двигателей.');
