@@ -4,7 +4,7 @@ import { AIRPORTS, AP_BY, PLANES, PL_BY, bearing, distKm, contractsFor, maxRange
 import { Flight, settle, loadInfo, FLAP_NAMES } from './sim.js';
 import { EVENT_DEFS, EVENT_IDS } from './events.js';
 import { drawFlight, drawMap, setUiScale } from './render.js';
-import { startMenuMusic, stopMenuMusic, setMenuMusicVolume } from './menu_music.js';
+import { startMenuMusic, stopMenuMusic, setMenuMusicVolume, loadUserPlaylist, userPlaylistNames, requestedMusicTitles, hasUserPlaylist, toggleUserPlaylist, nextUserTrack, previousUserTrack, currentUserTrack } from './menu_music.js';
 
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d');
@@ -218,6 +218,14 @@ function renderSettings() {
       <label class="chk"><input type="checkbox" id="sVoice" ${save.voice !== false ? 'checked' : ''}> Голос: диспетчер, бортпроводник, предупреждения</label>
       <label class="chk"><input type="checkbox" id="sVib" ${save.vibr !== false ? 'checked' : ''}> Вибрация (касание, сваливание, болтанка)</label>
     </div>
+    <div class="sub" style="margin-top:10px"><b>Музыка главного меню</b></div>
+    <div class="grp">
+      <div class="sub">Треки из твоего списка: ${requestedMusicTitles().join(' · ')}.</div>
+      <label class="chk">Добавить аудиофайлы с устройства: <input id="sMusicFiles" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac" multiple></label>
+      <div class="sub" id="musicStatus">${hasUserPlaylist() ? 'Добавлено: '+userPlaylistNames().join(' · ') : 'Файлы ещё не выбраны. Пока играет оригинальная тема игры.'}</div>
+      <div class="mrow"><button class="btn g" id="musicPrev">‹ Предыдущая</button><button class="btn g" id="musicPlay">${hasUserPlaylist() ? 'Пауза / играть' : 'Своя музыка'}</button><button class="btn g" id="musicNext">Следующая ›</button></div>
+      <div class="sub">Для воспроизведения нужны аудиофайлы, которыми ты вправе пользоваться. Они остаются локально на устройстве; после перезапуска игры их нужно выбрать снова.</div>
+    </div>
     <div class="sub" style="margin-top:10px"><b>Экран и управление</b></div>
     <div class="grp">
       <label class="chk">Вид по умолчанию: <select id="sCam"><option value="chase">снаружи</option><option value="cockpit">из кабины</option></select></label>
@@ -236,6 +244,10 @@ function renderSettings() {
   $('bBack').onclick = $('bBack2').onclick = () => setScreen('hub');
   $('sHelp').onclick = showHelp;
   $('sSnd').onchange = e => { save.sound = e.target.checked; persist(); if (save.sound) { audioInit(); setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol)); startMenuMusic(); } else stopMenuMusic(); };
+  $('sMusicFiles').onchange = e => { const count=loadUserPlaylist(e.target.files); if(count){ $('musicStatus').textContent='Добавлено треков: '+count+' — '+userPlaylistNames().join(' · '); if(save.sound){ setMenuMusicVolume(save.vol==null?1:save.vol); startMenuMusic(); } } };
+  $('musicPlay').onclick = () => { if(!hasUserPlaylist()){ $('sMusicFiles').click(); return; } if(save.sound){ const playing=toggleUserPlaylist(); $('musicPlay').textContent=playing?'Пауза':'Играть'; $('musicStatus').textContent='Сейчас: '+currentUserTrack(); } };
+  $('musicNext').onclick = () => { nextUserTrack(); $('musicStatus').textContent='Сейчас: '+currentUserTrack(); };
+  $('musicPrev').onclick = () => { previousUserTrack(); $('musicStatus').textContent='Сейчас: '+currentUserTrack(); };
   $('sVol').oninput = e => { save.vol = +e.target.value / 100; persist(); applyVol(); };
   $('sVoice').onchange = e => { save.voice = e.target.checked; persist(); };
   $('sVib').onchange = e => { save.vibr = e.target.checked; persist(); };
