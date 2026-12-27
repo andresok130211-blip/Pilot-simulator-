@@ -5679,6 +5679,86 @@ func _airport_osm_building(parent: Node3D, row: Array, origin_lat: float, origin
 	_airport_osm_facade_details(parent, polygon, height, terminal, apron_center)
 	return center
 
+# Подробный телетрап: поворотная галерея, остекление, телескопический стык и опорная тележка.
+func _airport_osm_jetbridge(parent: Node3D, gate_pos: Vector2, stand_pos: Vector2) -> void:
+	var offset := stand_pos - gate_pos
+	var distance := offset.length()
+	if distance < 18.0 or distance > 125.0:
+		return
+	var axis := offset / distance
+	var side := Vector2(-axis.y, axis.x)
+	var length := minf(distance - 10.0, 46.0)
+	var center := gate_pos + axis * (length * 0.5)
+	var yaw := atan2(-axis.y, axis.x)
+	var yaw_degrees := rad_to_deg(yaw)
+
+	# Терминальная поворотная кабина, соединённая с фасадным выходом.
+	var rotunda_center := gate_pos + axis * 1.8
+	var rotunda := _box(parent, Vector3(5.2, 2.55, 4.1), Color(0.55, 0.61, 0.67), Vector3(rotunda_center.x, 5.25, rotunda_center.y))
+	rotunda.name = "Jetbridge_GateRotunda"
+	rotunda.rotation.y = yaw
+	var rotunda_roof := _box(parent, Vector3(5.55, 0.24, 4.45), Color(0.20, 0.27, 0.34), Vector3(rotunda_center.x, 6.66, rotunda_center.y))
+	rotunda_roof.rotation.y = yaw
+	var rotunda_glass := _box(parent, Vector3(3.9, 0.82, 0.09), Color(0.16, 0.43, 0.57), Vector3(rotunda_center.x, 5.52, rotunda_center.y + side.y * 2.07))
+	rotunda_glass.rotation.y = yaw
+
+	# Основная закрытая галерея с окнами по обеим сторонам.
+	var body := _box(parent, Vector3(length, 2.25, 3.0), Color(0.64, 0.69, 0.74), Vector3(center.x, 5.28, center.y))
+	body.name = "Jetbridge_TelescopicTunnel"
+	body.rotation.y = yaw
+	var floor := _box(parent, Vector3(length + 0.2, 0.24, 3.18), Color(0.31, 0.36, 0.41), Vector3(center.x, 4.12, center.y))
+	floor.rotation.y = yaw
+	var roof := _box(parent, Vector3(length + 0.48, 0.22, 3.48), Color(0.22, 0.29, 0.36), Vector3(center.x, 6.55, center.y))
+	roof.rotation.y = yaw
+	var window_count := clampi(int(floor(length / 6.0)), 2, 8)
+	for window_index in range(window_count):
+		var along := -length * 0.5 + (float(window_index) + 0.5) * length / float(window_count)
+		var window_center := gate_pos + axis * (length * 0.5 + along)
+		for side_sign in [-1.0, 1.0]:
+			var glass := _box(parent, Vector3(length / float(window_count) * 0.78, 0.88, 0.075), Color(0.15, 0.40, 0.54), Vector3(window_center.x + side.x * side_sign * 1.53, 5.52, window_center.y + side.y * side_sign * 1.53))
+			glass.rotation.y = yaw
+			glass.name = "Jetbridge_PassengerWindows"
+			var mullion := _box(parent, Vector3(0.13, 1.04, 0.13), Color(0.42, 0.49, 0.56), Vector3(window_center.x + side.x * side_sign * 1.56, 5.52, window_center.y + side.y * side_sign * 1.56))
+			mullion.rotation.y = yaw
+		# Небольшие световые полосы под кромкой крыши.
+	var light_material := StandardMaterial3D.new()
+	light_material.albedo_color = Color(0.56, 0.78, 0.92)
+	light_material.emission_enabled = true
+	light_material.emission = Color(0.30, 0.58, 0.86)
+	light_material.emission_energy_multiplier = 1.15
+	for side_sign in [-1.0, 1.0]:
+		var light_strip := _box(parent, Vector3(length * 0.84, 0.055, 0.055), Color(0.56, 0.78, 0.92), Vector3(center.x, 6.34, center.y + side.y * side_sign * 1.58))
+		light_strip.rotation.y = yaw
+		light_strip.material_override = light_material
+
+	# Телескопический нахлёст и ребристая металлическая манжета у самолёта.
+	var extension_center := gate_pos + axis * (length * 0.80)
+	var extension_band := _box(parent, Vector3(0.38, 2.3, 3.12), Color(0.43, 0.49, 0.55), Vector3(extension_center.x, 5.28, extension_center.y))
+	extension_band.rotation.y = yaw
+	var docking_center := gate_pos + axis * (length + 2.8)
+	var docking_head := _box(parent, Vector3(5.4, 2.5, 3.9), Color(0.58, 0.64, 0.70), Vector3(docking_center.x, 5.25, docking_center.y))
+	docking_head.name = "Jetbridge_DockingHead"
+	docking_head.rotation.y = yaw
+	var docking_roof := _box(parent, Vector3(5.7, 0.24, 4.2), Color(0.20, 0.27, 0.34), Vector3(docking_center.x, 6.62, docking_center.y))
+	docking_roof.rotation.y = yaw
+	var docking_seal := _box(parent, Vector3(0.25, 2.05, 3.75), Color(0.12, 0.17, 0.22), Vector3(docking_center.x + axis.x * 2.74, 5.20, docking_center.y + axis.y * 2.74))
+	docking_seal.rotation.y = yaw
+
+	# Колонна и пара колёс опорной тележки под внешней секцией.
+	var support_pos := gate_pos + axis * (length * 0.70)
+	var support := _box(parent, Vector3(0.78, 2.65, 0.88), Color(0.48, 0.54, 0.60), Vector3(support_pos.x, 2.95, support_pos.y))
+	support.name = "Jetbridge_BogieSupport"
+	var support_foot := _box(parent, Vector3(2.5, 0.18, 2.05), Color(0.34, 0.39, 0.44), Vector3(support_pos.x, 0.52, support_pos.y))
+	for wheel_offset in [-0.82, 0.82]:
+		var wheel_pos := support_pos + axis * wheel_offset
+		var wheel := _cyl(parent, 0.48, 0.34, Color(0.09, 0.11, 0.13), Vector3(wheel_pos.x, 0.72, wheel_pos.y), Vector3(90.0, yaw_degrees, 0.0))
+		wheel.name = "Jetbridge_BogieWheel"
+		var hub := _cyl(parent, 0.18, 0.37, Color(0.56, 0.60, 0.64), Vector3(wheel_pos.x, 0.72, wheel_pos.y), Vector3(90.0, yaw_degrees, 0.0))
+		# Hub remains a small metallic insert inside the tyre.
+	# Yellow safety strip along the passenger-side docking end.
+	var safety_strip := _box(parent, Vector3(4.4, 0.08, 0.13), Color(0.96, 0.73, 0.12), Vector3(docking_center.x, 4.03, docking_center.y + side.y * 1.98))
+	safety_strip.rotation.y = yaw
+
 func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
 	var layout: Dictionary = _airport_osm_data(airport_id)
 	var detail := Node3D.new()
@@ -5790,20 +5870,7 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 					nearest_stand_distance = candidate_distance
 					nearest_stand = candidate_stand
 			if nearest_stand_distance >= 18.0 and nearest_stand_distance <= 125.0:
-				var bridge_axis := (nearest_stand - gp).normalized()
-				var bridge_length := minf(nearest_stand_distance - 5.0, 48.0)
-				var bridge_center := gp + bridge_axis * (bridge_length * 0.5)
-				var bridge_yaw := atan2(-bridge_axis.y, bridge_axis.x)
-				var bridge_body := _box(detail, Vector3(bridge_length, 2.3, 3.1), Color(0.66, 0.70, 0.74), Vector3(bridge_center.x, 5.3, bridge_center.y))
-				bridge_body.rotation.y = bridge_yaw
-				var bridge_roof := _box(detail, Vector3(bridge_length + 0.35, 0.22, 3.45), Color(0.23, 0.30, 0.37), Vector3(bridge_center.x, 6.56, bridge_center.y))
-				bridge_roof.rotation.y = bridge_yaw
-				var bridge_side := Vector2(-bridge_axis.y, bridge_axis.x)
-				for bridge_side_sign in [-1.0, 1.0]:
-					var bridge_glass := _box(detail, Vector3(bridge_length * 0.78, 0.86, 0.07), Color(0.20, 0.48, 0.62), Vector3(bridge_center.x + bridge_side.x * bridge_side_sign * 1.57, 5.48, bridge_center.y + bridge_side.y * bridge_side_sign * 1.57))
-					bridge_glass.rotation.y = bridge_yaw
-				var bridge_support_pos := gp + bridge_axis * (bridge_length * 0.76)
-				_box(detail, Vector3(0.52, 3.0, 0.52), Color(0.46, 0.51, 0.56), Vector3(bridge_support_pos.x, 3.75, bridge_support_pos.y))
+				_airport_osm_jetbridge(detail, gp, nearest_stand)
 				jetbridge_count += 1
 	# Real taxiway references become compact blue/yellow edge signs, limited to unique IDs.
 	var signed_refs: Dictionary = {}
