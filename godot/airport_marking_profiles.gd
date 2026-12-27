@@ -11,7 +11,7 @@ const P := {
 		# on RWY 18L or RWY 36L. All other listed runway ends have them.
 		"aiming": ["04", "22", "06", "24", "09", "27", "18C", "36C", "36R", "18R"],
 		# AD 2.9 runway marking inventory. Kept as source data for the
-		# dedicated touchdown-zone renderer; not drawn by the generic renderer yet.
+		# AIP inventory consumed by the per-runway-end TDZ renderer.
 		"tdz": ["04", "22", "06", "24", "09", "27", "18C", "36C", "36R", "18R"],
 		"turn_pad": ["24", "36L"],
 		"runway_holding_position": ["09", "27"],
