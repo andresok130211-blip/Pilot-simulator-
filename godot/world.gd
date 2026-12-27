@@ -5868,6 +5868,30 @@ func _airport_osm_building(parent: Node3D, row: Array, origin_lat: float, origin
 	return center
 
 # Подробный телетрап: поворотная галерея, остекление, телескопический стык и опорная тележка.
+# Небольшой статический комплект обслуживания на выбранных реальных стоянках OSM.
+# Оборудование ставится с противоположной от телетрапа стороны и ориентируется по самолёту.
+func _airport_osm_service_equipment(parent: Node3D, stand: Vector2, aircraft_direction: Vector2, aircraft_length: float, nearest_gate: Vector2, gate_known: bool) -> void:
+	if aircraft_direction.length_squared() < 0.01:
+		return
+	var direction := aircraft_direction.normalized()
+	var service_side := Vector2(-direction.y, direction.x)
+	if gate_known and (nearest_gate - stand).dot(service_side) > 0.0:
+		service_side = -service_side
+	var gpu_pos := stand + direction * (aircraft_length * 0.24) + service_side * 8.5
+	var loader_pos := stand - direction * (aircraft_length * 0.04) + service_side * 11.5
+	var tug_pos := stand - direction * (aircraft_length * 0.30) + service_side * 14.5
+
+	var gpu := _ground_model(parent, "ground-power-unit-326361", Vector3(gpu_pos.x, APRON_Y - 0.06, gpu_pos.y), 0.0, 2.5)
+	if gpu != null:
+		_place_vehicle(gpu, gpu.position, Vector3(direction.x, 0.0, direction.y), 0.016)
+	var loader := _ground_model(parent, "belt-loader-3d84fd", Vector3(loader_pos.x, APRON_Y - 0.06, loader_pos.y), 0.0, 6.0)
+	if loader != null:
+		_place_vehicle(loader, loader.position, Vector3(-service_side.x, 0.0, -service_side.y), 0.016)
+	var tug := _ground_model(parent, "baggage-tug-fb69f7", Vector3(tug_pos.x, APRON_Y - 0.06, tug_pos.y), 0.0, 3.2)
+	if tug != null:
+		_place_vehicle(tug, tug.position, Vector3(direction.x, 0.0, direction.y), 0.016)
+		_ground_baggage_carts(tug, 2)
+
 func _airport_osm_jetbridge(parent: Node3D, gate_pos: Vector2, stand_pos: Vector2) -> void:
 	var offset := stand_pos - gate_pos
 	var distance := offset.length()
@@ -6051,6 +6075,7 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 	var parking: Array = layout.get("parking", [])
 	var parked_count := mini(8, parking.size())
 	var plane_types: Array[String] = ["A320", "B737", "CRJ200", "A321", "A330", "B787", "A350", "B767"]
+	var service_gate_rows: Array = layout.get("gates", [])
 	for i in range(parked_count):
 		var pick_index := int(floor((float(i) + 0.5) * float(parking.size()) / float(parked_count)))
 		var parking_row: Array = parking[pick_index]
@@ -6087,6 +6112,16 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 		var yaw := rad_to_deg(atan2(-direction.x, -direction.y))
 		var model_id := plane_types[posmod(abs(hash(airport_id)) + i * 3, plane_types.size())]
 		parked_plane(detail, model_id, Vector3(stand.x, 0.0, stand.y), yaw, APRON_Y)
+		if i < 2:
+			var nearest_gate := Vector2.ZERO
+			var nearest_gate_distance := INF
+			for service_gate in service_gate_rows:
+				var service_gate_pos := _airport_ll_to_local(float(service_gate[2]), float(service_gate[1]), origin_lat, origin_lon, airport_hd)
+				var service_gate_distance := stand.distance_to(service_gate_pos)
+				if service_gate_distance < nearest_gate_distance:
+					nearest_gate_distance = service_gate_distance
+					nearest_gate = service_gate_pos
+			_airport_osm_service_equipment(detail, stand, direction, float(MODEL_LEN[model_id]), nearest_gate, nearest_gate_distance < 125.0)
 		var stand_ref := str(parking_row[0]).strip_edges()
 		if not stand_ref.is_empty():
 			var stand_label := Label3D.new()
