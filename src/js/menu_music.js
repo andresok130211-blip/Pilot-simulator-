@@ -1,5 +1,5 @@
 // Пользовательский локальный плейлист. Аудиофайлы не загружаются на сервер.
-let audio = null, tracks = [], index = 0, volume = 0.34;
+let audio = null, tracks = [], index = 0, volume = 0.34, playOrder = [], orderPos = 0;
 const requestedTitles = ['Last Christmas — Wham!', 'Смешарики — От винта', 'No Roots — Alice Merton', 'Seven Nation Army — The White Stripes', 'Danza Kuduro — Don Omar', 'My Way', 'Cradles — Sub Urban'];
 function getAudio() {
   if (!audio) {
@@ -14,7 +14,7 @@ export function loadUserPlaylist(fileList) {
   if (!selected.length) return 0;
   tracks.forEach(t => URL.revokeObjectURL(t.url));
   tracks = selected.map(file => ({ name: file.name.replace(/\.[^.]+$/, ''), url: URL.createObjectURL(file) }));
-  index = 0;
+  index = 0; playOrder = tracks.map((_, i) => i); orderPos = 0;
   const a = getAudio(); a.pause(); a.src = tracks[0].url; a.volume = volume;
   return tracks.length;
 }
@@ -36,8 +36,20 @@ export function toggleUserPlaylist() {
   if (a.paused) { a.play().catch(() => {}); return true; }
   a.pause(); return false;
 }
-export function nextUserTrack() { if (tracks.length) { index = (index + 1) % tracks.length; playUserTrack(); } }
-export function previousUserTrack() { if (tracks.length) { index = (index + tracks.length - 1) % tracks.length; playUserTrack(); } }
+export function setUserTrackOrder(order, preserveCurrent = true) {
+  const current = index;
+  const valid = Array.from(new Set((order || []).map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < tracks.length)));
+  playOrder = valid.length ? valid : tracks.map((_, i) => i);
+  const found = preserveCurrent ? playOrder.indexOf(current) : -1;
+  orderPos = found >= 0 ? found : 0;
+  if (playOrder.length) index = playOrder[orderPos];
+}
+export function nextUserTrack() {
+  if (tracks.length) { if (!playOrder.length) playOrder = tracks.map((_, i) => i); orderPos = (orderPos + 1) % playOrder.length; index = playOrder[orderPos]; playUserTrack(); }
+}
+export function previousUserTrack() {
+  if (tracks.length) { if (!playOrder.length) playOrder = tracks.map((_, i) => i); orderPos = (orderPos + playOrder.length - 1) % playOrder.length; index = playOrder[orderPos]; playUserTrack(); }
+}
 export function currentUserTrack() { return tracks[index]?.name || ''; }
 export function stopUserPlaylist() { if (audio) audio.pause(); }
 
