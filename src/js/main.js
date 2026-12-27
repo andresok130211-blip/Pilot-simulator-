@@ -244,10 +244,10 @@ function renderSettings() {
   $('bBack').onclick = $('bBack2').onclick = () => setScreen('hub');
   $('sHelp').onclick = showHelp;
   $('sSnd').onchange = e => { save.sound = e.target.checked; persist(); if (save.sound) { audioInit(); setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol)); startMenuMusic(); } else stopMenuMusic(); };
-  $('sMusicFiles').onchange = e => { const count=loadUserPlaylist(e.target.files); if(count){ $('musicStatus').textContent='Добавлено треков: '+count+' — '+userPlaylistNames().join(' · '); if(save.sound){ setMenuMusicVolume(save.vol==null?1:save.vol); startMenuMusic(); } } };
+  $('sMusicFiles').onchange = e => { const count=loadUserPlaylist(e.target.files); if(count){ $('musicStatus').textContent='Добавлено треков: '+count+' — '+userPlaylistNames().join(' · '); if(save.sound){ setMenuMusicVolume(0.34*(save.vol==null?1:save.vol)); startMenuMusic(); } } };
   $('musicPlay').onclick = () => { if(!hasUserPlaylist()){ $('sMusicFiles').click(); return; } if(save.sound){ const playing=toggleUserPlaylist(); $('musicPlay').textContent=playing?'Пауза':'Играть'; $('musicStatus').textContent='Сейчас: '+currentUserTrack(); } };
-  $('musicNext').onclick = () => { nextUserTrack(); $('musicStatus').textContent='Сейчас: '+currentUserTrack(); };
-  $('musicPrev').onclick = () => { previousUserTrack(); $('musicStatus').textContent='Сейчас: '+currentUserTrack(); };
+  $('musicNext').onclick = () => { if(save.sound) nextUserTrack(); $('musicStatus').textContent='Выбрано: '+currentUserTrack(); };
+  $('musicPrev').onclick = () => { if(save.sound) previousUserTrack(); $('musicStatus').textContent='Выбрано: '+currentUserTrack(); };
   $('sVol').oninput = e => { save.vol = +e.target.value / 100; persist(); applyVol(); };
   $('sVoice').onchange = e => { save.voice = e.target.checked; persist(); };
   $('sVib').onchange = e => { save.vibr = e.target.checked; persist(); };
