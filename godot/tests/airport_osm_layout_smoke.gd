@@ -12,8 +12,8 @@ func _run_smoke_test() -> void:
 	if RUNWAYS.DATA.size() != 82:
 		_fail("Expected embedded runway geometry for all 82 real airports")
 		return
-	if OSM.DATA.size() != REQUIRED.size():
-		_fail("Detailed OSM airport datasets are not fully embedded")
+	if OSM.DATA.size() < REQUIRED.size():
+		_fail("The five baseline detailed OSM airport datasets are not fully embedded")
 		return
 	if PROFILES.P.size() != 82:
 		_fail("Expected a visual profile for every real airport")
@@ -114,6 +114,35 @@ func _run_smoke_test() -> void:
 		if airport_id != "XIA" and not PROFILES.P.has(airport_id):
 			_fail("Airport catalogue entry has no visual profile: " + str(airport_id))
 			return
+	for airport_id_value in OSM.DATA.keys():
+		var airport_id := str(airport_id_value)
+		if not catalog_ids.has(airport_id) or not RUNWAYS.DATA.has(airport_id):
+			_fail("OSM layout belongs to an airport outside the offline catalogue: " + airport_id)
+			return
+		var extra_layout: Dictionary = OSM.DATA[airport_id]
+		var geometry_count := 0
+		for field in ["taxiways", "taxilanes", "aprons", "terminals", "hangars", "parking", "gates", "holding", "windsocks"]:
+			var rows: Array = extra_layout.get(field, [])
+			geometry_count += rows.size()
+		if geometry_count == 0:
+			_fail("OSM layout contains no usable airport features: " + airport_id)
+			return
+		for path in extra_layout.get("taxiways", []) + extra_layout.get("taxilanes", []):
+			if path.size() != 4 or path[3].size() < 2:
+				_fail("Malformed expanded OSM taxiway geometry: " + airport_id)
+				return
+		for ring in extra_layout.get("aprons", []):
+			if ring.size() < 4:
+				_fail("Malformed expanded OSM apron polygon: " + airport_id)
+				return
+		for building in extra_layout.get("terminals", []) + extra_layout.get("hangars", []):
+			if building.size() != 3 or building[2].size() < 4:
+				_fail("Malformed expanded OSM building polygon: " + airport_id)
+				return
+		for stand in extra_layout.get("parking", []):
+			if stand.size() != 2 or stand[1].size() < 2:
+				_fail("Malformed expanded OSM parking position: " + airport_id)
+				return
 	# Validate every bundled runway record, not only the five detailed OSM airports.
 	for airport_id in RUNWAYS.DATA.keys():
 		var all_runways: Array = RUNWAYS.DATA[airport_id]
@@ -139,7 +168,7 @@ func _run_smoke_test() -> void:
 		_fail("Route map cache refresh logic would hide old cached tiles offline")
 		return
 
-	print("OSM airport layout smoke passed: %d airports, %d taxiway lines, %d aprons, %d terminals, %d parking positions." % [REQUIRED.size(), total_taxiways, total_aprons, total_terminals, total_parking])
+	print("OSM airport layout smoke passed: %d airports total; baseline: %d taxiway lines, %d aprons, %d terminals, %d parking positions." % [OSM.DATA.size(), total_taxiways, total_aprons, total_terminals, total_parking])
 	quit(0)
 
 func _fail(message: String) -> void:
