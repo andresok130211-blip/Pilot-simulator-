@@ -5699,7 +5699,7 @@ func _airport_osm_jetbridge(parent: Node3D, gate_pos: Vector2, stand_pos: Vector
 	rotunda.rotation.y = yaw
 	var rotunda_roof := _box(parent, Vector3(5.55, 0.24, 4.45), Color(0.20, 0.27, 0.34), Vector3(rotunda_center.x, 6.66, rotunda_center.y))
 	rotunda_roof.rotation.y = yaw
-	var rotunda_glass := _box(parent, Vector3(3.9, 0.82, 0.09), Color(0.16, 0.43, 0.57), Vector3(rotunda_center.x, 5.52, rotunda_center.y + side.y * 2.07))
+	var rotunda_glass := _box(parent, Vector3(3.9, 0.82, 0.09), Color(0.16, 0.43, 0.57), Vector3(rotunda_center.x + side.x * 2.07, 5.52, rotunda_center.y + side.y * 2.07))
 	rotunda_glass.rotation.y = yaw
 
 	# Основная закрытая галерея с окнами по обеим сторонам.
@@ -5727,7 +5727,7 @@ func _airport_osm_jetbridge(parent: Node3D, gate_pos: Vector2, stand_pos: Vector
 	light_material.emission = Color(0.30, 0.58, 0.86)
 	light_material.emission_energy_multiplier = 1.15
 	for side_sign in [-1.0, 1.0]:
-		var light_strip := _box(parent, Vector3(length * 0.84, 0.055, 0.055), Color(0.56, 0.78, 0.92), Vector3(center.x, 6.34, center.y + side.y * side_sign * 1.58))
+		var light_strip := _box(parent, Vector3(length * 0.84, 0.055, 0.055), Color(0.56, 0.78, 0.92), Vector3(center.x + side.x * side_sign * 1.58, 6.34, center.y + side.y * side_sign * 1.58))
 		light_strip.rotation.y = yaw
 		light_strip.material_override = light_material
 
@@ -5756,7 +5756,7 @@ func _airport_osm_jetbridge(parent: Node3D, gate_pos: Vector2, stand_pos: Vector
 		var hub := _cyl(parent, 0.18, 0.37, Color(0.56, 0.60, 0.64), Vector3(wheel_pos.x, 0.72, wheel_pos.y), Vector3(90.0, yaw_degrees, 0.0))
 		# Hub remains a small metallic insert inside the tyre.
 	# Yellow safety strip along the passenger-side docking end.
-	var safety_strip := _box(parent, Vector3(4.4, 0.08, 0.13), Color(0.96, 0.73, 0.12), Vector3(docking_center.x, 4.03, docking_center.y + side.y * 1.98))
+	var safety_strip := _box(parent, Vector3(4.4, 0.08, 0.13), Color(0.96, 0.73, 0.12), Vector3(docking_center.x + side.x * 1.98, 4.03, docking_center.y + side.y * 1.98))
 	safety_strip.rotation.y = yaw
 
 # Периферийные прожекторные мачты по реальным границам перрона.
