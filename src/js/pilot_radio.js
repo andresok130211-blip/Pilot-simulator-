@@ -91,7 +91,7 @@ function rememberPlay(track){
 }
 export function radioMoodLabel(mood){return MOODS[mood]||MOODS.mix;}
 export function setRadioContext(contextId='flight'){
- state.activeContext=String(contextId||'flight').slice(0,32);ensureContext();state.session_vec={...activeUserVector()};saveState();
+ const next=String(contextId||'flight').slice(0,32);state.activeContext=next;ensureContext();saveState();
 }
 export function setRadioFilters(filters={}){
  state.filters={...state.filters,...filters};
