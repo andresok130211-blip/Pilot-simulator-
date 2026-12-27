@@ -38,8 +38,8 @@ func _run_smoke_test() -> void:
 		_fail("Expected embedded runway geometry for all 82 real airports")
 		return
 	var osm_ids := _airport_osm_ids()
-	if osm_ids.size() < REQUIRED.size():
-		_fail("The five baseline detailed OSM airport scripts are not embedded")
+	if osm_ids.size() != 82:
+		_fail("Expected offline OSM geometry scripts for all 82 real airports; found " + str(osm_ids.size()))
 		return
 	if PROFILES.P.size() != 82:
 		_fail("Expected a visual profile for every real airport")
@@ -103,7 +103,7 @@ func _run_smoke_test() -> void:
 		if not world_source.contains(token):
 			_fail("OSM airport renderer is missing: " + token)
 			return
-	for token in ["func _airport_runway_designators", "_airport_runway_designators(n,", "func _airport_secondary_taxiways", "_airport_secondary_taxiways(st,", "var runway_rows: Array = AR.DATA.get(id, [])", "func _airport_osm_facade_details", "_airport_osm_facade_details(parent,", "func _airport_osm_taxiway_lights", "_airport_osm_taxiway_lights(detail,", "func _terminal_profile_rear_detail", "_terminal_profile_rear_detail(n,"]:
+	for token in ["func _airport_runway_designators", "_airport_runway_designators(n,", "func _airport_secondary_taxiways", "_airport_secondary_taxiways(st,", "var runway_rows: Array = AR.DATA.get(id, [])", "func _airport_osm_facade_details", "_airport_osm_facade_details(parent,", "func _airport_osm_taxiway_lights", "_airport_osm_taxiway_lights(detail,", "func _terminal_profile_rear_detail", "_terminal_profile_rear_detail(n,", "var jetbridge_count := 0", "jetbridge_count < 8", "StandLabel_"]:
 		if not world_source.contains(token):
 			_fail("Shared real-runway airport enhancement is missing: " + token)
 			return
