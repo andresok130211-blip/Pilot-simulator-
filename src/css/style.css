@@ -189,3 +189,12 @@ table.res td:last-child{text-align:right;font-weight:700}
 #flightMusicLike{border-color:rgba(255,132,165,.45)}
 #flightMusicLike:active{background:rgba(220,70,115,.28)}
 #flightMusicDislike:active{background:rgba(255,255,255,.2)}
+
+/* Online Pilot Radio controls */
+.flightMusicOnline{margin:8px 0;padding:8px;border:1px solid rgba(135,195,255,.25);border-radius:10px;background:rgba(95,150,210,.08)}
+.flightMusicOnline>button{width:100%;padding:8px;border:1px solid rgba(175,220,255,.45);border-radius:8px;background:linear-gradient(135deg,#245e91,#183b65);color:#fff;font-size:12px;font-weight:800}
+.flightMusicSearch{display:flex;gap:6px;margin-top:7px}
+.flightMusicSearch input{width:0;min-width:0;flex:1;background:#101d33;color:#fff;border:1px solid rgba(255,255,255,.24);border-radius:7px;padding:7px;font-size:12px}
+.flightMusicSearch button{border:1px solid rgba(255,255,255,.24);border-radius:7px;background:rgba(255,255,255,.12);color:#fff;padding:6px 9px;font-size:12px;font-weight:800}
+#flightMusicSource{display:block;color:#9bd2ff;font-size:11px;margin-top:5px;text-decoration:underline}
+#flightMusicSource[hidden]{display:none}
