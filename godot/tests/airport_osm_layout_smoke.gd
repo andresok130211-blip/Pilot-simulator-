@@ -2,6 +2,7 @@ extends SceneTree
 
 const RUNWAYS := preload("res://airport_layout_data.gd")
 const PROFILES := preload("res://airport_profiles.gd")
+const MARKINGS := preload("res://airport_marking_profiles.gd")
 const REQUIRED := ["ACY", "MHT", "BOS", "PGD", "PHL"]
 
 func _initialize() -> void:
@@ -43,6 +44,17 @@ func _run_smoke_test() -> void:
 		return
 	if PROFILES.P.size() != 82:
 		_fail("Expected a visual profile for every real airport")
+		return
+	if not MARKINGS.P.has("AMS") or not MARKINGS.P.has("CDG"):
+		_fail("Expected AIP-verified marking profiles for Amsterdam and Paris CDG")
+		return
+	var cdg_markings: Dictionary = MARKINGS.P["CDG"]
+	for runway_end in ["08L", "26R", "08R", "26L", "09L", "27R", "09R", "27L"]:
+		if not runway_end in cdg_markings.get("tdz", []):
+			_fail("CDG AIP profile is missing touchdown-area marking for " + runway_end)
+			return
+	if not cdg_markings.has("displaced_thresholds") or not cdg_markings.has("rwsl_runways"):
+		_fail("CDG AIP profile is missing displaced-threshold or RWSL source data")
 		return
 	var total_taxiways := 0
 	var total_aprons := 0
@@ -99,7 +111,7 @@ func _run_smoke_test() -> void:
 		total_parking += parking.size()
 
 	var world_source := FileAccess.get_file_as_string("res://world.gd")
-	for token in ["_airport_osm_surface", "_airport_osm_details", "_airport_osm_building", "OPENSTREETMAP CONTRIBUTORS"]:
+	for token in ["_airport_osm_surface", "_airport_osm_details", "_airport_osm_building", "_airport_marking_has", "tdz_distances", "airport_marking_profiles.gd", "OPENSTREETMAP CONTRIBUTORS"]:
 		if not world_source.contains(token):
 			_fail("OSM airport renderer is missing: " + token)
 			return
