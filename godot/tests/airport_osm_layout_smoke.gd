@@ -77,7 +77,7 @@ func _run_smoke_test() -> void:
 		if not world_source.contains(token):
 			_fail("OSM airport renderer is missing: " + token)
 			return
-	for token in ["func _airport_runway_designators", "_airport_runway_designators(n,", "func _airport_secondary_taxiways", "_airport_secondary_taxiways(st,", "var runway_rows: Array = AR.DATA.get(id, [])"]:
+	for token in ["func _airport_runway_designators", "_airport_runway_designators(n,", "func _airport_secondary_taxiways", "_airport_secondary_taxiways(st,", "var runway_rows: Array = AR.DATA.get(id, [])", "func _airport_osm_facade_details", "_airport_osm_facade_details(parent,", "func _airport_osm_taxiway_lights", "_airport_osm_taxiway_lights(detail,", "func _terminal_profile_rear_detail", "_terminal_profile_rear_detail(n,"]:
 		if not world_source.contains(token):
 			_fail("Shared real-runway airport enhancement is missing: " + token)
 			return
