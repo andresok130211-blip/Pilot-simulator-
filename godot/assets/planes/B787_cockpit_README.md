@@ -35,3 +35,7 @@ Cockpit camera offsets are stored per aircraft identifier. The in-game camera ad
 
 ## Automated checks
 The validation workflow imports and parses the Godot project, checks A320/A321 sharing, verifies the six B787 LCD meshes and checks the Boeing unit/display bindings. The smoke tests validate model resources and source bindings; they do not replace a visual test on an Android device. The A320 smoke test reads the display resolution from `cockpit.gd`, where the GLB viewport bindings are defined.
+
+
+## Aircraft-specific cockpit colours
+The shared Boeing-style cockpit scene now uses separate colour palettes by selected aircraft: B737-800, B767-300ER, B787-9, B777-300ER, B747-8, CRJ-200, E190, E175, SSJ100 and Tu-204. The shared Airbus A320neo cockpit scene also receives aircraft-specific finishes for A320, A321, A220, A330, A350, A380, Beluga and MC-21. Palettes recolour material albedo while retaining original textures, geometry, controls and live LCD surfaces. The former blanket half-brightness treatment that made the B787 cabin look uniformly grey has been removed.
