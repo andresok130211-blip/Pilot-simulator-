@@ -205,26 +205,68 @@ func _flight_load_show(message: String, value: float) -> void:
 		bg.color = Color(0.015, 0.035, 0.075, 1.0)
 		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 		flight_load_layer.add_child(bg)
+		var video := VideoStreamPlayer.new()
+		video.name = "AirportLoadingBackground"
+		video.stream = load("res://assets/ui/loading.ogv")
+		video.loop = true
+		video.expand = true
+		video.volume_db = -80.0
+		video.set_anchors_preset(Control.PRESET_FULL_RECT)
+		video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flight_load_layer.add_child(video)
+		video.play()
+		var shade := ColorRect.new()
+		shade.color = Color(0.015, 0.025, 0.055, 0.68)
+		shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flight_load_layer.add_child(shade)
+		var title := Label.new()
+		title.text = "PILOT SIMULATOR"
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.anchor_left = 0.05
+		title.anchor_right = 0.95
+		title.anchor_top = 0.22
+		title.anchor_bottom = 0.30
+		title.add_theme_font_size_override("font_size", 30)
+		title.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
+		flight_load_layer.add_child(title)
 		var panel := PanelContainer.new()
-		panel.position = Vector2(40, 0)
-		panel.anchor_top = 0.5
-		panel.anchor_bottom = 0.5
-		panel.size = Vector2(get_viewport().get_visible_rect().size.x - 80.0, 190)
+		panel.anchor_left = 0.045
+		panel.anchor_right = 0.955
+		panel.anchor_top = 0.36
+		panel.anchor_bottom = 0.66
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.035, 0.065, 0.11, 0.88)
+		style.border_color = Color(0.28, 0.48, 0.68, 0.75)
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(18)
+		style.content_margin_left = 24.0
+		style.content_margin_right = 24.0
+		style.content_margin_top = 20.0
+		style.content_margin_bottom = 20.0
+		panel.add_theme_stylebox_override("panel", style)
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 18)
 		panel.add_child(box)
 		flight_load_label = Label.new()
 		flight_load_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		flight_load_label.add_theme_font_size_override("font_size", 25)
+		flight_load_label.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
 		box.add_child(flight_load_label)
 		flight_load_bar = ProgressBar.new()
+		flight_load_bar.custom_minimum_size = Vector2(0, 22)
 		flight_load_bar.max_value = 100.0
 		flight_load_bar.show_percentage = true
 		box.add_child(flight_load_bar)
+		var hint := Label.new()
+		hint.text = "Подождите, подготавливаем аэропорт и мир полёта"
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hint.add_theme_font_size_override("font_size", 15)
+		hint.add_theme_color_override("font_color", Color(0.68, 0.79, 0.91))
+		box.add_child(hint)
 		flight_load_layer.add_child(panel)
 	flight_load_label.text = message
 	flight_load_bar.value = value
-
 func _flight_load_hide() -> void:
 	if flight_load_layer != null and is_instance_valid(flight_load_layer):
 		flight_load_layer.queue_free()
@@ -285,7 +327,9 @@ func _start(to := "", drill := ""):
 	await get_tree().process_frame
 	_flight_stage = "build_airports"
 	if report_node != null: report_node.note("Построение аэропортов: %d" % int(r.aps.size()))
-	world.set_airports(r.aps, float(r.brg))
+	await world.set_airports(r.aps, float(r.brg), func(message: String, value: float) -> void:
+		_flight_load_show(message, value)
+	)
 	var departure_stand: Dictionary = world.departure_spawn_data()
 	if not departure_stand.is_empty():
 		var stand_applied := bool(Sim.g("sim_set_airport_spawn", JSON.stringify(departure_stand)))
