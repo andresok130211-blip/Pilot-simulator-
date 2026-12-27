@@ -65,6 +65,19 @@ func _run_smoke_test() -> void:
 		quit(1)
 		return
 
+	# The original overhead electrical controls must be reachable in the cold-and-dark A320.
+	for control in ["BatteryBtn2", "APUMasterBtn2", "APUGenBtn2", "Gen1Btn2", "Gen2Btn2", "ExtPwrBtn2"]:
+		if not cockpit_source.contains('"'+control+'"'):
+			push_error("A320neo electrical control is not bound: " + control)
+			instance.free()
+			quit(1)
+			return
+	if not cockpit_source.contains('"a320_battery"') or not cockpit_source.contains('latched := false'):
+		push_error("A320neo battery/display power or latched overhead button support is missing.")
+		instance.free()
+		quit(1)
+		return
+
 	var world_source := FileAccess.get_file_as_string("res://world.gd")
 	if not world_source.contains("cam.make_current()"):
 		push_error("The world viewport camera is not explicitly activated.")
@@ -110,6 +123,7 @@ func _run_smoke_test() -> void:
 			return
 		var mesh := display_node.mesh
 		var surface_report := PackedStringArray()
+		var has_uv_screen_surface := false
 		for surface_index in range(mesh.get_surface_count()):
 			var arrays: Array = mesh.surface_get_arrays(surface_index)
 			var uv_count := 0
@@ -120,8 +134,15 @@ func _run_smoke_test() -> void:
 				vertex_count = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 			var material := display_node.get_active_material(surface_index)
 			var material_name := str(material.resource_name) if material != null else "<none>"
+			if vertex_count >= 3 and uv_count >= 3:
+				has_uv_screen_surface = true
 			surface_report.append("surface=%d vertices=%d uv=%d material=%s" % [surface_index, vertex_count, uv_count, material_name])
 		print("A320NEO_SCREEN ", display_name, " mesh=", mesh.get_class(), " surfaces=", mesh.get_surface_count(), " ", " | ".join(surface_report))
+		if not has_uv_screen_surface:
+			push_error("A320neo LCD has no usable UV surface: " + display_name)
+			instance.free()
+			quit(1)
+			return
 	var mesh_count := _count_meshes(instance)
 	instance.free()
 	if mesh_count == 0:
