@@ -1,6 +1,6 @@
 // Локальный движок Pilot Radio: долгий вкус, настроение сессии и контекстные профили.
 const STORAGE_KEY='pilotsim.radio.engine.v3', LEGACY_KEY='pilotsim.radio.feedback.v2';
-const DIMENSIONS=['energy','valence','tempo','vocal','familiarity','brightness'];
+const DIMENSIONS=['energy','valence','tempo','vocal','familiarity','brightness','bass'];
 const MOODS={mix:'Моя волна',calm:'Спокойный полёт',energy:'Энергия',night:'Ночной рейс',retro:'Ретро'};
 const TAGS={
  calm:/ambient|piano|acoustic|chill|calm|soft|slow|relax|lofi|lounge|классик|спокойн|пиано|акустик/i,
@@ -17,7 +17,7 @@ const TAG_PATTERNS={
  vocalLow:/instrumental|no vocals|без вокал|инструментал/i
 };
 const clamp=n=>Math.max(0,Math.min(1,Number(n)||0));
-const baseVector=()=>({energy:.5,valence:.5,tempo:.5,vocal:.5,familiarity:.25,brightness:.5});
+const baseVector=()=>({energy:.5,valence:.5,tempo:.5,vocal:.5,familiarity:.25,brightness:.5,bass:.5});
 const keyFor=s=>String(s||'').trim().toLocaleLowerCase().slice(0,180);
 function blankState(){
  const user=baseVector();
@@ -56,7 +56,7 @@ function vectorFor(item){
  else if(/fast|uptempo|быстр|энерг/i.test(text))v.tempo=.78;
  else if(/slow|downtempo|медлен/i.test(text))v.tempo=.25;
  const known=state.tracks[keyFor(item?.key||item?.title||item?.name)]?.vector;
- if(known){for(const d of ['energy','tempo','vocal','valence','brightness'])if(Number.isFinite(known[d])&&known.audioAnalyzed)v[d]=clamp(known[d]);v.familiarity=clamp(known.familiarity);}
+ if(known){for(const d of ['energy','tempo','vocal','valence','brightness','bass'])if(Number.isFinite(known[d])&&known.audioAnalyzed)v[d]=clamp(known[d]);v.familiarity=clamp(known.familiarity);}
  return v;
 }
 function normalizeTrack(item,index){
@@ -142,6 +142,7 @@ export function recordRadioAudioFeatures(name,features={}){
  if(Number.isFinite(features.tempo))vector.tempo=clamp(features.tempo);
  if(Number.isFinite(features.valence))vector.valence=clamp(features.valence);
  if(Number.isFinite(features.brightness))vector.brightness=clamp(features.brightness);
+ if(Number.isFinite(features.bass))vector.bass=clamp(features.bass);
  vector.audioAnalyzed=true;
  state.tracks[key]={...old,vector,at:Date.now(),analysisSamples:(old.analysisSamples||0)+1};
  const known=catalog.get(key);if(known)known.vector={...known.vector,...vector};
@@ -162,6 +163,7 @@ export function buildRadioQueue(items,mood='mix',filters={}){
  });
  let candidates=allowed.filter(t=>!recent.has(t.key));if(!candidates.length)candidates=allowed;
  if(!candidates.length)return [];
+ const likedAudio=Object.entries(state.ratings).filter(([key,r])=>r?.liked===true).map(([key])=>state.tracks[key]?.vector).filter(v=>v?.audioAnalyzed);
  const scored=candidates.map(t=>{
   const saved=state.tracks[t.key]||{},last=Number(saved.lastPlayedAt)||0;
   const hours=last?Math.max(0,(now-last)/3600000):Infinity;
@@ -169,7 +171,10 @@ export function buildRadioQueue(items,mood='mix',filters={}){
   const sameArtistPenalty=(t.artist&&recentArtists.includes(t.artist)) ? .25 : 0;
   const familiarity=clamp(saved.vector?.familiarity??t.vector.familiarity),novelty=state.filters.novelty;
   const exploration=novelty==='discovery'?.15*(1-familiarity):novelty==='familiar'?.15*familiarity:0;
-  let score=Math.max(.01,cosine(target,{...t.vector,familiarity})-repeatPenalty-sameArtistPenalty+exploration);
+  const profileSimilarity=cosine(target,{...t.vector,familiarity});
+  const acousticSimilarity=t.vector.audioAnalyzed&&likedAudio.length?Math.max(...likedAudio.map(v=>cosine(v,t.vector))):profileSimilarity;
+  const similarity=(t.vector.audioAnalyzed&&likedAudio.length)?(.65*profileSimilarity+.35*acousticSimilarity):profileSimilarity;
+  let score=Math.max(.01,similarity-repeatPenalty-sameArtistPenalty+exploration);
   if(mood!=='mix'&&TAGS[mood]?.test([t.title,t.artist,...t.tags].join(' ')))score+=.08;
   return {track:t,score};
  }).sort((a,b)=>b.score-a.score);
