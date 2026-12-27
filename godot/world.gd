@@ -5735,6 +5735,7 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 			detail.add_child(stand_label)
 	# Маркеры настоящих выходов на посадку, с ограничением для мобильной производительности.
 	var gates: Array = layout.get("gates", [])
+	var jetbridge_count := 0
 	var gate_step := maxi(1, int(ceil(float(gates.size()) / 30.0)))
 	for i in range(0, gates.size(), gate_step):
 		var gate: Array = gates[i]
@@ -5751,6 +5752,39 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 		gate_label.outline_size = 5
 		gate_label.position = Vector3(gp.x, 2.25, gp.y - 0.14)
 		detail.add_child(gate_label)
+		# Подвижный телетрап показывается только у ворот, рядом с которыми есть реальная стоянка.
+		if jetbridge_count < 8 and not parking.is_empty():
+			var nearest_stand: Vector2 = Vector2.ZERO
+			var nearest_stand_distance: float = INF
+			for stand_candidate in parking:
+				var candidate_coords: Array = stand_candidate[1]
+				if candidate_coords.is_empty():
+					continue
+				var candidate_ll := Vector2.ZERO
+				for candidate_coord in candidate_coords:
+					candidate_ll += Vector2(float(candidate_coord[0]), float(candidate_coord[1]))
+				candidate_ll /= float(candidate_coords.size())
+				var candidate_stand := _airport_ll_to_local(candidate_ll.y, candidate_ll.x, origin_lat, origin_lon, airport_hd)
+				var candidate_distance := gp.distance_to(candidate_stand)
+				if candidate_distance < nearest_stand_distance:
+					nearest_stand_distance = candidate_distance
+					nearest_stand = candidate_stand
+			if nearest_stand_distance >= 18.0 and nearest_stand_distance <= 125.0:
+				var bridge_axis := (nearest_stand - gp).normalized()
+				var bridge_length := minf(nearest_stand_distance - 5.0, 48.0)
+				var bridge_center := gp + bridge_axis * (bridge_length * 0.5)
+				var bridge_yaw := atan2(-bridge_axis.y, bridge_axis.x)
+				var bridge_body := _box(detail, Vector3(bridge_length, 2.3, 3.1), Color(0.66, 0.70, 0.74), Vector3(bridge_center.x, 5.3, bridge_center.y))
+				bridge_body.rotation.y = bridge_yaw
+				var bridge_roof := _box(detail, Vector3(bridge_length + 0.35, 0.22, 3.45), Color(0.23, 0.30, 0.37), Vector3(bridge_center.x, 6.56, bridge_center.y))
+				bridge_roof.rotation.y = bridge_yaw
+				var bridge_side := Vector2(-bridge_axis.y, bridge_axis.x)
+				for bridge_side_sign in [-1.0, 1.0]:
+					var bridge_glass := _box(detail, Vector3(bridge_length * 0.78, 0.86, 0.07), Color(0.20, 0.48, 0.62), Vector3(bridge_center.x + bridge_side.x * bridge_side_sign * 1.57, 5.48, bridge_center.y + bridge_side.y * bridge_side_sign * 1.57))
+					bridge_glass.rotation.y = bridge_yaw
+				var bridge_support_pos := gp + bridge_axis * (bridge_length * 0.76)
+				_box(detail, Vector3(0.52, 3.0, 0.52), Color(0.46, 0.51, 0.56), Vector3(bridge_support_pos.x, 3.75, bridge_support_pos.y))
+				jetbridge_count += 1
 	# Real taxiway references become compact blue/yellow edge signs, limited to unique IDs.
 	var signed_refs: Dictionary = {}
 	var taxiway_sign_count := 0
