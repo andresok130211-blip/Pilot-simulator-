@@ -216,3 +216,17 @@ table.res td:last-child{text-align:right;font-weight:700}
 @keyframes menu-snow{from{background-position:0 -220px,40px -260px,80px -210px,120px -230px}to{background-position:0 440px,40px 520px,80px 420px,120px 460px}}
 @keyframes title-glint{0%,72%,100%{filter:drop-shadow(0 2px 10px rgba(95,190,255,.35))}84%{filter:drop-shadow(0 2px 18px rgba(205,240,255,.85))}}
 @media(prefers-reduced-motion:reduce){#menu .panel:has(#bFly)::after,#menu .panel:has(#bFly) h1{animation:none}}
+
+/* Плавное появление каждого экрана меню — без влияния на игровой кадр */
+#menu.menu-enter .panel{animation:menu-panel-in .34s cubic-bezier(.2,.72,.24,1) both}
+#menu.menu-enter .panel>*{animation:menu-item-in .38s ease both}
+#menu.menu-enter .panel>*:nth-child(2){animation-delay:.035s}
+#menu.menu-enter .panel>*:nth-child(3){animation-delay:.07s}
+#menu.menu-enter .panel>*:nth-child(4){animation-delay:.105s}
+#menu.menu-enter .panel>*:nth-child(5){animation-delay:.14s}
+#menu.menu-enter .panel>*:nth-child(6){animation-delay:.175s}
+#menu .panel button:focus-visible,#menu .panel a:focus-visible{outline:2px solid #dff4ff;outline-offset:3px}
+@media(hover:hover){#menu .panel .btn{transition:transform .16s ease,filter .16s ease,box-shadow .16s ease}#menu .panel .btn:hover{transform:translateY(-2px);filter:brightness(1.12);box-shadow:0 8px 20px rgba(0,0,0,.28)}}
+@keyframes menu-panel-in{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes menu-item-in{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:reduce){#menu.menu-enter .panel,#menu.menu-enter .panel>*{animation:none!important}#menu .panel .btn{transition:none!important}}
