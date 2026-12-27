@@ -6,11 +6,12 @@ import { EVENT_DEFS, EVENT_IDS } from './events.js';
 import { drawFlight, drawMap, setUiScale } from './render.js';
 import { startMenuMusic, stopMenuMusic, setMenuMusicVolume, loadUserPlaylist, userPlaylistNames, requestedMusicTitles, hasUserPlaylist, toggleUserPlaylist, nextUserTrack, previousUserTrack, currentUserTrack, playUserTrack, setUserTrackOrder } from './menu_music.js';
 import { buildRadioQueue, rateRadioTrack, radioMoodLabel } from './pilot_radio.js';
+import { searchOpenverseRadio, setRemoteRadioOrder, getRemoteRadioTrack, isRemoteRadioPlaying, toggleRemoteRadio, nextRemoteRadioTrack, previousRemoteRadioTrack, setRemoteRadioVolume, stopRemoteRadio } from './openverse_radio.js';
 
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d');
 const flightMusicToggle = $('flightMusicToggle'), flightMusicPanel = $('flightMusicPanel');
-let flightMusicPlaying = false, flightMusicMood = 'mix', flightMusicOrder = [];
+let flightMusicPlaying = false, flightMusicMood = 'mix', flightMusicOrder = [], onlineRadioMode = false, onlineRadioSearchText = '';
 function rebuildFlightRadio(preserveCurrent = true) {
   const names = userPlaylistNames();
   if (!names.length) { flightMusicOrder = []; setUserTrackOrder([]); return; }
@@ -18,10 +19,17 @@ function rebuildFlightRadio(preserveCurrent = true) {
   setUserTrackOrder(flightMusicOrder, preserveCurrent);
 }
 function refreshFlightMusic() {
-  const status = $('flightMusicStatus');
-  if (status) status.textContent = hasUserPlaylist()
-    ? 'Сейчас: ' + currentUserTrack() + ' · ' + radioMoodLabel(flightMusicMood)
-    : 'Добавь свои аудиофайлы. «Моя волна» подберёт порядок и учтёт оценки.';
+  const status = $('flightMusicStatus'), source = $('flightMusicSource');
+  const remote = onlineRadioMode ? getRemoteRadioTrack() : null;
+  if (status) {
+    if (remote) status.textContent = 'Сейчас: ' + remote.title + (remote.creator ? ' · ' + remote.creator : '') + ' · ' + (remote.license === 'cc0' ? 'CC0' : 'Public Domain Mark');
+    else if (hasUserPlaylist()) status.textContent = 'Сейчас: ' + currentUserTrack() + ' · ' + radioMoodLabel(flightMusicMood);
+    else status.textContent = 'Выбери онлайн-волну или добавь аудиофайлы с устройства.';
+  }
+  if (source) {
+    source.hidden = !remote;
+    if (remote) { source.href = remote.landingUrl; source.textContent = 'Источник и условия лицензии ↗'; }
+  }
   const play = $('flightMusicPlay');
   if (play) play.textContent = flightMusicPlaying ? 'Пауза' : '▶ Включить';
   const mood = $('flightMusicMood');
@@ -35,20 +43,67 @@ if (flightMusicToggle && flightMusicPanel) {
   });
   $('flightMusicClose').addEventListener('click', () => flightMusicPanel.classList.remove('on'));
   $('flightMusicPlay').addEventListener('click', () => {
+    if (onlineRadioMode) { flightMusicPlaying = toggleRemoteRadio(); refreshFlightMusic(); return; }
     if (!hasUserPlaylist()) { $('flightMusicFiles').click(); return; }
     flightMusicPlaying = toggleUserPlaylist(); refreshFlightMusic();
   });
-  $('flightMusicPrev').addEventListener('click', () => { previousUserTrack(); flightMusicPlaying = hasUserPlaylist(); refreshFlightMusic(); });
-  $('flightMusicNext').addEventListener('click', () => { nextUserTrack(); flightMusicPlaying = hasUserPlaylist(); refreshFlightMusic(); });
+  $('flightMusicPrev').addEventListener('click', () => {
+    if (onlineRadioMode) { previousRemoteRadioTrack(); flightMusicPlaying = isRemoteRadioPlaying(); }
+    else { previousUserTrack(); flightMusicPlaying = hasUserPlaylist(); }
+    refreshFlightMusic();
+  });
+  $('flightMusicNext').addEventListener('click', () => {
+    if (onlineRadioMode) { nextRemoteRadioTrack(); flightMusicPlaying = isRemoteRadioPlaying(); }
+    else { nextUserTrack(); flightMusicPlaying = hasUserPlaylist(); }
+    refreshFlightMusic();
+  });
+  async function loadOnlineRadio(query = '') {
+    onlineRadioMode = true; stopMenuMusic(); flightMusicPlaying = false;
+    const status = $('flightMusicStatus');
+    if (status) status.textContent = 'Ищем музыку с лицензией CC0 / Public Domain…';
+    try {
+      const tracks = await searchOpenverseRadio({ mood: flightMusicMood, query });
+      const order = buildRadioQueue(tracks.map(t => [t.title, ...(t.tags || [])].join(' ')), flightMusicMood);
+      setRemoteRadioOrder(order);
+      setRemoteRadioVolume(0.34 * (save.vol == null ? 1 : save.vol) * (+$('flightMusicVolume').value / 100));
+      flightMusicPlaying = await toggleRemoteRadio();
+      refreshFlightMusic();
+      const count = $('flightMusicOnlineCount');
+      if (count) count.textContent = tracks.length + ' композиций найдено · только CC0 / Public Domain';
+    } catch (error) {
+      if (status) status.textContent = error && error.message ? error.message : 'Не удалось получить каталог. Проверь интернет или попробуй позже.';
+      const count = $('flightMusicOnlineCount');
+      if (count) count.textContent = 'Онлайн-каталог недоступен. Локальная музыка продолжает работать.';
+      refreshFlightMusic();
+    }
+  }
+  $('flightMusicOnline').addEventListener('click', () => loadOnlineRadio(''));
+  $('flightMusicFind').addEventListener('click', () => loadOnlineRadio(($('flightMusicSearch').value || '').trim()));
+  $('flightMusicSearch').addEventListener('keydown', e => { if (e.key === 'Enter') loadOnlineRadio(($('flightMusicSearch').value || '').trim()); });
   $('flightMusicMood').addEventListener('change', e => {
     flightMusicMood = e.target.value || 'mix';
-    rebuildFlightRadio(true); refreshFlightMusic();
+    if (onlineRadioMode) loadOnlineRadio(($('flightMusicSearch').value || '').trim());
+    else { rebuildFlightRadio(true); refreshFlightMusic(); }
   });
   $('flightMusicLike').addEventListener('click', () => {
+    if (onlineRadioMode) {
+      const t = getRemoteRadioTrack(); if (!t) return;
+      rateRadioTrack(t.title + '|' + t.creator, true);
+      const tracks = window.__pilotRadioLastTracks || [];
+      setRemoteRadioOrder(buildRadioQueue(tracks.map(x => [x.title, ...(x.tags || [])].join(' ')), flightMusicMood));
+      refreshFlightMusic(); return;
+    }
     if (!hasUserPlaylist()) return;
     rateRadioTrack(currentUserTrack(), true); rebuildFlightRadio(true); refreshFlightMusic();
   });
   $('flightMusicDislike').addEventListener('click', () => {
+    if (onlineRadioMode) {
+      const t = getRemoteRadioTrack(); if (!t) return;
+      rateRadioTrack(t.title + '|' + t.creator, false);
+      const tracks = window.__pilotRadioLastTracks || [];
+      setRemoteRadioOrder(buildRadioQueue(tracks.map(x => [x.title, ...(x.tags || [])].join(' ')), flightMusicMood));
+      nextRemoteRadioTrack(); flightMusicPlaying = isRemoteRadioPlaying(); refreshFlightMusic(); return;
+    }
     if (!hasUserPlaylist()) return;
     rateRadioTrack(currentUserTrack(), false); rebuildFlightRadio(false);
     flightMusicPlaying = playUserTrack(); refreshFlightMusic();
@@ -56,13 +111,15 @@ if (flightMusicToggle && flightMusicPanel) {
   $('flightMusicFiles').addEventListener('change', e => {
     const count = loadUserPlaylist(e.target.files);
     if (count) {
-      setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol));
+      onlineRadioMode = false; stopRemoteRadio();
+      setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol) * (+$('flightMusicVolume').value / 100));
       rebuildFlightRadio(false); flightMusicPlaying = playUserTrack();
     }
     refreshFlightMusic(); e.target.value = '';
   });
   $('flightMusicVolume').addEventListener('input', e => {
-    setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol) * (+e.target.value / 100));
+    const v = 0.34 * (save.vol == null ? 1 : save.vol) * (+e.target.value / 100);
+    setMenuMusicVolume(v); setRemoteRadioVolume(v);
   });
   refreshFlightMusic();
 }
