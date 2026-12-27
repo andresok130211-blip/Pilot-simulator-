@@ -3679,6 +3679,96 @@ func _airport_runway_approach_lights(parent: Node3D, threshold: Vector2, approac
 		red_instance.visible = light_k > 0.5
 		parent.add_child(red_instance)
 
+# Низкополигональные огни реальных ВПП: один MultiMesh на цвет вместо сотен отдельных узлов.
+# Геометрия берётся из фактических координат торцов; физика и маршруты самолётов не меняются.
+func _airport_emit_light_multimesh(parent: Node3D, node_name: String, positions: Array[Vector3], tint: Color, radius: float, energy: float) -> void:
+	if positions.is_empty():
+		return
+	var bulb := SphereMesh.new()
+	bulb.radius = radius
+	bulb.height = radius * 2.0
+	bulb.radial_segments = 6
+	bulb.rings = 3
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	material.emission_enabled = true
+	material.emission = tint
+	material.emission_energy_multiplier = energy
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bulb.material = material
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = bulb
+	mm.instance_count = positions.size()
+	for i in range(positions.size()):
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, positions[i]))
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = mm
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	instance.custom_aabb = AABB(Vector3(-5000.0, -3.0, -5000.0), Vector3(10000.0, 10.0, 10000.0))
+	instance.add_to_group("airport_runway_lights")
+	instance.visible = light_k > 0.5
+	parent.add_child(instance)
+
+func _airport_real_runway_lights(parent: Node3D, start: Vector2, finish: Vector2, runway_width: float) -> void:
+	var axis := finish - start
+	var runway_length := axis.length()
+	if runway_length < 500.0:
+		return
+	axis /= runway_length
+	var side := Vector2(-axis.y, axis.x)
+	var edge_white: Array[Vector3] = []
+	var center_white: Array[Vector3] = []
+	var center_red: Array[Vector3] = []
+	var threshold_green: Array[Vector3] = []
+	var runway_end_red: Array[Vector3] = []
+	var half_width := clampf(runway_width * 0.5 - 1.0, 5.0, 30.0)
+	var edge_step := 60
+	var center_step := 30
+	var detail_cap := [180, 300, 420, 560][clampi(quality, 0, 3)]
+	for distance in range(30, int(runway_length) - 30, edge_step):
+		if edge_white.size() >= detail_cap:
+			break
+		var p := start + axis * float(distance)
+		for sign in [-1.0, 1.0]:
+			var edge := p + side * float(sign) * half_width
+			edge_white.append(Vector3(edge.x, 0.62, edge.y))
+	for distance in range(45, int(runway_length) - 45, center_step):
+		if center_white.size() + center_red.size() >= detail_cap:
+			break
+		var from_start := float(distance)
+		var from_end := runway_length - from_start
+		var p := start + axis * from_start
+		var lamp := Vector3(p.x, 0.62, p.y)
+		if minf(from_start, from_end) <= 300.0:
+			center_red.append(lamp)
+		elif minf(from_start, from_end) <= 900.0 and int(distance / float(center_step)) % 2 == 0:
+			center_red.append(lamp)
+		else:
+			center_white.append(lamp)
+	# Зелёная линия обозначает порог, красная — конец ВПП с обоих направлений.
+	var threshold_count := clampi(int(runway_width / 3.0), 8, 24)
+	for i in range(threshold_count):
+		var lateral := lerpf(-half_width, half_width, float(i) / float(maxi(1, threshold_count - 1)))
+		var a := start + side * lateral
+		var b := finish + side * lateral
+		threshold_green.append(Vector3(a.x, 0.62, a.y))
+		runway_end_red.append(Vector3(b.x, 0.62, b.y))
+	var reverse_start := finish
+	var reverse_finish := start
+	for i in range(threshold_count):
+		var lateral := lerpf(-half_width, half_width, float(i) / float(maxi(1, threshold_count - 1)))
+		var a := reverse_start + side * lateral
+		var b := reverse_finish + side * lateral
+		threshold_green.append(Vector3(a.x, 0.62, a.y))
+		runway_end_red.append(Vector3(b.x, 0.62, b.y))
+	_airport_emit_light_multimesh(parent, "Runway_Edge_White_Lights", edge_white, Color(0.94, 0.96, 1.0), 0.24, 1.7)
+	_airport_emit_light_multimesh(parent, "Runway_Centerline_White_Lights", center_white, Color(0.96, 0.97, 1.0), 0.20, 1.8)
+	_airport_emit_light_multimesh(parent, "Runway_Centerline_Red_Lights", center_red, Color(1.0, 0.08, 0.045), 0.21, 1.9)
+	_airport_emit_light_multimesh(parent, "Runway_Threshold_Green_Lights", threshold_green, Color(0.08, 1.0, 0.30), 0.23, 1.9)
+	_airport_emit_light_multimesh(parent, "Runway_End_Red_Lights", runway_end_red, Color(1.0, 0.055, 0.035), 0.23, 1.9)
+
 func _airport_runway_designators(parent: Node3D, rows: Array, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
 	for row_value in rows:
 		var row: Array = row_value
@@ -3706,6 +3796,7 @@ func _airport_runway_designators(parent: Node3D, rows: Array, origin_lat: float,
 		_airport_runway_papi(parent, finish - direction * papi_distance - papi_side * papi_lateral, -direction)
 		_airport_runway_approach_lights(parent, start, direction)
 		_airport_runway_approach_lights(parent, finish, -direction)
+		_airport_real_runway_lights(parent, start, finish, float(row[2]))
 
 # Дополнительные ВПП получают собственную параллельную рулёжку и плавные соединители.
 # Геометрия строится из фактических координат торцов, а не из условных смещений профиля.
