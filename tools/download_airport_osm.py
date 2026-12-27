@@ -415,7 +415,7 @@ def main() -> None:
         print(f"[{batch_number}/{len(batches)}] Downloading airport ground geometry: {ids}", flush=True)
         payload = request_overpass(query_for(batch), batch_number)
         osm_base = str(payload.get("osm3s", {}).get("timestamp_osm_base", ""))
-        layouts = make_layouts(payload["elements"], batch, osm_base)
+        layouts = make_layouts(payload["elements"], airports, osm_base)
         downloaded.update(layouts)
         feature_count = sum(len(items) for layout in layouts.values() for items in layout.values()
                             if isinstance(items, list))
