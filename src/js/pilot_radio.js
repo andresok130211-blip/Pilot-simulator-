@@ -31,7 +31,6 @@ export function rateRadioTrack(name, liked) {
 }
 export function buildRadioQueue(names, mood = 'mix') {
   const feedback = readFeedback();
-  const recent = [];
   const scored = (names || []).map((name, index) => {
     const key = keyFor(name), rating = feedback[key];
     const tags = TAGS[mood];
@@ -46,7 +45,5 @@ export function buildRadioQueue(names, mood = 'mix') {
   const neutral = scored.filter(x => !feedback[x.key]);
   const disliked = scored.filter(x => feedback[x.key]?.liked === false);
   const ordered = [...liked, ...neutral, ...disliked];
-  // Не даём одной и той же композиции постоянно идти первой.
-  if (ordered.length > 2 && ordered[0].key === recent[0]) ordered.push(ordered.shift());
   return ordered.map(x => x.index);
 }
