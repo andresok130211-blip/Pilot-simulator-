@@ -5981,6 +5981,18 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 				best_distance = distance
 				target = tc
 		var direction := target - stand
+		# OSM parking_position ways carry a real stand centerline; keep aircraft aligned to it.
+		if coords.size() >= 2:
+			var first_coord: Array = coords[0]
+			var last_coord: Array = coords[coords.size() - 1]
+			var stand_start := _airport_ll_to_local(float(first_coord[1]), float(first_coord[0]), origin_lat, origin_lon, airport_hd)
+			var stand_finish := _airport_ll_to_local(float(last_coord[1]), float(last_coord[0]), origin_lat, origin_lon, airport_hd)
+			var mapped_axis := stand_finish - stand_start
+			if mapped_axis.length_squared() > 1.0:
+				mapped_axis = mapped_axis.normalized()
+				if direction.length_squared() > 1.0 and mapped_axis.dot(direction) < 0.0:
+					mapped_axis = -mapped_axis
+				direction = mapped_axis
 		if direction.length_squared() < 1.0:
 			direction = Vector2(0.0, 1.0)
 		var yaw := rad_to_deg(atan2(-direction.x, -direction.y))
