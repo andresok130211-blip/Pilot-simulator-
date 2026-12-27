@@ -112,12 +112,51 @@ function updatePendingTransition(outcome){
  else old.neutral++;
  old.at=Date.now();state.transitions[id]=old;state.pendingTransition=null;
 }
+function normalizedTags(track){
+ const raw=[...(track?.tags||[]),track?.genre||'',track?.text||''].filter(Boolean).join(' ').toLowerCase();
+ const parts=raw.split(/[,;|/]+|\\s{2,}/).map(x=>x.trim()).filter(Boolean);
+ const aliases=[
+  [/ambient|эмбиент/,'ambient'],[/piano|пиано/,'piano'],[/jazz|джаз/,'jazz'],
+  [/rock|рок/,'rock'],[/metal|метал/,'metal'],[/electro|electronic|edm|электрон/,'electronic'],
+  [/pop|поп/,'pop'],[/dance|дэнс|танцев/,'dance'],[/acoustic|акустик/,'acoustic'],
+  [/funk|фанк/,'funk'],[/disco|диско/,'disco'],[/classical|классик/,'classical'],
+  [/lofi|лоу-фай/,'lofi'],[/synth|синт/,'synth'],[/soundtrack|саундтрек/,'soundtrack']
+ ];
+ const found=new Set();
+ for(const part of parts)for(const [pattern,name] of aliases)if(pattern.test(part))found.add(name);
+ for(const [pattern,name] of aliases)if(pattern.test(raw))found.add(name);
+ return [...found].slice(0,8).sort();
+}
+function tagTasteScores(now){
+ const scores=new Map(), combos=new Map();
+ for(const [key,rating] of Object.entries(state.ratings||{})){
+  const saved=state.tracks[key];if(!saved||typeof rating?.liked!=='boolean')continue;
+  const age=Math.max(0,now-(Number(rating.at)||now)),weight=Math.exp(-age/(45*86400000));
+  const sign=rating.liked?1:-1,tags=normalizedTags(saved);
+  for(const tag of tags)scores.set(tag,(scores.get(tag)||0)+sign*weight);
+  for(let i=0;i<tags.length;i++)for(let j=i+1;j<tags.length;j++){
+   const id=tags[i]+'+'+tags[j];combos.set(id,(combos.get(id)||0)+sign*weight);
+  }
+ }
+ return {scores,combos};
+}
+function tagTasteBoost(track,taste){
+ const tags=normalizedTags(track);if(!tags.length)return 0;
+ let total=0,used=0;
+ for(const tag of tags){const v=taste.scores.get(tag)||0;total+=Math.max(-1,Math.min(1,v/3));used++;}
+ let combo=0,pairs=0;
+ for(let i=0;i<tags.length;i++)for(let j=i+1;j<tags.length;j++){
+  const v=taste.combos.get(tags[i]+'+'+tags[j])||0;
+  combo+=Math.max(-1,Math.min(1,v/2));pairs++;
+ }
+ return Math.max(-.14,Math.min(.14,(used?total/used*.075:0)+(pairs?combo/pairs*.065:0)));
+}
 function transitionBoost(from,to){
  if(!from||!to||from===to)return 0;
  const edge=state.transitions[from+'>'+to];if(!edge)return 0;
  const good=edge.good||0,bad=edge.bad||0,total=good+bad;
  if(total<1)return 0;
- const confidence=Math.min(1,total/4),quality=(good-bad)/Math.max(1,total);
+ const age=Math.max(0,Date.now()-(edge.at||Date.now())),decay=Math.exp(-age/(30*86400000));\n const confidence=Math.min(1,total/4)*decay,quality=(good-bad)/Math.max(1,total);
  return Math.max(-.12,Math.min(.12,quality*.12*confidence));
 }
 function rememberPlay(track){
@@ -146,7 +185,7 @@ export function rateRadioTrack(name,liked){
  const key=keyFor(name);if(!key)return;
  const track=catalog.get(key)||normalizeTrack({key,title:name,text:name},0);
  state.ratings[key]={liked:!!liked,at:Date.now()};
- const priorTrack=state.tracks[key]||{};state.tracks[key]={...priorTrack,artist:track.artist||priorTrack.artist||'',vector:{...track.vector,...(priorTrack.vector||{})},at:Date.now()};
+ const priorTrack=state.tracks[key]||{};state.tracks[key]={...priorTrack,artist:track.artist||priorTrack.artist||'',tags:track.tags?.length?track.tags:(priorTrack.tags||[]),genre:track.genre||priorTrack.genre||'',vector:{...track.vector,...(priorTrack.vector||{})},at:Date.now()};
  if(liked){
   moveVector(state.user_vec,track.vector,.12);moveVector(sessionVector(),track.vector,.35);moveVector(ensureContext(),track.vector,.12);
   const old=state.tracks[key]||{};state.tracks[key]={...old,artist:track.artist||old.artist||'',vector:{...track.vector,familiarity:clamp((old.vector?.familiarity??track.vector.familiarity)+.10)},at:Date.now()};
@@ -199,7 +238,7 @@ export function recordRadioAudioFeatures(name,features={}){
 export function buildRadioQueue(items,mood='mix',filters={}){
  setRadioFilters(filters);
  const tracks=(items||[]).map(normalizeTrack),now=Date.now(),history=state.history.slice(-12);
- const recent=new Set(history.map(x=>x.key)),recentArtists=history.slice(-2).map(x=>x.artist).filter(Boolean);
+ const recent=new Set(history.map(x=>x.key)),recentArtists=history.slice(-2).map(x=>x.artist).filter(Boolean),taste=tagTasteScores(now);
  const active=activeUserVector(),target={};
  const session=sessionVector();
  for(const d of DIMENSIONS)target[d]=clamp(.35*active[d]+.65*session[d]);
