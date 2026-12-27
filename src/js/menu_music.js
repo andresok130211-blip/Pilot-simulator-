@@ -52,7 +52,7 @@ function tone(freq, when, duration, gain) {
 }
 function tick() { if (!active || !ctx) return; const t=ctx.currentTime+.03,n=notes[step%notes.length]; tone(n,t,.72,.045); if(step%4===0)tone(n/2,t,1.15,.025); if(step%8===4)tone(n*1.5,t,.48,.012); step++; }
 export function startMenuMusic() {
-  if (hasUserPlaylist()) { if (audio && audio.paused) playUserTrack(); return; }
+  if (hasUserPlaylist()) { active=false; if(timer!==null){window.clearInterval(timer);timer=null;} if (audio && audio.paused) playUserTrack(); return; }
   if (active) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try {
     const AudioContext = window.AudioContext || window.webkitAudioContext; if (!AudioContext) return;
