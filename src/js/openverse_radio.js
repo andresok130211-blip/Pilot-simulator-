@@ -47,7 +47,7 @@ function normalize(item) {
       : 'https://creativecommons.org/publicdomain/mark/1.0/'),
     source: String(item.source || item.provider || 'Openverse'),
     attribution: String(item.attribution || ''),
-    duration, tags: Array.isArray(item.tags) ? item.tags.slice(0, 12).map(t => String(t.name || t)) : []
+    duration, lang: String(item.language || item.lang || '').toLowerCase(), tags: Array.isArray(item.tags) ? item.tags.slice(0, 12).map(t => String(t.name || t)) : []
   };
 }
 export async function searchOpenverseRadio({ mood = 'mix', query = '' } = {}) {
