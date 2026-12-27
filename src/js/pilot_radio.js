@@ -21,12 +21,12 @@ const baseVector=()=>({energy:.5,valence:.5,tempo:.5,vocal:.5,familiarity:.25,br
 const keyFor=s=>String(s||'').trim().toLocaleLowerCase().slice(0,180);
 function blankState(){
  const user=baseVector();
- return {user_vec:user,session_vec:{...user},context_vecs:{},tracks:{},bans:[],history:[],cooldowns:{},activeContext:'flight',filters:{lang:'any',novelty:'balanced'},ratings:{}};
+ return {user_vec:user,session_vec:{...user},context_vecs:{},tracks:{},bans:[],history:[],cooldowns:{},transitions:{},pendingTransition:null,activeContext:'flight',filters:{lang:'any',novelty:'balanced'},ratings:{}};
 }
 function loadState(){
  try{
   const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
-  if(raw&&raw.user_vec&&raw.session_vec){const contexts=Object.fromEntries(Object.entries(raw.context_vecs||{}).map(([k,v])=>[k,{...baseVector(),...v}]));return {...blankState(),...raw,user_vec:{...baseVector(),...raw.user_vec},session_vec:{...baseVector(),...raw.session_vec},tracks:raw.tracks||{},context_vecs:contexts,history:raw.history||[],bans:raw.bans||[],ratings:raw.ratings||{}};}
+  if(raw&&raw.user_vec&&raw.session_vec){const contexts=Object.fromEntries(Object.entries(raw.context_vecs||{}).map(([k,v])=>[k,{...baseVector(),...v}]));return {...blankState(),...raw,user_vec:{...baseVector(),...raw.user_vec},session_vec:{...baseVector(),...raw.session_vec},tracks:raw.tracks||{},context_vecs:contexts,history:raw.history||[],bans:raw.bans||[],ratings:raw.ratings||{},transitions:raw.transitions||{},pendingTransition:raw.pendingTransition||null};}
  }catch(_){}
  const old=blankState();
  try{
@@ -38,6 +38,7 @@ function loadState(){
 let state=loadState(),catalog=new Map();
 function saveState(){
  state.history=state.history.slice(-60);state.bans=[...new Set(state.bans)].slice(-500);
+ state.transitions=Object.fromEntries(Object.entries(state.transitions||{}).sort((a,b)=>(b[1].at||0)-(a[1].at||0)).slice(0,800));
  state.tracks=Object.fromEntries(Object.entries(state.tracks).sort((a,b)=>(b[1].at||0)-(a[1].at||0)).slice(0,500));
  try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
 }
@@ -84,8 +85,26 @@ function cosine(a,b){
  for(const d of DIMENSIONS){dot+=a[d]*b[d];aa+=a[d]*a[d];bb+=b[d]*b[d];}
  return aa&&bb?dot/(Math.sqrt(aa)*Math.sqrt(bb)):0;
 }
+function updatePendingTransition(outcome){
+ const pending=state.pendingTransition;if(!pending)return;
+ const id=pending.from+'>'+pending.to,old=state.transitions[id]||{good:0,bad:0,neutral:0};
+ if(outcome==='good')old.good++;
+ else if(outcome==='bad')old.bad++;
+ else old.neutral++;
+ old.at=Date.now();state.transitions[id]=old;state.pendingTransition=null;
+}
+function transitionBoost(from,to){
+ if(!from||!to||from===to)return 0;
+ const edge=state.transitions[from+'>'+to];if(!edge)return 0;
+ const good=edge.good||0,bad=edge.bad||0,total=good+bad;
+ if(total<1)return 0;
+ const confidence=Math.min(1,total/4),quality=(good-bad)/Math.max(1,total);
+ return Math.max(-.12,Math.min(.12,quality*.12*confidence));
+}
 function rememberPlay(track){
  const now=Date.now(),old=state.tracks[track.key]||{};
+ const previous=state.history[state.history.length-1];
+ state.pendingTransition=previous&&previous.key!==track.key?{from:previous.key,to:track.key,at:now}:null;
  state.tracks[track.key]={...old,vector:{...track.vector,familiarity:clamp(old.vector?.familiarity??track.vector.familiarity)},lastPlayedAt:now,at:now,plays:(old.plays||0)+1,artist:track.artist||old.artist||''};
  state.history.push({key:track.key,artist:track.artist||'',at:now});state.history=state.history.slice(-60);saveState();
 }
@@ -125,10 +144,12 @@ export function recordRadioEvent(event,name,currentTime=0,duration=0){
  if(event==='replay'){
   moveVector(state.user_vec,vector,.12);moveVector(state.session_vec,vector,.35);moveVector(ensureContext(),vector,.12);vector.familiarity=clamp(vector.familiarity+.10);
  }else if(event==='complete'||(event==='skip'&&ratio>=.8)){
+  updatePendingTransition('good');
   moveVector(state.user_vec,vector,.04);moveVector(state.session_vec,vector,.20);moveVector(ensureContext(),vector,.04);vector.familiarity=clamp(vector.familiarity+.05);
  }else if(event==='skip'&&seconds<=10){
+  updatePendingTransition('bad');
   moveVector(state.session_vec,vector,.25,-1);state.cooldowns[key]=now+15*60*1000;
- }else if(event==='skip'&&ratio>=.5){moveVector(state.session_vec,vector,.025);}
+ }else if(event==='skip'&&ratio>=.5){updatePendingTransition('neutral');moveVector(state.session_vec,vector,.025);}
  else if(event==='back'){moveVector(state.session_vec,vector,.04);}
  state.tracks[key]={...old,vector,at:now,completed:(old.completed||0)+(event==='complete'?1:0),skips:(old.skips||0)+(event==='skip'?1:0)};
  saveState();
@@ -174,7 +195,9 @@ export function buildRadioQueue(items,mood='mix',filters={}){
   const profileSimilarity=cosine(target,{...t.vector,familiarity});
   const acousticSimilarity=t.vector.audioAnalyzed&&likedAudio.length?Math.max(...likedAudio.map(v=>cosine(v,t.vector))):profileSimilarity;
   const similarity=(t.vector.audioAnalyzed&&likedAudio.length)?(.65*profileSimilarity+.35*acousticSimilarity):profileSimilarity;
-  let score=Math.max(.01,similarity-repeatPenalty-sameArtistPenalty+exploration);
+  const previousKey=history[history.length-1]?.key;
+  const transition=transitionBoost(previousKey,t.key);
+  let score=Math.max(.01,similarity-repeatPenalty-sameArtistPenalty+exploration+transition);
   if(mood!=='mix'&&TAGS[mood]?.test([t.title,t.artist,...t.tags].join(' ')))score+=.08;
   return {track:t,score};
  }).sort((a,b)=>b.score-a.score);
