@@ -48,6 +48,23 @@ assert(f.elec.dcBus, 'battery must energize the DC bus');
 assert(!f.elec.acBus, 'battery alone must not energize the AC bus');
 assert(f.elec.voltage > 20 && f.elec.voltage < 26, 'battery voltage must reflect a DC-only supply');
 
+// A320neo uses the original BAT pushbutton to power its displays even on Pro difficulty.
+const airbusBattery = makeFlight();
+airbusBattery.systemsTick(1);
+assert(!airbusBattery.elec.avionics, 'cold A320neo must begin with avionics off');
+airbusBattery.toggleAirbusBattery();
+airbusBattery.systemsTick(1);
+assert(airbusBattery.elec.dcBus && airbusBattery.elec.avionics, 'A320 battery switch must power the display bus');
+assert(!airbusBattery.systems.hyd.pumpGreen && !airbusBattery.systems.fuel.pumpLF && !airbusBattery.systems.air.pack1,
+  'A320 battery switch must not auto-start other systems on Pro difficulty');
+airbusBattery.apu = true;
+airbusBattery.elec.apuGen = true;
+airbusBattery.systemsTick(1);
+airbusBattery.toggleAirbusBattery();
+airbusBattery.systemsTick(1);
+assert(!airbusBattery.elec.battery && airbusBattery.elec.avionics && airbusBattery.hasElectricalPower(),
+  'A320 displays must remain powered by the APU generator when the battery is switched off');
+
 // The battery drain must scale with the electrical load.
 const light = makeFlight();
 const heavy = makeFlight();
