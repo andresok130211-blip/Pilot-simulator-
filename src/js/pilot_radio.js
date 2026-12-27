@@ -36,6 +36,12 @@ function loadState(){
  return old;
 }
 let state=loadState(),catalog=new Map();
+// Переносим профили прежнего автоматического деления по времени
+// в новые явные контексты, не затирая уже накопленные оценки.
+if(!state.context_vecs.flight&&state.context_vecs['flight-day'])state.context_vecs.flight={...baseVector(),...state.context_vecs['flight-day']};
+if(!state.context_vecs.night&&state.context_vecs['flight-night'])state.context_vecs.night={...baseVector(),...state.context_vecs['flight-night']};
+if(!state.session_context_vecs.flight&&state.session_context_vecs['flight-day'])state.session_context_vecs.flight={...baseVector(),...state.session_context_vecs['flight-day']};
+if(!state.session_context_vecs.night&&state.session_context_vecs['flight-night'])state.session_context_vecs.night={...baseVector(),...state.session_context_vecs['flight-night']};
 function saveState(){
  state.history=state.history.slice(-60);state.bans=[...new Set(state.bans)].slice(-500);
  state.transitions=Object.fromEntries(Object.entries(state.transitions||{}).sort((a,b)=>(b[1].at||0)-(a[1].at||0)).slice(0,800));
