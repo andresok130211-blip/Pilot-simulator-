@@ -1,4 +1,5 @@
 extends Node
+# [build] Package the updated airport loading screen and staged airport generation.
 # Точка входа: меню рейса -> полёт.
 var world: Node3D
 var hud: CanvasLayer
