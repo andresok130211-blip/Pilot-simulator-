@@ -3386,6 +3386,25 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, origin_lat: float, o
 			var aim_start := -runway_len * 0.5 + aim if threshold_sign < 0.0 else runway_len * 0.5 - aim - aim_len
 			_airport_quad_rotated(st, aim_start, aim_start + aim_len, zc - aim_width * 0.5, zc + aim_width * 0.5, center, angle, 0.413, white)
 
+	# Парные знаки touchdown zone у обоих порогов.
+	# Шаг 150 м, короткие ВПП получают меньше пар, чтобы разметка не пересекалась.
+	var touchdown_distances: Array[float] = [150.0, 300.0, 450.0, 600.0, 750.0, 900.0]
+	var touchdown_count := 0
+	var touchdown_lane_offset := minf(half * 0.55, 12.0)
+	for threshold_sign in [-1.0, 1.0]:
+		for distance in touchdown_distances:
+			if distance + 36.0 >= runway_len * 0.5:
+				continue
+			for side_sign in [-1.0, 1.0]:
+				var touchdown_center := threshold_sign * (-runway_len * 0.5 + distance + 11.0)
+				var lateral := side_sign * touchdown_lane_offset
+				_airport_quad_rotated(st, touchdown_center - 11.0, touchdown_center + 11.0, lateral - 1.35, lateral + 1.35, center, angle, 0.414, white)
+			touchdown_count += 1
+			if touchdown_count >= 12:
+				break
+		if touchdown_count >= 12:
+			break
+
 # Реальные номера ВПП по координатам обоих торцов — одинаково для всех встроенных аэропортов.
 func _airport_runway_number(parent: Node3D, designation: String, position_xz: Vector2, facing: Vector2) -> void:
 	if designation.is_empty() or facing.length_squared() < 0.01:
