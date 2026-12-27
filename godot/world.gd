@@ -2539,7 +2539,7 @@ func _build_boarding(L: float):
 				for wheel_value in nose_wheels:
 					var nose_wheel := wheel_value as Node3D
 					if nose_wheel == null or not is_instance_valid(nose_wheel): continue
-					var wheel_pos := plane.to_local(nose_wheel.global_position)
+					var wheel_pos: Vector3 = plane.to_local(nose_wheel.global_position)
 					wheel_positions.append(wheel_pos)
 					wheel_radii.append(float(nose_wheel.get_meta("radius", nose_wheel_radius)))
 					wheel_spans.append(absf(wheel_pos.x) + float(nose_wheel.get_meta("tire_width", 0.28)) * 0.5)
@@ -3397,8 +3397,8 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, origin_lat: float, o
 			if distance + 36.0 >= runway_len * 0.5:
 				continue
 			for side_sign in [-1.0, 1.0]:
-				var touchdown_center := threshold_sign * (runway_len * 0.5 - distance - 11.0)
-				var lateral := side_sign * touchdown_lane_offset
+				var touchdown_center: float = float(threshold_sign) * (runway_len * 0.5 - float(distance) - 11.0)
+				var lateral: float = float(side_sign) * touchdown_lane_offset
 				_airport_quad_rotated(st, touchdown_center - 11.0, touchdown_center + 11.0, lateral - 1.35, lateral + 1.35, center, angle, 0.414, white)
 			touchdown_count += 1
 			if touchdown_count >= 12:
