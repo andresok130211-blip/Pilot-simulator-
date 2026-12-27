@@ -90,7 +90,7 @@ func _run_smoke_test() -> void:
 	while not stack.is_empty():
 		var current: Node = stack.pop_back()
 		var node_name := str(current.name).to_lower()
-		if node_name.contains("screen") or node_name.contains("pfd") or node_name.contains("nd") or node_name.contains("ecam") or node_name.contains("mcdu") or node_name.contains("display") or node_name.contains("cstr") or node_name.contains("wpt") or node_name.contains("gear_lever") or node_name.contains("sidestick") or node_name.contains("thr_"):
+		if node_name.contains("screen") or node_name.contains("pfd") or node_name.contains("nd") or node_name.contains("ecam") or node_name.contains("mcdu") or node_name.contains("display") or node_name.contains("cstr") or node_name.contains("wpt") or node_name.contains("gear_lever") or node_name.contains("sidestick") or node_name.contains("thr_") or node_name.contains("batt") or node_name.contains("apu") or node_name.contains("gen") or node_name.contains("avion") or node_name.contains("power") or node_name.contains("pwr") or node_name.contains("elec") or node_name.contains("gpu"):
 			print("A320NEO_NODE ", str(current.get_path()), " class=", current.get_class())
 		for child in current.get_children():
 			stack.append(child)
