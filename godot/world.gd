@@ -3431,16 +3431,16 @@ func _airport_runway_approach_lights(parent: Node3D, threshold: Vector2, approac
 		white_positions.append(Vector3(center.x, 0.58, center.y))
 	# Crossbars at 150 m intervals make the approach corridor readable from above.
 	for distance in [150.0, 300.0, 450.0]:
-		var center := threshold - axis * distance
+		var center: Vector2 = threshold - axis * float(distance)
 		for light_index in range(-3, 4):
-			var p := center + side * float(light_index) * 5.0
+			var p: Vector2 = center + side * float(light_index) * 5.0
 			white_positions.append(Vector3(p.x, 0.58, p.y))
 	# Red side barrettes on the inner approach segment.
 	for distance in [300.0, 450.0]:
-		var center := threshold - axis * distance
+		var center: Vector2 = threshold - axis * float(distance)
 		for side_sign in [-1.0, 1.0]:
 			for light_index in range(3):
-				var p := center + side * side_sign * (17.0 + float(light_index) * 3.0)
+				var p: Vector2 = center + side * float(side_sign) * (17.0 + float(light_index) * 3.0)
 				red_positions.append(Vector3(p.x, 0.58, p.y))
 	if not white_positions.is_empty():
 		var white_mesh := SphereMesh.new()
