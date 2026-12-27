@@ -66,7 +66,9 @@ func _run_smoke_test() -> void:
 		return
 
 	# The original overhead electrical controls must be reachable in the cold-and-dark A320.
-	for control in ["BatteryBtn2", "APUMasterBtn2", "APUGenBtn2", "Gen1Btn2", "Gen2Btn2", "ExtPwrBtn2"]:
+	# Match the actual interactive button nodes bound by _build_a320neo().
+	# The optional LED meshes use a trailing "2" alias and are not controls.
+	for control in ["BatteryBtn2", "APUMasterBtn", "APUGenBtn", "Gen1Btn", "Gen2Btn", "ExtPwrBtn"]:
 		if not cockpit_source.contains('"'+control+'"'):
 			push_error("A320neo electrical control is not bound: " + control)
 			instance.free()
