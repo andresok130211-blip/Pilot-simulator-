@@ -4,11 +4,18 @@ import { AIRPORTS, AP_BY, PLANES, PL_BY, bearing, distKm, contractsFor, maxRange
 import { Flight, settle, loadInfo, FLAP_NAMES } from './sim.js';
 import { EVENT_DEFS, EVENT_IDS } from './events.js';
 import { drawFlight, drawMap, setUiScale } from './render.js';
-import { startMenuMusic, stopMenuMusic } from './menu_music.js';
+import { startMenuMusic, stopMenuMusic, setMenuMusicVolume } from './menu_music.js';
 
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d');
 const menu = $('menu'), ui = $('ui'), modal = $('modal'), modalBox = $('modalBox');
+menu.addEventListener('pointerdown', () => {
+  if (mode === 'menu' && save.sound) {
+    menuAudioUnlocked = true;
+    setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol));
+    startMenuMusic();
+  }
+}, { passive: true });
 let W = 0, H = 0;
 function resize() {
   const d = Math.min(window.devicePixelRatio || 1, 2);
@@ -33,6 +40,7 @@ const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); }
 
 // ---------- состояние ----------
 let mode = 'menu';          // menu | flight
+let menuAudioUnlocked = false;
 let screen = 'hub';         // hub | select | hangar
 let sel = null;             // выбранный контракт
 let flight = null, contract = null, view = null;
@@ -117,6 +125,8 @@ const stat = (a, b) => `<span class="chip">${a} ${b}</span>`;
 
 function renderMenu() {
   mode = 'menu'; ui.classList.remove('on'); menu.classList.add('on');
+  if (menuAudioUnlocked && save.sound) { setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol)); startMenuMusic(); }
+  else if (!save.sound) stopMenuMusic();
   if (screen === 'hub') renderHub();
   else if (screen === 'select') renderSelect();
   else if (screen === 'drill') renderDrill();
@@ -138,14 +148,14 @@ function renderHub() {
     <div class="mrow"><button class="btn g" id="bHangar">Ангар</button><button class="btn g" id="bDrill">Тренажёр ЧП</button><button class="btn g" id="bSchool">Лётная школа</button><button class="btn g" id="bRec">Рекорды</button><button class="btn g" id="bSet">⚙ Настройки</button><button class="btn g" id="bHelp">Как играть</button><button class="btn g" id="bSnd">Звук: ${save.sound ? 'вкл' : 'выкл'}</button></div>
     <div class="sub" style="margin-top:14px;opacity:.6">Данные сохраняются на устройстве. ${save.flights ? '<a href="#" id="bReset" style="color:#ff9a9a">Сбросить прогресс</a>' : ''}</div>
   </div>`;
-  $('bFly').onclick = () => { audioInit(); if (save.sound) startMenuMusic(); setScreen('select'); };
+  $('bFly').onclick = () => { audioInit(); if (save.sound) { setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol)); startMenuMusic(); } setScreen('select'); };
   $('bHangar').onclick = () => setScreen('hangar');
   $('bHelp').onclick = showHelp;
   $('bDrill').onclick = () => setScreen('drill');
   if ($('bRest')) $('bRest').onclick = () => { if (save.money >= 40000) { save.money -= 40000; save.fatigue = 0; persist(); renderHub(); } };
   $('bSet').onclick = () => setScreen('settings');
   $('bSchool').onclick = () => setScreen('school'); $('bRec').onclick = () => setScreen('records');
-  $('bSnd').onclick = () => { save.sound = !save.sound; persist(); if (save.sound) { audioInit(); startMenuMusic(); } else stopMenuMusic(); renderHub(); };
+  $('bSnd').onclick = () => { save.sound = !save.sound; persist(); if (save.sound) { audioInit(); setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol)); startMenuMusic(); } else stopMenuMusic(); renderHub(); };
   const r = $('bReset');
   if (r) r.onclick = e => { e.preventDefault(); showModal(`<h2>Сбросить прогресс?</h2><div class="sub">Деньги, самолёты и статистика будут удалены.</div><div class="mrow"><button class="btn g" id="mNo">Отмена</button><button class="btn" style="background:#a23232" id="mYes">Сбросить</button></div>`);
     $('mNo').onclick = hideModal; $('mYes').onclick = () => { try { localStorage.removeItem(KEY); } catch (e) { } location.reload(); }; };
@@ -225,7 +235,7 @@ function renderSettings() {
   $('sCam').value = save.cam; $('sUi').value = String(save.uiScale || 1);
   $('bBack').onclick = $('bBack2').onclick = () => setScreen('hub');
   $('sHelp').onclick = showHelp;
-  $('sSnd').onchange = e => { save.sound = e.target.checked; persist(); if (save.sound) { audioInit(); startMenuMusic(); } else stopMenuMusic(); };
+  $('sSnd').onchange = e => { save.sound = e.target.checked; persist(); if (save.sound) { audioInit(); setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol)); startMenuMusic(); } else stopMenuMusic(); };
   $('sVol').oninput = e => { save.vol = +e.target.value / 100; persist(); applyVol(); };
   $('sVoice').onchange = e => { save.voice = e.target.checked; persist(); };
   $('sVib').onchange = e => { save.vibr = e.target.checked; persist(); };
@@ -239,7 +249,7 @@ function renderSettings() {
   $('sSimple').onchange = e => { save.simple = e.target.checked; if (e.target.checked) { save.assistAuto = true; save.assistCfg = true; save.assistTaxi = true; save.hints = true; } persist(); renderSettings(); };
 }
 function applyUi() { ui.classList.toggle('lefty', !!save.lefty); setUiScale(save.uiScale || 1); menu.style.fontSize = (save.uiScale || 1) > 1 ? (save.uiScale * 100) + '%' : ''; }
-function applyVol() { if (masterG) masterG.gain.value = save.vol == null ? 1 : save.vol; }
+function applyVol() { if (masterG) masterG.gain.value = save.vol == null ? 1 : save.vol; setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol)); }
 
 function renderSelect() {
   const ap = apLoc(), p = plane();
