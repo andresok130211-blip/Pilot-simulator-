@@ -2,6 +2,7 @@ extends SceneTree
 
 const OSM := preload("res://airport_osm_layout.gd")
 const RUNWAYS := preload("res://airport_layout_data.gd")
+const PROFILES := preload("res://airport_profiles.gd")
 const REQUIRED := ["ACY", "MHT", "BOS", "PGD", "PHL"]
 
 func _initialize() -> void:
@@ -13,6 +14,9 @@ func _run_smoke_test() -> void:
 		return
 	if OSM.DATA.size() != REQUIRED.size():
 		_fail("Detailed OSM airport datasets are not fully embedded")
+		return
+	if PROFILES.P.size() != 82:
+		_fail("Expected a visual profile for every real airport")
 		return
 	var total_taxiways := 0
 	var total_aprons := 0
@@ -73,6 +77,10 @@ func _run_smoke_test() -> void:
 		if not world_source.contains(token):
 			_fail("OSM airport renderer is missing: " + token)
 			return
+	for token in ["func _airport_runway_designators", "_airport_runway_designators(n,", "func _airport_secondary_taxiways", "_airport_secondary_taxiways(st,", "var runway_rows: Array = AR.DATA.get(id, [])"]:
+		if not world_source.contains(token):
+			_fail("Shared real-runway airport enhancement is missing: " + token)
+			return
 	# Airport runway and OSM geometry are bundled res:// resources, not fetched at runtime.
 	if not world_source.contains("res://airport_layout_data.gd") or not world_source.contains("res://airport_osm_layout.gd"):
 		_fail("Airport geometry is not embedded as local Godot resources")
@@ -102,6 +110,9 @@ func _run_smoke_test() -> void:
 	for airport_id in catalog_ids.keys():
 		if airport_id != "XIA" and not RUNWAYS.DATA.has(airport_id):
 			_fail("Airport catalogue entry has no embedded runway geometry: " + str(airport_id))
+			return
+		if airport_id != "XIA" and not PROFILES.P.has(airport_id):
+			_fail("Airport catalogue entry has no visual profile: " + str(airport_id))
 			return
 	# Validate every bundled runway record, not only the five detailed OSM airports.
 	for airport_id in RUNWAYS.DATA.keys():
