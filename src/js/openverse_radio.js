@@ -12,7 +12,7 @@ const MOOD_QUERY = {
 const CACHE_TTL = 10 * 60 * 1000;
 const MIN_REQUEST_GAP = 5000;
 const cache = new Map();
-let sourceQueue = [], queue = [], index = -1, volume = 0.34, lastRequestAt = 0, controller = null;
+let sourceQueue = [], queue = [], index = -1, volume = 0.34, lastRequestAt = 0, controller = null, lastStartedTrackId = '';
 const audio = new Audio();
 audio.preload = 'none';
 function currentTrack() { return index >= 0 ? queue[index] || null : null; }
@@ -107,7 +107,9 @@ async function playAt(nextIndex) {
   audio.load();
   try {
     const played = await audio.play();
-    recordRadioEvent('start', queue[index].title + '|' + queue[index].creator, 0, queue[index].duration || 0);
+    const track = queue[index], event = lastStartedTrackId === track.id ? 'replay' : 'start';
+    recordRadioEvent(event, track.title + '|' + track.creator, 0, track.duration || 0);
+    lastStartedTrackId = track.id;
     return !!played || !audio.paused;
   } catch (_) { return false; }
 }
