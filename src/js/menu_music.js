@@ -1,17 +1,27 @@
 // Пользовательский локальный плейлист. Аудиофайлы не загружаются на сервер.
+import { recordRadioEvent } from './pilot_radio.js';
 let audio = null, tracks = [], index = 0, volume = 0.34, playOrder = [], orderPos = 0;
 const requestedTitles = ['Last Christmas — Wham!', 'Смешарики — От винта', 'No Roots — Alice Merton', 'Seven Nation Army — The White Stripes', 'Danza Kuduro — Don Omar', 'My Way', 'Cradles — Sub Urban'];
+function currentTrackName() { return tracks[index]?.name || ''; }
+function report(event) {
+  if (!audio || !currentTrackName()) return;
+  recordRadioEvent(event, currentTrackName(), audio.currentTime || 0, audio.duration || 0);
+}
 function getAudio() {
   if (!audio) {
     audio = new Audio(); audio.preload = 'metadata'; audio.loop = false;
-    audio.addEventListener('ended', () => { if (tracks.length) { if (!playOrder.length) playOrder = tracks.map((_, i) => i); orderPos = (orderPos + 1) % playOrder.length; index = playOrder[orderPos]; playUserTrack(); } });
+    audio.addEventListener('ended', () => {
+      report('complete');
+      if (tracks.length) advance(1, false);
+    });
   }
   return audio;
 }
 export function requestedMusicTitles() { return requestedTitles.slice(); }
 export function loadUserPlaylist(fileList) {
-  const selected = Array.from(fileList || []).filter(f => f && (f.type.startsWith('audio/') || /\.(mp3|m4a|aac|ogg|wav|flac)$/i.test(f.name)));
+  const selected = Array.from(fileList || []).filter(f => f && ((f.type || '').startsWith('audio/') || /\.(mp3|m4a|aac|ogg|wav|flac)$/i.test(f.name)));
   if (!selected.length) return 0;
+  if (audio && !audio.paused) report('skip');
   tracks.forEach(t => URL.revokeObjectURL(t.url));
   tracks = selected.map(file => ({ name: file.name.replace(/\.[^.]+$/, ''), url: URL.createObjectURL(file) }));
   index = 0; playOrder = tracks.map((_, i) => i); orderPos = 0;
@@ -27,7 +37,8 @@ export function setMenuMusicVolume(value) {
 }
 export function playUserTrack() {
   if (!tracks.length) return false;
-  const a = getAudio(); a.src = tracks[index].url; a.volume = volume;
+  const a = getAudio(); a.src = tracks[index].url; a.currentTime = 0; a.volume = volume;
+  recordRadioEvent('start', currentTrackName(), 0, a.duration || 0);
   a.play().catch(() => {}); return true;
 }
 export function toggleUserPlaylist() {
@@ -44,13 +55,17 @@ export function setUserTrackOrder(order, preserveCurrent = true) {
   orderPos = found >= 0 ? found : 0;
   if (playOrder.length) index = playOrder[orderPos];
 }
-export function nextUserTrack() {
-  if (tracks.length) { if (!playOrder.length) playOrder = tracks.map((_, i) => i); orderPos = (orderPos + 1) % playOrder.length; index = playOrder[orderPos]; playUserTrack(); }
+function advance(direction, manual = true) {
+  if (!tracks.length) return;
+  if (manual) report(direction > 0 ? 'skip' : 'back');
+  if (!playOrder.length) playOrder = tracks.map((_, i) => i);
+  orderPos = (orderPos + direction + playOrder.length) % playOrder.length;
+  index = playOrder[orderPos];
+  playUserTrack();
 }
-export function previousUserTrack() {
-  if (tracks.length) { if (!playOrder.length) playOrder = tracks.map((_, i) => i); orderPos = (orderPos + playOrder.length - 1) % playOrder.length; index = playOrder[orderPos]; playUserTrack(); }
-}
-export function currentUserTrack() { return tracks[index]?.name || ''; }
+export function nextUserTrack() { advance(1, true); }
+export function previousUserTrack() { advance(-1, true); }
+export function currentUserTrack() { return currentTrackName(); }
 export function stopUserPlaylist() { if (audio) audio.pause(); }
 
 // Оригинальная синтезированная тема Pilot Simulator — резервный вариант без файлов.
