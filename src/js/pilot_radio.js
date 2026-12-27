@@ -106,11 +106,17 @@ function cosine(a,b){
 }
 function updatePendingTransition(outcome){
  const pending=state.pendingTransition;if(!pending)return;
- const id=pending.from+'>'+pending.to,old=state.transitions[id]||{good:0,bad:0,neutral:0};
+ const id=pending.from+'>'+pending.to,context=pending.context||'flight';
+ const scopedId=context+'::'+id,old=state.transitions[scopedId]||{good:0,bad:0,neutral:0,context,from:pending.from,to:pending.to};
  if(outcome==='good')old.good++;
  else if(outcome==='bad')old.bad++;
  else old.neutral++;
- old.at=Date.now();state.transitions[id]=old;state.pendingTransition=null;
+ old.at=Date.now();state.transitions[scopedId]=old;
+ const global=state.transitions[id]||{good:0,bad:0,neutral:0};
+ if(outcome==='good')global.good++;
+ else if(outcome==='bad')global.bad++;
+ else global.neutral++;
+ global.at=Date.now();state.transitions[id]=global;state.pendingTransition=null;
 }
 function normalizedTags(track){
  const raw=[...(track?.tags||[]),track?.genre||'',track?.text||''].filter(Boolean).join(' ').toLowerCase();
@@ -172,21 +178,28 @@ function recentPreferenceVector(now){
  for(const d of DIMENSIONS)result[d]=clamp(.5+(weights[d]?Math.max(-.22,Math.min(.22,sums[d]/weights[d]*.55)):0));
  return result;
 }
-function transitionBoost(from,to){
- if(!from||!to||from===to)return 0;
- const edge=state.transitions[from+'>'+to];if(!edge)return 0;
- const good=edge.good||0,bad=edge.bad||0,total=good+bad;
- if(total<1)return 0;
- const age=Math.max(0,Date.now()-(edge.at||Date.now())),decay=Math.exp(-age/(30*86400000));
+function transitionEdgeScore(edge,now){
+ if(!edge)return 0;
+ const good=edge.good||0,bad=edge.bad||0,total=good+bad;if(total<1)return 0;
+ const age=Math.max(0,now-(edge.at||now)),decay=Math.exp(-age/(30*86400000));
  const confidence=Math.min(1,total/4)*decay,quality=(good-bad)/Math.max(1,total);
  return Math.max(-.12,Math.min(.12,quality*.12*confidence));
 }
+function transitionBoost(from,to,context){
+ if(!from||!to||from===to)return 0;
+ const now=Date.now(),global=transitionEdgeScore(state.transitions[from+'>'+to],now);
+ const id=(context||'flight')+'::'+from+'>'+to,edge=state.transitions[id];
+ const scoped=transitionEdgeScore(edge,now);
+ const confidence=edge?Math.min(1,((edge.good||0)+(edge.bad||0))/4):0;
+ return Math.max(-.14,Math.min(.14,global*(1-.8*confidence)+scoped*.8*confidence));
+}
 function rememberPlay(track){
  const now=Date.now(),old=state.tracks[track.key]||{};
- const previous=state.history[state.history.length-1];
- state.pendingTransition=previous&&previous.key!==track.key?{from:previous.key,to:track.key,at:now}:null;
+ const context=effectiveContextId();
+ const previous=[...state.history].reverse().find(entry=>(entry.context||'flight')===context);
+ state.pendingTransition=previous&&previous.key!==track.key?{from:previous.key,to:track.key,context,at:now}:null;
  state.tracks[track.key]={...old,vector:{...track.vector,familiarity:clamp(old.vector?.familiarity??track.vector.familiarity)},lastPlayedAt:now,at:now,plays:(old.plays||0)+1,artist:track.artist||old.artist||''};
- state.history.push({key:track.key,artist:track.artist||'',at:now});state.history=state.history.slice(-60);saveState();
+ state.history.push({key:track.key,artist:track.artist||'',context,at:now});state.history=state.history.slice(-60);saveState();
 }
 export function radioMoodLabel(mood){return MOODS[mood]||MOODS.mix;}
 export function setRadioContext(contextId='flight'){
@@ -259,8 +272,9 @@ export function recordRadioAudioFeatures(name,features={}){
 
 export function buildRadioQueue(items,mood='mix',filters={}){
  setRadioFilters(filters);
- const tracks=(items||[]).map(normalizeTrack),now=Date.now(),history=state.history.slice(-12);
- const recent=new Set(history.map(x=>x.key)),recentArtists=history.slice(-2).map(x=>x.artist).filter(Boolean),taste=tagTasteScores(now);
+ const tracks=(items||[]).map(normalizeTrack),now=Date.now(),context=effectiveContextId();
+ const contextHistory=state.history.filter(x=>(x.context||'flight')===context),history=contextHistory.slice(-12);
+ const recentKeys=new Set(history.map(x=>x.key)),recentArtists=history.slice(-2).map(x=>x.artist).filter(Boolean),taste=tagTasteScores(now);
  const active=activeUserVector(),recent=recentPreferenceVector(now),target={};
  const session=sessionVector();
  // Краткосрочный вкус влияет постепенно, не стирая долгосрочный профиль.
@@ -271,7 +285,7 @@ export function buildRadioQueue(items,mood='mix',filters={}){
   if(state.filters.lang==='none'&&t.vector.vocal>.25)return false;
   return true;
  });
- let candidates=allowed.filter(t=>!recent.has(t.key));if(!candidates.length)candidates=allowed;
+ let candidates=allowed.filter(t=>!recentKeys.has(t.key));if(!candidates.length)candidates=allowed;
  if(!candidates.length)return [];
  const likedAudio=Object.entries(state.ratings).filter(([key,r])=>r?.liked===true).map(([key])=>state.tracks[key]?.vector).filter(v=>v?.audioAnalyzed);
  const artistFeedback=new Map();
@@ -303,7 +317,7 @@ export function buildRadioQueue(items,mood='mix',filters={}){
   const behaviorTotal=skips+completed;
   const behaviorAdjustment=behaviorTotal?Math.max(-.16,Math.min(.10,(completed-skips*.8)/behaviorTotal*.10*Math.min(1,behaviorTotal/4))):0;
   const previousKey=history[history.length-1]?.key;
-  const transition=transitionBoost(previousKey,t.key);
+  const transition=transitionBoost(previousKey,t.key,context);
   let score=Math.max(.01,similarity-repeatPenalty-sameArtistPenalty+exploration+transition+artistAffinity+behaviorAdjustment);
   if(mood!=='mix'&&TAGS[mood]?.test([t.title,t.artist,...t.tags].join(' ')))score+=.08;
   return {track:t,score};
