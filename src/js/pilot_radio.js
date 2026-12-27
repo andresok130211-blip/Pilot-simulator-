@@ -1,6 +1,6 @@
 // Локальный движок Pilot Radio: долгий вкус, настроение сессии и контекстные профили.
 const STORAGE_KEY='pilotsim.radio.engine.v3', LEGACY_KEY='pilotsim.radio.feedback.v2';
-const DIMENSIONS=['energy','valence','tempo','vocal','familiarity'];
+const DIMENSIONS=['energy','valence','tempo','vocal','familiarity','brightness'];
 const MOODS={mix:'Моя волна',calm:'Спокойный полёт',energy:'Энергия',night:'Ночной рейс',retro:'Ретро'};
 const TAGS={
  calm:/ambient|piano|acoustic|chill|calm|soft|slow|relax|lofi|lounge|классик|спокойн|пиано|акустик/i,
@@ -17,7 +17,7 @@ const TAG_PATTERNS={
  vocalLow:/instrumental|no vocals|без вокал|инструментал/i
 };
 const clamp=n=>Math.max(0,Math.min(1,Number(n)||0));
-const baseVector=()=>({energy:.5,valence:.5,tempo:.5,vocal:.5,familiarity:.25});
+const baseVector=()=>({energy:.5,valence:.5,tempo:.5,vocal:.5,familiarity:.25,brightness:.5});
 const keyFor=s=>String(s||'').trim().toLocaleLowerCase().slice(0,180);
 function blankState(){
  const user=baseVector();
@@ -26,7 +26,7 @@ function blankState(){
 function loadState(){
  try{
   const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
-  if(raw&&raw.user_vec&&raw.session_vec)return {...blankState(),...raw,tracks:raw.tracks||{},context_vecs:raw.context_vecs||{},history:raw.history||[],bans:raw.bans||[],ratings:raw.ratings||{}};
+  if(raw&&raw.user_vec&&raw.session_vec){const contexts=Object.fromEntries(Object.entries(raw.context_vecs||{}).map(([k,v])=>[k,{...baseVector(),...v}]));return {...blankState(),...raw,user_vec:{...baseVector(),...raw.user_vec},session_vec:{...baseVector(),...raw.session_vec},tracks:raw.tracks||{},context_vecs:contexts,history:raw.history||[],bans:raw.bans||[],ratings:raw.ratings||{}};}
  }catch(_){}
  const old=blankState();
  try{
@@ -56,7 +56,7 @@ function vectorFor(item){
  else if(/fast|uptempo|быстр|энерг/i.test(text))v.tempo=.78;
  else if(/slow|downtempo|медлен/i.test(text))v.tempo=.25;
  const known=state.tracks[keyFor(item?.key||item?.title||item?.name)]?.vector;
- if(known){for(const d of ['energy','tempo','vocal','valence'])if(Number.isFinite(known[d])&&known.audioAnalyzed)v[d]=clamp(known[d]);v.familiarity=clamp(known.familiarity);}
+ if(known){for(const d of ['energy','tempo','vocal','valence','brightness'])if(Number.isFinite(known[d])&&known.audioAnalyzed)v[d]=clamp(known[d]);v.familiarity=clamp(known.familiarity);}
  return v;
 }
 function normalizeTrack(item,index){
@@ -141,6 +141,7 @@ export function recordRadioAudioFeatures(name,features={}){
  if(Number.isFinite(features.energy))vector.energy=clamp(features.energy);
  if(Number.isFinite(features.tempo))vector.tempo=clamp(features.tempo);
  if(Number.isFinite(features.valence))vector.valence=clamp(features.valence);
+ if(Number.isFinite(features.brightness))vector.brightness=clamp(features.brightness);
  vector.audioAnalyzed=true;
  state.tracks[key]={...old,vector,at:Date.now(),analysisSamples:(old.analysisSamples||0)+1};
  const known=catalog.get(key);if(known)known.vector={...known.vector,...vector};
