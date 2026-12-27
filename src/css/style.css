@@ -198,3 +198,5 @@ table.res td:last-child{text-align:right;font-weight:700}
 .flightMusicSearch button{border:1px solid rgba(255,255,255,.24);border-radius:7px;background:rgba(255,255,255,.12);color:#fff;padding:6px 9px;font-size:12px;font-weight:800}
 #flightMusicSource{display:block;color:#9bd2ff;font-size:11px;margin-top:5px;text-decoration:underline}
 #flightMusicSource[hidden]{display:none}
+
+.flightMusicMood select{background:#101d33;color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:6px}
