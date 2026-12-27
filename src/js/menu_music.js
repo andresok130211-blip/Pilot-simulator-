@@ -51,7 +51,7 @@ function startAudioAnalysis(){
    recordRadioAudioFeatures(currentTrackName(),{
     energy:Math.max(0,Math.min(1,rms*2.6)),
     tempo:bpm>=45&&bpm<=180?(bpm-45)/135:undefined,
-    valence:centroid>0?Math.max(0,Math.min(1,(centroid-350)/4200)):undefined
+    brightness:centroid>0?Math.max(0,Math.min(1,(centroid-250)/5000)):undefined
    });
   },250);
  }catch(_){stopAudioAnalysis();}
