@@ -850,11 +850,11 @@ func _build_a320neo() -> void:
 	# Real overhead electrical pushbuttons from the imported A320neo model.
 	# BAT also enables the Airbus display bus; the other aircraft systems remain manual on Pro.
 	_bind_a320neo_button(m, "BatteryBtn2", "a320_battery", "", true)
-	_bind_a320neo_button(m, "APUMasterBtn2", "apu", "", true)
-	_bind_a320neo_button(m, "APUGenBtn2", "apu_gen", "", true)
-	_bind_a320neo_button(m, "Gen1Btn2", "engine_gen_1", "", true)
-	_bind_a320neo_button(m, "Gen2Btn2", "engine_gen_2", "", true)
-	_bind_a320neo_button(m, "ExtPwrBtn2", "external_power", "", true)
+	_bind_a320neo_button(m, "APUMasterBtn", "apu", "", true)
+	_bind_a320neo_button(m, "APUGenBtn", "apu_gen", "", true)
+	_bind_a320neo_button(m, "Gen1Btn", "engine_gen_1", "", true)
+	_bind_a320neo_button(m, "Gen2Btn", "engine_gen_2", "", true)
+	_bind_a320neo_button(m, "ExtPwrBtn", "external_power", "", true)
 	# Actual original-model levers: gear, flaps, parking brake, speedbrake and reverser.
 	_bind_lever_group(m, ["gear_lever"], "gear", "ШАССИ", Vector3(0, 0, 1))
 	_bind_lever_group(m, ["FlapsLever", "FlapsLever_low"], "fl", "ЗАКРЫЛКИ", Vector3(0, 0, 1))
