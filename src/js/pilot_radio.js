@@ -114,7 +114,7 @@ function updatePendingTransition(outcome){
 }
 function normalizedTags(track){
  const raw=[...(track?.tags||[]),track?.genre||'',track?.text||''].filter(Boolean).join(' ').toLowerCase();
- const parts=raw.split(/[,;|/]+|\\s{2,}/).map(x=>x.trim()).filter(Boolean);
+ const parts=raw.split(/[,;|/]+|\s{2,}/).map(x=>x.trim()).filter(Boolean);
  const aliases=[
   [/ambient|эмбиент/,'ambient'],[/piano|пиано/,'piano'],[/jazz|джаз/,'jazz'],
   [/rock|рок/,'rock'],[/metal|метал/,'metal'],[/electro|electronic|edm|электрон/,'electronic'],
@@ -156,7 +156,8 @@ function transitionBoost(from,to){
  const edge=state.transitions[from+'>'+to];if(!edge)return 0;
  const good=edge.good||0,bad=edge.bad||0,total=good+bad;
  if(total<1)return 0;
- const age=Math.max(0,Date.now()-(edge.at||Date.now())),decay=Math.exp(-age/(30*86400000));\n const confidence=Math.min(1,total/4)*decay,quality=(good-bad)/Math.max(1,total);
+ const age=Math.max(0,Date.now()-(edge.at||Date.now())),decay=Math.exp(-age/(30*86400000));
+ const confidence=Math.min(1,total/4)*decay,quality=(good-bad)/Math.max(1,total);
  return Math.max(-.12,Math.min(.12,quality*.12*confidence));
 }
 function rememberPlay(track){
