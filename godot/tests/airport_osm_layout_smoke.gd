@@ -11,11 +11,11 @@ func _load_osm_data(airport_id: String) -> Dictionary:
 	var path := "res://airport_osm_layouts/%s.gd" % airport_id
 	if not FileAccess.file_exists(path):
 		return {}
-	var data_script: Script = load(path) as Script
+	var data_script: GDScript = load(path) as GDScript
 	if data_script == null:
 		return {}
-	var data_holder: RefCounted = data_script.new() as RefCounted
-	var payload: Variant = data_holder.get("DATA")
+	var constants: Dictionary = data_script.get_script_constant_map()
+	var payload: Variant = constants.get("DATA", {})
 	return payload if typeof(payload) == TYPE_DICTIONARY else {}
 
 func _airport_osm_ids() -> Array[String]:
