@@ -146,6 +146,15 @@ menu.addEventListener('pointerdown', () => {
     startMenuMusic();
   }
 }, { passive: true });
+
+// Не оставляем фоновую музыку играть за скрытой вкладкой; после возврата
+// она возобновляется только если пользователь уже разрешил звук.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopMenuMusic();
+  else if (mode === 'menu' && menuAudioUnlocked && save.sound) startMenuMusic();
+});
+window.addEventListener('pagehide', () => stopMenuMusic());
+
 let W = 0, H = 0;
 function resize() {
   const d = Math.min(window.devicePixelRatio || 1, 2);
@@ -255,6 +264,9 @@ const stat = (a, b) => `<span class="chip">${a} ${b}</span>`;
 
 function renderMenu() {
   mode = 'menu'; ui.classList.remove('on'); menu.classList.add('on');
+  menu.classList.remove('menu-enter');
+  void menu.offsetWidth;
+  menu.classList.add('menu-enter');
   if (menuAudioUnlocked && save.sound) { setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol)); startMenuMusic(); }
   else if (!save.sound) stopMenuMusic();
   if (screen === 'hub') renderHub();
