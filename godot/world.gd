@@ -3953,6 +3953,7 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		var c0 := n.get_child_count()
 		_terminal_style(n, tstyle, Color.html(str(pr.get("tc", "d1d6dc"))), tx0, tlen, dz)
 		_concretize(n, c0)
+	_terminal_profile_rear_detail(n, tstyle, tx0, tlen, dz)
 	# Разнообразный флот на стоянках: тип борта и ливрея выбираются
 	# детерминированно по аэропорту и гейту, чтобы сцены не мигали при перезагрузке.
 	var airport_plane_types: Array[String] = ["A320", "A321", "A330", "A350", "A388", "A3ST", "B737", "B748", "B767", "B77W", "B787", "CRJ200", "TU204"]
@@ -5001,6 +5002,92 @@ func _concretize(n: Node3D, from: int) -> void:
 			nm.uv1_triplanar = true; nm.uv1_world_triplanar = true; nm.uv1_scale = Vector3(0.09, 0.09, 0.09)
 			_cm[k] = nm
 		mi.material_override = _cm[k]
+
+# Extra rear-side glazing for generic airport terminals without detailed OSM building outlines.
+# Glass panes, frames and rooftop units use bounded instancing for mobile performance.
+func _terminal_profile_rear_detail(parent: Node3D, style: String, tx0: float, tlen: float, dz: float) -> void:
+	if tlen < 80.0 or style == "round":
+		return
+	var zc := 300.0 + dz
+	var facade_z := zc + 18.5
+	var roof_y := 14.0
+	var window_height := 6.0
+	match style:
+		"u":
+			facade_z = zc + 48.0
+			roof_y = 15.8
+			window_height = 7.0
+		"small":
+			facade_z = zc - 28.5
+			roof_y = 8.5
+			window_height = 4.0
+		"tent":
+			facade_z = zc + 17.5
+			roof_y = 17.0
+		"wave":
+			roof_y = 13.5
+		"pier":
+			roof_y = 13.4
+		_:
+			roof_y = 13.8
+	var unit_mesh := BoxMesh.new()
+	unit_mesh.size = Vector3.ONE
+	var glass_mm := MultiMesh.new()
+	glass_mm.transform_format = MultiMesh.TRANSFORM_3D
+	glass_mm.mesh = unit_mesh
+	var mullion_mm := MultiMesh.new()
+	mullion_mm.transform_format = MultiMesh.TRANSFORM_3D
+	mullion_mm.mesh = unit_mesh
+	var glass_transforms: Array[Transform3D] = []
+	var mullion_transforms: Array[Transform3D] = []
+	var bay_count := clampi(int(floor(tlen / 9.0)), 4, 36)
+	var bay_width := tlen / float(bay_count)
+	for bay in range(bay_count):
+		var x := tx0 + (float(bay) + 0.5) * bay_width
+		# The linear profile has a central entrance portal; leave it visible.
+		if style == "lin" and absf(x - (tx0 + tlen * 0.5)) < tlen * 0.12:
+			continue
+		var glass_basis := Basis().scaled(Vector3(minf(5.4, bay_width * 0.68), window_height, 0.18))
+		glass_transforms.append(Transform3D(glass_basis, Vector3(x, 3.8, facade_z)))
+		var frame_basis := Basis().scaled(Vector3(0.16, maxf(2.6, window_height + 1.0), 0.24))
+		mullion_transforms.append(Transform3D(frame_basis, Vector3(tx0 + float(bay) * bay_width, 3.8, facade_z - 0.02)))
+	glass_mm.instance_count = glass_transforms.size()
+	for i in range(glass_transforms.size()):
+		glass_mm.set_instance_transform(i, glass_transforms[i])
+	var glass_material := StandardMaterial3D.new()
+	glass_material.albedo_color = Color(0.13, 0.27, 0.37)
+	glass_material.metallic = 0.42
+	glass_material.roughness = 0.2
+	glass_material.emission_enabled = true
+	glass_material.emission = Color(0.045, 0.09, 0.14)
+	glass_material.emission_energy_multiplier = 0.55
+	var glass := MultiMeshInstance3D.new()
+	glass.name = "TerminalRearGlass_" + style
+	glass.multimesh = glass_mm
+	glass.material_override = glass_material
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(glass)
+	mullion_mm.instance_count = mullion_transforms.size()
+	for i in range(mullion_transforms.size()):
+		mullion_mm.set_instance_transform(i, mullion_transforms[i])
+	var mullion_material := StandardMaterial3D.new()
+	mullion_material.albedo_color = Color(0.44, 0.50, 0.58)
+	mullion_material.metallic = 0.5
+	mullion_material.roughness = 0.4
+	var mullions := MultiMeshInstance3D.new()
+	mullions.name = "TerminalRearMullions"
+	mullions.multimesh = mullion_mm
+	mullions.material_override = mullion_material
+	mullions.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mullions)
+
+	if style != "lin":
+		var unit_count := clampi(int(floor(tlen / 85.0)), 2, 8)
+		for index in range(unit_count):
+			var unit_x := tx0 + tlen * (float(index) + 0.5) / float(unit_count)
+			var unit_z := zc + (26.0 if style == "u" else (-39.0 if style == "small" else 0.0))
+			_box(parent, Vector3(3.8, 1.25, 2.8), Color(0.50, 0.55, 0.61), Vector3(unit_x, roof_y, unit_z))
+			_box(parent, Vector3(3.2, 0.10, 0.18), Color(0.28, 0.62, 0.82), Vector3(unit_x, roof_y + 0.7, unit_z - 1.0))
 
 func _terminal_style(n: Node3D, style: String, col: Color, tx0: float, tlen: float, dz: float) -> void:
 	var zc := 300.0 + dz; var xc := tx0 + tlen * 0.5
