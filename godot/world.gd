@@ -3791,6 +3791,7 @@ func _airport_real_runway_lights(parent: Node3D, start: Vector2, finish: Vector2
 	var half_width := clampf(runway_width * 0.5 - 1.0, 5.0, 30.0)
 	var edge_step := 60
 	var center_step := 30
+	# Explicit typing keeps the indexed quality preset compatible with Godot 4.3.
 	var detail_caps: Array[int] = [180, 300, 420, 560]
 	var detail_cap: int = detail_caps[clampi(quality, 0, 3)]
 	for distance in range(30, int(runway_length) - 30, edge_step):
