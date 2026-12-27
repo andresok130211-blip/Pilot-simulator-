@@ -130,3 +130,18 @@ table.res td:last-child{text-align:right;font-weight:700}
 #menu .panel:has(#bFly) .btn.g{background:linear-gradient(145deg,rgba(124,190,229,.24),rgba(27,65,104,.48));color:#f3f8ff}
 @media(max-width:700px){#menu .panel:has(#bFly){left:2vw;top:3vh;bottom:3vh;width:min(560px,66vw)}}
 @media(max-height:430px){#menu .panel:has(#bFly){top:2vh;bottom:2vh;padding:10px 14px}}
+
+/* Дополнительная полировка главного меню: мягкое появление, ледяные блики и снег */
+#menu .panel:has(#bFly){animation:hub-enter .55s cubic-bezier(.2,.8,.2,1) both;isolation:isolate}
+#menu .panel:has(#bFly)::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;background:radial-gradient(circle at 12% 8%,rgba(190,235,255,.16) 0 1px,transparent 2px),radial-gradient(circle at 78% 18%,rgba(220,245,255,.22) 0 1.5px,transparent 2.5px),radial-gradient(circle at 32% 74%,rgba(190,230,255,.15) 0 1px,transparent 2px),radial-gradient(circle at 88% 82%,rgba(220,245,255,.16) 0 1px,transparent 2px),linear-gradient(120deg,transparent 30%,rgba(165,220,255,.045) 50%,transparent 68%);background-size:120px 120px,170px 170px,145px 145px,190px 190px,100% 100%;animation:ice-drift 18s linear infinite}
+#menu .panel:has(#bFly) .mrow{gap:9px;align-items:stretch}
+#menu .panel:has(#bFly) .mrow .btn{min-height:44px;flex:1 1 135px;font-size:13px;letter-spacing:.15px;background-image:linear-gradient(145deg,rgba(255,255,255,.13),transparent 55%);position:relative;overflow:hidden}
+#menu .panel:has(#bFly) .mrow .btn::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 20%,rgba(255,255,255,.2) 48%,transparent 72%);transform:translateX(-130%);transition:transform .55s ease}
+#menu .panel:has(#bFly) .mrow .btn:active::after{transform:translateX(130%)}
+#menu .panel:has(#bFly) .btn.go{background:linear-gradient(135deg,#ffe9ad 0%,#d7a64e 48%,#986326 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 22px rgba(255,197,91,.2),0 7px 18px rgba(0,0,0,.28)}
+#menu .panel:has(#bFly) .btn.g{border-color:rgba(168,222,255,.48);box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 5px 16px rgba(0,0,0,.2)}
+#menu .panel:has(#bFly) .btn:focus-visible{outline:2px solid #dff5ff;outline-offset:3px}
+#menu .panel:has(#bFly) .chip{border:1px solid rgba(176,220,255,.22);background:linear-gradient(135deg,rgba(166,215,255,.17),rgba(255,255,255,.055));box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+@keyframes hub-enter{from{opacity:0;transform:translateY(12px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes ice-drift{from{background-position:0 0,0 0,0 0,0 0,0 0}to{background-position:120px 160px,-170px 190px,145px -145px,-190px 190px,0 0}}
+@media(prefers-reduced-motion:reduce){#menu .panel:has(#bFly),#menu .panel:has(#bFly)::before{animation:none}#menu .panel:has(#bFly) .btn{transition:none}}
