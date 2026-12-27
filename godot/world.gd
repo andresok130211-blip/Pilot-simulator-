@@ -3357,37 +3357,44 @@ func _append_taxiway_connector_lights(pts: Array, x: float, z0: float, z1: float
 		var stop_x := x - width * 0.42 + float(stop_i) * width * 0.14
 		pts.append([Vector3(stop_x, 0.76, z0 + 5.5), Color(1.0, 0.12, 0.08)])
 
-# Стандартная разметка ВПП: покрытие 45 м, обочины до 60 м, пороги,
-# осевая, точки прицеливания и зоны приземления. Все размеры — в метрах.
+# Упрощённая разметка только для демонстрационных ВПП без опубликованной геометрии.
+# Для реальных аэродромов используется _airport_draw_real_runway() с координатами торцов.
 func _runway_markings(st: SurfaceTool, rl: float, width := 45.0) -> void:
 	var white := Color(0.94, 0.94, 0.92)
 	var half := width * 0.5
 	_quad(st, 0, rl, -half + 1.4, -half + 2.2, 0.405, white)
 	_quad(st, 0, rl, half - 2.2, half - 1.4, 0.405, white)
-	# Пороговые полосы («пианино»); число полос зависит от ширины ВПП.
-	var count := 8 if width >= 45.0 else 6
+	# Число пороговых полос зависит от ширины, а не от единого шаблона.
+	var count := 4
+	if width >= 55.0:
+		count = 16
+	elif width >= 40.0:
+		count = 12
+	elif width >= 27.0:
+		count = 8
+	elif width >= 21.0:
+		count = 6
 	var step := width / float(count + 1)
+	var stripe_len := 30.0 if rl >= 2400.0 else 24.0
 	for i in range(count):
 		var z := -half + step * float(i + 1)
-		_quad(st, 8, 38, z - 0.9, z + 0.9, 0.41, white)
-		_quad(st, rl - 38, rl - 8, z - 0.9, z + 0.9, 0.41, white)
+		_quad(st, 8.0, 8.0 + stripe_len, z - 0.75, z + 0.75, 0.41, white)
+		_quad(st, rl - 8.0 - stripe_len, rl - 8.0, z - 0.75, z + 0.75, 0.41, white)
 	# Осевая линия: штрихи 30 м с промежутками 20 м.
 	var x := 65.0
 	while x < rl - 95.0:
 		_quad(st, x, x + 30.0, -0.55, 0.55, 0.41, white)
 		x += 50.0
-	# Точки прицеливания на удалении 300 м (короткая ВПП — 150 м).
-	var aim := 300.0 if rl >= 2400.0 else 150.0
-	var aim_len := 45.0 if rl >= 2400.0 else 30.0
-	var aim_w := 10.0 if width >= 45.0 else 6.0
-	for side in [-1.0, 1.0]:
-		var zc: float = float(side) * (half * 0.48)
-		_quad(st, aim, aim + aim_len, zc - aim_w * 0.5, zc + aim_w * 0.5, 0.412, white)
-		# Знаки зоны приземления: пары коротких прямоугольников.
-		for k in range(3):
-			var tx := aim + aim_len + 90.0 + float(k) * 150.0
-			if tx + 22.0 < rl - 120.0:
-				_quad(st, tx, tx + 22.0, zc - 1.0, zc + 1.0, 0.412, white)
+	# Точки прицеливания — только на достаточно длинной полосе.
+	if rl >= 1200.0:
+		var aim := 300.0 if rl >= 2400.0 else 150.0
+		var aim_len := 45.0 if rl >= 2400.0 else 30.0
+		var aim_w := 10.0 if width >= 45.0 else 6.0
+		for side in [-1.0, 1.0]:
+			var zc: float = float(side) * (half * 0.48)
+			_quad(st, aim, aim + aim_len, zc - aim_w * 0.5, zc + aim_w * 0.5, 0.412, white)
+			_quad(st, rl - aim - aim_len, rl - aim, zc - aim_w * 0.5, zc + aim_w * 0.5, 0.412, white)
+	# Зоны приземления не рисуются автоматически: их наличие зависит от категории ВПП.
 
 func _airport_ll_to_local(lat: float, lon: float, origin_lat: float, origin_lon: float, airport_hd: float) -> Vector2:
 	# Перевод реальных координат ВПП в локальную систему аэропорта:
