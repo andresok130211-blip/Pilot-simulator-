@@ -4,7 +4,7 @@ import { AIRPORTS, AP_BY, PLANES, PL_BY, bearing, distKm, contractsFor, maxRange
 import { Flight, settle, loadInfo, FLAP_NAMES } from './sim.js';
 import { EVENT_DEFS, EVENT_IDS } from './events.js';
 import { drawFlight, drawMap, setUiScale } from './render.js';
-import { startMenuMusic, stopMenuMusic, setMenuMusicVolume, loadUserPlaylist, userPlaylistNames, requestedMusicTitles, hasUserPlaylist, toggleUserPlaylist, nextUserTrack, previousUserTrack, currentUserTrack, playUserTrack } from './menu_music.js';
+import { startMenuMusic, stopMenuMusic, setMenuMusicVolume, loadUserPlaylist, userPlaylistNames, requestedMusicTitles, hasUserPlaylist, toggleUserPlaylist, nextUserTrack, previousUserTrack, currentUserTrack, playUserTrack, setUserTrackOrder } from './menu_music.js';
 import { buildRadioQueue, rateRadioTrack, radioMoodLabel } from './pilot_radio.js';
 
 const $ = id => document.getElementById(id);
@@ -51,7 +51,7 @@ if (flightMusicToggle && flightMusicPanel) {
   $('flightMusicDislike').addEventListener('click', () => {
     if (!hasUserPlaylist()) return;
     rateRadioTrack(currentUserTrack(), false); rebuildFlightRadio(false);
-    nextUserTrack(); flightMusicPlaying = hasUserPlaylist(); refreshFlightMusic();
+    flightMusicPlaying = playUserTrack(); refreshFlightMusic();
   });
   $('flightMusicFiles').addEventListener('change', e => {
     const count = loadUserPlaylist(e.target.files);
