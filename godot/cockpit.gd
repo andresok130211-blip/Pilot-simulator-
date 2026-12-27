@@ -1159,17 +1159,30 @@ func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2
 		push_warning("Cockpit display is not an ArrayMesh: " + node_name)
 		return false
 	var surface_index := -1
+	# Prefer the named LCD material, but only when that surface has real UVs.
+	# Some GLB imports split one display into multiple surfaces; selecting surface 0 blindly
+	# can bind the viewport to a non-UV trim surface and leave the LCD black.
 	for si in range(mi.mesh.get_surface_count()):
 		var source := mi.get_active_material(si)
 		var material_name := str(source.resource_name).to_lower() if source != null else ""
-		if material_name.contains("main_display") or material_name.contains("side_display") or (allow_main_panel and material_name == "main_panel"):
+		var candidate_arrays: Array = (mi.mesh as ArrayMesh).surface_get_arrays(si)
+		var candidate_uv: Variant = candidate_arrays[Mesh.ARRAY_TEX_UV] if candidate_arrays.size() > Mesh.ARRAY_TEX_UV else null
+		var candidate_has_uv := candidate_uv is PackedVector2Array and not (candidate_uv as PackedVector2Array).is_empty()
+		var named_display := material_name.contains("main_display") or material_name.contains("side_display") or (allow_main_panel and material_name == "main_panel")
+		if named_display and candidate_has_uv:
 			surface_index = si
 			break
-	if surface_index < 0 and allow_first_surface and mi.mesh.get_surface_count() > 0:
-		# В A320neo каждый экран — отдельный GLB-узел; его первая поверхность является экранной.
-		surface_index = 0
+	# A320neo screen nodes already identify the LCD mesh; accept its first UV-bearing surface
+	# even if the importer renamed the source material.
+	if surface_index < 0 and allow_first_surface:
+		for si in range(mi.mesh.get_surface_count()):
+			var candidate_arrays: Array = (mi.mesh as ArrayMesh).surface_get_arrays(si)
+			var candidate_uv: Variant = candidate_arrays[Mesh.ARRAY_TEX_UV] if candidate_arrays.size() > Mesh.ARRAY_TEX_UV else null
+			if candidate_uv is PackedVector2Array and not (candidate_uv as PackedVector2Array).is_empty():
+				surface_index = si
+				break
 	if surface_index < 0:
-		push_warning("Cockpit display material not found: " + node_name)
+		push_warning("Cockpit display has no UV-bearing LCD surface: " + node_name)
 		return false
 	var arrays: Array = (mi.mesh as ArrayMesh).surface_get_arrays(surface_index)
 	var uv_data: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
