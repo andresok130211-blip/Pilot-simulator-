@@ -12,7 +12,7 @@ const P := {
 		"aiming": ["04", "22", "06", "24", "09", "27", "18C", "36C", "36R", "18R"],
 		# AD 2.9 runway marking inventory. Kept as source data for the
 		# dedicated touchdown-zone renderer; not drawn by the generic renderer yet.
-		"tdz": ["04", "22", "06", "27", "18C", "36C", "36R", "18R"],
+		"tdz": ["04", "22", "06", "24", "09", "27", "18C", "36C", "36R", "18R"],
 		"turn_pad": ["24", "36L"],
 		"runway_holding_position": ["09", "27"],
 		"taxiway_centerline_exceptions": {
