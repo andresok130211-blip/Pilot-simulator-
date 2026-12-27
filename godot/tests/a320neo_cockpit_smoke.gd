@@ -94,6 +94,34 @@ func _run_smoke_test() -> void:
 			print("A320NEO_NODE ", str(current.get_path()), " class=", current.get_class())
 		for child in current.get_children():
 			stack.append(child)
+	# Inspect each display surface after Godot imports the original GLB. This catches
+	# black screens caused by a missing LCD mesh, UV channel or incorrectly selected material.
+	var display_names := [
+		"pfd1.screen", "ND.screen", "uecam.screen", "lecam.screen",
+		"pfd2.screen", "ND_R.screen", "iesi_screen", "clock_display",
+		"mcdu1.screen", "mcdu2.screen"
+	]
+	for display_name in display_names:
+		var display_node := instance.find_child(display_name, true, false) as MeshInstance3D
+		if display_node == null or display_node.mesh == null:
+			push_error("A320neo display node failed to import: " + display_name)
+			instance.free()
+			quit(1)
+			return
+		var mesh := display_node.mesh
+		var surface_report := []
+		for surface_index in range(mesh.get_surface_count()):
+			var arrays: Array = mesh.surface_get_arrays(surface_index)
+			var uv_count := 0
+			var vertex_count := 0
+			if arrays.size() > Mesh.ARRAY_TEX_UV and arrays[Mesh.ARRAY_TEX_UV] is PackedVector2Array:
+				uv_count = (arrays[Mesh.ARRAY_TEX_UV] as PackedVector2Array).size()
+			if arrays.size() > Mesh.ARRAY_VERTEX and arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array:
+				vertex_count = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			var material := display_node.get_active_material(surface_index)
+			var material_name := str(material.resource_name) if material != null else "<none>"
+			surface_report.append("surface=%d vertices=%d uv=%d material=%s" % [surface_index, vertex_count, uv_count, material_name])
+		print("A320NEO_SCREEN ", display_name, " mesh=", mesh.get_class(), " surfaces=", mesh.get_surface_count(), " ", " | ".join(surface_report))
 	var mesh_count := _count_meshes(instance)
 	instance.free()
 	if mesh_count == 0:
