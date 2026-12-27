@@ -37,6 +37,13 @@ var hg_scroll := 0
 var rec_mode := ""
 const UI := preload("res://ui.gd")
 
+var menu_music_player: AudioStreamPlayer
+var menu_music_playback: AudioStreamGeneratorPlayback
+var menu_music_sample := 0
+var menu_music_enabled := true
+const MENU_MUSIC_RATE := 22050
+const MENU_MUSIC_BAR_SECONDS := 3.2
+
 var ui_locale := "ru"
 
 func _tr(value: String) -> String:
@@ -65,8 +72,82 @@ func _ready():
 	if lang_cfg.load("user://language.cfg") == OK:
 		ui_locale = str(lang_cfg.get_value("ui", "locale", "ru"))
 	TranslationServer.set_locale(ui_locale)
+	var audio_cfg := ConfigFile.new()
+	if audio_cfg.load("user://menu_audio.cfg") == OK:
+		menu_music_enabled = bool(audio_cfg.get_value("menu", "enabled", true))
+	_create_menu_music()
+
+func _create_menu_music() -> void:
+	if menu_music_player != null and is_instance_valid(menu_music_player): return
+	var generator := AudioStreamGenerator.new()
+	generator.mix_rate = MENU_MUSIC_RATE
+	generator.buffer_length = 1.5
+	menu_music_player = AudioStreamPlayer.new()
+	menu_music_player.name = "MenuAmbientMusic"
+	menu_music_player.stream = generator
+	menu_music_player.volume_db = -23.0
+	add_child(menu_music_player)
+
+func _start_menu_music() -> void:
+	_create_menu_music()
+	if not menu_music_enabled: return
+	if not menu_music_player.playing:
+		menu_music_sample = 0
+		menu_music_player.play()
+		menu_music_playback = menu_music_player.get_stream_playback() as AudioStreamGeneratorPlayback
+
+func _stop_menu_music() -> void:
+	if menu_music_player != null and is_instance_valid(menu_music_player):
+		menu_music_player.stop()
+	menu_music_playback = null
+
+func _set_menu_music_enabled(enabled: bool) -> void:
+	menu_music_enabled = enabled
+	var cfg := ConfigFile.new()
+	cfg.set_value("menu", "enabled", enabled)
+	cfg.save("user://menu_audio.cfg")
+	if enabled: _start_menu_music()
+	else: _stop_menu_music()
+	if scr == "hub": _render()
+
+func _fill_menu_music() -> void:
+	if not menu_music_enabled or menu_music_playback == null or not menu_music_player.playing: return
+	var available := menu_music_playback.get_frames_available()
+	if available <= 0: return
+	var frames := mini(available, 1024)
+	var buffer := PackedVector2Array()
+	buffer.resize(frames)
+	var chord_roots := [130.81, 98.00, 110.00, 87.31]
+	var melody := [329.63, 392.00, 523.25, 392.00, 293.66, 392.00, 493.88, 392.00, 261.63, 329.63, 440.00, 329.63, 220.00, 261.63, 349.23, 261.63]
+	for i in range(frames):
+		var t := float(menu_music_sample) / float(MENU_MUSIC_RATE)
+		var bar_pos := fposmod(t, MENU_MUSIC_BAR_SECONDS * 4.0)
+		var bar := int(floor(bar_pos / MENU_MUSIC_BAR_SECONDS)) % 4
+		var beat_pos := fposmod(bar_pos, 0.8)
+		var note_index := int(floor(bar_pos / 0.8)) % melody.size()
+		var root_hz: float = chord_roots[bar]
+		var pad := sin(TAU * root_hz * t) * 0.42 + sin(TAU * root_hz * 1.5 * t) * 0.19 + sin(TAU * root_hz * 2.0 * t) * 0.09
+		var pluck_env := exp(-beat_pos * 5.2) * minf(beat_pos / 0.035, 1.0)
+		var note_hz: float = melody[note_index]
+		var pluck := (sin(TAU * note_hz * t) + 0.22 * sin(TAU * note_hz * 2.0 * t)) * pluck_env * 0.2
+		var fade := minf(1.0, minf(bar_pos / 0.3, (MENU_MUSIC_BAR_SECONDS * 4.0 - bar_pos) / 0.3))
+		var sample := clampf((pad * 0.12 + pluck) * fade, -0.75, 0.75)
+		buffer[i] = Vector2(sample, sample)
+		menu_music_sample += 1
+	menu_music_playback.push_buffer(buffer)
+
+func _animate_menu_item(control: Control, delay := 0.0, rise := 18.0) -> void:
+	if control == null or root == null: return
+	var target := control.position
+	control.position.y += rise
+	control.modulate.a = 0.0
+	var tween := root.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(control, "position", target, 0.42).set_delay(delay).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(control, "modulate:a", 1.0, 0.34).set_delay(delay).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func open(screen := "hub"):
+	_start_menu_music()
 	scr = screen
 	if ":" in screen:
 		var pr := screen.split(":"); scr = pr[0]; story_id = int(pr[1])
@@ -77,6 +158,7 @@ func open(screen := "hub"):
 	_render()
 
 func close():
+	_stop_menu_music()
 	if root: root.queue_free(); root = null
 
 func show_start_error(message: String) -> void:
@@ -318,6 +400,17 @@ func _hub():
 	var gear_style := UI.glass(Color(0.06, 0.13, 0.25, 0.82), 15, Color(0.78, 0.88, 1.0, 0.68))
 	for n in ["normal", "hover", "pressed"]: gear.add_theme_stylebox_override(n, gear_style)
 	_at(gear, Vector2(vs.x - margin - 56.0, 14.0), Vector2(48.0, 48.0))
+	var music_btn := Button.new()
+	music_btn.text = "♫" if menu_music_enabled else "♪"
+	music_btn.tooltip_text = "Выключить музыку" if menu_music_enabled else "Включить музыку"
+	music_btn.add_theme_font_size_override("font_size", int(27 * ui_scale))
+	music_btn.pressed.connect(func(): _set_menu_music_enabled(not menu_music_enabled))
+	for n in ["normal", "hover", "pressed"]: music_btn.add_theme_stylebox_override(n, gear_style)
+	_at(music_btn, Vector2(vs.x - margin - 168.0, 14.0), Vector2(48.0, 48.0))
+	_animate_menu_item(card, 0.02, 10.0)
+	_animate_menu_item(gift, 0.08, 10.0)
+	_animate_menu_item(gear, 0.12, 10.0)
+	_animate_menu_item(music_btn, 0.16, 10.0)
 	# Две главные кнопки вертикально слева: золото для полёта и праздничный красный для сюжета.
 	var main_w := minf(vs.x * 0.405, 620.0)
 	var main_h := clampf(vs.y * 0.155, 78.0, 118.0)
@@ -326,9 +419,11 @@ func _hub():
 	var daily_text := "Испытание дня · %s" % ("Лучшая посадка %.2f м/с" % float(di.best) if di.best != null else "Ещё не пройдено")
 	var start_btn := _hero_button("НАЧАТЬ ПОЛЁТ  ›", daily_text, "✈", func(): scr = "select"; _render(), Color(0.58, 0.34, 0.06, 0.92), Color(1.0, 0.85, 0.42, 0.98), int(29 * ui_scale))
 	_at(start_btn, Vector2(margin, start_y), Vector2(main_w, main_h))
+	_animate_menu_item(start_btn, 0.22, 24.0)
 	var sl = Sim.g("story_list")
 	var story_btn := _hero_button("СЮЖЕТ · %d из %d" % [int(sl.done), int(sl.count)], "Сюжетные миссии и испытания с наградами", "★", func(): story_sc = -1; scr = "story"; _render(), Color(0.43, 0.045, 0.075, 0.94), Color(1.0, 0.69, 0.62, 0.98), int(25 * ui_scale))
 	_at(story_btn, Vector2(margin, start_y + main_h + 14.0), Vector2(main_w, main_h * 0.9))
+	_animate_menu_item(story_btn, 0.30, 24.0)
 	if upd_url != "":
 		var ub: Button = _btn("⬇ Обновление · сборка %d" % upd_num, func(): pass, int(16 * ui_scale))
 		ub.pressed.connect(func(): ub.text = str(upd_cb.call()))
@@ -360,6 +455,7 @@ func _hub():
 		var col := i % 4
 		var row := int(i / 4)
 		_at(t, Vector2(margin + col * (tile_w + tile_gap), tile_start_y + row * (tile_h + 8.0)), Vector2(tile_w, tile_h))
+		_animate_menu_item(t, 0.36 + float(i) * 0.045, 16.0)
 	var ft := Label.new()
 	ft.text = "Andresok Games"
 	ft.add_theme_font_size_override("font_size", int(15 * ui_scale))
@@ -1359,6 +1455,7 @@ func _fetch_metar() -> void:
 var pf_lbl: Label
 var poi_ed: LineEdit
 func _process(dt: float) -> void:
+	_fill_menu_music()
 	if scr == "hub" and root != null and is_instance_valid(root):
 		var height := _vs().y
 		var width := _vs().x
