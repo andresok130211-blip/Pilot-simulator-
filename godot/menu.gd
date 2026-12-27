@@ -199,7 +199,7 @@ func _topbar(h) -> void:
 	var pn := PanelContainer.new(); pn.add_theme_stylebox_override("panel", UI.glass(Color(0.04, 0.09, 0.18, 0.7), 18))
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 18); pn.add_child(hb)
 	_pill(hb, "★ %d" % int(h.xp)); _pill(hb, str(h.moneyText), Color(1, 0.9, 0.5))
-	root.add_child(pn); pn.position = Vector2(vs.x - 430, 20); pn.size = Vector2(340, 56)
+	root.add_child(pn); pn.position = Vector2(vs.x - 470, 14); pn.size = Vector2(290, 52)
 
 func _tile(glyph: String, text: String, cb: Callable, gfs := 38, lfs := 19) -> Button:
 	var b := Button.new(); b.text = ""; b.mouse_filter = Control.MOUSE_FILTER_PASS; b.pressed.connect(cb)
