@@ -119,7 +119,7 @@ if (flightMusicToggle && flightMusicPanel) {
       const t = getRemoteRadioTrack(); if (!t) return;
       rateRadioTrack(t.title + '|' + t.creator, false);
       const tracks = getRemoteRadioQueue();
-      setRemoteRadioOrder(buildRadioQueue(tracks.map(x => ({ key: x.title + '|' + x.creator, title: x.title, text: [x.title, x.creator, ...(x.tags || [])].join(' ') })), flightMusicMood));
+      setRemoteRadioOrder(buildRadioQueue(tracks.map(x => ({ key: x.title + '|' + x.creator, title: x.title, artist: x.creator, creator: x.creator, text: [x.title, x.creator, ...(x.tags || [])].join(' '), tags: x.tags || [], lang: x.lang || '' })), flightMusicMood));
       flightMusicPlaying = await nextRemoteRadioTrack(); refreshFlightMusic(); return;
     }
     if (!hasUserPlaylist()) return;
