@@ -32,7 +32,7 @@ export function userPlaylistNames() { return tracks.map(t => t.name); }
 export function hasUserPlaylist() { return tracks.length > 0; }
 export function setMenuMusicVolume(value) {
   volume = Math.max(0, Math.min(1, Number(value) || 0));
-  if (audio) audio.volume = volume;
+  if (audio && playlistFadeTimer === null) audio.volume = volume;
   if (master && ctx) master.gain.setTargetAtTime(Math.min(.45, volume * .34), ctx.currentTime, .08);
 }
 export function playUserTrack() {
@@ -72,7 +72,19 @@ export function currentUserTrack() { return currentTrackName(); }
 export function stopUserPlaylist() { if (audio) audio.pause(); }
 
 // Оригинальная синтезированная тема Pilot Simulator — резервный вариант без файлов.
-let ctx = null, master = null, timer = null, active = false, step = 0;
+let ctx = null, master = null, timer = null, active = false, step = 0, playlistFadeTimer = null;
+function fadePlaylistVolume(target, duration = 360, pauseAtEnd = false) {
+  if (!audio) return;
+  if (playlistFadeTimer !== null) window.clearInterval(playlistFadeTimer);
+  const from = audio.volume, started = performance.now();
+  playlistFadeTimer = window.setInterval(() => {
+    if (!audio) { window.clearInterval(playlistFadeTimer); playlistFadeTimer = null; return; }
+    const p = Math.min(1, (performance.now() - started) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    audio.volume = Math.max(0, Math.min(1, from + (target - from) * eased));
+    if (p >= 1) { window.clearInterval(playlistFadeTimer); playlistFadeTimer = null; if (pauseAtEnd) { audio.pause(); audio.volume = volume; } }
+  }, 24);
+}
 const notes = [261.63,329.63,392,523.25,392,329.63,293.66,349.23,440,587.33,440,349.23,246.94,329.63,392,493.88];
 function tone(freq, when, duration, gain) {
   const osc = ctx.createOscillator(), amp = ctx.createGain(), filter = ctx.createBiquadFilter();
@@ -83,12 +95,12 @@ function tone(freq, when, duration, gain) {
 function tick() { if (!active || !ctx) return; const t=ctx.currentTime+.03,n=notes[step%notes.length]; tone(n,t,.72,.045); if(step%4===0)tone(n/2,t,1.15,.025); if(step%8===4)tone(n*1.5,t,.48,.012); step++; }
 export function startMenuMusic() {
   setRadioContext('menu');
-  if (hasUserPlaylist()) { active=false; if(timer!==null){window.clearInterval(timer);timer=null;} if (audio && audio.paused) playUserTrack(); return; }
+  if (hasUserPlaylist()) { active=false; if(timer!==null){window.clearInterval(timer);timer=null;} if (audio && audio.paused) { audio.volume = 0; playUserTrack(); } fadePlaylistVolume(volume, 420); return; }
   if (active) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try {
     const AudioContext = window.AudioContext || window.webkitAudioContext; if (!AudioContext) return;
     if (!ctx) { ctx = new AudioContext(); master = ctx.createGain(); master.gain.value = Math.min(.45, volume*.34); master.connect(ctx.destination); }
-    if (ctx.state === 'suspended') ctx.resume(); active = true; tick(); timer = window.setInterval(tick,620);
+    if (ctx.state === 'suspended') ctx.resume(); master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(Math.min(.45, volume*.34), ctx.currentTime, .35); active = true; tick(); timer = window.setInterval(tick,620);
   } catch(e) { active = false; }
 }
-export function stopMenuMusic() { active=false; if(timer!==null){window.clearInterval(timer);timer=null;} stopUserPlaylist(); }
+export function stopMenuMusic() { active=false; if(timer!==null){window.clearInterval(timer);timer=null;} if (master && ctx) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, .12); } if (audio && !audio.paused) fadePlaylistVolume(0, 320, true); }
