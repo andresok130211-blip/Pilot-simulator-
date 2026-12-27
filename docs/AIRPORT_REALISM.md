@@ -65,3 +65,12 @@ The profile is based on the Netherlands AIP, EHAM AD 2.9, AIRAC 11/2026 (29 Octo
 The current Schiphol AIP additionally specifies white towing-only markings on apron U, orange/blue taxiway centreline exceptions, and turn-pad markings at RWY 24 and RWY 36L. These are stored in the profile. The renderer does not invent the turn-pad geometry, and it applies named taxiway colours only where the underlying OSM segment carries a matching name. Sources: Netherlands AIP EHAM AD 2.9 (AIRAC 11/2026), https://eaip.lvnl.nl/AIRAC%20AMDT%2011-2026_2026_10_29/eAIP/EH-AD%202%20EHAM%201-en-GB.html; EASA CS ADR-DSN.L.545, https://www.easa.europa.eu/en/downloads/136283/en#page=135.
 
 The aiming-point and TDZ geometry is based on EASA CS ADR-DSN.L.540 and L.545, while runway side-stripe widths follow L.550: https://www.easa.europa.eu/en/downloads/136283/en#page=134 and https://www.easa.europa.eu/en/downloads/136283/en#page=135. The AMS AIP confirms which individual runway ends actually carry aiming-point and TDZ markings. Exact PAPI slope-origin positions and turn-pad shapes are not guessed; those still require chart-specific coordinates.
+
+
+## Second chart-reviewed airport profile: Paris Charles de Gaulle (CDG)
+
+The profile is based on the French SIA AIP LFPG, AIRAC effective 24 December 2026, sections AD 2.9, AD 2.12 and AD 2.14: https://www.sia.aviation-civile.gouv.fr/media/dvd/eAIP_24_DEC_2026/FRANCE/AIRAC-2026-12-24/html/eAIP/FR-AD-2.LFPG-fr-FR.html.
+
+The AIP confirms threshold and centreline markings, 300 m fixed-distance markings and touchdown-area markings. The game now supports an airport-specific TDZ spacing list and uses the published six-pair spacing for CDG's listed touchdown areas. The profile also records displaced-threshold coordinates for 26R and 27L, the absence of the first chevrons at 26R, CAT I/CAT III holding-marking information, no-entry marking requirements and the runways with RWSL.
+
+Important limitation: the displaced-threshold coordinates and holding/no-entry details are stored as source metadata; they are not yet fully drawn from exact chart geometry. The generic runway mesh still needs a dedicated threshold-offset implementation before those details can be claimed as visually exact. No taxiway identity or no-entry location is guessed from unnamed OSM geometry.
