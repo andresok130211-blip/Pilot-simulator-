@@ -117,21 +117,24 @@ func _fill_menu_music() -> void:
 	var frames := mini(available, 1024)
 	var buffer := PackedVector2Array()
 	buffer.resize(frames)
-	var chord_roots := [130.81, 98.00, 110.00, 87.31]
-	var melody := [329.63, 392.00, 523.25, 392.00, 293.66, 392.00, 493.88, 392.00, 261.63, 329.63, 440.00, 329.63, 220.00, 261.63, 349.23, 261.63]
+	# Полностью оригинальная инструментальная тема: мягкий авиационный ambient,
+	# без семплов и мелодических цитат существующих песен.
+	var chord_roots: Array[float] = [130.81, 110.00, 174.61, 196.00]
+	var fifths: Array[float] = [196.00, 164.81, 261.63, 293.66]
 	for i in range(frames):
 		var t := float(menu_music_sample) / float(MENU_MUSIC_RATE)
-		var bar_pos := fposmod(t, MENU_MUSIC_BAR_SECONDS * 4.0)
-		var bar := int(floor(bar_pos / MENU_MUSIC_BAR_SECONDS)) % 4
-		var beat_pos := fposmod(bar_pos, 0.8)
-		var note_index := int(floor(bar_pos / 0.8)) % melody.size()
-		var root_hz: float = chord_roots[bar]
-		var pad := sin(TAU * root_hz * t) * 0.42 + sin(TAU * root_hz * 1.5 * t) * 0.19 + sin(TAU * root_hz * 2.0 * t) * 0.09
-		var pluck_env := exp(-beat_pos * 5.2) * minf(beat_pos / 0.035, 1.0)
-		var note_hz: float = melody[note_index]
-		var pluck := (sin(TAU * note_hz * t) + 0.22 * sin(TAU * note_hz * 2.0 * t)) * pluck_env * 0.2
-		var fade := minf(1.0, minf(bar_pos / 0.3, (MENU_MUSIC_BAR_SECONDS * 4.0 - bar_pos) / 0.3))
-		var sample := clampf((pad * 0.12 + pluck) * fade, -0.75, 0.75)
+		var phrase := fposmod(t, 38.4)
+		var chord := int(floor(phrase / 9.6)) % chord_roots.size()
+		var root_hz: float = chord_roots[chord]
+		var fifth_hz: float = fifths[chord]
+		var slow_breath := 0.78 + 0.22 * sin(TAU * t / 11.5)
+		var pad_a := sin(TAU * root_hz * t) * 0.38
+		var pad_b := sin(TAU * root_hz * 2.003 * t) * 0.16
+		var pad_c := sin(TAU * fifth_hz * t) * 0.20
+		var air := sin(TAU * root_hz * 3.01 * t + sin(TAU * t / 7.0) * 0.18) * 0.045
+		var bass := sin(TAU * (root_hz * 0.5) * t) * 0.16
+		var fade_in := minf(1.0, float(menu_music_sample) / float(MENU_MUSIC_RATE * 2))
+		var sample := clampf((pad_a + pad_b + pad_c + air + bass) * 0.105 * slow_breath * fade_in, -0.35, 0.35)
 		buffer[i] = Vector2(sample, sample)
 		menu_music_sample += 1
 	menu_music_playback.push_buffer(buffer)
@@ -260,7 +263,7 @@ func _scene(dim := 0.7, shift := 0.0) -> Control:
 	sc = null; hsc = null; sliders = []; sl_cur = null; sl_id = -1
 	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(root); root.theme = _theme()
 	var vs := _vs()
-	var pic := TextureRect.new(); pic.texture = load("res://assets/ui/pilot_menu_newyear.jpg"); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_SCALE
+	var pic := TextureRect.new(); pic.texture = load("res://assets/ui/menu_bg.jpg"); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_SCALE
 	var base := ColorRect.new(); base.color = Color(0.02, 0.05, 0.12); base.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(base)
 	root.add_child(pic); UI.cover(pic, vs, Vector2(1280, 720)); pic.position.x += shift
 	# На широком альбомном экране сохраняем верх фонового арта (логотип и шапку),
@@ -367,6 +370,28 @@ func _hub():
 		root.add_child(flake)
 		festive_flakes.append({"node": flake, "speed": rng.randf_range(16.0, 34.0), "drift": rng.randf_range(-8.0, 8.0)})
 	_topbar(h)
+	# Центральный авиационный логотип: чистая типографика поверх фонового кадра.
+	var brand := VBoxContainer.new()
+	brand.alignment = BoxContainer.ALIGNMENT_CENTER
+	brand.add_theme_constant_override("separation", 1)
+	brand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var brand_title := Label.new()
+	brand_title.text = "PILOT SIMULATOR"
+	brand_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	brand_title.add_theme_font_size_override("font_size", int(36 * ui_scale))
+	brand_title.add_theme_font_override("font", UI.logo_font())
+	brand_title.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
+	brand_title.add_theme_color_override("font_outline_color", Color(0.015, 0.035, 0.075, 0.92))
+	brand_title.add_theme_constant_override("outline_size", 6)
+	brand.add_child(brand_title)
+	var brand_subtitle := Label.new()
+	brand_subtitle.text = "FLIGHT  •  WORLD  •  SIMULATION"
+	brand_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	brand_subtitle.add_theme_font_size_override("font_size", int(12 * ui_scale))
+	brand_subtitle.add_theme_color_override("font_color", Color(0.76, 0.87, 1.0, 0.95))
+	brand.add_child(brand_subtitle)
+	_at(brand, Vector2(vs.x * 0.31, vs.y * 0.045), Vector2(vs.x * 0.38, vs.y * 0.105))
+	_animate_menu_item(brand, 0.0, 8.0)
 	# Верхняя левая карточка профиля — как на референсе.
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", UI.glass(Color(0.035, 0.075, 0.15, 0.78), 20, Color(0.82, 0.88, 1.0, 0.62)))
