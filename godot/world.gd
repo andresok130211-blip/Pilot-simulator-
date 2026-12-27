@@ -5965,7 +5965,7 @@ func _airport_osm_jetbridge(parent: Node3D, gate_pos: Vector2, stand_pos: Vector
 	support.name = "Jetbridge_BogieSupport"
 	var support_foot := _box(parent, Vector3(2.5, 0.18, 2.05), Color(0.34, 0.39, 0.44), Vector3(support_pos.x, 0.52, support_pos.y))
 	for wheel_offset in [-0.82, 0.82]:
-		var wheel_pos := support_pos + axis * wheel_offset
+		var wheel_pos: Vector2 = support_pos + axis * float(wheel_offset)
 		var wheel := _cyl(parent, 0.48, 0.34, Color(0.09, 0.11, 0.13), Vector3(wheel_pos.x, 0.72, wheel_pos.y), Vector3(90.0, yaw_degrees, 0.0))
 		wheel.name = "Jetbridge_BogieWheel"
 		var hub := _cyl(parent, 0.18, 0.37, Color(0.56, 0.60, 0.64), Vector3(wheel_pos.x, 0.72, wheel_pos.y), Vector3(90.0, yaw_degrees, 0.0))
