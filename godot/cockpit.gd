@@ -683,7 +683,7 @@ func _bind_a320neo_lamp(m: Node3D, pattern: String, kind: String) -> void:
 	lamp.visible = false
 	cockpit_lamps.append({"node": lamp, "kind": kind})
 # Make a named original GLB button tappable; never replace it with a procedural button.
-func _bind_a320neo_button(m: Node3D, pattern: String, act: String, led_pattern := "") -> void:
+func _bind_a320neo_button(m: Node3D, pattern: String, act: String, led_pattern := "", latched := false) -> void:
 	var mi := m.find_child(pattern, true, false) as MeshInstance3D
 	if mi == null or mi.mesh == null or mi.has_meta("bound"):
 		push_warning("A320neo cockpit button not found: " + pattern)
@@ -695,6 +695,7 @@ func _bind_a320neo_button(m: Node3D, pattern: String, act: String, led_pattern :
 	var hit := Vector3(maxf(half.x, 0.010), maxf(half.y, 0.010), maxf(half.z, 0.008))
 	mi.set_meta("bound", true)
 	var item := _item(mi, "mpush", act, hit, bounds.get_center())
+	item["latched"] = latched
 	item["trv"] = clampf(minf(bounds.size.x, minf(bounds.size.y, bounds.size.z)) * 0.18, 0.0006, 0.0025)
 	item["fm"] = null
 	item["fcol"] = Color.BLACK
@@ -829,6 +830,14 @@ func _build_a320neo() -> void:
 	# Source cockpit faces -X; rotate it so the captain's seat is on the left in the game view.
 	var orient := Basis.from_euler(Vector3(0.0, deg_to_rad(-90.0), 0.0))
 	m.transform = Transform3D(orient, Vector3(-SEAT_X, EYE_Y, 0.0) - orient * geye)
+	# Real overhead electrical pushbuttons from the imported A320neo model.
+	# BAT also enables the Airbus display bus; the other aircraft systems remain manual on Pro.
+	_bind_a320neo_button(m, "BatteryBtn2", "a320_battery", "", true)
+	_bind_a320neo_button(m, "APUMasterBtn2", "apu", "", true)
+	_bind_a320neo_button(m, "APUGenBtn2", "apu_gen", "", true)
+	_bind_a320neo_button(m, "Gen1Btn2", "engine_gen_1", "", true)
+	_bind_a320neo_button(m, "Gen2Btn2", "engine_gen_2", "", true)
+	_bind_a320neo_button(m, "ExtPwrBtn2", "external_power", "", true)
 	# Actual original-model levers: gear, flaps, parking brake, speedbrake and reverser.
 	_bind_lever_group(m, ["gear_lever"], "gear", "ШАССИ", Vector3(0, 0, 1))
 	_bind_lever_group(m, ["FlapsLever", "FlapsLever_low"], "fl", "ЗАКРЫЛКИ", Vector3(0, 0, 1))
@@ -2120,9 +2129,10 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 		# состояние из симулятора
 		match act:
 			"gear": it["on"] = bool(c.gear)
-			"battery": it["on"] = bool(s.get("elec", {}).get("battery", false))
-			"apu": it["on"] = bool(s.get("elec", {}).get("apu", false))
-			"apu_gen": it["on"] = bool(s.get("elec", {}).get("apuGen", false))
+			"battery", "a320_battery": it["on"] = bool(elec.get("battery", false))
+			"apu": it["on"] = bool(elec.get("apu", false)) or bool(elec.get("apuStarting", false))
+			"apu_gen": it["on"] = bool(elec.get("apuGen", false))
+			"external_power": it["on"] = bool(elec.get("externalPower", false))
 			"engine_gen_1": it["on"] = bool(s.get("elec", {}).get("engineGen1", false))
 			"engine_gen_2": it["on"] = bool(s.get("elec", {}).get("engineGen2", false))
 			"avionics": it["on"] = bool(s.get("elec", {}).get("avionics", false))
@@ -2193,7 +2203,10 @@ func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
 				var on: bool = it["on"]; var f := fm as StandardMaterial3D
 				f.emission_enabled = on; f.emission = Color(0.3, 1.0, 0.45); f.emission_energy_multiplier = 1.4
 				f.albedo_color = (it.fcol as Color).lerp(Color(0.3, 1.0, 0.45), 0.5) if on else it.fcol
-			if it.t > 0.0:
+			if bool(it.get("latched", false)):
+				var pressed_offset := -float(it.get("trv", 0.0025)) if bool(it.get("on", false)) else 0.0
+				n.position = (it.rest as Vector3) + n.transform.basis.z * pressed_offset
+			elif it.t > 0.0:
 				it["t"] = maxf(0.0, float(it.t) - dt * 5.0)
 				n.position = (it.rest as Vector3) + n.transform.basis.z * (-float(it.get("trv", 0.0025)) * sin(clampf(float(it.t), 0.0, 1.0) * PI))
 		elif kind == "mlever":
@@ -2304,7 +2317,7 @@ func _activate(it: Dictionary, pos: Vector2) -> void:
 			act = str((it.acts as Array)[1 if dir > 0 else 0])
 	if not _can_operate_action(act):
 		return
-	it["t"] = 1.0
+	it["t"] = 0.0 if kind == "mpush" and bool(it.get("latched", false)) else 1.0
 	if snd: snd.call("click", 1500.0 if kind == "push" else (2400.0 if kind == "tog" else 900.0))
 	if kind == "tog": it["on"] = not bool(it["on"])
 	elif kind == "mpush" and (act.begins_with("light:") or act in ["dome", "seatbelt", "ndmode", "chrono"]): it["on"] = not bool(it["on"])
