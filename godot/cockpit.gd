@@ -1098,8 +1098,9 @@ func _tone_down(m: Node) -> void:
 # Финишная настройка материалов кабины: металл, резина и мягкая обивка.
 # Работает поверх обеих GLB-моделей и не затрагивает живые экраны.
 func _apply_cockpit_palette(top: Node, aircraft_id: String) -> void:
-	var palette_table: Dictionary = AIRBUS_COCKPIT_PALETTES if is_a320neo else BOEING_COCKPIT_PALETTES
-	var palette: Dictionary = palette_table.get(aircraft_id, palette_table.get("a320" if is_a320neo else "b789", {}))
+	var is_airbus_cockpit := style == "airbus"
+	var palette_table: Dictionary = AIRBUS_COCKPIT_PALETTES if is_airbus_cockpit else BOEING_COCKPIT_PALETTES
+	var palette: Dictionary = palette_table.get(aircraft_id, palette_table.get("a320" if is_airbus_cockpit else "b789", {}))
 	if palette.is_empty(): return
 	var surface_tint: Color = palette.get("surface_tint", Color.WHITE)
 	for node in _meshes(top):
@@ -1115,7 +1116,7 @@ func _apply_cockpit_palette(top: Node, aircraft_id: String) -> void:
 			if node_name.contains("screen") or material_name in ["main_display", "side_display", "main_panel", "787_glass"]:
 				continue
 			var color_key := ""
-			if is_a320neo:
+			if is_airbus_cockpit:
 				var key := material_name + " " + node_name
 				if key.contains("seat") or key.contains("cushion") or key.contains("fabric") or key.contains("leather"):
 					color_key = "seat"
