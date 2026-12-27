@@ -460,10 +460,10 @@ def main() -> None:
         if stale_path.stem not in merged:
             stale_path.unlink()
     for airport_id, layout in sorted(merged.items()):
-        result = "extends RefCounted\\n"
-        result += "# Offline airport geometry from OpenStreetMap; see OSM_AIRPORT_DATA_LICENSE.md.\\n"
-        result += "# Coordinates are [longitude, latitude]. Loaded only when this airport is in view.\\n"
-        result += "const DATA := " + json.dumps(layout, ensure_ascii=False, indent=1, allow_nan=False) + "\\n"
+        result = "extends RefCounted\n"
+        result += "# Offline airport geometry from OpenStreetMap; see OSM_AIRPORT_DATA_LICENSE.md.\n"
+        result += "# Coordinates are [longitude, latitude]. Loaded only when this airport is in view.\n"
+        result += "const DATA := " + json.dumps(layout, ensure_ascii=False, indent=1, allow_nan=False) + "\n"
         output_path = OUTPUT_DIR / f"{airport_id}.gd"
         result_bytes = result.encode("utf-8")
         output_path.write_bytes(result_bytes)
