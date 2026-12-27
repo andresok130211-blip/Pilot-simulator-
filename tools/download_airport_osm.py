@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Download compact, offline airport surface layouts from OpenStreetMap.
 
-The output is a Godot RefCounted script, so airport data ships inside the app.
+Each airport is emitted as a separate Godot script and loaded on demand, keeping Android startup and memory use lower.
 OSM attribution is displayed in-game and documented in godot/OSM_AIRPORT_DATA_LICENSE.md.
 """
 from __future__ import annotations
@@ -20,7 +20,8 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "src/js/data.js"
-OUTPUT = ROOT / "godot/airport_osm_layout.gd"
+OUTPUT = ROOT / "godot/airport_osm_layout.gd"  # legacy source, consumed once during migration
+OUTPUT_DIR = ROOT / "godot/airport_osm_layouts"
 RADIUS_M = 5500.0
 BATCH_SIZE = 4
 REQUEST_TIMEOUT = 145
@@ -64,10 +65,10 @@ def airport_catalog() -> list[dict[str, Any]]:
     return rows
 
 
-def existing_layouts() -> dict[str, Any]:
-    if not OUTPUT.exists():
+def _read_script_data(path: Path) -> dict[str, Any]:
+    if not path.exists():
         return {}
-    text = OUTPUT.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8")
     marker = "const DATA :="
     start = text.find(marker)
     if start < 0:
@@ -80,8 +81,20 @@ def existing_layouts() -> dict[str, Any]:
         value = json.loads(text[start:end + 1])
         return value if isinstance(value, dict) else {}
     except json.JSONDecodeError as exc:
-        print(f"Warning: could not parse previous OSM data for merge: {exc}", file=sys.stderr)
+        print(f"Warning: could not parse previous OSM data in {path.name}: {exc}", file=sys.stderr)
         return {}
+
+
+def existing_layouts() -> dict[str, Any]:
+    layouts: dict[str, Any] = {}
+    legacy = _read_script_data(OUTPUT)
+    layouts.update(legacy)
+    if OUTPUT_DIR.exists():
+        for path in sorted(OUTPUT_DIR.glob("*.gd")):
+            value = _read_script_data(path)
+            if value:
+                layouts[path.stem] = value
+    return layouts
 
 
 def query_for(airports: list[dict[str, Any]]) -> str:
@@ -441,11 +454,23 @@ def main() -> None:
               "their previous offline layouts were retained.", file=sys.stderr, flush=True)
         for batch_number, ids, reason in failed_batches:
             print(f"  batch {batch_number}: {ids} — {reason}", file=sys.stderr, flush=True)
-    result = "extends RefCounted\n"
-    result += "# Offline airport surfaces and buildings from OpenStreetMap; see OSM_AIRPORT_DATA_LICENSE.md.\n"
-    result += "# Coordinates are [longitude, latitude].\n"
-    result += "const DATA := " + json.dumps(merged, ensure_ascii=False, indent=1, allow_nan=False) + "\n"
-    OUTPUT.write_text(result, encoding="utf-8")
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    total_bytes = 0
+    for stale_path in OUTPUT_DIR.glob("*.gd"):
+        if stale_path.stem not in merged:
+            stale_path.unlink()
+    for airport_id, layout in sorted(merged.items()):
+        result = "extends RefCounted\\n"
+        result += "# Offline airport geometry from OpenStreetMap; see OSM_AIRPORT_DATA_LICENSE.md.\\n"
+        result += "# Coordinates are [longitude, latitude]. Loaded only when this airport is in view.\\n"
+        result += "const DATA := " + json.dumps(layout, ensure_ascii=False, indent=1, allow_nan=False) + "\\n"
+        output_path = OUTPUT_DIR / f"{airport_id}.gd"
+        result_bytes = result.encode("utf-8")
+        output_path.write_bytes(result_bytes)
+        total_bytes += len(result_bytes)
+    # Remove the old all-airports script after its contents have been merged.
+    if OUTPUT.exists():
+        OUTPUT.unlink()
     taxiways = sum(len(layout["taxiways"]) for layout in merged.values())
     taxilanes = sum(len(layout["taxilanes"]) for layout in merged.values())
     aprons = sum(len(layout["aprons"]) for layout in merged.values())
@@ -454,7 +479,7 @@ def main() -> None:
     print(f"Saved {len(merged)}/82 offline airport layouts: "
           f"{taxiways} taxiways, {taxilanes} taxilanes, {aprons} aprons, "
           f"{buildings} terminals/hangars, {parking} parking positions.")
-    print(f"Wrote {OUTPUT.relative_to(ROOT)} ({OUTPUT.stat().st_size:,} bytes).")
+    print(f"Wrote {len(merged)} per-airport scripts in {OUTPUT_DIR.relative_to(ROOT)} ({total_bytes:,} bytes total).")
 
 
 if __name__ == "__main__":
