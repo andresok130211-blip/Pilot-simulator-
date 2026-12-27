@@ -668,6 +668,110 @@ func _airport_osm_data(airport_id: String) -> Dictionary:
 
 func _airport_osm_has(airport_id: String) -> bool:
 	return not _airport_osm_data(airport_id).is_empty()
+
+
+# Выбираем реальную OSM-стоянку рядом с точкой старта и ближайшую параллельную рулёжку.
+# Если безопасной пары "стоянка — рулёжка" нет, оставляем штатную точку.
+func departure_spawn_data() -> Dictionary:
+	if airports.is_empty():
+		return {}
+	var airport: Dictionary = airports[0]
+	var airport_id := str(airport.get("id", ""))
+	var layout := _airport_osm_data(airport_id)
+	var parking: Array = layout.get("parking", [])
+	var paths: Array = layout.get("taxiways", []) + layout.get("taxilanes", [])
+	if parking.is_empty() or paths.is_empty():
+		return {}
+	var runway_len := float(airport.get("len", 0.0))
+	if runway_len < 900.0:
+		return {}
+	var gate_z := 305.0 if runway_len >= 3600.0 else 205.0
+	var origin_lat := float(airport.get("lat", 0.0))
+	var origin_lon := float(airport.get("lon", 0.0))
+	var airport_hd := float(airport.get("hd", 0.0))
+	var best_stand := Vector2.ZERO
+	var best_stand_distance := INF
+	var best_ref := ""
+	for side in [1.0, -1.0]:
+		var target := Vector2(runway_len * 0.45, gate_z * float(side))
+		for parking_row in parking:
+			if parking_row.size() < 2:
+				continue
+			var coords: Array = parking_row[1]
+			if coords.size() < 2:
+				continue
+			var center := Vector2.ZERO
+			var valid_points := 0
+			for coord in coords:
+				if coord.size() < 2:
+					continue
+				center += _airport_ll_to_local(float(coord[1]), float(coord[0]), origin_lat, origin_lon, airport_hd)
+				valid_points += 1
+			if valid_points < 2:
+				continue
+			center /= float(valid_points)
+			if center.x < runway_len * 0.12 or center.x > runway_len * 0.90:
+				continue
+			if absf(center.y) < 65.0 or signf(center.y) != float(side):
+				continue
+			var distance := center.distance_to(target)
+			if distance < best_stand_distance:
+				best_stand_distance = distance
+				best_stand = center
+				best_ref = str(parking_row[0])
+	if best_stand_distance > minf(720.0, maxf(280.0, runway_len * 0.18)):
+		return {}
+	var stand_side := signf(best_stand.y)
+	var best_taxi_z := stand_side * (135.0 if runway_len < 3600.0 else 225.0)
+	var best_taxi_distance := INF
+	var best_taxi_width := 28.0
+	var best_taxi_ref := ""
+	for path_row in paths:
+		if path_row.size() < 4:
+			continue
+		var coords: Array = path_row[3]
+		if coords.size() < 2:
+			continue
+		var points: Array[Vector2] = []
+		for coord in coords:
+			if coord.size() >= 2:
+				points.append(_airport_ll_to_local(float(coord[1]), float(coord[0]), origin_lat, origin_lon, airport_hd))
+		for point_index in range(points.size() - 1):
+			var a: Vector2 = points[point_index]
+			var b: Vector2 = points[point_index + 1]
+			var segment := b - a
+			if segment.length_squared() < 1.0:
+				continue
+			var direction := segment.normalized()
+			if absf(direction.x) < 0.55:
+				continue
+			var along := clampf((best_stand - a).dot(segment) / segment.length_squared(), 0.0, 1.0)
+			var projection := a + segment * along
+			var lateral_delta := absf(projection.x - best_stand.x)
+			var inward_delta := absf(best_stand.y) - absf(projection.y)
+			if lateral_delta > 55.0 or inward_delta < 12.0 or inward_delta > 190.0:
+				continue
+			if projection.y * stand_side <= 0.0:
+				continue
+			var distance := best_stand.distance_to(projection) + lateral_delta * 0.35
+			if distance < best_taxi_distance:
+				best_taxi_distance = distance
+				best_taxi_z = projection.y
+				best_taxi_width = clampf(float(path_row[1]), 10.0, 65.0)
+				best_taxi_ref = str(path_row[0])
+	if best_taxi_distance > 145.0:
+		return {}
+	return {
+		"airport": airport_id,
+		"x": best_stand.x,
+		"z": best_stand.y,
+		"side": stand_side,
+		"taxi_z": best_taxi_z,
+		"taxi_width": best_taxi_width,
+		"stand_ref": best_ref,
+		"taxiway_ref": best_taxi_ref,
+		"stand_offset": best_stand_distance
+	}
    # модели уже в метрах, в натуральную величину
 # реальная длина самолёта по id (м): Infinite Flight/Wikipedia/planefyi; модель масштабируется до неё
 const REAL_LEN := {"ssj": 29.94, "crj2": 26.77, "e190": 36.24, "e175": 31.68, "mc21": 42.2, "t204": 46.14, "a320": 37.57, "b738": 39.47, "a223": 38.67,
@@ -3100,6 +3204,31 @@ func _line_strip(st: SurfaceTool, pts: Array, width: float, y: float, col: Color
 		for p in [al, ar, br, al, br, bl]:
 			st.add_vertex(Vector3(p.x, y, p.y))
 
+
+func _airport_path_offset(pts: Array, offset: float) -> Array[Vector2]:
+	var shifted: Array[Vector2] = []
+	if pts.size() < 2:
+		return shifted
+	for i in range(pts.size()):
+		var current: Vector2 = pts[i]
+		var tangent := Vector2.ZERO
+		if i == 0:
+			var next_point: Vector2 = pts[1]
+			tangent = next_point - current
+		elif i == pts.size() - 1:
+			var previous_point: Vector2 = pts[i - 1]
+			tangent = current - previous_point
+		else:
+			var before_point: Vector2 = pts[i - 1]
+			var after_point: Vector2 = pts[i + 1]
+			tangent = after_point - before_point
+		if tangent.length_squared() < 0.001:
+			tangent = Vector2.RIGHT
+		tangent = tangent.normalized()
+		var side := Vector2(-tangent.y, tangent.x)
+		shifted.append(current + side * offset)
+	return shifted
+
 # Прямоугольная бетонная рулёжка с сеткой деформационных швов.
 func _taxiway_concrete_rect(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y := 0.30, slab := 12.0) -> void:
 	var concrete := Color(0.60, 0.62, 0.64)
@@ -3290,6 +3419,12 @@ func _airport_osm_surface(st: SurfaceTool, airport_id: String, origin_lat: float
 			var p: Vector2 = polygon[index]
 			st.set_color(Color(0.60, 0.62, 0.64))
 			st.add_vertex(Vector3(p.x, 0.30, p.y))
+		# Тонкая окантовка помогает читать границу перрона и отделяет бетон от грунта.
+		var apron_outline: Array = []
+		for edge_index in range(polygon.size()):
+			apron_outline.append(polygon[edge_index])
+		apron_outline.append(polygon[0])
+		_line_strip(st, apron_outline, 0.28, 0.335, Color(0.43, 0.46, 0.49))
 	# Рулёжки и taxilane — реальные осевые линии с буферизацией по опубликованной ширине.
 	var paths: Array = layout.get("taxiways", []) + layout.get("taxilanes", [])
 	for row in paths:
@@ -3305,20 +3440,32 @@ func _airport_osm_surface(st: SurfaceTool, airport_id: String, origin_lat: float
 		_line_strip(st, pts, width, 0.30, pavement)
 		if not asphalt and pts.size() >= 3:
 			_taxiway_concrete_curve_joints(st, pts, width, 0.31, 28.0)
-		_line_strip(st, pts, 0.42, 0.365, Color(0.96, 0.76, 0.12))
+		# Кромки реальных рулёжек выделены тонкими жёлтыми линиями, не закрывая покрытие.
+		if width >= 18.0:
+			var edge_offset := maxf(4.0, width * 0.5 - 1.2)
+			_line_strip(st, _airport_path_offset(pts, edge_offset), 0.18, 0.352, Color(0.90, 0.68, 0.12))
+			_line_strip(st, _airport_path_offset(pts, -edge_offset), 0.18, 0.352, Color(0.90, 0.68, 0.12))
+		_line_strip(st, pts, 0.42, 0.365, Color(0.98, 0.78, 0.16))
 	# Линии стояночных мест; они совпадают с геометрией OSM parking_position.
 	for parking_row in layout.get("parking", []):
 		var parking_pts: Array = []
 		for coord in parking_row[1]:
 			parking_pts.append(_airport_ll_to_local(float(coord[1]), float(coord[0]), origin_lat, origin_lon, airport_hd))
 		if parking_pts.size() >= 2:
-			# Yellow lead-in lines follow the mapped aircraft stand centerlines.
-			_line_strip(st, parking_pts, 0.32, 0.395, Color(0.98, 0.78, 0.18))
+			# Жёлтая направляющая и поперечная стоп-линия на конце каждой реальной стоянки.
+			_line_strip(st, parking_pts, 0.42, 0.395, Color(0.98, 0.78, 0.18))
+			var stand_axis: Vector2 = parking_pts[parking_pts.size() - 1] - parking_pts[0]
+			if stand_axis.length_squared() > 0.1:
+				stand_axis = stand_axis.normalized()
+				var stand_side := Vector2(-stand_axis.y, stand_axis.x)
+				var stop_point: Vector2 = parking_pts[parking_pts.size() - 1]
+				_line_strip(st, [stop_point - stand_side * 6.0, stop_point + stand_side * 6.0], 0.48, 0.405, Color(0.92, 0.94, 0.92))
 	# Stop bars are rotated perpendicular to the closest real taxiway segment.
 	for hold in layout.get("holding", []):
 		var hp := _airport_ll_to_local(float(hold[2]), float(hold[1]), origin_lat, origin_lon, airport_hd)
 		var nearest_direction := Vector2.RIGHT
 		var nearest_distance := INF
+		var nearest_width := 23.0
 		for path_row in paths:
 			var path_points: Array = []
 			for coordinate in path_row[3]:
@@ -3335,8 +3482,18 @@ func _airport_osm_surface(st: SurfaceTool, airport_id: String, origin_lat: float
 				if distance < nearest_distance:
 					nearest_distance = distance
 					nearest_direction = segment.normalized()
+					nearest_width = clampf(float(path_row[1]), 8.0, 65.0)
 		var bar_angle := atan2(nearest_direction.y, nearest_direction.x) + PI * 0.5
-		_airport_quad_rotated(st, -10.0, 10.0, -0.24, 0.24, hp, bar_angle, 0.415, Color(0.98, 0.78, 0.12))
+		var half_bar := maxf(4.0, nearest_width * 0.5 - 1.0)
+		# ICAO-style holding position: paired solid and broken yellow lines.
+		for offset in [-1.15, -0.55]:
+			_airport_quad_rotated(st, -half_bar, half_bar, -0.11, 0.11, hp + nearest_direction * float(offset), bar_angle, 0.415, Color(0.98, 0.78, 0.12))
+		for offset in [0.55, 1.15]:
+			var dash_x := -half_bar
+			while dash_x < half_bar:
+				var dash_end := minf(dash_x + 2.4, half_bar)
+				_airport_quad_rotated(st, dash_x, dash_end, -0.11, 0.11, hp + nearest_direction * float(offset), bar_angle, 0.415, Color(0.98, 0.78, 0.12))
+				dash_x += 4.0
 
 
 func _airport_draw_real_runway(st: SurfaceTool, row: Array, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
