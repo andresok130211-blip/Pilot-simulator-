@@ -132,10 +132,12 @@ function tagTasteScores(now){
  for(const [key,rating] of Object.entries(state.ratings||{})){
   const saved=state.tracks[key];if(!saved||typeof rating?.liked!=='boolean')continue;
   const age=Math.max(0,now-(Number(rating.at)||now)),weight=Math.exp(-age/(45*86400000));
+  if(weight<.04)continue;
   const sign=rating.liked?1:-1,tags=normalizedTags(saved);
-  for(const tag of tags)scores.set(tag,(scores.get(tag)||0)+sign*weight);
+  for(const tag of tags){const entry=scores.get(tag)||{sum:0,support:0};entry.sum+=sign*weight;entry.support+=weight;scores.set(tag,entry);}
   for(let i=0;i<tags.length;i++)for(let j=i+1;j<tags.length;j++){
-   const id=tags[i]+'+'+tags[j];combos.set(id,(combos.get(id)||0)+sign*weight);
+   const id=tags[i]+'+'+tags[j],entry=combos.get(id)||{sum:0,support:0};
+   entry.sum+=sign*weight;entry.support+=weight;combos.set(id,entry);
   }
  }
  return {scores,combos};
@@ -143,13 +145,32 @@ function tagTasteScores(now){
 function tagTasteBoost(track,taste){
  const tags=normalizedTags(track);if(!tags.length)return 0;
  let total=0,used=0;
- for(const tag of tags){const v=taste.scores.get(tag)||0;total+=Math.max(-1,Math.min(1,v/3));used++;}
+ for(const tag of tags){
+  const entry=taste.scores.get(tag);if(!entry)continue;
+  const confidence=entry.support/(entry.support+2.5);
+  total+=Math.max(-1,Math.min(1,entry.sum/Math.max(.75,entry.support)))*confidence;used++;
+ }
  let combo=0,pairs=0;
  for(let i=0;i<tags.length;i++)for(let j=i+1;j<tags.length;j++){
-  const v=taste.combos.get(tags[i]+'+'+tags[j])||0;
-  combo+=Math.max(-1,Math.min(1,v/2));pairs++;
+  const entry=taste.combos.get(tags[i]+'+'+tags[j]);if(!entry)continue;
+  const confidence=entry.support/(entry.support+3.5);
+  combo+=Math.max(-1,Math.min(1,entry.sum/Math.max(.75,entry.support)))*confidence;pairs++;
  }
  return Math.max(-.14,Math.min(.14,(used?total/used*.075:0)+(pairs?combo/pairs*.065:0)));
+}
+function recentPreferenceVector(now){
+ const sums=Object.fromEntries(DIMENSIONS.map(d=>[d,0])),weights=Object.fromEntries(DIMENSIONS.map(d=>[d,0]));
+ for(const [key,rating] of Object.entries(state.ratings||{})){
+  if(typeof rating?.liked!=='boolean')continue;
+  const saved=state.tracks[key],vector=saved?.vector;if(!vector)continue;
+  const age=Math.max(0,now-(Number(rating.at)||now)),weight=Math.exp(-age/(21*86400000));
+  if(weight<.035)continue;
+  const sign=rating.liked?1:-1;
+  for(const d of DIMENSIONS){const value=Number(vector[d]);if(!Number.isFinite(value))continue;sums[d]+=(value-.5)*sign*weight;weights[d]+=weight;}
+ }
+ const result={};
+ for(const d of DIMENSIONS)result[d]=clamp(.5+(weights[d]?Math.max(-.22,Math.min(.22,sums[d]/weights[d]*.55)):0));
+ return result;
 }
 function transitionBoost(from,to){
  if(!from||!to||from===to)return 0;
@@ -240,9 +261,10 @@ export function buildRadioQueue(items,mood='mix',filters={}){
  setRadioFilters(filters);
  const tracks=(items||[]).map(normalizeTrack),now=Date.now(),history=state.history.slice(-12);
  const recent=new Set(history.map(x=>x.key)),recentArtists=history.slice(-2).map(x=>x.artist).filter(Boolean),taste=tagTasteScores(now);
- const active=activeUserVector(),target={};
+ const active=activeUserVector(),recent=recentPreferenceVector(now),target={};
  const session=sessionVector();
- for(const d of DIMENSIONS)target[d]=clamp(.35*active[d]+.65*session[d]);
+ // Краткосрочный вкус влияет постепенно, не стирая долгосрочный профиль.
+ for(const d of DIMENSIONS)target[d]=clamp(.30*active[d]+.52*session[d]+.18*recent[d]);
  const allowed=tracks.filter(t=>{
   if(state.bans.includes(t.key)||(state.cooldowns[t.key]||0)>now)return false;
   if(state.filters.lang!=='any'&&state.filters.lang!=='none'&&t.lang&&t.lang!==state.filters.lang)return false;
@@ -256,8 +278,10 @@ export function buildRadioQueue(items,mood='mix',filters={}){
  for(const [key,rating] of Object.entries(state.ratings)){
   const saved=state.tracks[key],artist=String(saved?.artist||'').trim().toLocaleLowerCase();
   if(!artist||typeof rating?.liked!=='boolean')continue;
+  const age=Math.max(0,now-(Number(rating.at)||now)),weight=Math.exp(-age/(45*86400000));
+  if(weight<.04)continue;
   const entry=artistFeedback.get(artist)||{good:0,bad:0};
-  if(rating.liked)entry.good++;else entry.bad++;
+  if(rating.liked)entry.good+=weight;else entry.bad+=weight;
   artistFeedback.set(artist,entry);
  }
  const recentArtistCounts=new Map();
