@@ -4,10 +4,39 @@ import { AIRPORTS, AP_BY, PLANES, PL_BY, bearing, distKm, contractsFor, maxRange
 import { Flight, settle, loadInfo, FLAP_NAMES } from './sim.js';
 import { EVENT_DEFS, EVENT_IDS } from './events.js';
 import { drawFlight, drawMap, setUiScale } from './render.js';
-import { startMenuMusic, stopMenuMusic, setMenuMusicVolume, loadUserPlaylist, userPlaylistNames, requestedMusicTitles, hasUserPlaylist, toggleUserPlaylist, nextUserTrack, previousUserTrack, currentUserTrack } from './menu_music.js';
+import { startMenuMusic, stopMenuMusic, setMenuMusicVolume, loadUserPlaylist, userPlaylistNames, requestedMusicTitles, hasUserPlaylist, toggleUserPlaylist, nextUserTrack, previousUserTrack, currentUserTrack, playUserTrack } from './menu_music.js';
 
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d');
+const flightMusicToggle = $('flightMusicToggle'), flightMusicPanel = $('flightMusicPanel');
+let flightMusicPlaying = false;
+function refreshFlightMusic() {
+  const status = $('flightMusicStatus');
+  if (status) status.textContent = hasUserPlaylist() ? 'Сейчас: ' + currentUserTrack() : 'Добавь аудиофайлы в настройках или здесь.';
+  const play = $('flightMusicPlay');
+  if (play) play.textContent = flightMusicPlaying ? 'Пауза' : '▶ Включить';
+}
+if (flightMusicToggle && flightMusicPanel) {
+  flightMusicToggle.addEventListener('click', () => { flightMusicPanel.classList.toggle('on'); refreshFlightMusic(); });
+  $('flightMusicClose').addEventListener('click', () => flightMusicPanel.classList.remove('on'));
+  $('flightMusicPlay').addEventListener('click', () => {
+    if (!hasUserPlaylist()) { $('flightMusicFiles').click(); return; }
+    flightMusicPlaying = toggleUserPlaylist(); refreshFlightMusic();
+  });
+  $('flightMusicPrev').addEventListener('click', () => { previousUserTrack(); flightMusicPlaying = hasUserPlaylist(); refreshFlightMusic(); });
+  $('flightMusicNext').addEventListener('click', () => { nextUserTrack(); flightMusicPlaying = hasUserPlaylist(); refreshFlightMusic(); });
+  $('flightMusicFiles').addEventListener('change', e => {
+    const count = loadUserPlaylist(e.target.files);
+    if (count) { setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol)); flightMusicPlaying = playUserTrack(); }
+    refreshFlightMusic();
+    e.target.value = '';
+  });
+  $('flightMusicVolume').addEventListener('input', e => {
+    setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol) * (+e.target.value / 100));
+  });
+  refreshFlightMusic();
+}
+
 const menu = $('menu'), ui = $('ui'), modal = $('modal'), modalBox = $('modalBox');
 menu.addEventListener('pointerdown', () => {
   if (mode === 'menu' && save.sound) {
@@ -471,7 +500,7 @@ function beginFlight(c, drill, wx, pf, extra) {
   view = { bump: 0, turb: 0, rollKick: 0, warp: 1, cam: save.cam, map: save.mapOn !== false, mapZoom: 0 };
   stick.value = 0; stick.roll = 0; setYoke(); thrSet(0, true);
   endTimer = 0; paused = false; lastMsgCount = 0;
-  mode = 'flight'; stopMenuMusic(); menu.classList.remove('on'); ui.classList.add('on'); $('log').innerHTML = ''; toggleAlt(false);
+  mode = 'flight'; stopMenuMusic(); flightMusicPlaying = false; refreshFlightMusic(); flightMusicPanel && flightMusicPanel.classList.remove('on'); menu.classList.remove('on'); ui.classList.add('on'); $('log').innerHTML = ''; toggleAlt(false);
   hideModal();
 }
 
