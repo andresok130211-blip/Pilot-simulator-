@@ -21,12 +21,12 @@ const baseVector=()=>({energy:.5,valence:.5,tempo:.5,vocal:.5,familiarity:.25,br
 const keyFor=s=>String(s||'').trim().toLocaleLowerCase().slice(0,180);
 function blankState(){
  const user=baseVector();
- return {user_vec:user,session_vec:{...user},context_vecs:{},tracks:{},bans:[],history:[],cooldowns:{},transitions:{},pendingTransition:null,activeContext:'flight',filters:{lang:'any',novelty:'balanced'},ratings:{}};
+ return {user_vec:user,session_vec:{...user},context_vecs:{},session_context_vecs:{},tracks:{},bans:[],history:[],cooldowns:{},transitions:{},pendingTransition:null,activeContext:'flight',filters:{lang:'any',novelty:'balanced'},ratings:{}};
 }
 function loadState(){
  try{
   const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
-  if(raw&&raw.user_vec&&raw.session_vec){const contexts=Object.fromEntries(Object.entries(raw.context_vecs||{}).map(([k,v])=>[k,{...baseVector(),...v}]));return {...blankState(),...raw,user_vec:{...baseVector(),...raw.user_vec},session_vec:{...baseVector(),...raw.session_vec},tracks:raw.tracks||{},context_vecs:contexts,history:raw.history||[],bans:raw.bans||[],ratings:raw.ratings||{},transitions:raw.transitions||{},pendingTransition:raw.pendingTransition||null};}
+  if(raw&&raw.user_vec&&raw.session_vec){const contexts=Object.fromEntries(Object.entries(raw.context_vecs||{}).map(([k,v])=>[k,{...baseVector(),...v}]));return {...blankState(),...raw,user_vec:{...baseVector(),...raw.user_vec},session_vec:{...baseVector(),...raw.session_vec},tracks:raw.tracks||{},context_vecs:contexts,session_context_vecs:raw.session_context_vecs||{},history:raw.history||[],bans:raw.bans||[],ratings:raw.ratings||{},transitions:raw.transitions||{},pendingTransition:raw.pendingTransition||null};}
  }catch(_){}
  const old=blankState();
  try{
@@ -67,17 +67,28 @@ function normalizeTrack(item,index){
  const track={...obj,index,title,key,artist,tags,lang:String(obj.lang||obj.language||'').toLowerCase(),vector:vectorFor({...obj,title,artist,tags})};
  catalog.set(key,track);return track;
 }
+function effectiveContextId(){
+ const base=state.activeContext||'flight';
+ if(base==='menu')return 'menu';
+ const hour=new Date().getHours();
+ return (hour>=22||hour<6)?'flight-night':'flight-day';
+}
 function ensureContext(){
- const id=state.activeContext||'flight';
+ const id=effectiveContextId();
  if(!state.context_vecs[id])state.context_vecs[id]={...state.user_vec};
  return state.context_vecs[id];
+}
+function sessionVector(){
+ const id=effectiveContextId();
+ if(!state.session_context_vecs[id])state.session_context_vecs[id]={...(state.session_vec||baseVector())};
+ return state.session_context_vecs[id];
 }
 function moveVector(vec,track,rate,direction=1){
  for(const d of DIMENSIONS)vec[d]=clamp(vec[d]+direction*rate*(track[d]-vec[d]));
 }
 function activeUserVector(){
  const context=ensureContext(),out={};
- for(const d of DIMENSIONS)out[d]=clamp(.5*state.user_vec[d]+.5*context[d]);
+ for(const d of DIMENSIONS)out[d]=clamp(.55*state.user_vec[d]+.45*context[d]);
  return out;
 }
 function cosine(a,b){
@@ -119,18 +130,18 @@ export function setRadioFilters(filters={}){
  saveState();
 }
 export function getRadioProfile(){
- return {user_vec:{...state.user_vec},session_vec:{...state.session_vec},context:state.activeContext,context_vec:{...ensureContext()},banned:state.bans.length,history:state.history.length};
+ return {user_vec:{...state.user_vec},session_vec:{...sessionVector()},context:effectiveContextId(),context_vec:{...ensureContext()},contexts:Object.keys(state.context_vecs||{}),banned:state.bans.length,history:state.history.length};
 }
 export function rateRadioTrack(name,liked){
  const key=keyFor(name);if(!key)return;
  const track=catalog.get(key)||normalizeTrack({key,title:name,text:name},0);
  state.ratings[key]={liked:!!liked,at:Date.now()};
  if(liked){
-  moveVector(state.user_vec,track.vector,.12);moveVector(state.session_vec,track.vector,.35);moveVector(ensureContext(),track.vector,.12);
+  moveVector(state.user_vec,track.vector,.12);moveVector(sessionVector(),track.vector,.35);moveVector(ensureContext(),track.vector,.12);
   const old=state.tracks[key]||{};state.tracks[key]={...old,vector:{...track.vector,familiarity:clamp((old.vector?.familiarity??track.vector.familiarity)+.10)},at:Date.now()};
   state.bans=state.bans.filter(x=>x!==key);
  }else{
-  moveVector(state.user_vec,track.vector,.15,-1);moveVector(state.session_vec,track.vector,.35,-1);moveVector(ensureContext(),track.vector,.15,-1);
+  moveVector(state.user_vec,track.vector,.15,-1);moveVector(sessionVector(),track.vector,.35,-1);moveVector(ensureContext(),track.vector,.15,-1);
   if(!state.bans.includes(key))state.bans.push(key);
  }
  saveState();
@@ -142,15 +153,15 @@ export function recordRadioEvent(event,name,currentTime=0,duration=0){
  let vector={...track.vector,...(old.vector||{})};
  if(event==='start'){rememberPlay(track);return;}
  if(event==='replay'){
-  moveVector(state.user_vec,vector,.12);moveVector(state.session_vec,vector,.35);moveVector(ensureContext(),vector,.12);vector.familiarity=clamp(vector.familiarity+.10);
+  moveVector(state.user_vec,vector,.12);moveVector(sessionVector(),vector,.35);moveVector(ensureContext(),vector,.12);vector.familiarity=clamp(vector.familiarity+.10);
  }else if(event==='complete'||(event==='skip'&&ratio>=.8)){
   updatePendingTransition('good');
-  moveVector(state.user_vec,vector,.04);moveVector(state.session_vec,vector,.20);moveVector(ensureContext(),vector,.04);vector.familiarity=clamp(vector.familiarity+.05);
+  moveVector(state.user_vec,vector,.04);moveVector(sessionVector(),vector,.20);moveVector(ensureContext(),vector,.04);vector.familiarity=clamp(vector.familiarity+.05);
  }else if(event==='skip'&&seconds<=10){
   updatePendingTransition('bad');
-  moveVector(state.session_vec,vector,.25,-1);state.cooldowns[key]=now+15*60*1000;
- }else if(event==='skip'&&ratio>=.5){updatePendingTransition('neutral');moveVector(state.session_vec,vector,.025);}
- else if(event==='back'){moveVector(state.session_vec,vector,.04);}
+  moveVector(sessionVector(),vector,.25,-1);state.cooldowns[key]=now+15*60*1000;
+ }else if(event==='skip'&&ratio>=.5){updatePendingTransition('neutral');moveVector(sessionVector(),vector,.025);}
+ else if(event==='back'){moveVector(sessionVector(),vector,.04);}
  state.tracks[key]={...old,vector,at:now,completed:(old.completed||0)+(event==='complete'?1:0),skips:(old.skips||0)+(event==='skip'?1:0)};
  saveState();
 }
@@ -175,7 +186,8 @@ export function buildRadioQueue(items,mood='mix',filters={}){
  const tracks=(items||[]).map(normalizeTrack),now=Date.now(),history=state.history.slice(-12);
  const recent=new Set(history.map(x=>x.key)),recentArtists=history.slice(-2).map(x=>x.artist).filter(Boolean);
  const active=activeUserVector(),target={};
- for(const d of DIMENSIONS)target[d]=clamp(.35*active[d]+.65*state.session_vec[d]);
+ const session=sessionVector();
+ for(const d of DIMENSIONS)target[d]=clamp(.35*active[d]+.65*session[d]);
  const allowed=tracks.filter(t=>{
   if(state.bans.includes(t.key)||(state.cooldowns[t.key]||0)>now)return false;
   if(state.filters.lang!=='any'&&state.filters.lang!=='none'&&t.lang&&t.lang!==state.filters.lang)return false;
