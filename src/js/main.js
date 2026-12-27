@@ -144,7 +144,7 @@ function renderHub() {
   if ($('bRest')) $('bRest').onclick = () => { if (save.money >= 40000) { save.money -= 40000; save.fatigue = 0; persist(); renderHub(); } };
   $('bSet').onclick = () => setScreen('settings');
   $('bSchool').onclick = () => setScreen('school'); $('bRec').onclick = () => setScreen('records');
-  $('bSnd').onclick = () => { save.sound = !save.sound; persist(); if (save.sound) audioInit(); renderHub(); };
+  $('bSnd').onclick = () => { save.sound = !save.sound; persist(); if (save.sound) { audioInit(); startMenuMusic(); } else stopMenuMusic(); renderHub(); };
   const r = $('bReset');
   if (r) r.onclick = e => { e.preventDefault(); showModal(`<h2>Сбросить прогресс?</h2><div class="sub">Деньги, самолёты и статистика будут удалены.</div><div class="mrow"><button class="btn g" id="mNo">Отмена</button><button class="btn" style="background:#a23232" id="mYes">Сбросить</button></div>`);
     $('mNo').onclick = hideModal; $('mYes').onclick = () => { try { localStorage.removeItem(KEY); } catch (e) { } location.reload(); }; };
@@ -224,7 +224,7 @@ function renderSettings() {
   $('sCam').value = save.cam; $('sUi').value = String(save.uiScale || 1);
   $('bBack').onclick = $('bBack2').onclick = () => setScreen('hub');
   $('sHelp').onclick = showHelp;
-  $('sSnd').onchange = e => { save.sound = e.target.checked; persist(); if (save.sound) audioInit(); };
+  $('sSnd').onchange = e => { save.sound = e.target.checked; persist(); if (save.sound) { audioInit(); startMenuMusic(); } else stopMenuMusic(); };
   $('sVol').oninput = e => { save.vol = +e.target.value / 100; persist(); applyVol(); };
   $('sVoice').onchange = e => { save.voice = e.target.checked; persist(); };
   $('sVib').onchange = e => { save.vibr = e.target.checked; persist(); };
@@ -448,7 +448,7 @@ function beginFlight(c, drill, wx, pf, extra) {
   view = { bump: 0, turb: 0, rollKick: 0, warp: 1, cam: save.cam, map: save.mapOn !== false, mapZoom: 0 };
   stick.value = 0; stick.roll = 0; setYoke(); thrSet(0, true);
   endTimer = 0; paused = false; lastMsgCount = 0;
-  mode = 'flight'; menu.classList.remove('on'); ui.classList.add('on'); $('log').innerHTML = ''; toggleAlt(false);
+  mode = 'flight'; stopMenuMusic(); menu.classList.remove('on'); ui.classList.add('on'); $('log').innerHTML = ''; toggleAlt(false);
   hideModal();
 }
 
