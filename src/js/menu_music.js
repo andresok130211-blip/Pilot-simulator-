@@ -4,7 +4,7 @@ const requestedTitles = ['Last Christmas — Wham!', 'Смешарики — О�
 function getAudio() {
   if (!audio) {
     audio = new Audio(); audio.preload = 'metadata'; audio.loop = false;
-    audio.addEventListener('ended', () => { if (tracks.length) { index = (index + 1) % tracks.length; playUserTrack(); } });
+    audio.addEventListener('ended', () => { if (tracks.length) { if (!playOrder.length) playOrder = tracks.map((_, i) => i); orderPos = (orderPos + 1) % playOrder.length; index = playOrder[orderPos]; playUserTrack(); } });
   }
   return audio;
 }
