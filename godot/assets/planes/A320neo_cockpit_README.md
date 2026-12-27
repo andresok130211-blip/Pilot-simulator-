@@ -18,6 +18,7 @@ The following original GLB parts are linked to simulator actions:
 - FD1/FD2; captain/FO ND mode and range controls; CSTR, WPT, ILS and VOR/ADF filters.
 - QNH selectors and STD controls; PFD, ND and ECAM brightness knobs.
 - Beacon, strobe, landing, taxi/nose, navigation/logo, dome, wiper, seatbelt and anti-ice controls.
+- Original overhead electrical controls: battery/display bus, APU master/start, APU generator, both engine generators and external GPU power. The A320 BAT switch powers the displays while preserving manual system setup on Pro difficulty.
 - Engine fire-agent pushbuttons and fuel crossfeed.
 - Master caution/warning, per-engine fire/fault and three-position landing-gear annunciators.
 
