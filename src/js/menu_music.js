@@ -59,11 +59,12 @@ export function setUserTrackOrder(order, preserveCurrent = true) {
 }
 function advance(direction, manual = true) {
   if (!tracks.length) return;
-  if (manual) report(direction > 0 ? 'skip' : 'back');
+  if (manual && direction > 0) report('skip');
   if (!playOrder.length) playOrder = tracks.map((_, i) => i);
   orderPos = (orderPos + direction + playOrder.length) % playOrder.length;
   index = playOrder[orderPos];
   playUserTrack();
+  if (manual && direction < 0) report('back');
 }
 export function nextUserTrack() { advance(1, true); }
 export function previousUserTrack() { advance(-1, true); }
