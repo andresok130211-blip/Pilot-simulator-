@@ -407,23 +407,44 @@ func _download_update() -> String:
 	return "Открыл загрузку в браузере. После скачивания откройте файл и установите"
 func _check_update() -> void:
 	var bc := ConfigFile.new()
-	if bc.load("res://build.cfg") != OK: return
-	if int(bc.get_value("b", "store", 0)) == 1: return   # сборка для магазина обновляется через магазин
-	var mine := int(bc.get_value("b", "num", 0)); var tag := str(bc.get_value("b", "tag", "godot-preview"))
-	var hr := HTTPRequest.new(); add_child(hr)
-	hr.request_completed.connect(func(_r, code, _h, rb):
+	if bc.load("res://build.cfg") != OK:
+		push_warning("Update check: res://build.cfg is missing")
+		return
+	if int(bc.get_value("b", "store", 0)) == 1: return
+	var mine := int(bc.get_value("b", "num", 0))
+	var tag := str(bc.get_value("b", "tag", "godot-preview"))
+	var hr := HTTPRequest.new()
+	hr.timeout = 20.0
+	hr.max_redirects = 5
+	add_child(hr)
+	hr.request_completed.connect(func(result, code, _headers, rb):
 		hr.queue_free()
-		if code != 200: return
-		var j = JSON.parse_string(rb.get_string_from_utf8())
-		if typeof(j) != TYPE_DICTIONARY: return
-		var m := RegEx.create_from_string("build (\\d+)").search(str(j.get("body", "")))
-		if m == null: return
-		var n := int(m.get_string(1))
-		if n > mine:
-			menu.upd_num = n; menu.upd_url = "https://github.com/andresok130211-blip/Pilot-simulator-/releases/tag/" + tag
-			if menu.scr == "hub" and menu.root != null: menu._render()
+		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+			push_warning("Update check failed: result=%s HTTP=%s" % [result, code])
+			return
+		var parsed = JSON.parse_string(rb.get_string_from_utf8())
+		if typeof(parsed) != TYPE_DICTIONARY:
+			push_warning("Update check: invalid GitHub release response")
+			return
+		var release_text := str(parsed.get("body", "")) + " " + str(parsed.get("name", ""))
+		var m := RegEx.create_from_string("(?i)build\\s*(\\d+)").search(release_text)
+		if m == null:
+			push_warning("Update check: release build number not found")
+			return
+		var latest := int(m.get_string(1))
+		if latest > mine and is_instance_valid(menu):
+			menu.upd_num = latest
+			menu.upd_url = "https://github.com/andresok130211-blip/Pilot-simulator-/releases/tag/" + tag
+			if menu.scr == "hub":
+				menu._render()
 	)
-	hr.request("https://api.github.com/repos/andresok130211-blip/Pilot-simulator-/releases/tags/" + tag, ["User-Agent: PilotSim"])
+	var err := hr.request(
+		"https://api.github.com/repos/andresok130211-blip/Pilot-simulator-/releases/tags/" + tag,
+		["User-Agent: PilotSim", "Accept: application/vnd.github+json"]
+	)
+	if err != OK:
+		hr.queue_free()
+		push_warning("Update check could not start: %s" % error_string(err))
 var atc_voice_id := ""
 func _atc_voice(s: Dictionary) -> void:
 	var ms: Array = s.get("msgs", [])
