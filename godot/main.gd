@@ -331,11 +331,17 @@ func _start(to := "", drill := ""):
 	await world.set_airports(r.aps, float(r.brg), func(message: String, value: float) -> void:
 		_flight_load_show(message, value)
 	)
+	_flight_load_show("Настраиваем стоянку и маршрут руления…", 53.0)
+	await get_tree().process_frame
 	var departure_stand: Dictionary = world.departure_spawn_data()
+	_flight_load_show("Настраиваем освещение аэропорта…", 54.0)
+	await get_tree().process_frame
 	if not departure_stand.is_empty():
 		var stand_applied := bool(Sim.g("sim_set_airport_spawn", JSON.stringify(departure_stand)))
 		if report_node != null:
 			report_node.note("Точка старта: %s; стоянка %s; OSM snap=%s" % [str(departure_stand.get("airport", "")), str(departure_stand.get("stand_ref", "")), str(stand_applied)])
+	await get_tree().process_frame
+	_flight_load_show("Настраиваем погоду и время суток…", 55.0)
 	await get_tree().process_frame
 	world.set_tod(int(r.tod) if tod < 0 else tod)
 	snd_opt = bool(_flight_opts.get("sound", true)); snd.on = snd_opt; snd.eng_vol = float(_flight_opts.get("engVol", 0.8)) / 0.8; snd.emg_vol = float(_flight_opts.get("emgVol", 0.8)) / 0.8; snd.amb_vol = float(_flight_opts.get("ambVol", 0.8)) / 0.8; snd.sys_vol = float(_flight_opts.get("sysVol", 0.8)) / 0.8; hud.set_pause(false); hud.set_lefty(bool(_flight_opts.get("lefty", false)))
