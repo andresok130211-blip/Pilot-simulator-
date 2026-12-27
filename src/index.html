@@ -57,14 +57,24 @@
   <div id="log"></div>
   <button id="flightMusicToggle" class="ctl" aria-label="Музыка в полёте">♫ Музыка</button>
   <div id="flightMusicPanel" class="ctl">
-    <div class="flightMusicHead"><b>Музыка в полёте</b><button id="flightMusicClose" aria-label="Закрыть">✕</button></div>
-    <div id="flightMusicStatus">Добавь аудиофайлы в настройках или здесь.</div>
+    <div class="flightMusicHead"><b>PILOT RADIO · Моя волна</b><button id="flightMusicClose" aria-label="Закрыть">✕</button></div>
+    <div id="flightMusicStatus">Добавь аудиофайлы — радио подберёт порядок и учтёт оценки.</div>
+    <label class="flightMusicMood">Настроение
+      <select id="flightMusicMood">
+        <option value="mix">Моя волна · всё подряд</option>
+        <option value="calm">Спокойный полёт</option>
+        <option value="energy">Энергия</option>
+        <option value="night">Ночной рейс</option>
+        <option value="retro">Ретро</option>
+      </select>
+    </label>
     <div class="flightMusicControls">
       <button id="flightMusicPrev">◀|</button><button id="flightMusicPlay">▶ Включить</button><button id="flightMusicNext">|▶</button>
     </div>
+    <div class="flightMusicFeedback"><button id="flightMusicLike" aria-label="Нравится">♥ Нравится</button><button id="flightMusicDislike" aria-label="Не нравится">Не моё</button></div>
     <label class="flightMusicVol">Громкость <input id="flightMusicVolume" type="range" min="0" max="100" value="100"></label>
-    <label class="flightMusicAdd">＋ Добавить аудиофайлы<input id="flightMusicFiles" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac" multiple></label>
-    <div class="flightMusicNote">Файлы остаются на устройстве и не отправляются на сервер.</div>
+    <label class="flightMusicAdd">＋ Добавить музыку с устройства<input id="flightMusicFiles" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac" multiple></label>
+    <div class="flightMusicNote">Подбор работает локально и не нагружает полёт. Оценки сохраняются на устройстве. Онлайн-каталог подключим только с подтверждёнными правами на воспроизведение.</div>
   </div>
   <button id="quit" class="ctl">✕</button>
 </div>
