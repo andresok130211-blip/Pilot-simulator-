@@ -34,6 +34,7 @@ const P := {
 	"BOS": {"t": "pier", "tc": "c7d4df", "tl": 1.3, "tw": "square"},
 	"PGD": {"t": "small", "tc": "d7dfe3"},
 	"PHL": {"t": "pier", "tc": "d4dbe3", "tl": 1.5, "tw": "square"},
+	"EWR": {"t": "pier", "tc": "d4dce4", "tl": 1.25, "tw": "square"},
 	"JFK": {"t": "round", "tc": "c5cad0", "rw": [[1100, 3048, 0, 0], [-1900, 3682, 300, 88]]},
 	"INN": {"t": "small", "tc": "e6e0d6"},
 	"ZQN": {"t": "small", "tc": "c8d0d6"},
