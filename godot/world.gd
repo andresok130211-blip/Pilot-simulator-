@@ -4250,8 +4250,9 @@ func set_airports(aps: Array, route_brg: float, progress_cb: Callable = Callable
 		var hd: float = airport_hd
 		airports.append({"node": n, "lat": a.lat, "lon": a.lon, "elev": a.elev, "len": a.len, "id": a.id, "hd": hd})
 		n.rotation.y = deg_to_rad(90.0 - hd)
-		if progress_cb.is_valid(): progress_cb.call("Завершаем аэропорт…", base_progress + 7.0)
-		await get_tree().process_frame
+		if progress_cb.is_valid(): progress_cb.call("Аэропорт создан", base_progress + 7.0)
+	# Не делаем yield после последнего этапа: возвращаем управление вызывающему
+	# загрузчику сразу, чтобы он мог показать следующий этап и продолжить запуск.
 # вымышленный большой аэропорт XIA: целиком 3D-модель пользователя (две ВПП, терминал с пирсами, телетрапы, ангары, башня)
 # систему координат аэродрома задаёт sim.js: ВПП 1 по оси X от торца (x 0..2800), z вправо; модель сдвинута на (+1500, +640)
 func _xia_airport(n: Node3D, a: Dictionary, route_brg: float) -> void:
