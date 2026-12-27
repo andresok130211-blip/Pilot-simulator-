@@ -5706,8 +5706,8 @@ func _airport_osm_jetbridge(parent: Node3D, gate_pos: Vector2, stand_pos: Vector
 	var body := _box(parent, Vector3(length, 2.25, 3.0), Color(0.64, 0.69, 0.74), Vector3(center.x, 5.28, center.y))
 	body.name = "Jetbridge_TelescopicTunnel"
 	body.rotation.y = yaw
-	var floor := _box(parent, Vector3(length + 0.2, 0.24, 3.18), Color(0.31, 0.36, 0.41), Vector3(center.x, 4.12, center.y))
-	floor.rotation.y = yaw
+	var bridge_floor := _box(parent, Vector3(length + 0.2, 0.24, 3.18), Color(0.31, 0.36, 0.41), Vector3(center.x, 4.12, center.y))
+	bridge_floor.rotation.y = yaw
 	var roof := _box(parent, Vector3(length + 0.48, 0.22, 3.48), Color(0.22, 0.29, 0.36), Vector3(center.x, 6.55, center.y))
 	roof.rotation.y = yaw
 	var window_count := clampi(int(floor(length / 6.0)), 2, 8)
