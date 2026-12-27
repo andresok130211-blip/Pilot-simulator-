@@ -5756,9 +5756,10 @@ func _airport_osm_holding_lights(parent: Node3D, layout: Dictionary, origin_lat:
 
 func _airport_osm_taxiway_lights(parent: Node3D, layout: Dictionary, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
 	var positions: Array[Vector3] = []
+	var max_light_positions: int = [300, 600, 900, 1200][clampi(quality, 0, 3)]
 	var taxiways: Array = layout.get("taxiways", [])
 	for row in taxiways:
-		if positions.size() >= 1200:
+		if positions.size() >= max_light_positions:
 			break
 		var pts: Array[Vector2] = []
 		for coordinate in row[3]:
@@ -6073,7 +6074,10 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 		_airport_osm_building(detail, row, origin_lat, origin_lon, airport_hd, false, terminal_color, apron_center)
 	# До шести самолётов ставим в центры настоящих стояночных позиций, ориентируя нос к терминалу.
 	var parking: Array = layout.get("parking", [])
-	var parked_count := mini(8, parking.size())
+	var detail_level := clampi(quality, 0, 3)
+	var parked_budget: int = [3, 4, 6, 8][detail_level]
+	var jetbridge_budget: int = [2, 3, 5, 8][detail_level]
+	var parked_count := mini(parked_budget, parking.size())
 	var plane_types: Array[String] = ["A320", "B737", "CRJ200", "A321", "A330", "B787", "A350", "B767"]
 	var service_gate_rows: Array = layout.get("gates", [])
 	for i in range(parked_count):
@@ -6169,7 +6173,7 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 		gate_label.position = Vector3(gp.x, 2.25, gp.y - 0.14)
 		detail.add_child(gate_label)
 		# Подвижный телетрап показывается только у ворот, рядом с которыми есть реальная стоянка.
-		if jetbridge_count < 8 and not parking.is_empty():
+		if jetbridge_count < jetbridge_budget and not parking.is_empty():
 			var nearest_stand: Vector2 = Vector2.ZERO
 			var nearest_stand_distance: float = INF
 			for stand_candidate in parking:
