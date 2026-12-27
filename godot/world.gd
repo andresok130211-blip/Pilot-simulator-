@@ -3742,7 +3742,8 @@ func set_airports(aps: Array, route_brg: float):
 		if AO.DATA.has(airport_id):
 			_airport_osm_details(n, airport_id, origin_lat, origin_lon, airport_hd)
 		else:
-			n.add_child(_light_node(float(a.len)))   # шаблонные огни только для аэропортов без OSM-схемы
+			if not AR.DATA.has(airport_id):
+				n.add_child(_light_node(float(a.len)))   # шаблонные огни оставлены только для демо-аэропортов без реальных торцов ВПП
 			_airport_details(n, float(a.len), str(a.id))
 			_taxiway_signs(n, float(a.len))
 		_airport_profile(n, str(a.id), float(a.len))
@@ -5569,31 +5570,28 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 
 func _airport_profile(n: Node3D, id: String, len: float) -> void:
 	var pr: Dictionary = AP.P.get(id, {})
-	var k := 0
-	if AO.DATA.has(id):
-		var osm_rows: Array = AR.DATA.get(id, [])
-		for row_index in range(osm_rows.size()):
-			_real_secondary_runway_lights(n, osm_rows[row_index], float(n.get_meta("airport_origin_lat", 0.0)), float(n.get_meta("airport_origin_lon", 0.0)), float(n.get_meta("airport_heading", 0.0)), row_index)
-	elif AR.DATA.has(id):
+	# Every real runway, including the primary one, uses its two published threshold coordinates.
+	# Template runway lights remain only for non-catalogue/demo locations.
+	if AR.DATA.has(id):
 		var rows: Array = AR.DATA[id]
-		var main_index := 0
-		var longest := -1.0
 		for row_index in range(rows.size()):
 			var row: Array = rows[row_index]
-			if float(row[1]) > longest:
-				longest = float(row[1])
-				main_index = row_index
-		for row_index in range(rows.size()):
-			if row_index == main_index:
-				continue
-			_real_secondary_runway_lights(n, rows[row_index], float(n.get_meta("airport_origin_lat", 0.0)), float(n.get_meta("airport_origin_lon", 0.0)), float(n.get_meta("airport_heading", 0.0)), row_index)
+			_real_secondary_runway_lights(n, row, float(n.get_meta("airport_origin_lat", 0.0)), float(n.get_meta("airport_origin_lon", 0.0)), float(n.get_meta("airport_heading", 0.0)), row_index)
 	else:
-		for r in pr.get("rw", []):
-			var rl := float(r[1]); var rot := float(r[3])
-			var holder := Node3D.new(); holder.position = Vector3(len * 0.5 + float(r[2]), 0.03 * (1.0 + float(k)), float(r[0])); holder.rotation_degrees = Vector3(0, -rot, 0); n.add_child(holder)
-			var mi := MeshInstance3D.new(); mi.mesh = _rwy_mesh(rl); mi.position = Vector3(-rl * 0.5, 0, 0); holder.add_child(mi)
+		var light_index := 0
+		for runway_profile in pr.get("rw", []):
+			var rl := float(runway_profile[1])
+			var rot := float(runway_profile[3])
+			var holder := Node3D.new()
+			holder.position = Vector3(len * 0.5 + float(runway_profile[2]), 0.03 * (1.0 + float(light_index)), float(runway_profile[0]))
+			holder.rotation_degrees = Vector3(0, -rot, 0)
+			n.add_child(holder)
+			var runway_instance := MeshInstance3D.new()
+			runway_instance.mesh = _rwy_mesh(rl)
+			runway_instance.position = Vector3(-rl * 0.5, 0, 0)
+			holder.add_child(runway_instance)
 			_profile_runway_lights(holder, rl)
-			k += 1
+			light_index += 1
 	var ex: Array = pr.get("ex", [])
 	var dz := 73.0 if len >= 3600.0 else -27.0
 	if "beach" in ex:
