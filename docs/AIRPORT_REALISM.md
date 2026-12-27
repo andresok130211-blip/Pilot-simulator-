@@ -40,6 +40,8 @@ FAA и ICAO — не взаимозаменяемые нормы. Их доку�
 
 - `godot/world.gd::_airport_mesh` строит ВПП и поверхности.
 - `_airport_draw_real_runway` использует координаты торцов реальных ВПП.
+- `godot/airport_marking_profiles.gd` stores per-runway-end markings verified against published AIP data. The first reviewed profile is Amsterdam Schiphol (AMS), AIRAC 11/2026; `world.gd` uses its per-end aiming-point list instead of drawing the pair indiscriminately.
+- The Schiphol AIP inventory also records touchdown-zone markings, turn-pad markings, runway holding-position markings, and taxiway-centreline colour exceptions. TDZ and taxiway exceptions are retained as source metadata until their dedicated geometry renderer is implemented.
 - `_airport_osm_surface` строит перроны, рулёжки, taxilanes, стоянки и позиции удержания.
 - `_airport_osm_details` и `_airport_osm_building` строят реальные здания по OSM-контурам.
 - `_airport_osm_facade_details` добавляет оконные полосы, стойки, кровельное оборудование и входной навес.
@@ -54,3 +56,7 @@ FAA и ICAO — не взаимозаменяемые нормы. Их доку�
 3. Проверять видимость и мерцание ночных огней на Android при низком и высоком качестве.
 4. Ограничивать количество инстансов и избегать множества динамических источников света.
 5. Любые дальнейшие изменения выполнять только в визуальном слое. Не менять физику полёта, модель разрушений, расчёт аэродинамики и параметры самолётов.
+
+## First chart-reviewed airport profile: Amsterdam Schiphol (AMS)
+
+The profile is based on the Netherlands AIP, EHAM AD 2.9, AIRAC 11/2026 (29 October 2026): https://eaip.lvnl.nl/AIRAC%20AMDT%2011-2026_2026_10_29/eAIP/EH-AD%202%20EHAM%201-en-GB.html. The AIP distinguishes markings by individual runway end. In particular, runway 18L and runway 36L do not list aiming-point markings, while the other ends in the profile do. The game now respects that difference. The published TDZ inventory, turn-pad ends, runway-holding markings, and special taxiway centreline colours are stored in the profile for subsequent renderer work; they are not yet all drawn. Operational changes and NOTAMs are outside the static game data and must not be inferred from this profile.
