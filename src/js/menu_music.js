@@ -1,5 +1,5 @@
 // Пользовательский локальный плейлист. Аудиофайлы не загружаются на сервер.
-import { recordRadioEvent } from './pilot_radio.js';
+import { recordRadioEvent, setRadioContext } from './pilot_radio.js';
 let audio = null, tracks = [], index = 0, volume = 0.34, playOrder = [], orderPos = 0, lastStartedTrack = '';
 const requestedTitles = ['Last Christmas — Wham!', 'Смешарики — От винта', 'No Roots — Alice Merton', 'Seven Nation Army — The White Stripes', 'Danza Kuduro — Don Omar', 'My Way', 'Cradles — Sub Urban'];
 function currentTrackName() { return tracks[index]?.name || ''; }
@@ -81,6 +81,7 @@ function tone(freq, when, duration, gain) {
 }
 function tick() { if (!active || !ctx) return; const t=ctx.currentTime+.03,n=notes[step%notes.length]; tone(n,t,.72,.045); if(step%4===0)tone(n/2,t,1.15,.025); if(step%8===4)tone(n*1.5,t,.48,.012); step++; }
 export function startMenuMusic() {
+  setRadioContext('menu');
   if (hasUserPlaylist()) { active=false; if(timer!==null){window.clearInterval(timer);timer=null;} if (audio && audio.paused) playUserTrack(); return; }
   if (active) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try {
