@@ -56,7 +56,7 @@ function vectorFor(item){
  else if(/fast|uptempo|быстр|энерг/i.test(text))v.tempo=.78;
  else if(/slow|downtempo|медлен/i.test(text))v.tempo=.25;
  const known=state.tracks[keyFor(item?.key||item?.title||item?.name)]?.vector;
- if(known)v.familiarity=clamp(known.familiarity);
+ if(known){for(const d of ['energy','tempo','vocal','valence'])if(Number.isFinite(known[d])&&known.audioAnalyzed)v[d]=clamp(known[d]);v.familiarity=clamp(known.familiarity);}
  return v;
 }
 function normalizeTrack(item,index){
@@ -133,6 +133,20 @@ export function recordRadioEvent(event,name,currentTime=0,duration=0){
  state.tracks[key]={...old,vector,at:now,completed:(old.completed||0)+(event==='complete'?1:0),skips:(old.skips||0)+(event==='skip'?1:0)};
  saveState();
 }
+
+export function recordRadioAudioFeatures(name,features={}){
+ const key=keyFor(name);if(!key)return;
+ const old=state.tracks[key]||{},base=old.vector||baseVector();
+ const vector={...base};
+ if(Number.isFinite(features.energy))vector.energy=clamp(features.energy);
+ if(Number.isFinite(features.tempo))vector.tempo=clamp(features.tempo);
+ if(Number.isFinite(features.valence))vector.valence=clamp(features.valence);
+ vector.audioAnalyzed=true;
+ state.tracks[key]={...old,vector,at:Date.now(),analysisSamples:(old.analysisSamples||0)+1};
+ const known=catalog.get(key);if(known)known.vector={...known.vector,...vector};
+ saveState();
+}
+
 export function buildRadioQueue(items,mood='mix',filters={}){
  setRadioFilters(filters);
  const tracks=(items||[]).map(normalizeTrack),now=Date.now(),history=state.history.slice(-12);
