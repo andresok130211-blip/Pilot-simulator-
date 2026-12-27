@@ -3574,12 +3574,13 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, airport_id: String, 
 	while dash_x < runway_len * 0.5 - 95.0:
 		_airport_quad_rotated(st, dash_x, dash_x + 30.0, -0.55, 0.55, center, angle, 0.412, white)
 		dash_x += 50.0
+	# Общие параметры aiming point используются также при расчёте расстояния TDZ.
+	var aim := 300.0 if runway_len >= 2400.0 else 150.0
+	var aim_len := 45.0 if runway_len >= 2400.0 else 30.0
+	var aim_width := 10.0 if runway_width >= 45.0 else 6.0
 	# Знаки прицеливания учитывают сведения AIP по каждому торцу отдельно.
 	# Для аэропортов без опубликованного профиля сохраняется прежнее общее правило.
 	if runway_len >= 1200.0:
-		var aim := 300.0 if runway_len >= 2400.0 else 150.0
-		var aim_len := 45.0 if runway_len >= 2400.0 else 30.0
-		var aim_width := 10.0 if runway_width >= 45.0 else 6.0
 		var runway_ends := str(row[0]).split("/")
 		if runway_ends.size() == 2:
 			for end_index in range(2):
@@ -3601,13 +3602,14 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, airport_id: String, 
 				var tdz_designation := str(tdz_ends[end_index])
 				if not _airport_marking_has(airport_id, "tdz", tdz_designation):
 					continue
-				var inward_sign := 1.0 if end_index == 0 else -1.0
 				for distance in [150.0, 300.0, 450.0, 600.0, 750.0, 900.0]:
 					# Пара, совпадающая с aiming point или находящаяся в пределах 50 м, удаляется.
 					if _airport_marking_has(airport_id, "aiming", tdz_designation) and absf(distance - aim) <= 50.0:
 						continue
 					var mark_center_x := -runway_len * 0.5 + distance if end_index == 0 else runway_len * 0.5 - distance
-					var lateral_offset := maxf(aim_width + 1.5, 7.5)
+					var lateral_offset := half * 0.48 - aim_width * 0.5 + 1.5
+					if not _airport_marking_has(airport_id, "aiming", tdz_designation):
+						lateral_offset = minf(half * 0.42, 10.0)
 					for side in [-1.0, 1.0]:
 						var zc: float = float(side) * lateral_offset
 						_airport_quad_rotated(st, mark_center_x - 11.25, mark_center_x + 11.25, zc - 1.5, zc + 1.5, center, angle, 0.414, white)
