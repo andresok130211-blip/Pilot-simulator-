@@ -3603,12 +3603,15 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, airport_id: String, 
 	# пары через 150 м от порога; пару в пределах 50 м от aiming point пропускаем.
 	if runway_len >= 2400.0:
 		var tdz_ends := str(row[0]).split("/")
+		var airport_profile: Dictionary = AM.P.get(airport_id, {})
+		var tdz_distances: Array = airport_profile.get("tdz_distances", [150.0, 300.0, 450.0, 600.0, 750.0, 900.0])
 		if tdz_ends.size() == 2:
 			for end_index in range(2):
 				var tdz_designation := str(tdz_ends[end_index])
 				if not _airport_marking_has(airport_id, "tdz", tdz_designation):
 					continue
-				for distance in [150.0, 300.0, 450.0, 600.0, 750.0, 900.0]:
+				for distance_value in tdz_distances:
+					var distance := float(distance_value)
 					# Пара, совпадающая с aiming point или находящаяся в пределах 50 м, удаляется.
 					if _airport_marking_has(airport_id, "aiming", tdz_designation) and absf(distance - aim) <= 50.0:
 						continue
