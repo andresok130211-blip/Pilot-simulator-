@@ -350,7 +350,7 @@ func _start(to := "", drill := ""):
 	var qual: int = int(_flight_opts.get("quality", 1)) if not "--low" in _user_args else 0
 	if "--high" in _user_args: qual = 2
 	if "--ultra" in _user_args: qual = 3
-	if OS.has_feature("arm32"): qual = 0; world.set_shadows(false)
+	if OS.has_feature("arm32"): qual = 0
 	world.set_quality(qual)
 	world.geo.trees_on = qual >= 1
 	world.bld.procedural_on = bool(_flight_opts.get("fakebld", true))

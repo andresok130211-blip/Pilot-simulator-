@@ -1,4 +1,5 @@
 extends Node
+const Batch = preload("res://batch.gd")
 # Объёмная кабина (по фото 737): левое место капитана и правое — второго пилота, у каждого свои PFD/ND,
 # по центру двигатели и системы, над головой потолочная панель, MCP на козырьке, пьедестал с CDU.
 # Рисуется отдельным прозрачным SubViewport поверх мира; камера мира повторяет поворот головы.
@@ -77,6 +78,10 @@ const AIRBUS_COCKPIT_PALETTES := {
 	"a388": {"interior": Color(0.78, 0.81, 0.81), "panel": Color(0.23, 0.31, 0.38), "pedestal": Color(0.36, 0.46, 0.54), "trim": Color(0.67, 0.76, 0.79), "controls": Color(0.20, 0.48, 0.58), "seat": Color(0.41, 0.50, 0.54), "surface_tint": Color(0.98, 1.02, 1.03)},
 	"a3st": {"interior": Color(0.76, 0.78, 0.70), "panel": Color(0.28, 0.32, 0.24), "pedestal": Color(0.40, 0.45, 0.34), "trim": Color(0.66, 0.69, 0.53), "controls": Color(0.42, 0.49, 0.19), "seat": Color(0.43, 0.43, 0.31), "surface_tint": Color(1.02, 1.01, 0.88)}
 }
+# В модели B787 большинство поверхностей продублировано: два материала лежат в одном месте.
+# Без явного порядка видимый цвет зависит от очерёдности отрисовки (и меняется при объединении деталей).
+# Чем больше число, тем позже рисуется и тем «главнее» цвет; у остальных материалов 0.
+const PRIO787 := {"Console_Glay": -4, "material_0": -3, "material": -2, "pedestal_lightglay": -1, "Stick_Black": 1, "Pedestal_Black": 1, "Pedestal_Red": 1}
 var EYE_Y := 0.05    # базовая высота глаз; для общей кабины A320 опускается отдельно
 const ORIGIN := Vector3(0.0, 1.35, -14.0)   # мировая камера опущена вместе с обзором из кабины
 var world: Node3D
@@ -195,8 +200,14 @@ func configure(pid: String) -> void:
 	geye = Vector3(-0.55, 1.18, -1.05) if is787 else (A320NEO_EYE_ANCHOR if is_a320neo else Vector3(1.05, 0.115, -0.075))
 	if not look_set: tpitch = def_pitch; pitch = def_pitch
 	for c in root.get_children(): c.queue_free()
+	# Подсветка живёт в вьюпорте, а не в root: без этого каждая смена самолёта добавляла ещё три лампы.
+	for o in amb_lamps: (o as Node).queue_free()
+	amb_lamps.clear()
 	items.clear(); thr_lev.clear(); yokes.clear(); mcp.clear(); pilots.clear(); _st.clear(); fcu_lbl.clear()
 	_build(); _flush()
+	var t0 := Time.get_ticks_msec()
+	var merged: Vector2i = Batch.merge([root], [self])
+	print("Кабина: объединено деталей %d в %d, %d мс" % [merged.x, merged.y, Time.get_ticks_msec() - t0])
 
 
 # ---------- потолочная панель и боковые щитки: плотные ряды кнопок, тумблеров и ламп ----------
@@ -549,6 +560,7 @@ func _build_787() -> void:
 				# Keep the original texture/albedo until the aircraft-specific palette is applied.
 				var nm := (mt as StandardMaterial3D).duplicate() as StandardMaterial3D
 				nm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				nm.render_priority = int(PRIO787.get(str(mt.resource_name), 0))
 				(mi as MeshInstance3D).set_surface_override_material(i, nm)
 	# коричневые «подушки» с лямками (козырьки) закрывают обзор — убираем
 	for mi in _meshes(m):
@@ -1196,7 +1208,7 @@ func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport
 	if not scr.has(kind):
 		var sv := SubViewport.new()
 		sv.size = px
-		sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+		sv.render_target_update_mode = SubViewport.UPDATE_ONCE if active else SubViewport.UPDATE_DISABLED
 		sv.transparent_bg = false
 		add_child(sv)
 		var ins := Control.new()
@@ -1851,7 +1863,7 @@ func _lights_in() -> void:
 		o.position = data[0]
 		o.light_color = data[1]
 		o.omni_range = float(data[2])
-		o.light_energy = 0.25
+		o.light_energy = 0.5
 		o.light_specular = 0.42
 		vp.add_child(o)
 		amb_lamps.append(o)
@@ -1917,18 +1929,28 @@ func set_active(on: bool) -> void:
 	if on == active: return
 	active = on; layer.visible = on
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
-	for k in scr: (scr[k].vp as SubViewport).render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	for k in scr: (scr[k].vp as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE if on else SubViewport.UPDATE_DISABLED
 	if on: _resize()
 
 const COCKPIT_RENDER_SCALE := 1.15
 const COCKPIT_RENDER_MAX_WIDTH := 1920.0
+var quality := 1
+var _screen_clock := 1.0
+
+# Разрешение и сглаживание кабины по уровню графики.
+func set_quality(q: int) -> void:
+	quality = clampi(q, 0, 3)
+	# Без сглаживания щели между деталями кабины рябят точками, поэтому на среднем качестве 2x остаётся.
+	vp.msaa_3d = Viewport.MSAA_4X if quality >= 3 else (Viewport.MSAA_2X if quality >= 1 else Viewport.MSAA_DISABLED)
+	if active: _resize()
 
 func _resize() -> void:
 	var ws := Vector2(DisplayServer.window_get_size())
 	if ws.x < 100.0: ws = Vector2(1280, 640)
 	# Небольшой supersampling делает мелкие кромки, переключатели и стекло чётче.
 	# Верхний предел не даёт разрешению бесконтрольно расти на планшетах.
-	var k := minf(COCKPIT_RENDER_SCALE, COCKPIT_RENDER_MAX_WIDTH / ws.x)
+	var max_w: float = [1152.0, 1440.0, COCKPIT_RENDER_MAX_WIDTH, COCKPIT_RENDER_MAX_WIDTH][quality]
+	var k := minf(COCKPIT_RENDER_SCALE if quality >= 3 else 1.0, max_w / ws.x)
 	vp.size = Vector2i(maxi(1, roundi(ws.x * k)), maxi(1, roundi(ws.y * k)))
 
 func look_drag(d: Vector2) -> void:
@@ -2012,10 +2034,16 @@ func tick(s: Dictionary, thr: Array, roll: float, stick: float, dt: float) -> vo
 	# освещение по времени суток
 	var nk := clampf((world.light_k - 0.3) / 0.7, 0.0, 1.0)
 	env.ambient_light_energy = lerpf(0.95, 0.32, nk); light.light_energy = lerpf(0.7, 0.05, nk)
-	for o in amb_lamps: (o as OmniLight3D).light_energy = lerpf(0.12, 0.55, nk) * (3.0 if dome else 1.0)
+	for o in amb_lamps: (o as OmniLight3D).light_energy = lerpf(0.24, 1.1, nk) * (3.0 if dome else 1.0)
 	if dome: env.ambient_light_energy = maxf(env.ambient_light_energy, 0.85)
 	# экраны
-	for k in scr: (scr[k].ins as Control).call("put", s, 2, true)
+	# Приборы перерисовываются 15–30 раз в секунду, а не каждый кадр.
+	_screen_clock += dt
+	if _screen_clock >= (1.0 / 30.0 if quality >= 2 else 1.0 / 15.0):
+		_screen_clock = 0.0
+		for k in scr:
+			(scr[k].ins as Control).call("put", s, 2, true)
+			(scr[k].vp as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 	var c: Dictionary = s.c
 	if glb:
 		for i in range(mini(thr787.size(), 2)):

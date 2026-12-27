@@ -1,4 +1,5 @@
 extends Node3D
+const Batch = preload("res://batch.gd")
 # 3D-мир: рельеф, небо, самолёт, аэродромы, камеры. Позиции берутся из состояния JS-симулятора.
 const R_E := 6371000.0
 var _user_args: PackedStringArray = []
@@ -92,7 +93,6 @@ func set_shadows(on: bool) -> void:
 	sun.directional_shadow_max_distance = 220.0
 	sun.shadow_bias = 0.12; sun.shadow_normal_bias = 1.6; sun.shadow_blur = 1.0
 	RenderingServer.directional_shadow_atlas_set_size(2048, true)
-	var gfx := ConfigFile.new(); gfx.load("user://gfx.cfg"); gfx.set_value("gfx", "shadows", on); gfx.save("user://gfx.cfg")
 
 var base_fog := Color(0.68, 0.80, 0.92)
 var current_season := -1
@@ -138,8 +138,7 @@ func _build_env(tod: int):
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.10
 	we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); add_child(sun)
-	var gfx := ConfigFile.new(); gfx.load("user://gfx.cfg")
-	set_shadows(bool(gfx.get_value("gfx", "shadows", true)))
+	set_shadows(shadows_wanted())
 
 func mip_tex(path: String) -> ImageTexture:
 	var im: Image = (load(path) as Texture2D).get_image(); im.generate_mipmaps(); return ImageTexture.create_from_image(im)
@@ -529,8 +528,19 @@ func _bot_ground_crew(op: Dictionary, leg: Dictionary, dt: float) -> void:
 		op.tug_p = move_toward(float(op.tug_p), 0.0, dt * 6.0 / maxf(float(op.tug_path.len), 1.0))
 		_drive_path(tug, op.tug_path, float(op.tug_p), dt)
 
+# Тени включены по умолчанию только на высоком качестве; выбор игрока в настройках важнее.
+func shadows_wanted() -> bool:
+	var gfx := ConfigFile.new(); gfx.load("user://gfx.cfg")
+	return bool(gfx.get_value("gfx", "shadows_user", quality >= 2 and not OS.has_feature("arm32")))
+
 func set_quality(q: int) -> void:
-	quality = q
+	quality = clampi(q, 0, 3)
+	set_shadows(shadows_wanted())
+	# На большом экране телефона считаем 3D в меньшем разрешении: это главная нагрузка на видеочип.
+	var screen_h := maxf(float(DisplayServer.window_get_size().y), 1.0)
+	var target_h: float = [620.0, 760.0, 1080.0, 4000.0][quality]
+	get_viewport().scaling_3d_scale = clampf(target_h / screen_h, 0.55, 1.0)
+	if ckp: ckp.set_quality(quality)
 	for n in get_tree().get_nodes_in_group("traffic"): (n as Node3D).visible = q >= 2
 	for d in get_tree().get_nodes_in_group("det"): (d as Node3D).visible = q >= 1
 	for i in range(cloud_nodes.size()): cloud_nodes[i].visible = (q >= 1 or i == 0) and not (q >= 3 and i == 0)
@@ -539,9 +549,8 @@ func set_quality(q: int) -> void:
 	sun.directional_shadow_max_distance = 420.0 if q >= 3 else (280.0 if q >= 2 else 180.0)
 	RenderingServer.directional_shadow_atlas_set_size(4096 if q >= 3 else (2048 if q >= 2 else 1024), true)
 	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as OmniLight3D).visible = q >= 2 and light_k > 0.5
-	# Не связываем частоту кадров с уровнем графики: целимся в 120 Гц,
-	# а реальную частоту ограничат экран, GPU и тепловой режим устройства.
-	Engine.max_fps = 120
+	# 60 кадров в секунду: выше телефон только греется и начинает сбрасывать частоты.
+	Engine.max_fps = 60
 	mat.set_shader_parameter("lite", 1.0 if q == 0 else 0.0)
 	for cloud in clouds:
 		cloud.set_shader_parameter("detail_octaves", 2 if q == 0 else (3 if q == 1 else 4))
@@ -2149,7 +2158,9 @@ func parked_plane(parent: Node3D, m: String, pos: Vector3, yaw_deg: float, floor
 			lowest = minf(lowest, (inst.transform * (nd as Node3D).transform * ab).position.y)
 	var pl_ := _place(m, k, lowest, L)
 	var g_: float = float(pl_.gnd)
-	root.set_meta("gear", _gear_into(root, L, pl_))
+	var parked_gear: Node3D = _gear_into(root, L, pl_)
+	Batch.merge([parked_gear], [], 0.0, false)   # у стоящих бортов колёса не крутятся
+	root.set_meta("gear", parked_gear)
 	root.set_meta("len", L)
 	root.position = Vector3(pos.x, (gnd if is_nan(floor_y) else floor_y) - g_ + pos.y, pos.z); root.rotation_degrees.y = yaw_deg
 	return root
@@ -4253,6 +4264,10 @@ func set_airports(aps: Array, route_brg: float, progress_cb: Callable = Callable
 		if progress_cb.is_valid(): progress_cb.call("Аэропорт создан", base_progress + 7.0)
 	# Не делаем yield после последнего этапа: возвращаем управление вызывающему
 	# загрузчику сразу, чтобы он мог показать следующий этап и продолжить запуск.
+	var t0 := Time.get_ticks_msec()
+	var merged: Vector2i = Batch.merge(airports.map(func(x): return x.node), [self], 600.0)
+	print("Аэропорты: объединено деталей %d в %d, %d мс" % [merged.x, merged.y, Time.get_ticks_msec() - t0])
+
 # вымышленный большой аэропорт XIA: целиком 3D-модель пользователя (две ВПП, терминал с пирсами, телетрапы, ангары, башня)
 # систему координат аэродрома задаёт sim.js: ВПП 1 по оси X от торца (x 0..2800), z вправо; модель сдвинута на (+1500, +640)
 func _xia_airport(n: Node3D, a: Dictionary, route_brg: float) -> void:
@@ -7325,8 +7340,12 @@ func update_state(s: Dictionary, delta: float):
 		# для её высоты считаем от этой же точки, а не от смещённого центра ВПП.
 		var airport_distance := l.length()
 		var y := float(a.elev) - airport_distance * airport_distance / (2.0 * R_E)
-		a.node.position = Vector3(l.x, y, l.y)
-		a.node.visible = runway_distance < 120000.0
+		var near_ap := runway_distance < 120000.0
+		var ap_pos := Vector3(l.x, y, l.y)
+		# Перемещение сцены аэропорта дорогое: не двигаем, если на месте, а скрытые — только изредка.
+		if a.node.position != ap_pos and (near_ap or a.node.position.distance_squared_to(ap_pos) > 250000.0):
+			a.node.position = ap_pos
+		a.node.visible = near_ap
 		var detail_root := a.node.get_meta("airport_detail_root") as Node3D if a.node.has_meta("airport_detail_root") else null
 		if is_instance_valid(detail_root):
 			detail_root.visible = quality >= 1 and runway_distance < 36000.0

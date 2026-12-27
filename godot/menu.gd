@@ -1214,13 +1214,12 @@ func _settings():
 			_sec(b, "Картинка", "Если игра тормозит — снизьте качество и выключите тени")
 			_choice(b, "Качество графики", "quality", ["низкое (для слабых)", "среднее", "высокое", "ультра (только мощные)"], int(o.get("quality", 1)))
 			var gcf := ConfigFile.new(); gcf.load("user://gfx.cfg")
-			var sh_on: bool = bool(gcf.get_value("gfx", "shadows", true))
+			var sh_on: bool = bool(gcf.get_value("gfx", "shadows_user", int(o.get("quality", 1)) >= 2 and not OS.has_feature("arm32")))
 			var shb := _btn("Тени: " + ("включены" if sh_on else "выключены") + " (нажмите, чтобы переключить)", func():
 				sh_on = not sh_on
+				gcf.set_value("gfx", "shadows_user", sh_on); gcf.save("user://gfx.cfg")
 				var w = get_parent().get("world")
 				if w != null: w.set_shadows(sh_on)
-				else:
-					gcf.set_value("gfx", "shadows", sh_on); gcf.save("user://gfx.cfg")
 				shb_ref[shb_ref.size() - 1].text = "Тени: " + ("включены" if sh_on else "выключены") + " (нажмите, чтобы переключить)", 19)
 			shb_ref.clear(); shb_ref.append(shb); b.add_child(shb)
 			_sec(b, "Земля", "")
