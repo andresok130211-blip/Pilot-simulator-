@@ -1,71 +1,165 @@
-// Персональные рекомендации Pilot Radio: явные оценки + реальные действия слушателя.
-const STORAGE_KEY = 'pilotsim.radio.feedback.v2';
-const LEGACY_KEY = 'pilotsim.radio.feedback.v1';
-const MOODS = { mix: 'Моя волна', calm: 'Спокойный полёт', energy: 'Энергия', night: 'Ночной рейс', retro: 'Ретро' };
-const TAGS = {
-  calm: /ambient|piano|acoustic|chill|calm|soft|slow|relax|lofi|lounge|классик|спокойн|пиано|акустик/i,
-  energy: /rock|metal|dance|edm|electro|pop|punk|upbeat|energetic|drum|энерг|рок|танц|драйв/i,
-  night: /ambient|synth|electronic|jazz|dark|chill|night|noir|ноч|синт|джаз/i,
-  retro: /70s|80s|90s|retro|disco|funk|classic|oldies|винтаж|ретро|диско/i
+// Локальный движок Pilot Radio: долгий вкус, настроение сессии и контекстные профили.
+const STORAGE_KEY='pilotsim.radio.engine.v3', LEGACY_KEY='pilotsim.radio.feedback.v2';
+const DIMENSIONS=['energy','valence','tempo','vocal','familiarity'];
+const MOODS={mix:'Моя волна',calm:'Спокойный полёт',energy:'Энергия',night:'Ночной рейс',retro:'Ретро'};
+const TAGS={
+ calm:/ambient|piano|acoustic|chill|calm|soft|slow|relax|lofi|lounge|классик|спокойн|пиано|акустик/i,
+ energy:/rock|metal|dance|edm|electro|pop|punk|upbeat|energetic|drum|энерг|рок|танц|драйв/i,
+ night:/ambient|synth|electronic|jazz|dark|chill|night|noir|ноч|синт|джаз/i,
+ retro:/70s|80s|90s|retro|disco|funk|classic|oldies|винтаж|ретро|диско/i
 };
-function readFeedback() {
-  try {
-    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY) || '{}');
-    return data && typeof data === 'object' ? data : {};
-  } catch (_) { return {}; }
+const TAG_PATTERNS={
+ energyHigh:/rock|metal|dance|edm|electro|punk|drum|upbeat|energetic|драйв|танц|рок/i,
+ energyLow:/ambient|sleep|piano|calm|soft|relax|акустик|спокойн|эмбиент/i,
+ valenceHigh:/happy|bright|positive|joy|summer|uplifting|весел|радост|позитив|летн/i,
+ valenceLow:/sad|dark|melancholy|blue|lonely|груст|мрач|печал/i,
+ vocalHigh:/vocal|voice|singer|lyrics|song|вокал|песн|голос/i,
+ vocalLow:/instrumental|no vocals|без вокал|инструментал/i
+};
+const clamp=n=>Math.max(0,Math.min(1,Number(n)||0));
+const baseVector=()=>({energy:.5,valence:.5,tempo:.5,vocal:.5,familiarity:.25});
+const keyFor=s=>String(s||'').trim().toLocaleLowerCase().slice(0,180);
+function blankState(){
+ const user=baseVector();
+ return {user_vec:user,session_vec:{...user},context_vecs:{},tracks:{},bans:[],history:[],cooldowns:{},activeContext:'flight',filters:{lang:'any',novelty:'balanced'},ratings:{}};
 }
-function keyFor(name) { return String(name || '').trim().toLocaleLowerCase().slice(0, 180); }
-function saveFeedback(data) {
-  const entries = Object.entries(data).sort((a, b) => (b[1]?.at || 0) - (a[1]?.at || 0)).slice(0, 350);
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(entries))); } catch (_) {}
+function loadState(){
+ try{
+  const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
+  if(raw&&raw.user_vec&&raw.session_vec)return {...blankState(),...raw,tracks:raw.tracks||{},context_vecs:raw.context_vecs||{},history:raw.history||[],bans:raw.bans||[],ratings:raw.ratings||{}};
+ }catch(_){}
+ const old=blankState();
+ try{
+  const legacy=JSON.parse(localStorage.getItem(LEGACY_KEY)||'{}');
+  for(const [key,v] of Object.entries(legacy||{})){old.ratings[key]=v;if(v?.liked===false)old.bans.push(key);}
+ }catch(_){}
+ return old;
 }
-export function radioMoodLabel(mood) { return MOODS[mood] || MOODS.mix; }
-export function rateRadioTrack(name, liked) {
-  const key = keyFor(name);
-  if (!key) return;
-  const data = readFeedback(), old = data[key] || {};
-  data[key] = { ...old, liked: !!liked, at: Date.now() };
-  saveFeedback(data);
+let state=loadState(),catalog=new Map();
+function saveState(){
+ state.history=state.history.slice(-60);state.bans=[...new Set(state.bans)].slice(-500);
+ state.tracks=Object.fromEntries(Object.entries(state.tracks).sort((a,b)=>(b[1].at||0)-(a[1].at||0)).slice(0,500));
+ try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
 }
-export function recordRadioEvent(event, name, currentTime = 0, duration = 0) {
-  const key = keyFor(name);
-  if (!key) return;
-  const data = readFeedback(), old = data[key] || {};
-  const hasDuration = Number.isFinite(+duration) && +duration > 0;
-  const ratio = hasDuration ? Math.max(0, Math.min(1, (+currentTime || 0) / +duration)) : 0;
-  let score = Number(old.behaviorScore) || 0;
-  let plays = Number(old.plays) || 0, completed = Number(old.completed) || 0;
-  let skips = Number(old.skips) || 0, returns = Number(old.returns) || 0;
-  if (event === 'start') plays++;
-  if (event === 'complete') { score += 5; completed++; }
-  if (event === 'skip') {
-    skips++;
-    if (hasDuration) {
-      if (ratio < 0.12) score -= 4;
-      else if (ratio < 0.35) score -= 2;
-      else if (ratio >= 0.8) score += 3;
-      else if (ratio >= 0.5) score += 1;
-    }
-  }
-  if (event === 'back') { score += 3; returns++; }
-  if (event === 'replay') { score += 5; plays++; }
-  data[key] = { ...old, behaviorScore: Math.max(-30, Math.min(40, score)), plays, completed, skips, returns, lastRatio: ratio, at: Date.now() };
-  saveFeedback(data);
+function vectorFor(item){
+ if(item?.vector){const v={};for(const d of DIMENSIONS)v[d]=clamp(item.vector[d]??.5);return v;}
+ const text=[item?.title,item?.artist,item?.creator,item?.text,...(item?.tags||[])].filter(Boolean).join(' ').toLowerCase();
+ const v=baseVector();
+ if(TAG_PATTERNS.energyHigh.test(text))v.energy=.82;
+ if(TAG_PATTERNS.energyLow.test(text))v.energy=.22;
+ if(TAG_PATTERNS.valenceHigh.test(text))v.valence=.82;
+ if(TAG_PATTERNS.valenceLow.test(text))v.valence=.25;
+ if(TAG_PATTERNS.vocalHigh.test(text))v.vocal=.85;
+ if(TAG_PATTERNS.vocalLow.test(text))v.vocal=.08;
+ const bpm=text.match(/(?:^|\D)(\d{2,3})\s*bpm/i);
+ if(bpm)v.tempo=clamp((Number(bpm[1])-60)/140);
+ else if(/fast|uptempo|быстр|энерг/i.test(text))v.tempo=.78;
+ else if(/slow|downtempo|медлен/i.test(text))v.tempo=.25;
+ const known=state.tracks[keyFor(item?.key||item?.title||item?.name)]?.vector;
+ if(known)v.familiarity=clamp(known.familiarity);
+ return v;
 }
-export function buildRadioQueue(names, mood = 'mix') {
-  const feedback = readFeedback();
-  const scored = (names || []).map((item, index) => {
-    const name = typeof item === 'string' ? item : String(item?.text || item?.title || '');
-    const key = keyFor(typeof item === 'string' ? item : (item?.key || item?.title || name));
-    const rating = feedback[key] || {};
-    let score = Math.random() * 0.35;
-    if (TAGS[mood] && TAGS[mood].test(name)) score += 2.5;
-    score += Math.max(-12, Math.min(12, Number(rating.behaviorScore) || 0));
-    if (rating.liked === true) score += 7;
-    if (rating.liked === false) score -= 14;
-    if (!rating.at) score += 1.2;
-    return { index, score };
-  });
-  scored.sort((a, b) => b.score - a.score);
-  return scored.map(x => x.index);
+function normalizeTrack(item,index){
+ const obj=typeof item==='string'?{title:item,key:item,text:item}:item||{};
+ const title=String(obj.title||obj.name||obj.text||'Трек'),key=keyFor(obj.key||title);
+ const artist=String(obj.artist||obj.creator||'').trim(),tags=Array.isArray(obj.tags)?obj.tags.map(String):[];
+ const track={...obj,index,title,key,artist,tags,lang:String(obj.lang||obj.language||'').toLowerCase(),vector:vectorFor({...obj,title,artist,tags})};
+ catalog.set(key,track);return track;
+}
+function ensureContext(){
+ const id=state.activeContext||'flight';
+ if(!state.context_vecs[id])state.context_vecs[id]={...state.user_vec};
+ return state.context_vecs[id];
+}
+function moveVector(vec,track,rate,direction=1){
+ for(const d of DIMENSIONS)vec[d]=clamp(vec[d]+direction*rate*(track[d]-vec[d]));
+}
+function activeUserVector(){
+ const context=ensureContext(),out={};
+ for(const d of DIMENSIONS)out[d]=clamp(.5*state.user_vec[d]+.5*context[d]);
+ return out;
+}
+function cosine(a,b){
+ let dot=0,aa=0,bb=0;
+ for(const d of DIMENSIONS){dot+=a[d]*b[d];aa+=a[d]*a[d];bb+=b[d]*b[d];}
+ return aa&&bb?dot/(Math.sqrt(aa)*Math.sqrt(bb)):0;
+}
+function rememberPlay(track){
+ const now=Date.now(),old=state.tracks[track.key]||{};
+ state.tracks[track.key]={...old,vector:{...track.vector,familiarity:clamp(old.vector?.familiarity??track.vector.familiarity)},lastPlayedAt:now,at:now,plays:(old.plays||0)+1,artist:track.artist||old.artist||''};
+ state.history.push({key:track.key,artist:track.artist||'',at:now});state.history=state.history.slice(-60);saveState();
+}
+export function radioMoodLabel(mood){return MOODS[mood]||MOODS.mix;}
+export function setRadioContext(contextId='flight'){
+ state.activeContext=String(contextId||'flight').slice(0,32);ensureContext();state.session_vec={...activeUserVector()};saveState();
+}
+export function setRadioFilters(filters={}){
+ state.filters={...state.filters,...filters};
+ if(!['any','ru','en','none'].includes(state.filters.lang))state.filters.lang='any';
+ if(!['familiar','balanced','discovery'].includes(state.filters.novelty))state.filters.novelty='balanced';
+ saveState();
+}
+export function getRadioProfile(){
+ return {user_vec:{...state.user_vec},session_vec:{...state.session_vec},context:state.activeContext,context_vec:{...ensureContext()},banned:state.bans.length,history:state.history.length};
+}
+export function rateRadioTrack(name,liked){
+ const key=keyFor(name);if(!key)return;
+ const track=catalog.get(key)||normalizeTrack({key,title:name,text:name},0);
+ state.ratings[key]={liked:!!liked,at:Date.now()};
+ if(liked){
+  moveVector(state.user_vec,track.vector,.12);moveVector(state.session_vec,track.vector,.35);moveVector(ensureContext(),track.vector,.12);
+  const old=state.tracks[key]||{};state.tracks[key]={...old,vector:{...track.vector,familiarity:clamp((old.vector?.familiarity??track.vector.familiarity)+.10)},at:Date.now()};
+  state.bans=state.bans.filter(x=>x!==key);
+ }else{
+  moveVector(state.user_vec,track.vector,.15,-1);moveVector(state.session_vec,track.vector,.35,-1);moveVector(ensureContext(),track.vector,.15,-1);
+  if(!state.bans.includes(key))state.bans.push(key);
+ }
+ saveState();
+}
+export function recordRadioEvent(event,name,currentTime=0,duration=0){
+ const key=keyFor(name);if(!key)return;
+ const track=catalog.get(key)||normalizeTrack({key,title:name,text:name},0),old=state.tracks[key]||{},now=Date.now();
+ const seconds=Math.max(0,Number(currentTime)||0),length=Math.max(0,Number(duration)||0),ratio=length>0?clamp(seconds/length):0;
+ let vector={...track.vector,...(old.vector||{})};
+ if(event==='start'){rememberPlay(track);return;}
+ if(event==='replay'){
+  moveVector(state.user_vec,vector,.12);moveVector(state.session_vec,vector,.35);moveVector(ensureContext(),vector,.12);vector.familiarity=clamp(vector.familiarity+.10);
+ }else if(event==='complete'||(event==='skip'&&ratio>=.8)){
+  moveVector(state.user_vec,vector,.04);moveVector(state.session_vec,vector,.20);moveVector(ensureContext(),vector,.04);vector.familiarity=clamp(vector.familiarity+.05);
+ }else if(event==='skip'&&seconds<=10){
+  moveVector(state.session_vec,vector,.25,-1);state.cooldowns[key]=now+15*60*1000;
+ }else if(event==='skip'&&ratio>=.5){moveVector(state.session_vec,vector,.025);}
+ else if(event==='back'){moveVector(state.session_vec,vector,.04);}
+ state.tracks[key]={...old,vector,at:now,completed:(old.completed||0)+(event==='complete'?1:0),skips:(old.skips||0)+(event==='skip'?1:0)};
+ saveState();
+}
+export function buildRadioQueue(items,mood='mix',filters={}){
+ setRadioFilters(filters);
+ const tracks=(items||[]).map(normalizeTrack),now=Date.now(),history=state.history.slice(-12);
+ const recent=new Set(history.map(x=>x.key)),recentArtists=history.slice(-2).map(x=>x.artist).filter(Boolean);
+ const active=activeUserVector(),target={};
+ for(const d of DIMENSIONS)target[d]=clamp(.35*active[d]+.65*state.session_vec[d]);
+ const allowed=tracks.filter(t=>{
+  if(state.bans.includes(t.key)||(state.cooldowns[t.key]||0)>now)return false;
+  if(state.filters.lang!=='any'&&state.filters.lang!=='none'&&t.lang&&t.lang!==state.filters.lang)return false;
+  if(state.filters.lang==='none'&&t.vector.vocal>.25)return false;
+  return true;
+ });
+ let candidates=allowed.filter(t=>!recent.has(t.key));if(!candidates.length)candidates=allowed;
+ if(!candidates.length)return [];
+ const scored=candidates.map(t=>{
+  const saved=state.tracks[t.key]||{},last=Number(saved.lastPlayedAt)||0;
+  const hours=last?Math.max(0,(now-last)/3600000):Infinity;
+  const repeatPenalty=last ? .40*Math.exp(-hours/36) : 0;
+  const sameArtistPenalty=(t.artist&&recentArtists.includes(t.artist)) ? .25 : 0;
+  const familiarity=clamp(saved.vector?.familiarity??t.vector.familiarity),novelty=state.filters.novelty;
+  const exploration=novelty==='discovery'?.15*(1-familiarity):novelty==='familiar'?.15*familiarity:0;
+  let score=Math.max(.01,cosine(target,{...t.vector,familiarity})-repeatPenalty-sameArtistPenalty+exploration);
+  if(mood!=='mix'&&TAGS[mood]?.test([t.title,t.artist,...t.tags].join(' ')))score+=.08;
+  return {track:t,score};
+ }).sort((a,b)=>b.score-a.score);
+ const top=scored.slice(0,Math.min(5,scored.length)),total=top.reduce((s,x)=>s+x.score,0);
+ let roll=Math.random()*total,chosen=top[0];
+ for(const item of top){roll-=item.score;if(roll<=0){chosen=item;break;}}
+ return [chosen.track.index,...scored.filter(x=>x.track.key!==chosen.track.key).map(x=>x.track.index)];
 }
