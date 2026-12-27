@@ -31,11 +31,12 @@ export function rateRadioTrack(name, liked) {
 }
 export function buildRadioQueue(names, mood = 'mix') {
   const feedback = readFeedback();
-  const scored = (names || []).map((name, index) => {
-    const key = keyFor(name), rating = feedback[key];
-    const tags = TAGS[mood];
+  const scored = (names || []).map((item, index) => {
+    const name = typeof item === 'string' ? item : String(item?.text || item?.title || '');
+    const key = keyFor(typeof item === 'string' ? item : (item?.key || item?.title || name));
+    const rating = feedback[key], tags = TAGS[mood];
     let score = Math.random() * 0.6;
-    if (tags && tags.test(String(name))) score += 5;
+    if (tags && tags.test(name)) score += 5;
     if (rating?.liked === true) score += 8;
     if (rating?.liked === false) score -= 100;
     return { index, score, key };
