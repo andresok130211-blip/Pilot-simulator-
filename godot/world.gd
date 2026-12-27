@@ -3344,6 +3344,105 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, origin_lat: float, o
 			var aim_start := -runway_len * 0.5 + aim if threshold_sign < 0.0 else runway_len * 0.5 - aim - aim_len
 			_airport_quad_rotated(st, aim_start, aim_start + aim_len, zc - aim_width * 0.5, zc + aim_width * 0.5, center, angle, 0.413, white)
 
+# Реальные номера ВПП по координатам обоих торцов — одинаково для всех встроенных аэропортов.
+func _airport_runway_number(parent: Node3D, designation: String, position_xz: Vector2, facing: Vector2) -> void:
+	if designation.is_empty() or facing.length_squared() < 0.01:
+		return
+	var label := Label3D.new()
+	label.name = "RunwayDesignation_" + designation
+	label.text = designation
+	label.font_size = 180
+	label.pixel_size = 0.024
+	label.modulate = Color(0.96, 0.96, 0.92)
+	label.outline_size = 9
+	label.outline_modulate = Color(0.08, 0.09, 0.10)
+	label.position = Vector3(position_xz.x, 0.435, position_xz.y)
+	label.rotation = Vector3(-PI * 0.5, atan2(-facing.y, facing.x), 0.0)
+	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(label)
+
+func _airport_runway_designators(parent: Node3D, rows: Array, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
+	for row_value in rows:
+		var row: Array = row_value
+		if row.size() < 9:
+			continue
+		var surface_type := str(row[3]).to_upper()
+		if surface_type.contains("GRASS") or surface_type.contains("TURF") or surface_type.contains("DIRT") or surface_type.contains("GRVL"):
+			continue
+		var halves := str(row[0]).split("/")
+		if halves.size() != 2:
+			continue
+		var start := _airport_ll_to_local(float(row[4]), float(row[5]), origin_lat, origin_lon, airport_hd)
+		var finish := _airport_ll_to_local(float(row[7]), float(row[8]), origin_lat, origin_lon, airport_hd)
+		var delta := finish - start
+		if delta.length_squared() < 1.0:
+			continue
+		var direction := delta.normalized()
+		var inset := minf(115.0, maxf(65.0, float(row[1]) * 0.045))
+		_airport_runway_number(parent, str(halves[0]), start + direction * inset, direction)
+		_airport_runway_number(parent, str(halves[1]), finish - direction * inset, -direction)
+
+# Дополнительные ВПП получают собственную параллельную рулёжку и плавные соединители.
+# Геометрия строится из фактических координат торцов, а не из условных смещений профиля.
+func _airport_secondary_taxiways(st: SurfaceTool, rows: Array, main_index: int, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
+	for row_index in range(rows.size()):
+		if row_index == main_index:
+			continue
+		var row: Array = rows[row_index]
+		if row.size() < 9:
+			continue
+		var start := _airport_ll_to_local(float(row[4]), float(row[5]), origin_lat, origin_lon, airport_hd)
+		var finish := _airport_ll_to_local(float(row[7]), float(row[8]), origin_lat, origin_lon, airport_hd)
+		var delta := finish - start
+		var runway_length := delta.length()
+		if runway_length < 500.0:
+			continue
+		var direction := delta / runway_length
+		var side := Vector2(-direction.y, direction.x)
+		var runway_half_width := maxf(float(row[2]) * 0.5, 10.0)
+		var taxiway_width := 22.0
+		var offset := runway_half_width + 58.0
+		var taxi_start := start - direction * 75.0 + side * offset
+		var taxi_finish := finish + direction * 75.0 + side * offset
+		var taxi_path: Array = [taxi_start, taxi_finish]
+		var surface_type := str(row[3]).to_upper()
+		var asphalt := surface_type.contains("ASPH") or surface_type.contains("ASP") or surface_type.contains("PEM") or surface_type.contains("BIT")
+		var pavement := Color(0.20, 0.21, 0.23) if asphalt else Color(0.58, 0.60, 0.62)
+		_line_strip(st, taxi_path, taxiway_width + 12.0, 0.295, Color(0.13, 0.14, 0.15))
+		_line_strip(st, taxi_path, taxiway_width, 0.315, pavement)
+		if not asphalt:
+			_taxiway_concrete_curve_joints(st, taxi_path, taxiway_width, 0.325, 24.0)
+		_line_strip(st, taxi_path, 0.42, 0.37, Color(0.97, 0.76, 0.12))
+
+		for fraction in [0.18, 0.50, 0.82]:
+			var along := runway_length * float(fraction)
+			var runway_edge := start + direction * along + side * (runway_half_width + 1.5)
+			var taxi_center := start + direction * along + side * offset
+			var connector := _bezier_points(
+				runway_edge,
+				runway_edge + direction * 19.0,
+				taxi_center - direction * 15.0,
+				taxi_center,
+				12
+			)
+			_line_strip(st, connector, taxiway_width + 10.0, 0.296, Color(0.13, 0.14, 0.15))
+			_line_strip(st, connector, taxiway_width, 0.316, pavement)
+			if not asphalt:
+				_taxiway_concrete_curve_joints(st, connector, taxiway_width, 0.326, 24.0)
+			_line_strip(st, connector, 0.42, 0.371, Color(0.97, 0.76, 0.12))
+			var hold_center := runway_edge - direction * 5.0
+			_line_strip(st, [hold_center - side * (taxiway_width * 0.48), hold_center + side * (taxiway_width * 0.48)], 0.82, 0.425, Color(0.96, 0.94, 0.88))
+
+		var light_distance := 0.0
+		var taxi_length := runway_length + 150.0
+		var taxi_angle := atan2(direction.y, direction.x)
+		while light_distance <= taxi_length:
+			var center := start - direction * 75.0 + direction * light_distance + side * offset
+			for edge in [-1.0, 1.0]:
+				var light_center := center + side * float(edge) * (taxiway_width * 0.5 + 2.0)
+				_airport_quad_rotated(st, -0.42, 0.42, -0.42, 0.42, light_center, taxi_angle, 0.392, Color(0.25, 0.55, 1.0))
+			light_distance += 90.0
+
 func _airport_mesh(len: float, airport_id: String = "", origin_lat: float = 0.0, origin_lon: float = 0.0, airport_hd: float = 0.0) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var shoulder := Color(0.13, 0.14, 0.15)
@@ -3390,6 +3489,17 @@ func _airport_mesh(len: float, airport_id: String = "", origin_lat: float = 0.0,
 			_apron_detail(st, len * 0.28, len * 0.62, tz + 12, 235, len * 0.30 + 40.0)
 			_taxiway_concrete_rect(st, len * 0.45 - 12, len * 0.45 + 12, tz + 12, gz, 0.33)
 			_quad(st, len * 0.45 - 0.4, len * 0.45 + 0.4, tz + 12, gz, 0.36, Color(0.96, 0.76, 0.12))
+
+	# На аэропортах с несколькими ВПП связываем дополнительные полосы с отдельными рулёжками.
+	if not AO.DATA.has(airport_id) and real_runways.size() > 1:
+		var main_index := 0
+		var longest_runway := -1.0
+		for runway_index in range(real_runways.size()):
+			var candidate: Array = real_runways[runway_index]
+			if float(candidate[1]) > longest_runway:
+				longest_runway = float(candidate[1])
+				main_index = runway_index
+		_airport_secondary_taxiways(st, real_runways, main_index, origin_lat, origin_lon, airport_hd)
 
 	var m := st.commit()
 	var gm := ShaderMaterial.new()
@@ -3612,7 +3722,11 @@ func set_airports(aps: Array, route_brg: float):
 		if str(a.id) == "XIA":
 			_xia_airport(n, a, route_brg)
 			continue
-		var mi := MeshInstance3D.new(); mi.mesh = _airport_mesh(float(a.len), str(a.id), float(a.lat), float(a.lon), float(a.hd)); n.add_child(mi)
+		var airport_hd: float = float(a.hd) if a.has("hd") and a.hd != null else route_brg
+		var origin_lat := float(a.lat)
+		var origin_lon := float(a.lon)
+		var mi := MeshInstance3D.new(); mi.mesh = _airport_mesh(float(a.len), airport_id, origin_lat, origin_lon, airport_hd); n.add_child(mi)
+		_airport_runway_designators(n, AR.DATA.get(airport_id, []), origin_lat, origin_lon, airport_hd)
 		if ultra_on and not AO.DATA.has(airport_id):
 			var tsh: Shader = load("res://shaders/packs/airport_ground_pbr_pack_10/rubber_tire_marks_decal.gdshader"); var ttx: Texture2D = load("res://assets/tex/tire_marks.png")
 			for e in [0, 1]:
@@ -3622,20 +3736,20 @@ func set_airports(aps: Array, route_brg: float):
 				tm.material_override = tmat; tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				tm.position = Vector3(600.0 if e == 0 else float(a.len) - 600.0, 0.37, 0.0); tm.rotation_degrees = Vector3(0, 0 if e == 0 else 180, 0)
 				n.add_child(tm)
-		n.set_meta("airport_origin_lat", float(a.lat))
-		n.set_meta("airport_origin_lon", float(a.lon))
-		n.set_meta("airport_heading", float(a.hd) if a.has("hd") and a.hd != null else route_brg)
+		n.set_meta("airport_origin_lat", origin_lat)
+		n.set_meta("airport_origin_lon", origin_lon)
+		n.set_meta("airport_heading", airport_hd)
 		if AO.DATA.has(airport_id):
-			_airport_osm_details(n, airport_id, float(a.lat), float(a.lon), float(a.hd) if a.has("hd") and a.hd != null else route_brg)
+			_airport_osm_details(n, airport_id, origin_lat, origin_lon, airport_hd)
 		else:
 			n.add_child(_light_node(float(a.len)))   # шаблонные огни только для аэропортов без OSM-схемы
 			_airport_details(n, float(a.len), str(a.id))
 			_taxiway_signs(n, float(a.len))
 		_airport_profile(n, str(a.id), float(a.len))
-		var avoid := _profile_avoid(str(a.id), float(a.len))
+		var avoid := _profile_avoid(airport_id, float(a.len), origin_lat, origin_lon, airport_hd)
 		_trees(n, float(a.len), avoid)
 		_houses(n, float(a.len), avoid)
-		var hd: float = float(a.hd) if a.has("hd") and a.hd != null else route_brg
+		var hd: float = airport_hd
 		airports.append({"node": n, "lat": a.lat, "lon": a.lon, "elev": a.elev, "len": a.len, "id": a.id, "hd": hd})
 		n.rotation.y = deg_to_rad(90.0 - hd)
 
@@ -4918,17 +5032,40 @@ func _terminal_style(n: Node3D, style: String, col: Color, tx0: float, tlen: flo
 			var gl5 := _box(n, Vector3(tlen - 4, 4.5, 0.4), glass, Vector3(xc, 3.4, zc - 51.4)); gl5.material_override = gm
 
 # дополнительные полосы и особенности местности по профилю аэропорта
-func _profile_avoid(id: String, len: float) -> Array:
+func _profile_avoid(id: String, len: float, origin_lat: float = 0.0, origin_lon: float = 0.0, airport_hd: float = 0.0) -> Array:
 	var out: Array = []
-	if AO.DATA.has(id):
-		# Block foliage and houses across the real OSM airport boundary and approach-side apron.
-		out.append(Rect2(-900.0, -2800.0, len + 1800.0, 5600.0))
 	var pr: Dictionary = AP.P.get(id, {})
-	for r in pr.get("rw", []):
-		var rl := float(r[1]); var ang := deg_to_rad(float(r[3])); var cx := len * 0.5 + float(r[2]); var cz := float(r[0])
-		var hx := absf(cos(ang)) * rl * 0.5 + 120.0; var hz := absf(sin(ang)) * rl * 0.5 + 120.0
-		out.append(Rect2(cx - hx, cz - hz, hx * 2.0, hz * 2.0))
-	if "beach" in pr.get("ex", []): out.append(Rect2(-700, -400, 700, 800))
+	if AO.DATA.has(id):
+		# Keep trees and buildings outside the complete mapped airport footprint.
+		out.append(Rect2(-900.0, -2800.0, len + 1800.0, 5600.0))
+	else:
+		var runway_rows: Array = AR.DATA.get(id, [])
+		if not runway_rows.is_empty():
+			# Use every real runway, including crosswind strips, rather than approximate profile offsets.
+			for runway_value in runway_rows:
+				var runway: Array = runway_value
+				if runway.size() < 9:
+					continue
+				var start := _airport_ll_to_local(float(runway[4]), float(runway[5]), origin_lat, origin_lon, airport_hd)
+				var finish := _airport_ll_to_local(float(runway[7]), float(runway[8]), origin_lat, origin_lon, airport_hd)
+				var margin := maxf(float(runway[2]) * 0.5, 25.0) + 420.0
+				var left := minf(start.x, finish.x) - margin
+				var top := minf(start.y, finish.y) - margin
+				var width := absf(finish.x - start.x) + margin * 2.0
+				var height := absf(finish.y - start.y) + margin * 2.0
+				out.append(Rect2(left, top, width, height))
+		else:
+			# Fallback for non-catalogue/demo locations without runway endpoint records.
+			for r in pr.get("rw", []):
+				var rl := float(r[1])
+				var ang := deg_to_rad(float(r[3]))
+				var cx := len * 0.5 + float(r[2])
+				var cz := float(r[0])
+				var hx := absf(cos(ang)) * rl * 0.5 + 120.0
+				var hz := absf(sin(ang)) * rl * 0.5 + 120.0
+				out.append(Rect2(cx - hx, cz - hz, hx * 2.0, hz * 2.0))
+	if "beach" in pr.get("ex", []):
+		out.append(Rect2(-700.0, -400.0, 700.0, 800.0))
 	return out
 
 func _in_avoid(avoid: Array, x: float, z: float) -> bool:
