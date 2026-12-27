@@ -1,6 +1,6 @@
 // Оригинальная спокойная фоновая тема Pilot Simulator.
 // Синтезируется локально через Web Audio: не требует интернета и внешних аудиофайлов.
-let ctx = null, master = null, timer = null, active = false, step = 0;
+let ctx = null, master = null, timer = null, active = false, step = 0, volume = 0.34;
 const notes = [261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 349.23, 440.00, 587.33, 440.00, 349.23, 246.94, 329.63, 392.00, 493.88];
 function tone(freq, when, duration, gain) {
   const osc = ctx.createOscillator(), amp = ctx.createGain(), filter = ctx.createBiquadFilter();
@@ -19,12 +19,16 @@ function tick() {
   if (step % 8 === 4) tone(n * 1.5, t, 0.48, 0.012);
   step++;
 }
+export function setMenuMusicVolume(value) {
+  volume = Math.max(0, Math.min(0.45, Number(value) || 0));
+  if (ctx && master) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.08);
+}
 export function startMenuMusic() {
-  if (active) return;
+  if (active) { if (ctx && ctx.state === 'suspended') ctx.resume(); return; }
   try {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!Audio) return;
-    if (!ctx) { ctx = new Audio(); master = ctx.createGain(); master.gain.value = 0.55; master.connect(ctx.destination); }
+    if (!ctx) { ctx = new Audio(); master = ctx.createGain(); master.gain.value = volume; master.connect(ctx.destination); }
     if (ctx.state === 'suspended') ctx.resume();
     active = true; tick(); timer = window.setInterval(tick, 620);
   } catch (e) { active = false; }
