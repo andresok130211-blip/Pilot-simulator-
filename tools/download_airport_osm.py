@@ -409,11 +409,20 @@ def main() -> None:
     airports = airport_catalog()
     previous = existing_layouts()
     downloaded: dict[str, dict[str, Any]] = {}
+    failed_batches: list[tuple[int, str, str]] = []
     batches = [airports[i:i + BATCH_SIZE] for i in range(0, len(airports), BATCH_SIZE)]
     for batch_number, batch in enumerate(batches, start=1):
         ids = ", ".join(airport["id"] for airport in batch)
         print(f"[{batch_number}/{len(batches)}] Downloading airport ground geometry: {ids}", flush=True)
-        payload = request_overpass(query_for(batch), batch_number)
+        try:
+            payload = request_overpass(query_for(batch), batch_number)
+        except RuntimeError as exc:
+            failed_batches.append((batch_number, ids, str(exc)))
+            print(f"    WARNING: keeping previous geometry for this batch and continuing: {exc}",
+                  file=sys.stderr, flush=True)
+            if batch_number < len(batches):
+                time.sleep(1.4)
+            continue
         osm_base = str(payload.get("osm3s", {}).get("timestamp_osm_base", ""))
         layouts = make_layouts(payload["elements"], airports, osm_base)
         downloaded.update(layouts)
@@ -427,6 +436,11 @@ def main() -> None:
     merged = merge_preserving_existing(previous, downloaded)
     if len(merged) < 5:
         raise RuntimeError(f"Refusing to replace airport layouts: only {len(merged)} airports have geometry")
+    if failed_batches:
+        print(f"WARNING: {len(failed_batches)} batch(es) could not be refreshed; "
+              "their previous offline layouts were retained.", file=sys.stderr, flush=True)
+        for batch_number, ids, reason in failed_batches:
+            print(f"  batch {batch_number}: {ids} — {reason}", file=sys.stderr, flush=True)
     result = "extends RefCounted\n"
     result += "# Offline airport surfaces and buildings from OpenStreetMap; see OSM_AIRPORT_DATA_LICENSE.md.\n"
     result += "# Coordinates are [longitude, latitude].\n"
