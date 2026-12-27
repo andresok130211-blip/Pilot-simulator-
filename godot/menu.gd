@@ -216,16 +216,66 @@ func _gold_btn(text: String, cb: Callable, fs := 32) -> Button:
 	b.add_theme_color_override("font_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_pressed_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_disabled_color", Color(0.75, 0.78, 0.84))
 	return b
 
+func _hero_button(title: String, subtitle: String, glyph: String, cb: Callable, bg: Color, edge: Color, fs := 30) -> Button:
+	var b := Button.new()
+	b.text = ""
+	b.mouse_filter = Control.MOUSE_FILTER_PASS
+	b.pressed.connect(cb)
+	var st := UI.glass(bg, 19, edge)
+	st.set_border_width_all(3)
+	st.shadow_color = Color(0.0, 0.02, 0.08, 0.58)
+	st.shadow_size = 11
+	for n in ["normal", "hover"]: b.add_theme_stylebox_override(n, st)
+	var pressed := UI.glass(bg.lightened(0.12), 19, edge.lightened(0.12))
+	pressed.set_border_width_all(3)
+	b.add_theme_stylebox_override("pressed", pressed)
+	var row := HBoxContainer.new()
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 18
+	row.offset_right = -14
+	row.add_theme_constant_override("separation", 14)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(row)
+	var icon := Label.new()
+	icon.text = glyph
+	icon.add_theme_font_size_override("font_size", int(fs * 1.45))
+	icon.add_theme_color_override("font_color", Color(1.0, 0.86, 0.52))
+	icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(icon)
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.alignment = BoxContainer.ALIGNMENT_CENTER
+	texts.add_theme_constant_override("separation", 3)
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(texts)
+	var head := Label.new()
+	head.text = title
+	head.add_theme_font_size_override("font_size", fs)
+	head.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
+	head.add_theme_color_override("font_outline_color", Color(0.12, 0.07, 0.02, 0.8))
+	head.add_theme_constant_override("outline_size", 2)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texts.add_child(head)
+	var detail := Label.new()
+	detail.text = subtitle
+	detail.add_theme_font_size_override("font_size", maxi(13, int(fs * 0.53)))
+	detail.add_theme_color_override("font_color", Color(1.0, 0.91, 0.72, 0.96))
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texts.add_child(detail)
+	return b
+
 func _hub():
 	var h = Sim.g("game_hub")
-	_scene(0.25, 0.0)
+	_scene(0.22, 0.0)
 	var vs := _vs()
 	var ui_scale := clampf(minf(vs.x / 1100.0, vs.y / 600.0), 0.62, 1.0)
 	var margin := maxf(18.0, vs.x * 0.03)
-	# Праздничный снег остаётся декоративным и не перекрывает элементы управления.
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	for i in range(28):
+	for i in range(34):
 		var flake := Label.new()
 		flake.text = "❄"
 		flake.add_theme_font_size_override("font_size", int(rng.randi_range(12, 21) * ui_scale))
@@ -234,73 +284,63 @@ func _hub():
 		flake.position = Vector2(rng.randf_range(0.0, vs.x), rng.randf_range(0.0, vs.y))
 		root.add_child(flake)
 		festive_flakes.append({"node": flake, "speed": rng.randf_range(16.0, 34.0), "drift": rng.randf_range(-8.0, 8.0)})
-	var holiday := Label.new()
-	holiday.text = "❄  С НОВЫМ ГОДОМ!  ❄" if ui_locale != "en" else "❄  HAPPY NEW YEAR!  ❄"
-	holiday.add_theme_font_size_override("font_size", int(22 * ui_scale))
-	holiday.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42, 0.98))
-	holiday.add_theme_color_override("font_outline_color", Color(0.03, 0.08, 0.17, 0.9))
-	holiday.add_theme_constant_override("outline_size", 4)
-	holiday.position = Vector2(margin, 14.0)
-	holiday.size = Vector2(vs.x * 0.42, 34.0)
-	holiday.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	holiday.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(holiday)
 	_topbar(h)
-	var gear := Button.new()
-	gear.text = "⚙"
-	gear.add_theme_font_size_override("font_size", int(34 * ui_scale))
-	gear.mouse_filter = Control.MOUSE_FILTER_PASS
-	gear.pressed.connect(func(): scr = "settings"; _render())
-	var gst := UI.glass(Color(0.04, 0.09, 0.18, 0.7), 18)
-	for n in ["normal", "hover", "pressed"]: gear.add_theme_stylebox_override(n, gst)
-	_at(gear, Vector2(vs.x - margin - 54.0, 14.0), Vector2(48.0, 48.0))
-	# Карточка профиля адаптируется к ширине экрана.
+	# Верхняя левая карточка профиля — как на референсе.
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UI.glass(Color(0.04, 0.09, 0.18, 0.62), 20))
+	card.add_theme_stylebox_override("panel", UI.glass(Color(0.035, 0.075, 0.15, 0.78), 20, Color(0.82, 0.88, 1.0, 0.62)))
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 2)
 	card.add_child(cv)
-	var w := Label.new()
-	w.text = "С Новым годом, пилот!" if ui_locale != "en" else "Happy New Year, pilot!"
-	w.add_theme_font_size_override("font_size", int(30 * ui_scale))
-	cv.add_child(w)
+	var welcome := Label.new()
+	welcome.text = "❄  С НОВЫМ ГОДОМ, ПИЛОТ!  ❄" if ui_locale != "en" else "❄  HAPPY NEW YEAR, PILOT!  ❄"
+	welcome.add_theme_font_size_override("font_size", int(22 * ui_scale))
+	welcome.add_theme_color_override("font_color", Color(1.0, 0.86, 0.52))
+	cv.add_child(welcome)
 	var sub := Label.new()
-	sub.text = "%s · %s (%s)  ·  рейсов %d, посадок %d" % [h.rank.name, h.city, h.loc, int(h.flights), int(h.landings)]
-	sub.add_theme_font_size_override("font_size", int(17 * ui_scale))
-	sub.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
+	sub.text = "%s · %s (%s) · Рейсов: %d · Посадок: %d" % [h.rank.name, h.city, h.loc, int(h.flights), int(h.landings)]
+	sub.add_theme_font_size_override("font_size", int(16 * ui_scale))
+	sub.add_theme_color_override("font_color", Color(0.86, 0.92, 1.0))
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cv.add_child(sub)
-	var card_y := vs.y * 0.18
-	var card_w := minf(vs.x * 0.66, 650.0)
-	_at(card, Vector2(margin, card_y), Vector2(card_w, vs.y * 0.14))
-	var action_y := vs.y * 0.35
-	var action_gap := 12.0
-	var action_w := (vs.x - margin * 2.0 - action_gap) * 0.5
-	var start_btn := _gold_btn("✈   НАЧАТЬ ПОЛЁТ   ›", func(): scr = "select"; _render(), int(30 * ui_scale))
-	_at(start_btn, Vector2(margin, action_y), Vector2(action_w, vs.y * 0.105))
-	var sl = Sim.g("story_list")
-	var sb := _gold_btn("★  СЮЖЕТ  ·  %d из %d" % [int(sl.done), int(sl.count)], func(): story_sc = -1; scr = "story"; _render(), int(26 * ui_scale))
-	_at(sb, Vector2(margin + action_w + action_gap, action_y), Vector2(action_w, vs.y * 0.105))
-	var sn := _lbl("Сюжетные миссии и испытания с наградами", int(16 * ui_scale), Color(0.8, 0.9, 1.0, 0.88))
-	_at(sn, Vector2(margin + action_w + action_gap + 4.0, action_y + vs.y * 0.11), Vector2(action_w - 8.0, vs.y * 0.055))
+	_at(card, Vector2(margin, vs.y * 0.055), Vector2(minf(vs.x * 0.43, 620.0), vs.y * 0.13))
+	# Компактные верхние кнопки профиля и подарков.
+	var gift := Button.new()
+	gift.text = "🎁"
+	gift.add_theme_font_size_override("font_size", int(28 * ui_scale))
+	gift.pressed.connect(func(): scr = "more"; _render())
+	var gift_style := UI.glass(Color(0.06, 0.13, 0.25, 0.82), 15, Color(0.78, 0.88, 1.0, 0.68))
+	for n in ["normal", "hover", "pressed"]: gift.add_theme_stylebox_override(n, gift_style)
+	_at(gift, Vector2(vs.x - margin - 112.0, 14.0), Vector2(48.0, 48.0))
+	var gear := Button.new()
+	gear.text = "⚙"
+	gear.add_theme_font_size_override("font_size", int(31 * ui_scale))
+	gear.pressed.connect(func(): scr = "settings"; _render())
+	var gear_style := UI.glass(Color(0.06, 0.13, 0.25, 0.82), 15, Color(0.78, 0.88, 1.0, 0.68))
+	for n in ["normal", "hover", "pressed"]: gear.add_theme_stylebox_override(n, gear_style)
+	_at(gear, Vector2(vs.x - margin - 56.0, 14.0), Vector2(48.0, 48.0))
+	# Две главные кнопки вертикально слева: золото для полёта и праздничный красный для сюжета.
+	var main_w := minf(vs.x * 0.405, 620.0)
+	var main_h := clampf(vs.y * 0.155, 78.0, 118.0)
+	var start_y := vs.y * 0.255
 	var di = Sim.g("game_daily_info")
-	var daily_text := "Испытание дня · %s" % ("лучшая посадка %.2f м/с" % float(di.best) if di.best != null else "ещё не пройдено")
-	var dl := _btn(daily_text, func(): start_flight.emit("", "daily"), int(18 * ui_scale))
-	_at(dl, Vector2(margin, action_y + vs.y * 0.115), Vector2(action_w, vs.y * 0.055))
+	var daily_text := "Испытание дня · %s" % ("Лучшая посадка %.2f м/с" % float(di.best) if di.best != null else "Ещё не пройдено")
+	var start_btn := _hero_button("НАЧАТЬ ПОЛЁТ  ›", daily_text, "✈", func(): scr = "select"; _render(), Color(0.58, 0.34, 0.06, 0.92), Color(1.0, 0.85, 0.42, 0.98), int(29 * ui_scale))
+	_at(start_btn, Vector2(margin, start_y), Vector2(main_w, main_h))
+	var sl = Sim.g("story_list")
+	var story_btn := _hero_button("СЮЖЕТ · %d из %d" % [int(sl.done), int(sl.count)], "Сюжетные миссии и испытания с наградами", "★", func(): story_sc = -1; scr = "story"; _render(), Color(0.43, 0.045, 0.075, 0.94), Color(1.0, 0.69, 0.62, 0.98), int(25 * ui_scale))
+	_at(story_btn, Vector2(margin, start_y + main_h + 14.0), Vector2(main_w, main_h * 0.9))
 	if upd_url != "":
-		var ub: Button = _btn("⬇ Обновление · сборка %d" % upd_num, func(): pass, int(17 * ui_scale))
+		var ub: Button = _btn("⬇ Обновление · сборка %d" % upd_num, func(): pass, int(16 * ui_scale))
 		ub.pressed.connect(func(): ub.text = str(upd_cb.call()))
-		var us := StyleBoxFlat.new()
-		us.bg_color = Color(0.1, 0.55, 0.25)
-		us.set_corner_radius_all(14)
+		var us := UI.glass(Color(0.08, 0.36, 0.2, 0.9), 14, Color(0.6, 1.0, 0.72, 0.8))
 		ub.add_theme_stylebox_override("normal", us)
-		_at(ub, Vector2(margin + action_w + action_gap, action_y + vs.y * 0.17), Vector2(action_w, vs.y * 0.052))
-	# Восемь разделов размещаются в двух адаптивных рядах вместо узкой полосы из восьми плиток.
-	var items := [["✈", "Выбор самолёта", "hangar"], ["➤", "Маршруты", "select"], ["⛽", "Обслуживание", "services"], ["✎", "Обучение", "school"], ["◷", "История полётов", "hist"], ["✉", "Отзывы", "feedback"], ["♥", "Авторы", "credits"], ["•••", "Ещё", "more"]]
-	var tile_gap := 9.0
+		_at(ub, Vector2(margin, start_y + main_h * 1.9 + 25.0), Vector2(main_w, 38.0))
+	# Нижние восемь кнопок — два ряда по четыре, как на скриншоте.
+	var items := [["✈", "Выбор самолёта", "hangar"], ["◈", "Маршруты", "select"], ["▣", "Обслуживание", "services"], ["▤", "Обучение", "school"], ["◷", "История полётов", "hist"], ["✉", "Отзывы", "feedback"], ["♟", "Авторы", "credits"], ["•••", "Ещё", "more"]]
+	var tile_gap := 10.0
 	var tile_w := (vs.x - margin * 2.0 - tile_gap * 3.0) / 4.0
-	var tile_h := clampf(vs.y * 0.115, 48.0, 78.0)
-	var tile_start_y := vs.y - tile_h * 2.0 - 30.0
+	var tile_h := clampf(vs.y * 0.095, 52.0, 76.0)
+	var tile_start_y := vs.y - tile_h * 2.0 - 34.0
 	for i in range(items.size()):
 		var it: Array = items[i]
 		var sc_to: String = it[2]
@@ -308,10 +348,18 @@ func _hub():
 			if sc_to == "hist": rec_mode = sc_to; scr = "records"
 			elif sc_to == "services": services_back = "hub"; service_notice = ""; scr = "services"
 			else: scr = sc_to
-			_render(), int(30 * ui_scale), int(16 * ui_scale))
+			_render(), int(27 * ui_scale), int(15 * ui_scale))
+		var cold := UI.glass(Color(0.075, 0.15, 0.28, 0.74), 17, Color(0.74, 0.86, 1.0, 0.72))
+		cold.set_border_width_all(2)
+		cold.shadow_color = Color(0.01, 0.03, 0.08, 0.55)
+		cold.shadow_size = 8
+		for n in ["normal", "hover"]: t.add_theme_stylebox_override(n, cold)
+		var pressed_tile := UI.glass(Color(0.18, 0.31, 0.5, 0.92), 17, Color(0.95, 0.98, 1.0, 0.9))
+		pressed_tile.set_border_width_all(2)
+		t.add_theme_stylebox_override("pressed", pressed_tile)
 		var col := i % 4
 		var row := int(i / 4)
-		_at(t, Vector2(margin + col * (tile_w + tile_gap), tile_start_y + row * (tile_h + 7.0)), Vector2(tile_w, tile_h))
+		_at(t, Vector2(margin + col * (tile_w + tile_gap), tile_start_y + row * (tile_h + 8.0)), Vector2(tile_w, tile_h))
 	var ft := Label.new()
 	ft.text = "Andresok Games"
 	ft.add_theme_font_size_override("font_size", int(15 * ui_scale))
@@ -319,7 +367,7 @@ func _hub():
 	ft.position = Vector2(margin, vs.y - 22.0)
 	root.add_child(ft)
 	var fv := Label.new()
-	fv.text = "Pilot Simulator v1.0"
+	fv.text = "Pilot Simulator"
 	fv.add_theme_font_size_override("font_size", int(14 * ui_scale))
 	fv.add_theme_color_override("font_color", Color(0.7, 0.8, 0.95, 0.8))
 	fv.position = Vector2(vs.x - 190.0 * ui_scale, vs.y - 22.0)
