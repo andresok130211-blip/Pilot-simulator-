@@ -5759,6 +5759,65 @@ func _airport_osm_jetbridge(parent: Node3D, gate_pos: Vector2, stand_pos: Vector
 	var safety_strip := _box(parent, Vector3(4.4, 0.08, 0.13), Color(0.96, 0.73, 0.12), Vector3(docking_center.x, 4.03, docking_center.y + side.y * 1.98))
 	safety_strip.rotation.y = yaw
 
+# Периферийные прожекторные мачты по реальным границам перрона.
+# Геометрия статична; динамические OmniLight включаются только на средних/высоких настройках.
+func _airport_osm_apron_lighting(parent: Node3D, min_bound: Vector2, max_bound: Vector2, apron_center: Vector2) -> void:
+	var extent := max_bound - min_bound
+	if extent.x < 85.0 or extent.y < 85.0:
+		return
+	var margin := Vector2(clampf(extent.x * 0.025, 22.0, 42.0), clampf(extent.y * 0.025, 22.0, 42.0))
+	var mast_positions: Array[Vector2] = [
+		Vector2(min_bound.x - margin.x, min_bound.y - margin.y),
+		Vector2(max_bound.x + margin.x, min_bound.y - margin.y),
+		Vector2(max_bound.x + margin.x, max_bound.y + margin.y),
+		Vector2(min_bound.x - margin.x, max_bound.y + margin.y)
+	]
+	var head_material := StandardMaterial3D.new()
+	head_material.albedo_color = Color(0.77, 0.81, 0.85)
+	head_material.metallic = 0.52
+	head_material.roughness = 0.38
+	var lamp_material := StandardMaterial3D.new()
+	lamp_material.albedo_color = Color(0.78, 0.87, 0.94)
+	lamp_material.emission_enabled = true
+	lamp_material.emission = Color(0.62, 0.77, 0.91)
+	lamp_material.emission_energy_multiplier = 0.72
+	for mast_index in range(mast_positions.size()):
+		var mast_pos := mast_positions[mast_index]
+		var toward_apron := apron_center - mast_pos
+		if toward_apron.length_squared() < 1.0:
+			continue
+		var facing := toward_apron.normalized()
+		var side := Vector2(-facing.y, facing.x)
+		var yaw := atan2(-facing.y, facing.x)
+		var pole := _box(parent, Vector3(0.82, 23.0, 0.82), Color(0.42, 0.47, 0.52), Vector3(mast_pos.x, APRON_Y + 11.5, mast_pos.y))
+		pole.name = "OSM_ApronFloodlightMast_%d" % mast_index
+		var footing := _box(parent, Vector3(3.2, 0.62, 3.2), Color(0.34, 0.38, 0.42), Vector3(mast_pos.x, APRON_Y + 0.32, mast_pos.y))
+		var head_support := _box(parent, Vector3(0.34, 1.7, 0.34), Color(0.38, 0.43, 0.48), Vector3(mast_pos.x, APRON_Y + 23.4, mast_pos.y))
+		var crossbar_pos := mast_pos + facing * 1.35
+		var crossbar := _box(parent, Vector3(6.8, 0.46, 1.0), Color(0.31, 0.37, 0.43), Vector3(crossbar_pos.x, APRON_Y + 24.15, crossbar_pos.y))
+		crossbar.rotation.y = yaw
+		crossbar.material_override = head_material
+		for lamp_index in range(4):
+			var lateral := (float(lamp_index) - 1.5) * 1.48
+			var lamp_pos := crossbar_pos + side * lateral
+			var lamp := _box(parent, Vector3(1.05, 0.42, 0.72), Color(0.82, 0.88, 0.94), Vector3(lamp_pos.x, APRON_Y + 24.12, lamp_pos.y))
+			lamp.rotation.y = yaw
+			lamp.material_override = lamp_material
+		var beacon := _cyl(parent, 0.22, 0.42, Color(0.88, 0.08, 0.045), Vector3(mast_pos.x, APRON_Y + 25.0, mast_pos.y))
+		beacon.name = "OSM_ApronObstructionBeacon"
+		beacon.add_to_group("airport_tower_beacons")
+		beacon.visible = light_k > 0.5 and _tower_beacon_on
+		var apron_light := OmniLight3D.new()
+		apron_light.name = "OSM_ApronFloodlight_%d" % mast_index
+		apron_light.light_color = Color(1.0, 0.88, 0.73)
+		apron_light.light_energy = 1.0
+		apron_light.omni_range = 88.0
+		apron_light.shadow_enabled = false
+		apron_light.position = Vector3(crossbar_pos.x, APRON_Y + 23.8, crossbar_pos.y)
+		apron_light.visible = light_k > 0.5 and quality >= 2
+		apron_light.add_to_group("airport_apron_lights")
+		parent.add_child(apron_light)
+
 func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
 	var layout: Dictionary = _airport_osm_data(airport_id)
 	var detail := Node3D.new()
@@ -5770,13 +5829,19 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 	var pr: Dictionary = AP.P.get(airport_id, {})
 	var terminal_color := Color.html(str(pr.get("tc", "d5dce2")))
 	var apron_center := Vector2.ZERO
+	var apron_min := Vector2(INF, INF)
+	var apron_max := Vector2(-INF, -INF)
 	var apron_points := 0
 	for apron_ring in layout.get("aprons", []):
 		for coordinate in apron_ring:
-			apron_center += _airport_ll_to_local(float(coordinate[1]), float(coordinate[0]), origin_lat, origin_lon, airport_hd)
+			var apron_point := _airport_ll_to_local(float(coordinate[1]), float(coordinate[0]), origin_lat, origin_lon, airport_hd)
+			apron_center += apron_point
+			apron_min = Vector2(minf(apron_min.x, apron_point.x), minf(apron_min.y, apron_point.y))
+			apron_max = Vector2(maxf(apron_max.x, apron_point.x), maxf(apron_max.y, apron_point.y))
 			apron_points += 1
 	if apron_points > 0:
 		apron_center /= float(apron_points)
+		_airport_osm_apron_lighting(detail, apron_min, apron_max, apron_center)
 	var terminal_centers: Array[Vector2] = []
 	for row in layout.get("terminals", []):
 		var center := _airport_osm_building(detail, row, origin_lat, origin_lon, airport_hd, true, terminal_color, apron_center)
