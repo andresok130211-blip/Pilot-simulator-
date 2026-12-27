@@ -55,6 +55,17 @@
   <div id="altp"></div>
   <div id="fade"></div>
   <div id="log"></div>
+  <button id="flightMusicToggle" class="ctl" aria-label="Музыка в полёте">♫ Музыка</button>
+  <div id="flightMusicPanel" class="ctl">
+    <div class="flightMusicHead"><b>Музыка в полёте</b><button id="flightMusicClose" aria-label="Закрыть">✕</button></div>
+    <div id="flightMusicStatus">Добавь аудиофайлы в настройках или здесь.</div>
+    <div class="flightMusicControls">
+      <button id="flightMusicPrev">◀|</button><button id="flightMusicPlay">▶ Включить</button><button id="flightMusicNext">|▶</button>
+    </div>
+    <label class="flightMusicVol">Громкость <input id="flightMusicVolume" type="range" min="0" max="100" value="100"></label>
+    <label class="flightMusicAdd">＋ Добавить аудиофайлы<input id="flightMusicFiles" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac" multiple></label>
+    <div class="flightMusicNote">Файлы остаются на устройстве и не отправляются на сервер.</div>
+  </div>
   <button id="quit" class="ctl">✕</button>
 </div>
 
