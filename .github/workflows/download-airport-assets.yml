@@ -29,6 +29,32 @@ jobs:
       - name: Download offline airport layouts from OpenStreetMap
         run: python3 tools/download_airport_osm.py
 
+      - name: Validate generated offline airport scripts
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          folder = Path("godot/airport_osm_layouts")
+          scripts = sorted(folder.glob("*.gd"))
+          if len(scripts) != 82:
+              raise SystemExit(f"Expected 82 per-airport scripts, found {len(scripts)}")
+          for path in scripts:
+              source = path.read_text(encoding="utf-8")
+              if source.splitlines()[0:1] != ["extends RefCounted"]:
+                  raise SystemExit(f"Invalid GDScript header in {path}")
+              marker = "const DATA :="
+              marker_pos = source.find(marker)
+              start = source.find("{", marker_pos + len(marker)) if marker_pos >= 0 else -1
+              end = source.rfind("}")
+              if start < 0 or end <= start:
+                  raise SystemExit(f"Missing DATA dictionary in {path}")
+              data = json.loads(source[start:end + 1])
+              if not isinstance(data, dict):
+                  raise SystemExit(f"DATA is not a dictionary in {path}")
+          print(f"Validated {len(scripts)} standalone offline airport scripts.")
+          PY
+
       - name: Commit downloaded airport assets and offline layouts
         run: |
           git config user.name "github-actions[bot]"
