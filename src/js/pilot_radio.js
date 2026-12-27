@@ -26,7 +26,7 @@ function blankState(){
 function loadState(){
  try{
   const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
-  if(raw&&raw.user_vec&&raw.session_vec){const contexts=Object.fromEntries(Object.entries(raw.context_vecs||{}).map(([k,v])=>[k,{...baseVector(),...v}]));return {...blankState(),...raw,user_vec:{...baseVector(),...raw.user_vec},session_vec:{...baseVector(),...raw.session_vec},tracks:raw.tracks||{},context_vecs:contexts,session_context_vecs:raw.session_context_vecs||{},history:raw.history||[],bans:raw.bans||[],ratings:raw.ratings||{},transitions:raw.transitions||{},pendingTransition:raw.pendingTransition||null};}
+  if(raw&&raw.user_vec&&raw.session_vec){const contexts=Object.fromEntries(Object.entries(raw.context_vecs||{}).map(([k,v])=>[k,{...baseVector(),...v}]));return {...blankState(),...raw,user_vec:{...baseVector(),...raw.user_vec},session_vec:{...baseVector(),...raw.session_vec},tracks:raw.tracks||{},context_vecs:contexts,session_context_vecs:Object.fromEntries(Object.entries(raw.session_context_vecs||{}).map(([k,v])=>[k,{...baseVector(),...v}])),history:raw.history||[],bans:raw.bans||[],ratings:raw.ratings||{},transitions:raw.transitions||{},pendingTransition:raw.pendingTransition||null};}
  }catch(_){}
  const old=blankState();
  try{
