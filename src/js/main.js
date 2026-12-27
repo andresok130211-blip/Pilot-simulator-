@@ -6,7 +6,7 @@ import { EVENT_DEFS, EVENT_IDS } from './events.js';
 import { drawFlight, drawMap, setUiScale } from './render.js';
 import { startMenuMusic, stopMenuMusic, setMenuMusicVolume, loadUserPlaylist, userPlaylistNames, requestedMusicTitles, hasUserPlaylist, toggleUserPlaylist, nextUserTrack, previousUserTrack, currentUserTrack, playUserTrack, setUserTrackOrder } from './menu_music.js';
 import { buildRadioQueue, rateRadioTrack, radioMoodLabel } from './pilot_radio.js';
-import { searchOpenverseRadio, setRemoteRadioOrder, getRemoteRadioTrack, isRemoteRadioPlaying, toggleRemoteRadio, nextRemoteRadioTrack, previousRemoteRadioTrack, setRemoteRadioVolume, stopRemoteRadio } from './openverse_radio.js';
+import { searchOpenverseRadio, setRemoteRadioOrder, getRemoteRadioQueue, getRemoteRadioTrack, isRemoteRadioPlaying, toggleRemoteRadio, nextRemoteRadioTrack, previousRemoteRadioTrack, setRemoteRadioVolume, stopRemoteRadio } from './openverse_radio.js';
 
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d');
@@ -58,12 +58,12 @@ if (flightMusicToggle && flightMusicPanel) {
     refreshFlightMusic();
   });
   async function loadOnlineRadio(query = '') {
-    onlineRadioMode = true; stopMenuMusic(); flightMusicPlaying = false;
+    onlineRadioMode = true; stopMenuMusic(); stopRemoteRadio(); flightMusicPlaying = false;
     const status = $('flightMusicStatus');
     if (status) status.textContent = 'Ищем музыку с лицензией CC0 / Public Domain…';
     try {
       const tracks = await searchOpenverseRadio({ mood: flightMusicMood, query });
-      const order = buildRadioQueue(tracks.map(t => [t.title, ...(t.tags || [])].join(' ')), flightMusicMood);
+      const order = buildRadioQueue(tracks.map(t => ({ key: t.title + '|' + t.creator, title: t.title, text: [t.title, t.creator, ...(t.tags || [])].join(' ') })), flightMusicMood);
       setRemoteRadioOrder(order);
       setRemoteRadioVolume(0.34 * (save.vol == null ? 1 : save.vol) * (+$('flightMusicVolume').value / 100));
       flightMusicPlaying = await toggleRemoteRadio();
@@ -89,7 +89,7 @@ if (flightMusicToggle && flightMusicPanel) {
     if (onlineRadioMode) {
       const t = getRemoteRadioTrack(); if (!t) return;
       rateRadioTrack(t.title + '|' + t.creator, true);
-      const tracks = window.__pilotRadioLastTracks || [];
+      const tracks = getRemoteRadioQueue();
       setRemoteRadioOrder(buildRadioQueue(tracks.map(x => [x.title, ...(x.tags || [])].join(' ')), flightMusicMood));
       refreshFlightMusic(); return;
     }
@@ -100,7 +100,7 @@ if (flightMusicToggle && flightMusicPanel) {
     if (onlineRadioMode) {
       const t = getRemoteRadioTrack(); if (!t) return;
       rateRadioTrack(t.title + '|' + t.creator, false);
-      const tracks = window.__pilotRadioLastTracks || [];
+      const tracks = getRemoteRadioQueue();
       setRemoteRadioOrder(buildRadioQueue(tracks.map(x => [x.title, ...(x.tags || [])].join(' ')), flightMusicMood));
       nextRemoteRadioTrack(); flightMusicPlaying = isRemoteRadioPlaying(); refreshFlightMusic(); return;
     }
