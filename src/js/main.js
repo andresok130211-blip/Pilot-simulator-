@@ -145,7 +145,7 @@ function renderHub() {
     <div class="rank"><div class="row" style="justify-content:space-between"><b>🎖 ${rk.name}</b><span class="sub" style="margin:0">${save.xp} XP${rk.next ? ' · до «' + rk.next + '» ' + (rk.to - save.xp) : ''}</span></div><div class="bar2"><i style="width:${Math.round(rk.pct * 100)}%"></i></div></div>
     <div class="row">${stat('Рейсов:', save.flights)}${stat('Пассажиров:', save.pax.toLocaleString('ru-RU'))}${save.bestSink != null ? stat('Лучшая посадка:', save.bestSink.toFixed(2) + ' м/с') : ''}</div>
     <div class="mrow"><button class="btn go big" id="bFly">Выбрать рейс</button></div>
-    <div class="mrow"><button class="btn g" id="bHangar">Ангар</button><button class="btn g" id="bDrill">Тренажёр ЧП</button><button class="btn g" id="bSchool">Лётная школа</button><button class="btn g" id="bRec">Рекорды</button><button class="btn g" id="bSet">⚙ Настройки</button><button class="btn g" id="bHelp">Как играть</button><button class="btn g" id="bSnd">Звук: ${save.sound ? 'вкл' : 'выкл'}</button></div>
+    <div class="mrow"><button class="btn g" id="bHangar">Ангар</button><button class="btn g" id="bDrill">Тренажёр ЧП</button><button class="btn g" id="bSchool">Лётная школа</button><button class="btn g" id="bRec">Рекорды</button><button class="btn g" id="bSet">⚙ Настройки</button><button class="btn g" id="bHelp">Как играть</button><button class="btn g" id="bSnd">Звук и музыка: ${save.sound ? 'вкл' : 'выкл'}</button></div>
     <div class="sub" style="margin-top:14px;opacity:.6">Данные сохраняются на устройстве. ${save.flights ? '<a href="#" id="bReset" style="color:#ff9a9a">Сбросить прогресс</a>' : ''}</div>
   </div>`;
   $('bFly').onclick = () => { audioInit(); if (save.sound) { setMenuMusicVolume(0.34 * (save.vol == null ? 1 : save.vol)); startMenuMusic(); } setScreen('select'); };
@@ -213,7 +213,7 @@ function renderSettings() {
     <div class="grp">${optsHTML()}</div>
     <div class="sub" style="margin-top:10px"><b>Звук и отклик</b></div>
     <div class="grp">
-      <label class="chk"><input type="checkbox" id="sSnd" ${save.sound ? 'checked' : ''}> Звук (двигатели, ветер, сигнализация)</label>
+      <label class="chk"><input type="checkbox" id="sSnd" ${save.sound ? 'checked' : ''}> Звук и фоновая музыка меню (двигатели, ветер, сигнализация)</label>
       <label class="chk">Громкость: <input type="range" id="sVol" min="0" max="100" value="${Math.round((save.vol == null ? 1 : save.vol) * 100)}"></label>
       <label class="chk"><input type="checkbox" id="sVoice" ${save.voice !== false ? 'checked' : ''}> Голос: диспетчер, бортпроводник, предупреждения</label>
       <label class="chk"><input type="checkbox" id="sVib" ${save.vibr !== false ? 'checked' : ''}> Вибрация (касание, сваливание, болтанка)</label>
