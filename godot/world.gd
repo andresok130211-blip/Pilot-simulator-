@@ -6147,7 +6147,7 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 			painted_stand.outline_size = 3
 			painted_stand.outline_modulate = Color(0.12, 0.13, 0.14)
 			painted_stand.rotation_degrees = Vector3(-90.0, yaw, 0.0)
-			painted_stand.position = Vector3(stand_mark_position.x, APRON_Y + 0.42, stand_mark_position.y)
+			painted_stand.position = Vector3(stand_mark_position.x, APRON_Y + 0.035, stand_mark_position.y)
 			detail.add_child(painted_stand)
 	# Маркеры настоящих выходов на посадку, с ограничением для мобильной производительности.
 	var gates: Array = layout.get("gates", [])
