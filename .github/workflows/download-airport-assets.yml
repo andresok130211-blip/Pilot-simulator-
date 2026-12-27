@@ -60,7 +60,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add godot/assets/ground_services/*.glb
-          git add -A godot/airport_osm_layout.gd godot/airport_osm_layouts/
+          if [ -e godot/airport_osm_layout.gd ]; then
+            git add -A -- godot/airport_osm_layout.gd
+          fi
+          git add -A -- godot/airport_osm_layouts/
           if git diff --cached --quiet; then
             echo "Airport models and offline layouts are already up to date."
             exit 0
