@@ -123,8 +123,9 @@ export function nextRemoteRadioTrack(manual = true) {
   if (manual) report('skip');
   return playAt(index < 0 ? 0 : index + 1);
 }
-export function previousRemoteRadioTrack() {
+export async function previousRemoteRadioTrack() {
+  const played = await playAt(index <= 0 ? queue.length - 1 : index - 1);
   report('back');
-  return playAt(index <= 0 ? queue.length - 1 : index - 1);
+  return played;
 }
 export function stopRemoteRadio() { audio.pause(); }
