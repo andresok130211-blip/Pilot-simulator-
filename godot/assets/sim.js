@@ -2318,13 +2318,11 @@ class Flight {
     } else {
       this.fr0.tz = taxiZ;
     }
-    const nearestConnector = this.fr0.conn.reduce((best, value) =>
+    this.fr0.departureConn = this.fr0.conn.reduce((best, value) =>
       Math.abs(value - x) < Math.abs(best - x) ? value : best, this.fr0.conn[0]);
-    this.fr0.conn = [nearestConnector, ...this.fr0.conn.filter(value => value !== nearestConnector)];
     if (this.fr0.big && this.fr0.links && this.fr0.links.length) {
-      const nearestLink = this.fr0.links.reduce((best, value) =>
+      this.fr0.departureLink = this.fr0.links.reduce((best, value) =>
         Math.abs(value - x) < Math.abs(best - x) ? value : best, this.fr0.links[0]);
-      this.fr0.links = [nearestLink, ...this.fr0.links.filter(value => value !== nearestLink)];
     }
     this.osmStartStand = { x, z, radius: 65 };
     this.psi = this.cold ? side * Math.PI / 2 : -side * Math.PI / 2;
@@ -2332,8 +2330,8 @@ class Flight {
     return true;
   }
   buildOutRoute() {
-    const f = this.fr0, cx = f.conn[0];
-    if (f.big) { const xl = f.links[0]; return [{ x: this.x, z: this.yPos }, { x: f.gx, z: f.tz2, label: 'Рулёжная Браво' }, { x: xl, z: f.tz2, label: 'Рулёжная Браво' }, { x: xl, z: f.tz, label: 'Рулёжная Альфа' }, { x: cx, z: f.tz, label: 'Поворот к полосе' }, { x: cx, z: 0, label: 'Выезд на ВПП' }, { x: cx + 110, z: 0, label: 'Взлётная позиция' }]; }
+    const f = this.fr0, cx = f.departureConn ?? f.conn[0];
+    if (f.big) { const xl = f.departureLink ?? f.links[0]; return [{ x: this.x, z: this.yPos }, { x: f.gx, z: f.tz2, label: 'Рулёжная Браво' }, { x: xl, z: f.tz2, label: 'Рулёжная Браво' }, { x: xl, z: f.tz, label: 'Рулёжная Альфа' }, { x: cx, z: f.tz, label: 'Поворот к полосе' }, { x: cx, z: 0, label: 'Выезд на ВПП' }, { x: cx + 110, z: 0, label: 'Взлётная позиция' }]; }
     return [{ x: this.x, z: this.yPos }, { x: f.gx, z: f.tz, label: 'Рулёжная дорожка' }, { x: cx, z: f.tz, label: 'Поворот к полосе' }, { x: cx, z: 0, label: 'Выезд на ВПП' }, { x: cx + 110, z: 0, label: 'Взлётная позиция' }];
   }
   buildInRoute() {
@@ -2765,7 +2763,7 @@ class Flight {
       if (this.eng[1] > 0.5) this.elec.engineGen2 = true;
     }
     // пушбэк: спецмашина толкает самолёт хвостом вперёд с гейта на рулёжку и разворачивает вдоль неё
-    if (this.taxiOps && this.pushbackRequested && !this.pushbackDone && !this.push) { const f = this.fr0; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: f.conn[0] < this.x ? Math.PI : 0, startPsi: this.psi }; this.msg('Буксировщик начал pushback — самолёт толкают назад.'); }
+    if (this.taxiOps && this.pushbackRequested && !this.pushbackDone && !this.push) { const f = this.fr0; const departureConn = f.departureConn ?? f.conn[0]; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: departureConn < this.x ? Math.PI : 0, startPsi: this.psi }; this.msg('Буксировщик начал pushback — самолёт толкают назад.'); }
     const pb = this.push;
     if (pb && !pb.done) {
       const remaining = pb.y1 - this.yPos;
