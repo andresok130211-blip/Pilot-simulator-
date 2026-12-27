@@ -74,6 +74,11 @@ func _run_smoke_test() -> void:
 		instance.free()
 		quit(1)
 		return
+	if not cockpit_source.contains("const AIRBUS_COCKPIT_PALETTES") or not cockpit_source.contains('"mc21"'):
+		push_error("Airbus and MC-21 aircraft-specific cockpit palettes are missing.")
+		instance.free()
+		quit(1)
+		return
 	for required_conversion in ["float(c.spdSel) * 1.943844", "float(c.apAlt) * 3.28084"]:
 		if not cockpit_source.contains(required_conversion):
 			push_error("B787 MCP is missing Boeing-standard conversion: " + required_conversion)
