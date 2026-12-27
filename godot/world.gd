@@ -686,12 +686,11 @@ func departure_spawn_data() -> Dictionary:
 	if runway_len < 900.0:
 		return {}
 	var gate_z := 305.0 if runway_len >= 3600.0 else 205.0
+	var max_snap := minf(720.0, maxf(280.0, runway_len * 0.18))
 	var origin_lat := float(airport.get("lat", 0.0))
 	var origin_lon := float(airport.get("lon", 0.0))
 	var airport_hd := float(airport.get("hd", 0.0))
-	var best_stand := Vector2.ZERO
-	var best_stand_distance := INF
-	var best_ref := ""
+	var candidates: Array[Dictionary] = []
 	for side in [1.0, -1.0]:
 		var target := Vector2(runway_len * 0.45, gate_z * float(side))
 		for parking_row in parking:
@@ -715,65 +714,71 @@ func departure_spawn_data() -> Dictionary:
 			if absf(center.y) < 65.0 or signf(center.y) != float(side):
 				continue
 			var distance := center.distance_to(target)
-			if distance < best_stand_distance:
-				best_stand_distance = distance
-				best_stand = center
-				best_ref = str(parking_row[0])
-	if best_stand_distance > minf(720.0, maxf(280.0, runway_len * 0.18)):
+			if distance <= max_snap:
+				candidates.append({"point": center, "distance": distance, "side": float(side), "ref": str(parking_row[0])})
+	if candidates.is_empty():
 		return {}
-	var stand_side := signf(best_stand.y)
-	var best_taxi_z := stand_side * (135.0 if runway_len < 3600.0 else 225.0)
-	var best_taxi_distance := INF
-	var best_taxi_width := 28.0
-	var best_taxi_ref := ""
-	for path_row in paths:
-		if path_row.size() < 4:
-			continue
-		var coords: Array = path_row[3]
-		if coords.size() < 2:
-			continue
-		var points: Array[Vector2] = []
-		for coord in coords:
-			if coord.size() >= 2:
-				points.append(_airport_ll_to_local(float(coord[1]), float(coord[0]), origin_lat, origin_lon, airport_hd))
-		for point_index in range(points.size() - 1):
-			var a: Vector2 = points[point_index]
-			var b: Vector2 = points[point_index + 1]
-			var segment := b - a
-			if segment.length_squared() < 1.0:
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["distance"]) < float(b["distance"]))
+	var chosen: Dictionary = {}
+	var chosen_score := INF
+	for candidate_index in range(mini(12, candidates.size())):
+		var candidate: Dictionary = candidates[candidate_index]
+		var stand: Vector2 = candidate["point"]
+		var stand_side := float(candidate["side"])
+		var best_taxi_z := stand_side * (135.0 if runway_len < 3600.0 else 225.0)
+		var best_taxi_distance := INF
+		var best_taxi_width := 28.0
+		var best_taxi_ref := ""
+		for path_row in paths:
+			if path_row.size() < 4:
 				continue
-			var direction := segment.normalized()
-			if absf(direction.x) < 0.55:
+			var coords: Array = path_row[3]
+			if coords.size() < 2:
 				continue
-			var along := clampf((best_stand - a).dot(segment) / segment.length_squared(), 0.0, 1.0)
-			var projection := a + segment * along
-			var lateral_delta := absf(projection.x - best_stand.x)
-			var inward_delta := absf(best_stand.y) - absf(projection.y)
-			if lateral_delta > 55.0 or inward_delta < 12.0 or inward_delta > 190.0:
-				continue
-			if projection.y * stand_side <= 0.0:
-				continue
-			var distance := best_stand.distance_to(projection) + lateral_delta * 0.35
-			if distance < best_taxi_distance:
-				best_taxi_distance = distance
-				best_taxi_z = projection.y
-				best_taxi_width = clampf(float(path_row[1]), 10.0, 65.0)
-				best_taxi_ref = str(path_row[0])
-	if best_taxi_distance > 145.0:
-		return {}
-	return {
-		"airport": airport_id,
-		"x": best_stand.x,
-		"z": best_stand.y,
-		"side": stand_side,
-		"taxi_z": best_taxi_z,
-		"taxi_width": best_taxi_width,
-		"stand_ref": best_ref,
-		"taxiway_ref": best_taxi_ref,
-		"stand_offset": best_stand_distance
-	}
-   # модели уже в метрах, в натуральную величину
-# реальная длина самолёта по id (м): Infinite Flight/Wikipedia/planefyi; модель масштабируется до неё
+			var points: Array[Vector2] = []
+			for coord in coords:
+				if coord.size() >= 2:
+					points.append(_airport_ll_to_local(float(coord[1]), float(coord[0]), origin_lat, origin_lon, airport_hd))
+			for point_index in range(points.size() - 1):
+				var a: Vector2 = points[point_index]
+				var b: Vector2 = points[point_index + 1]
+				var segment := b - a
+				if segment.length_squared() < 1.0:
+					continue
+				var direction := segment.normalized()
+				if absf(direction.x) < 0.42:
+					continue
+				var along := clampf((stand - a).dot(segment) / segment.length_squared(), 0.0, 1.0)
+				var projection := a + segment * along
+				var lateral_delta := absf(projection.x - stand.x)
+				var inward_delta := absf(stand.y) - absf(projection.y)
+				if lateral_delta > 65.0 or inward_delta < 12.0 or inward_delta > 190.0:
+					continue
+				if projection.y * stand_side <= 0.0:
+					continue
+				var distance := stand.distance_to(projection) + lateral_delta * 0.35
+				if distance < best_taxi_distance:
+					best_taxi_distance = distance
+					best_taxi_z = projection.y
+					best_taxi_width = clampf(float(path_row[1]), 10.0, 65.0)
+					best_taxi_ref = str(path_row[0])
+		if best_taxi_distance <= 160.0:
+			var score := float(candidate["distance"]) + best_taxi_distance * 0.24
+			if score < chosen_score:
+				chosen_score = score
+				chosen = {
+					"airport": airport_id,
+					"x": stand.x,
+					"z": stand.y,
+					"side": stand_side,
+					"taxi_z": best_taxi_z,
+					"taxi_width": best_taxi_width,
+					"stand_ref": str(candidate["ref"]),
+					"taxiway_ref": best_taxi_ref,
+					"stand_offset": float(candidate["distance"])
+				}
+	return chosen
+
 const REAL_LEN := {"ssj": 29.94, "crj2": 26.77, "e190": 36.24, "e175": 31.68, "mc21": 42.2, "t204": 46.14, "a320": 37.57, "b738": 39.47, "a223": 38.67,
 	"a321": 44.51, "b763": 54.94, "a333": 63.69, "b789": 62.81, "a359": 66.8, "b77w": 73.86, "b748": 76.25, "a388": 72.72, "a3st": 56.15}
 static func model_len(m: String, seats: float, pid: String = "") -> float:
