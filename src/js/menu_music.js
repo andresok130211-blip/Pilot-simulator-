@@ -1,10 +1,10 @@
 // Пользовательский локальный плейлист. Аудиофайлы не загружаются на сервер.
 import { recordRadioEvent, recordRadioAudioFeatures, setRadioContext } from './pilot_radio.js';
 let audio = null, tracks = [], index = 0, volume = 0.34, playOrder = [], orderPos = 0, lastStartedTrack = '';
-let analysisContext=null,analysisNode=null,analysisSource=null,analysisTimer=null,analysisData=null,beatEnvelope=[],lastAudioFeatureAt=0;
+let analysisContext=null,analysisNode=null,analysisSource=null,analysisTimer=null,analysisData=null,previousSpectrum=null,beatEnvelope=[],lastAudioFeatureAt=0;
 function stopAudioAnalysis(){
  if(analysisTimer!==null){window.clearInterval(analysisTimer);analysisTimer=null;}
- beatEnvelope=[];lastAudioFeatureAt=0;
+ beatEnvelope=[];previousSpectrum=null;lastAudioFeatureAt=0;
 }
 function startAudioAnalysis(){
  const a=getAudio();
@@ -24,14 +24,17 @@ function startAudioAnalysis(){
    if(!audio||audio.paused||!currentTrackName()||!analysisNode)return;
    analysisNode.getByteFrequencyData(analysisData);
    const bins=analysisData.length,nyquist=analysisContext.sampleRate/2;
-   let low=0,lowN=0,weighted=0,total=0;
+   let low=0,lowN=0,weighted=0,total=0,flux=0;
    for(let i=1;i<bins;i++){
     const hz=i*nyquist/bins,v=analysisData[i]/255;
     if(hz>=45&&hz<=180){low+=v;lowN++;}
     weighted+=hz*v;total+=v;
+    if(previousSpectrum)flux+=Math.max(0,v-previousSpectrum[i]);
    }
+   previousSpectrum=analysisData.slice();
    const lowEnergy=low/Math.max(1,lowN);
-   beatEnvelope.push(lowEnergy);if(beatEnvelope.length>48)beatEnvelope.shift();
+   const onset=Math.min(1,flux/Math.max(1,bins)*5);
+   beatEnvelope.push(onset*.72+lowEnergy*.28);if(beatEnvelope.length>96)beatEnvelope.shift();
    const timeData=new Uint8Array(analysisNode.fftSize);analysisNode.getByteTimeDomainData(timeData);
    let sum=0;for(const x of timeData){const v=(x-128)/128;sum+=v*v;}
    const rms=Math.sqrt(sum/timeData.length);
@@ -40,18 +43,21 @@ function startAudioAnalysis(){
    if(now-lastAudioFeatureAt<4000)return;
    lastAudioFeatureAt=now;
    let bestLag=0,best=-1;
-   for(let lag=2;lag<=8;lag++){
+   for(let lag=2;lag<=24;lag++){
     if(beatEnvelope.length<lag*3)continue;
     let corr=0,a0=0,b0=0,n=beatEnvelope.length-lag;
     for(let i=0;i<n;i++){const x=beatEnvelope[i],y=beatEnvelope[i+lag];corr+=x*y;a0+=x*x;b0+=y*y;}
     const score=corr/Math.sqrt(Math.max(1e-8,a0*b0));
     if(score>best){best=score;bestLag=lag;}
    }
-   const bpm=bestLag?60/(bestLag*.25):0;
+   let bpm=bestLag?60/(bestLag*.25):0;
+   if(bpm>0&&bpm<60)bpm*=2;
+   else if(bpm>120)bpm/=2;
    recordRadioAudioFeatures(currentTrackName(),{
     energy:Math.max(0,Math.min(1,rms*2.6)),
     tempo:bpm>=45&&bpm<=180?(bpm-45)/135:undefined,
-    brightness:centroid>0?Math.max(0,Math.min(1,(centroid-250)/5000)):undefined
+    brightness:centroid>0?Math.max(0,Math.min(1,(centroid-250)/5000)):undefined,
+    bass:lowEnergy
    });
   },250);
  }catch(_){stopAudioAnalysis();}
