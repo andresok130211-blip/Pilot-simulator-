@@ -68,10 +68,12 @@ function normalizeTrack(item,index){
  catalog.set(key,track);return track;
 }
 function effectiveContextId(){
- const base=state.activeContext||'flight';
- if(base==='menu')return 'menu';
- const hour=new Date().getHours();
- return (hour>=22||hour<6)?'flight-night':'flight-day';
+ const raw=String(state.activeContext||'flight');
+ // Старые профили flight-day / flight-night сохраняем, но больше
+ // не переключаем контекст по часам устройства автоматически.
+ if(raw==='flight-day')return 'flight';
+ if(raw==='flight-night')return 'night';
+ return ['menu','flight','night'].includes(raw)?raw:'flight';
 }
 function ensureContext(){
  const id=effectiveContextId();
@@ -121,7 +123,9 @@ function rememberPlay(track){
 }
 export function radioMoodLabel(mood){return MOODS[mood]||MOODS.mix;}
 export function setRadioContext(contextId='flight'){
- const next=String(contextId||'flight').slice(0,32);state.activeContext=next;ensureContext();saveState();
+ const requested=String(contextId||'flight').slice(0,32);
+ const next=requested==='flight-day'?'flight':requested==='flight-night'?'night':(['menu','flight','night'].includes(requested)?requested:'flight');
+ state.activeContext=next;ensureContext();sessionVector();saveState();
 }
 export function setRadioFilters(filters={}){
  state.filters={...state.filters,...filters};
@@ -159,9 +163,13 @@ export function recordRadioEvent(event,name,currentTime=0,duration=0){
   moveVector(state.user_vec,vector,.04);moveVector(sessionVector(),vector,.20);moveVector(ensureContext(),vector,.04);vector.familiarity=clamp(vector.familiarity+.05);
  }else if(event==='skip'&&seconds<=10){
   updatePendingTransition('bad');
-  moveVector(sessionVector(),vector,.25,-1);state.cooldowns[key]=now+15*60*1000;
- }else if(event==='skip'&&ratio>=.5){updatePendingTransition('neutral');moveVector(sessionVector(),vector,.025);}
- else if(event==='back'){moveVector(sessionVector(),vector,.04);}
+  moveVector(state.user_vec,vector,.035,-1);moveVector(sessionVector(),vector,.25,-1);moveVector(ensureContext(),vector,.10,-1);
+  state.cooldowns[key]=now+15*60*1000;
+ }else if(event==='skip'&&ratio>=.5){
+  updatePendingTransition('neutral');moveVector(sessionVector(),vector,.025);moveVector(ensureContext(),vector,.012);
+ }else if(event==='back'){
+  moveVector(state.user_vec,vector,.012);moveVector(sessionVector(),vector,.04);moveVector(ensureContext(),vector,.025);
+ }
  state.tracks[key]={...old,vector,at:now,completed:(old.completed||0)+(event==='complete'?1:0),skips:(old.skips||0)+(event==='skip'?1:0)};
  saveState();
 }
