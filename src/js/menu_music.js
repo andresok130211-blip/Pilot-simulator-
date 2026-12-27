@@ -1,6 +1,6 @@
 // Пользовательский локальный плейлист. Аудиофайлы не загружаются на сервер.
 import { recordRadioEvent } from './pilot_radio.js';
-let audio = null, tracks = [], index = 0, volume = 0.34, playOrder = [], orderPos = 0;
+let audio = null, tracks = [], index = 0, volume = 0.34, playOrder = [], orderPos = 0, lastStartedTrack = '';
 const requestedTitles = ['Last Christmas — Wham!', 'Смешарики — От винта', 'No Roots — Alice Merton', 'Seven Nation Army — The White Stripes', 'Danza Kuduro — Don Omar', 'My Way', 'Cradles — Sub Urban'];
 function currentTrackName() { return tracks[index]?.name || ''; }
 function report(event) {
@@ -38,7 +38,9 @@ export function setMenuMusicVolume(value) {
 export function playUserTrack() {
   if (!tracks.length) return false;
   const a = getAudio(); a.src = tracks[index].url; a.currentTime = 0; a.volume = volume;
-  recordRadioEvent('start', currentTrackName(), 0, a.duration || 0);
+  const name = currentTrackName();
+  recordRadioEvent(lastStartedTrack === name ? 'replay' : 'start', name, 0, a.duration || 0);
+  lastStartedTrack = name;
   a.play().catch(() => {}); return true;
 }
 export function toggleUserPlaylist() {
