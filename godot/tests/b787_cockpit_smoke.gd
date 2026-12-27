@@ -58,6 +58,22 @@ func _run_smoke_test() -> void:
 			return
 
 	var cockpit_source := FileAccess.get_file_as_string("res://cockpit.gd")
+	if not cockpit_source.contains("const BOEING_COCKPIT_PALETTES") or not cockpit_source.contains("func _apply_cockpit_palette(top: Node, aircraft_id: String) -> void:"):
+		push_error("Aircraft-specific Boeing cockpit colour palettes are missing.")
+		instance.free()
+		quit(1)
+		return
+	for aircraft_id in ["b738", "b763", "b789", "b77w", "b748", "crj2", "e190", "e175", "ssj", "t204"]:
+		if not cockpit_source.contains('"'+aircraft_id+'"'):
+			push_error("Boeing-family cockpit palette is missing: " + aircraft_id)
+			instance.free()
+			quit(1)
+			return
+	if cockpit_source.contains("nm.albedo_color.r * 0.5"):
+		push_error("The old grey half-brightness fallback is still present in the B787 cabin.")
+		instance.free()
+		quit(1)
+		return
 	for required_conversion in ["float(c.spdSel) * 1.943844", "float(c.apAlt) * 3.28084"]:
 		if not cockpit_source.contains(required_conversion):
 			push_error("B787 MCP is missing Boeing-standard conversion: " + required_conversion)
