@@ -3312,7 +3312,8 @@ func _airport_osm_surface(st: SurfaceTool, airport_id: String, origin_lat: float
 		for coord in parking_row[1]:
 			parking_pts.append(_airport_ll_to_local(float(coord[1]), float(coord[0]), origin_lat, origin_lon, airport_hd))
 		if parking_pts.size() >= 2:
-			_line_strip(st, parking_pts, 0.24, 0.385, Color(0.93, 0.94, 0.91))
+			# Yellow lead-in lines follow the mapped aircraft stand centerlines.
+			_line_strip(st, parking_pts, 0.32, 0.395, Color(0.98, 0.78, 0.18))
 	# Stop bars are rotated perpendicular to the closest real taxiway segment.
 	for hold in layout.get("holding", []):
 		var hp := _airport_ll_to_local(float(hold[2]), float(hold[1]), origin_lat, origin_lon, airport_hd)
@@ -6098,6 +6099,18 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 			stand_label.outline_modulate = Color(0.06, 0.08, 0.11)
 			stand_label.position = Vector3(stand.x, 1.8, stand.y + 15.0)
 			detail.add_child(stand_label)
+			# Номер стоянки также нанесён на покрытие перрона как плоская разметка.
+			var painted_stand := Label3D.new()
+			painted_stand.name = "StandPaint_" + stand_ref.validate_node_name()
+			painted_stand.text = stand_ref.to_upper()
+			painted_stand.font_size = 34
+			painted_stand.pixel_size = 0.032
+			painted_stand.modulate = Color(0.94, 0.95, 0.91)
+			painted_stand.outline_size = 3
+			painted_stand.outline_modulate = Color(0.12, 0.13, 0.14)
+			painted_stand.rotation_degrees.x = -90.0
+			painted_stand.position = Vector3(stand.x, APRON_Y + 0.42, stand.y + 18.0)
+			detail.add_child(painted_stand)
 	# Маркеры настоящих выходов на посадку, с ограничением для мобильной производительности.
 	var gates: Array = layout.get("gates", [])
 	var jetbridge_count := 0
