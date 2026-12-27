@@ -1,6 +1,5 @@
 extends SceneTree
 
-const OSM := preload("res://airport_osm_layout.gd")
 const RUNWAYS := preload("res://airport_layout_data.gd")
 const PROFILES := preload("res://airport_profiles.gd")
 const REQUIRED := ["ACY", "MHT", "BOS", "PGD", "PHL"]
@@ -8,12 +7,39 @@ const REQUIRED := ["ACY", "MHT", "BOS", "PGD", "PHL"]
 func _initialize() -> void:
 	call_deferred("_run_smoke_test")
 
+func _load_osm_data(airport_id: String) -> Dictionary:
+	var path := "res://airport_osm_layouts/%s.gd" % airport_id
+	if not FileAccess.file_exists(path):
+		return {}
+	var data_script: Script = load(path) as Script
+	if data_script == null:
+		return {}
+	var data_holder: RefCounted = data_script.new() as RefCounted
+	var payload: Variant = data_holder.get("DATA")
+	return payload if typeof(payload) == TYPE_DICTIONARY else {}
+
+func _airport_osm_ids() -> Array[String]:
+	var ids: Array[String] = []
+	var directory := DirAccess.open("res://airport_osm_layouts")
+	if directory == null:
+		return ids
+	directory.list_dir_begin()
+	var file_name := directory.get_next()
+	while not file_name.is_empty():
+		if not directory.current_is_dir() and file_name.ends_with(".gd"):
+			ids.append(file_name.get_basename())
+		file_name = directory.get_next()
+	directory.list_dir_end()
+	ids.sort()
+	return ids
+
 func _run_smoke_test() -> void:
 	if RUNWAYS.DATA.size() != 82:
 		_fail("Expected embedded runway geometry for all 82 real airports")
 		return
-	if OSM.DATA.size() < REQUIRED.size():
-		_fail("The five baseline detailed OSM airport datasets are not fully embedded")
+	var osm_ids := _airport_osm_ids()
+	if osm_ids.size() < REQUIRED.size():
+		_fail("The five baseline detailed OSM airport scripts are not embedded")
 		return
 	if PROFILES.P.size() != 82:
 		_fail("Expected a visual profile for every real airport")
@@ -23,13 +49,13 @@ func _run_smoke_test() -> void:
 	var total_terminals := 0
 	var total_parking := 0
 	for airport_id in REQUIRED:
-		if not OSM.DATA.has(airport_id):
+		if not osm_ids.has(airport_id):
 			_fail("Missing OSM layout for " + airport_id)
 			return
 		if not RUNWAYS.DATA.has(airport_id):
 			_fail("Missing runway geometry for " + airport_id)
 			return
-		var layout: Dictionary = OSM.DATA[airport_id]
+		var layout: Dictionary = _load_osm_data(airport_id)
 		var runways: Array = RUNWAYS.DATA[airport_id]
 		if runways.is_empty():
 			_fail("No runway rows for " + airport_id)
@@ -82,11 +108,11 @@ func _run_smoke_test() -> void:
 			_fail("Shared real-runway airport enhancement is missing: " + token)
 			return
 	# Airport runway and OSM geometry are bundled res:// resources, not fetched at runtime.
-	if not world_source.contains("res://airport_layout_data.gd") or not world_source.contains("res://airport_osm_layout.gd"):
-		_fail("Airport geometry is not embedded as local Godot resources")
+	if not world_source.contains("res://airport_layout_data.gd") or not world_source.contains("airport_osm_layouts/%s.gd"):
+		_fail("Airport geometry is not embedded as on-demand local Godot resources")
 		return
 	var runway_source := FileAccess.get_file_as_string("res://airport_layout_data.gd")
-	var osm_source := FileAccess.get_file_as_string("res://airport_osm_layout.gd")
+	var osm_source := FileAccess.get_file_as_string("res://airport_osm_layouts/ACY.gd")
 	if runway_source.contains("https://") or osm_source.contains("https://") or runway_source.contains("HTTPRequest") or osm_source.contains("HTTPRequest"):
 		_fail("Airport geometry unexpectedly depends on a network request")
 		return
@@ -114,12 +140,11 @@ func _run_smoke_test() -> void:
 		if airport_id != "XIA" and not PROFILES.P.has(airport_id):
 			_fail("Airport catalogue entry has no visual profile: " + str(airport_id))
 			return
-	for airport_id_value in OSM.DATA.keys():
-		var airport_id := str(airport_id_value)
+	for airport_id in osm_ids:
 		if not catalog_ids.has(airport_id) or not RUNWAYS.DATA.has(airport_id):
 			_fail("OSM layout belongs to an airport outside the offline catalogue: " + airport_id)
 			return
-		var extra_layout: Dictionary = OSM.DATA[airport_id]
+		var extra_layout: Dictionary = _load_osm_data(airport_id)
 		var geometry_count := 0
 		for field in ["taxiways", "taxilanes", "aprons", "terminals", "hangars", "parking", "gates", "holding", "windsocks"]:
 			var rows: Array = extra_layout.get(field, [])
@@ -168,7 +193,7 @@ func _run_smoke_test() -> void:
 		_fail("Route map cache refresh logic would hide old cached tiles offline")
 		return
 
-	print("OSM airport layout smoke passed: %d airports total; baseline: %d taxiway lines, %d aprons, %d terminals, %d parking positions." % [OSM.DATA.size(), total_taxiways, total_aprons, total_terminals, total_parking])
+	print("OSM airport layout smoke passed: %d per-airport scripts; baseline: %d taxiway lines, %d aprons, %d terminals, %d parking positions." % [osm_ids.size(), total_taxiways, total_aprons, total_terminals, total_parking])
 	quit(0)
 
 func _fail(message: String) -> void:
