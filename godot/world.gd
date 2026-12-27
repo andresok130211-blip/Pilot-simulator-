@@ -3396,7 +3396,7 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, origin_lat: float, o
 			if distance + 36.0 >= runway_len * 0.5:
 				continue
 			for side_sign in [-1.0, 1.0]:
-				var touchdown_center := threshold_sign * (-runway_len * 0.5 + distance + 11.0)
+				var touchdown_center := threshold_sign * (runway_len * 0.5 - distance - 11.0)
 				var lateral := side_sign * touchdown_lane_offset
 				_airport_quad_rotated(st, touchdown_center - 11.0, touchdown_center + 11.0, lateral - 1.35, lateral + 1.35, center, angle, 0.414, white)
 			touchdown_count += 1
