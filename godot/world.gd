@@ -4189,21 +4189,30 @@ func _taxiway_signs(parent: Node3D, len: float) -> void:
 		small_label.position = small_pos + Vector3(0.0, -0.08, -0.11)
 		parent.add_child(small_label)
 
-func set_airports(aps: Array, route_brg: float):
+func set_airports(aps: Array, route_brg: float, progress_cb: Callable = Callable()) -> void:
 	for a in airports: a.node.queue_free()
 	light_mats.clear(); pools.clear()
 	airports.clear(); traffic.clear(); airport_ops.clear(); movers.clear(); _ai_clock = 0.0; _movers_last_time = -1.0; brg = route_brg
 	_airport_data_dirty = true
 	var seen_airport_ids: Dictionary = {}
+	var unique_airports: Array = []
 	for a in aps:
 		var airport_id := str(a.get("id", ""))
-		if airport_id != "" and seen_airport_ids.has(airport_id):
-			continue
-		if airport_id != "":
-			seen_airport_ids[airport_id] = true
+		if airport_id != "" and seen_airport_ids.has(airport_id): continue
+		if airport_id != "": seen_airport_ids[airport_id] = true
+		unique_airports.append(a)
+	var total := maxi(1, unique_airports.size())
+	for airport_index in range(unique_airports.size()):
+		var a: Dictionary = unique_airports[airport_index]
+		var airport_id := str(a.get("id", ""))
+		var base_progress := 38.0 + 16.0 * float(airport_index) / float(total)
+		if progress_cb.is_valid(): progress_cb.call("Создаём ВПП и разметку…", base_progress + 1.0)
+		await get_tree().process_frame
 		var n := Node3D.new(); add_child(n)
 		if str(a.id) == "XIA":
 			_xia_airport(n, a, route_brg)
+			if progress_cb.is_valid(): progress_cb.call("Аэропорт готовим…", base_progress + 15.0 / float(total))
+			await get_tree().process_frame
 			continue
 		var airport_hd: float = float(a.hd) if a.has("hd") and a.hd != null else route_brg
 		var origin_lat := float(a.lat)
@@ -4222,21 +4231,27 @@ func set_airports(aps: Array, route_brg: float):
 		n.set_meta("airport_origin_lat", origin_lat)
 		n.set_meta("airport_origin_lon", origin_lon)
 		n.set_meta("airport_heading", airport_hd)
+		if progress_cb.is_valid(): progress_cb.call("Строим терминалы и рулёжные дорожки…", base_progress + 3.0)
+		await get_tree().process_frame
 		if _airport_osm_has(airport_id):
-			_airport_osm_details(n, airport_id, origin_lat, origin_lon, airport_hd)
+			await _airport_osm_details(n, airport_id, origin_lat, origin_lon, airport_hd)
 		else:
-			if not AR.DATA.has(airport_id):
-				n.add_child(_light_node(float(a.len)))   # шаблонные огни оставлены только для демо-аэропортов без реальных торцов ВПП
+			if not AR.DATA.has(airport_id): n.add_child(_light_node(float(a.len)))
 			_airport_details(n, float(a.len), str(a.id))
 			_taxiway_signs(n, float(a.len))
+		if progress_cb.is_valid(): progress_cb.call("Добавляем объекты аэродрома…", base_progress + 9.0)
+		await get_tree().process_frame
 		_airport_profile(n, str(a.id), float(a.len))
 		var avoid := _profile_avoid(airport_id, float(a.len), origin_lat, origin_lon, airport_hd)
 		_trees(n, float(a.len), avoid)
+		if progress_cb.is_valid(): progress_cb.call("Размещаем здания и окружение…", base_progress + 12.0)
+		await get_tree().process_frame
 		_houses(n, float(a.len), avoid)
 		var hd: float = airport_hd
 		airports.append({"node": n, "lat": a.lat, "lon": a.lon, "elev": a.elev, "len": a.len, "id": a.id, "hd": hd})
 		n.rotation.y = deg_to_rad(90.0 - hd)
-
+		if progress_cb.is_valid(): progress_cb.call("Завершаем аэропорт…", base_progress + 15.0)
+		await get_tree().process_frame
 # вымышленный большой аэропорт XIA: целиком 3D-модель пользователя (две ВПП, терминал с пирсами, телетрапы, ангары, башня)
 # систему координат аэродрома задаёт sim.js: ВПП 1 по оси X от торца (x 0..2800), z вправо; модель сдвинута на (+1500, +640)
 func _xia_airport(n: Node3D, a: Dictionary, route_brg: float) -> void:
@@ -6361,7 +6376,9 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 	parent.add_child(detail)
 	parent.set_meta("airport_detail_root", detail)
 	_airport_osm_taxiway_lights(detail, layout, origin_lat, origin_lon, airport_hd)
+	await get_tree().process_frame
 	_airport_osm_holding_lights(detail, layout, origin_lat, origin_lon, airport_hd)
+	await get_tree().process_frame
 	var pr: Dictionary = AP.P.get(airport_id, {})
 	var terminal_color := Color.html(str(pr.get("tc", "d5dce2")))
 	var apron_center := Vector2.ZERO
@@ -6392,8 +6409,10 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 				terminal_label.outline_size = 5
 				terminal_label.position = Vector3(center.x, float(row[1]) + 2.0, center.y)
 				detail.add_child(terminal_label)
+	await get_tree().process_frame
 	for row in layout.get("hangars", []):
 		_airport_osm_building(detail, row, origin_lat, origin_lon, airport_hd, false, terminal_color, apron_center)
+	await get_tree().process_frame
 	# До шести самолётов ставим в центры настоящих стояночных позиций, ориентируя нос к терминалу.
 	var parking: Array = layout.get("parking", [])
 	var detail_level := clampi(quality, 0, 3)
