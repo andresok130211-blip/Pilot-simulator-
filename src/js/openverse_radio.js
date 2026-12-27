@@ -1,4 +1,5 @@
 // Онлайн-радио Pilot Simulator через Openverse API.
+import { recordRadioEvent } from './pilot_radio.js';
 // Загружает только короткий список метаданных по запросу; аудио не скачивает и не кэширует.
 const API = 'https://api.openverse.org/v1/audio/';
 const MOOD_QUERY = {
@@ -14,9 +15,14 @@ const cache = new Map();
 let sourceQueue = [], queue = [], index = -1, volume = 0.34, lastRequestAt = 0, controller = null;
 const audio = new Audio();
 audio.preload = 'none';
-audio.addEventListener('ended', () => { nextRemoteRadioTrack(); });
+function currentTrack() { return index >= 0 ? queue[index] || null : null; }
+function report(event) {
+  const track = currentTrack();
+  if (track) recordRadioEvent(event, track.title + '|' + track.creator, audio.currentTime || 0, audio.duration || track.duration || 0);
+}
+audio.addEventListener('ended', () => { report('complete'); nextRemoteRadioTrack(false); });
 audio.addEventListener('error', () => {
-  if (queue.length > 1) nextRemoteRadioTrack();
+  if (queue.length > 1) nextRemoteRadioTrack(false);
 });
 function safeHttps(value) {
   try { const u = new URL(value); return u.protocol === 'https:' ? u.href : ''; } catch (_) { return ''; }
@@ -89,7 +95,7 @@ export function setRemoteRadioOrder(order) {
   index = currentPos;
 }
 export function getRemoteRadioQueue() { return sourceQueue.slice(); }
-export function getRemoteRadioTrack() { return index >= 0 ? queue[index] || null : null; }
+export function getRemoteRadioTrack() { return currentTrack(); }
 export function isRemoteRadioPlaying() { return !audio.paused; }
 export function setRemoteRadioVolume(value) { volume = Math.max(0, Math.min(1, Number(value) || 0)); audio.volume = volume; }
 async function playAt(nextIndex) {
@@ -99,7 +105,11 @@ async function playAt(nextIndex) {
   audio.src = queue[index].url;
   audio.volume = volume;
   audio.load();
-  try { await audio.play(); return true; } catch (_) { return false; }
+  try {
+    const played = await audio.play();
+    recordRadioEvent('start', queue[index].title + '|' + queue[index].creator, 0, queue[index].duration || 0);
+    return !!played || !audio.paused;
+  } catch (_) { return false; }
 }
 export async function toggleRemoteRadio() {
   if (!queue.length) return false;
@@ -107,6 +117,12 @@ export async function toggleRemoteRadio() {
   if (index < 0) return playAt(0);
   try { await audio.play(); return true; } catch (_) { return false; }
 }
-export function nextRemoteRadioTrack() { return playAt(index < 0 ? 0 : index + 1); }
-export function previousRemoteRadioTrack() { return playAt(index <= 0 ? queue.length - 1 : index - 1); }
+export function nextRemoteRadioTrack(manual = true) {
+  if (manual) report('skip');
+  return playAt(index < 0 ? 0 : index + 1);
+}
+export function previousRemoteRadioTrack() {
+  report('back');
+  return playAt(index <= 0 ? queue.length - 1 : index - 1);
+}
 export function stopRemoteRadio() { audio.pause(); }
