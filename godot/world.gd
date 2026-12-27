@@ -642,6 +642,7 @@ const MODELS := {"ssj": "CRJ200", "crj2": "CRJ200", "e190": "A320", "e175": "CRJ
 	"a223": "A320", "a321": "A321", "b763": "B767", "a333": "A330", "b789": "B787", "a359": "A350", "b77w": "B77W", "b748": "B748", "a388": "A388", "a3st": "A3ST"}
 const AP := preload("res://airport_profiles.gd")
 const AR := preload("res://airport_layout_data.gd")
+const AM := preload("res://airport_marking_profiles.gd")
 var _airport_osm_cache: Dictionary = {}
 const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4,
 	"A321": 44.51, "TU204": 46.14, "CRJ200": 26.77, "A330": 63.69, "B767": 54.94, "B77W": 73.86, "B748": 76.3, "A388": 72.72, "A3ST": 56.16}
@@ -3508,7 +3509,7 @@ func _airport_osm_surface(st: SurfaceTool, airport_id: String, origin_lat: float
 				dash_x += 4.0
 
 
-func _airport_draw_real_runway(st: SurfaceTool, row: Array, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
+func _airport_draw_real_runway(st: SurfaceTool, row: Array, airport_id: String, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
 	var runway_len: float = float(row[1])
 	var runway_width: float = maxf(float(row[2]), 8.0)
 	var surface_type := str(row[3]).to_upper()
@@ -3556,17 +3557,31 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, origin_lat: float, o
 	while dash_x < runway_len * 0.5 - 95.0:
 		_airport_quad_rotated(st, dash_x, dash_x + 30.0, -0.55, 0.55, center, angle, 0.412, white)
 		dash_x += 50.0
-	# Парные знаки прицеливания: только на достаточно длинных ВПП.
-	# На коротких полосах этот элемент не рисуется, чтобы не создавать неверную схему.
+	# Знаки прицеливания учитывают сведения AIP по каждому торцу отдельно.
+	# Для аэропортов без опубликованного профиля сохраняется прежнее общее правило.
 	if runway_len >= 1200.0:
 		var aim := 300.0 if runway_len >= 2400.0 else 150.0
 		var aim_len := 45.0 if runway_len >= 2400.0 else 30.0
 		var aim_width := 10.0 if runway_width >= 45.0 else 6.0
-		for side in [-1.0, 1.0]:
-			var zc: float = float(side) * half * 0.48
-			for threshold_sign in [-1.0, 1.0]:
-				var aim_start := -runway_len * 0.5 + aim if threshold_sign < 0.0 else runway_len * 0.5 - aim - aim_len
-				_airport_quad_rotated(st, aim_start, aim_start + aim_len, zc - aim_width * 0.5, zc + aim_width * 0.5, center, angle, 0.413, white)
+		var runway_ends := str(row[0]).split("/")
+		if runway_ends.size() == 2:
+			for end_index in range(2):
+				var designation := str(runway_ends[end_index])
+				if not _airport_marking_has(airport_id, "aiming", designation):
+					continue
+				var aim_start := -runway_len * 0.5 + aim if end_index == 0 else runway_len * 0.5 - aim - aim_len
+				for side in [-1.0, 1.0]:
+					var zc: float = float(side) * half * 0.48
+					_airport_quad_rotated(st, aim_start, aim_start + aim_len, zc - aim_width * 0.5, zc + aim_width * 0.5, center, angle, 0.413, white)
+
+# If a marking list is present in the airport's AIP profile, it is authoritative.
+# Airports without a profile keep the general fallback until their charts are reviewed.
+func _airport_marking_has(airport_id: String, marking: String, designation: String) -> bool:
+	var profile: Dictionary = AM.P.get(airport_id, {})
+	if not profile.has(marking):
+		return true
+	var values: Array = profile.get(marking, [])
+	return designation in values
 
 	# Touchdown-zone markings намеренно не добавляем без достоверной категории захода:
 	# такие пары применяются не на каждой ВПП, а OSM-строка категории не содержит.
@@ -3875,7 +3890,7 @@ func _airport_mesh(len: float, airport_id: String = "", origin_lat: float = 0.0,
 		_runway_markings(st, len, 45.0)
 	else:
 		for runway_row in real_runways:
-			_airport_draw_real_runway(st, runway_row, origin_lat, origin_lon, airport_hd)
+			_airport_draw_real_runway(st, runway_row, airport_id, origin_lat, origin_lon, airport_hd)
 	if _airport_osm_has(airport_id):
 		_airport_osm_surface(st, airport_id, origin_lat, origin_lon, airport_hd)
 	else:
