@@ -111,6 +111,10 @@ func _run_smoke_test() -> void:
 	if not world_source.contains("res://airport_layout_data.gd") or not world_source.contains("airport_osm_layouts/%s.gd"):
 		_fail("Airport geometry is not embedded as on-demand local Godot resources")
 		return
+	var export_source := FileAccess.get_file_as_string("res://export_presets.cfg")
+	if not export_source.contains('export_filter="all_resources"'):
+		_fail("Android export preset must include all per-airport OSM resources")
+		return
 	var runway_source := FileAccess.get_file_as_string("res://airport_layout_data.gd")
 	var osm_source := FileAccess.get_file_as_string("res://airport_osm_layouts/ACY.gd")
 	if runway_source.contains("https://") or osm_source.contains("https://") or runway_source.contains("HTTPRequest") or osm_source.contains("HTTPRequest"):
