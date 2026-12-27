@@ -54,10 +54,29 @@ var thr787: Array = []
 var a320_throttles: Array = []
 var a320_sidesticks: Array = []
 var cockpit_lamps: Array = []
-const T787 := {"Interior_White": Color(0.58, 0.54, 0.46), "Console_Glay": Color(0.2, 0.21, 0.24), "Pedestal_White": Color(0.34, 0.35, 0.38), "Overhed_Panel": Color(0.13, 0.14, 0.17),
-	"pedestal_lightglay": Color(0.3, 0.31, 0.34), "Cockpit_Alminium": Color(0.5, 0.5, 0.52), "Display_Flame": Color(0.07, 0.08, 0.1), "pedestal_main": Color(0.2, 0.21, 0.24),
-	"pedestal_01": Color(0.22, 0.23, 0.26), "ModeControl_Panel1": Color(0.15, 0.16, 0.18), "SidePanel": Color(0.24, 0.25, 0.28), "Interior_Black": Color(0.1, 0.09, 0.09),
-	"Pedestal_Black": Color(0.09, 0.1, 0.11), "Stick_Black": Color(0.08, 0.08, 0.09), "DreamLiner_LOGO1": Color(0.15, 0.35, 0.65), "material_21": Color(0.5, 0.36, 0.26)}
+# Each aircraft family gets its own cockpit finish even when it shares the imported B787 cockpit mesh.
+const BOEING_COCKPIT_PALETTES := {
+	"b789": {"interior": Color(0.72, 0.77, 0.81), "panel": Color(0.20, 0.28, 0.37), "pedestal": Color(0.34, 0.43, 0.51), "overhead": Color(0.09, 0.14, 0.20), "trim": Color(0.55, 0.66, 0.73), "bezel": Color(0.035, 0.055, 0.075), "pedestal_dark": Color(0.16, 0.22, 0.29), "dark": Color(0.075, 0.10, 0.14), "stick": Color(0.045, 0.06, 0.08), "accent": Color(0.12, 0.49, 0.66), "seat": Color(0.30, 0.39, 0.48), "surface_tint": Color(0.93, 0.98, 1.04)},
+	"b738": {"interior": Color(0.73, 0.75, 0.72), "panel": Color(0.29, 0.34, 0.38), "pedestal": Color(0.42, 0.47, 0.49), "overhead": Color(0.16, 0.20, 0.23), "trim": Color(0.61, 0.66, 0.65), "bezel": Color(0.055, 0.065, 0.07), "pedestal_dark": Color(0.23, 0.28, 0.31), "dark": Color(0.12, 0.15, 0.17), "stick": Color(0.06, 0.075, 0.08), "accent": Color(0.67, 0.47, 0.20), "seat": Color(0.43, 0.42, 0.34), "surface_tint": Color(1.02, 1.00, 0.94)},
+	"b763": {"interior": Color(0.76, 0.70, 0.62), "panel": Color(0.36, 0.31, 0.28), "pedestal": Color(0.48, 0.40, 0.35), "overhead": Color(0.20, 0.17, 0.15), "trim": Color(0.66, 0.57, 0.47), "bezel": Color(0.065, 0.055, 0.05), "pedestal_dark": Color(0.27, 0.23, 0.20), "dark": Color(0.14, 0.12, 0.11), "stick": Color(0.07, 0.06, 0.055), "accent": Color(0.68, 0.39, 0.20), "seat": Color(0.48, 0.34, 0.25), "surface_tint": Color(1.04, 0.97, 0.88)},
+	"b77w": {"interior": Color(0.68, 0.74, 0.79), "panel": Color(0.17, 0.24, 0.32), "pedestal": Color(0.30, 0.38, 0.46), "overhead": Color(0.085, 0.13, 0.19), "trim": Color(0.49, 0.62, 0.70), "bezel": Color(0.03, 0.05, 0.07), "pedestal_dark": Color(0.13, 0.19, 0.27), "dark": Color(0.055, 0.085, 0.12), "stick": Color(0.04, 0.055, 0.07), "accent": Color(0.16, 0.58, 0.63), "seat": Color(0.27, 0.37, 0.44), "surface_tint": Color(0.90, 0.98, 1.06)},
+	"b748": {"interior": Color(0.75, 0.76, 0.72), "panel": Color(0.25, 0.31, 0.36), "pedestal": Color(0.39, 0.46, 0.49), "overhead": Color(0.12, 0.17, 0.21), "trim": Color(0.69, 0.67, 0.58), "bezel": Color(0.045, 0.06, 0.07), "pedestal_dark": Color(0.20, 0.25, 0.29), "dark": Color(0.09, 0.12, 0.14), "stick": Color(0.05, 0.065, 0.07), "accent": Color(0.63, 0.48, 0.24), "seat": Color(0.43, 0.40, 0.31), "surface_tint": Color(1.02, 1.01, 0.94)},
+	"crj2": {"interior": Color(0.78, 0.81, 0.82), "panel": Color(0.26, 0.34, 0.43), "pedestal": Color(0.40, 0.49, 0.57), "overhead": Color(0.13, 0.19, 0.26), "trim": Color(0.63, 0.72, 0.77), "bezel": Color(0.045, 0.06, 0.085), "pedestal_dark": Color(0.20, 0.27, 0.34), "dark": Color(0.10, 0.14, 0.19), "stick": Color(0.05, 0.075, 0.10), "accent": Color(0.24, 0.55, 0.75), "seat": Color(0.34, 0.42, 0.50), "surface_tint": Color(0.94, 1.00, 1.05)},
+	"e190": {"interior": Color(0.76, 0.80, 0.81), "panel": Color(0.24, 0.32, 0.39), "pedestal": Color(0.38, 0.47, 0.53), "overhead": Color(0.12, 0.19, 0.24), "trim": Color(0.59, 0.70, 0.73), "bezel": Color(0.04, 0.06, 0.075), "pedestal_dark": Color(0.19, 0.26, 0.31), "dark": Color(0.09, 0.13, 0.16), "stick": Color(0.045, 0.065, 0.08), "accent": Color(0.20, 0.58, 0.61), "seat": Color(0.35, 0.45, 0.47), "surface_tint": Color(0.92, 1.02, 1.02)},
+	"e175": {"interior": Color(0.79, 0.81, 0.78), "panel": Color(0.31, 0.36, 0.36), "pedestal": Color(0.45, 0.51, 0.49), "overhead": Color(0.16, 0.21, 0.20), "trim": Color(0.68, 0.73, 0.68), "bezel": Color(0.055, 0.07, 0.065), "pedestal_dark": Color(0.23, 0.29, 0.27), "dark": Color(0.11, 0.15, 0.14), "stick": Color(0.055, 0.075, 0.07), "accent": Color(0.35, 0.60, 0.48), "seat": Color(0.42, 0.47, 0.38), "surface_tint": Color(1.02, 1.02, 0.93)},
+	"ssj": {"interior": Color(0.77, 0.76, 0.72), "panel": Color(0.27, 0.32, 0.39), "pedestal": Color(0.41, 0.46, 0.51), "overhead": Color(0.13, 0.17, 0.23), "trim": Color(0.66, 0.65, 0.58), "bezel": Color(0.05, 0.06, 0.075), "pedestal_dark": Color(0.20, 0.24, 0.29), "dark": Color(0.095, 0.12, 0.16), "stick": Color(0.05, 0.06, 0.08), "accent": Color(0.23, 0.48, 0.59), "seat": Color(0.46, 0.40, 0.30), "surface_tint": Color(1.02, 0.99, 0.91)},
+	"t204": {"interior": Color(0.75, 0.73, 0.66), "panel": Color(0.31, 0.34, 0.27), "pedestal": Color(0.45, 0.47, 0.38), "overhead": Color(0.16, 0.18, 0.14), "trim": Color(0.66, 0.63, 0.52), "bezel": Color(0.05, 0.06, 0.045), "pedestal_dark": Color(0.23, 0.25, 0.18), "dark": Color(0.11, 0.12, 0.085), "stick": Color(0.055, 0.06, 0.04), "accent": Color(0.55, 0.55, 0.28), "seat": Color(0.45, 0.39, 0.27), "surface_tint": Color(1.04, 1.00, 0.88)}
+}
+const AIRBUS_COCKPIT_PALETTES := {
+	"mc21": {"interior": Color(0.73, 0.78, 0.75), "panel": Color(0.18, 0.29, 0.29), "pedestal": Color(0.31, 0.43, 0.41), "trim": Color(0.59, 0.70, 0.64), "controls": Color(0.16, 0.39, 0.35), "seat": Color(0.34, 0.42, 0.34), "surface_tint": Color(0.94, 1.02, 0.95)},
+	"a320": {"interior": Color(0.76, 0.79, 0.82), "panel": Color(0.24, 0.30, 0.38), "pedestal": Color(0.37, 0.45, 0.54), "trim": Color(0.61, 0.70, 0.76), "controls": Color(0.16, 0.38, 0.55), "seat": Color(0.35, 0.43, 0.51), "surface_tint": Color(0.95, 1.00, 1.05)},
+	"a321": {"interior": Color(0.73, 0.77, 0.80), "panel": Color(0.19, 0.26, 0.34), "pedestal": Color(0.33, 0.41, 0.49), "trim": Color(0.56, 0.66, 0.73), "controls": Color(0.12, 0.44, 0.58), "seat": Color(0.31, 0.40, 0.49), "surface_tint": Color(0.91, 0.98, 1.06)},
+	"a223": {"interior": Color(0.74, 0.80, 0.79), "panel": Color(0.17, 0.30, 0.32), "pedestal": Color(0.30, 0.44, 0.45), "trim": Color(0.55, 0.71, 0.70), "controls": Color(0.12, 0.49, 0.54), "seat": Color(0.29, 0.43, 0.42), "surface_tint": Color(0.90, 1.04, 1.02)},
+	"a333": {"interior": Color(0.79, 0.75, 0.68), "panel": Color(0.32, 0.29, 0.25), "pedestal": Color(0.45, 0.39, 0.33), "trim": Color(0.72, 0.62, 0.49), "controls": Color(0.55, 0.35, 0.19), "seat": Color(0.48, 0.39, 0.28), "surface_tint": Color(1.04, 0.97, 0.88)},
+	"a359": {"interior": Color(0.70, 0.76, 0.82), "panel": Color(0.15, 0.23, 0.34), "pedestal": Color(0.27, 0.37, 0.49), "trim": Color(0.52, 0.66, 0.79), "controls": Color(0.10, 0.40, 0.67), "seat": Color(0.25, 0.36, 0.51), "surface_tint": Color(0.88, 0.97, 1.08)},
+	"a388": {"interior": Color(0.78, 0.81, 0.81), "panel": Color(0.23, 0.31, 0.38), "pedestal": Color(0.36, 0.46, 0.54), "trim": Color(0.67, 0.76, 0.79), "controls": Color(0.20, 0.48, 0.58), "seat": Color(0.41, 0.50, 0.54), "surface_tint": Color(0.98, 1.02, 1.03)},
+	"a3st": {"interior": Color(0.76, 0.78, 0.70), "panel": Color(0.28, 0.32, 0.24), "pedestal": Color(0.40, 0.45, 0.34), "trim": Color(0.66, 0.69, 0.53), "controls": Color(0.42, 0.49, 0.19), "seat": Color(0.43, 0.43, 0.31), "surface_tint": Color(1.02, 1.01, 0.88)}
+}
 var EYE_Y := 0.05    # базовая высота глаз; для общей кабины A320 опускается отдельно
 const ORIGIN := Vector3(0.0, 1.35, -14.0)   # мировая камера опущена вместе с обзором из кабины
 var world: Node3D
@@ -527,10 +546,8 @@ func _build_787() -> void:
 			if mt != null and str(mt.resource_name) == "787_Glass":
 				(mi as MeshInstance3D).set_surface_override_material(i, null); (mi as MeshInstance3D).visible = false
 			elif mt is StandardMaterial3D:
+				# Keep the original texture/albedo until the aircraft-specific palette is applied.
 				var nm := (mt as StandardMaterial3D).duplicate() as StandardMaterial3D
-				var rn := str(mt.resource_name)
-				if T787.has(rn): nm.albedo_color = T787[rn] * tint
-				else: nm.albedo_color = Color(nm.albedo_color.r * 0.5 * tint.r, nm.albedo_color.g * 0.5 * tint.g, nm.albedo_color.b * 0.52 * tint.b, nm.albedo_color.a)
 				nm.cull_mode = BaseMaterial3D.CULL_DISABLED
 				(mi as MeshInstance3D).set_surface_override_material(i, nm)
 	# коричневые «подушки» с лямками (козырьки) закрывают обзор — убираем
@@ -1080,6 +1097,56 @@ func _tone_down(m: Node) -> void:
 
 # Финишная настройка материалов кабины: металл, резина и мягкая обивка.
 # Работает поверх обеих GLB-моделей и не затрагивает живые экраны.
+func _apply_cockpit_palette(top: Node, aircraft_id: String) -> void:
+	var palette_table: Dictionary = AIRBUS_COCKPIT_PALETTES if is_a320neo else BOEING_COCKPIT_PALETTES
+	var palette: Dictionary = palette_table.get(aircraft_id, palette_table.get("a320" if is_a320neo else "b789", {}))
+	if palette.is_empty(): return
+	var surface_tint: Color = palette.get("surface_tint", Color.WHITE)
+	for node in _meshes(top):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null: continue
+		var node_name := mi.name.to_lower()
+		for surface_index in range(mi.mesh.get_surface_count()):
+			var source := mi.get_active_material(surface_index)
+			if not source is StandardMaterial3D: continue
+			var mat := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
+			var material_name := str(source.resource_name).to_lower()
+			# Never recolour the live LCD pixel surfaces or windshield glass.
+			if node_name.contains("screen") or material_name in ["main_display", "side_display", "main_panel", "787_glass"]:
+				continue
+			var color_key := ""
+			if is_a320neo:
+				var key := material_name + " " + node_name
+				if key.contains("seat") or key.contains("cushion") or key.contains("fabric") or key.contains("leather"):
+					color_key = "seat"
+				elif key.contains("metal") or key.contains("aluminium") or key.contains("aluminum") or key.contains("steel") or key.contains("chrome"):
+					color_key = "trim"
+				elif key.contains("button") or key.contains("knob") or key.contains("switch") or key.contains("lever"):
+					color_key = "controls"
+				elif key.contains("panel") or key.contains("console") or key.contains("pedestal") or key.contains("dash") or key.contains("glareshield"):
+					color_key = "panel"
+				elif key.contains("interior") or key.contains("wall") or key.contains("floor") or key.contains("ceiling"):
+					color_key = "interior"
+			else:
+				match material_name:
+					"interior_white": color_key = "interior"
+					"console_glay", "modecontrol_panel1", "sidepanel": color_key = "panel"
+					"pedestal_white", "pedestal_lightglay": color_key = "pedestal"
+					"overhed_panel": color_key = "overhead"
+					"cockpit_alminium": color_key = "trim"
+					"display_flame": color_key = "bezel"
+					"pedestal_main", "pedestal_01": color_key = "pedestal_dark"
+					"interior_black", "pedestal_black": color_key = "dark"
+					"stick_black": color_key = "stick"
+					"dreamliner_logo1": color_key = "accent"
+					"material_21": color_key = "seat"
+			if color_key != "" and palette.has(color_key):
+				mat.albedo_color = palette[color_key]
+			else:
+				# Slight aircraft-specific hue keeps unlabelled trim from looking uniformly grey.
+				mat.albedo_color = mat.albedo_color * surface_tint
+			mi.set_surface_override_material(surface_index, mat)
+
 func _cockpit_surface_finish(top: Node) -> void:
 	# Улучшаем PBR-отклик материалов кабины, не заменяя исходные текстуры и normal maps.
 	for node in _meshes(top):
@@ -1098,7 +1165,7 @@ func _cockpit_surface_finish(top: Node) -> void:
 			var soft := key.contains("leather") or key.contains("fabric") or key.contains("seat") or key.contains("cushion") or key.contains("carpet")
 			if not metal and not controls and not rubber and not soft: continue
 			var mat := original.duplicate() as StandardMaterial3D
-			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC_ANISOTROPIC
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			if metal:
 				# Металлические кромки и фурнитура получают более читаемые блики,
 				# но остаются матовыми — без прежнего мерцания на телефонах.
@@ -1232,6 +1299,7 @@ func _pilots_glb() -> void:
 func _build() -> void:
 	if glb:
 		_build_glb()
+		_apply_cockpit_palette(root, cur_pid)
 		_cockpit_surface_finish(root)
 		return
 	var ab := style == "airbus"
