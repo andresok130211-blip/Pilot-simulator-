@@ -125,5 +125,6 @@ jobs:
             pilot-sim-universal.apk
 
 # Manual release build requested by user on 2026-12-24; CI benchmark/QA gate adjusted without changing simulation code.
+# [build] explicit user authorization received on 2026-12-27.
 # Build trigger marker is carried by the release-authorized commit message.
 # [build] approved retry after explicit Vector2 type fix in jetbridge wheel placement.
