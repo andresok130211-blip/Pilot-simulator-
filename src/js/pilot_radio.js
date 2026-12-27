@@ -146,9 +146,10 @@ export function rateRadioTrack(name,liked){
  const key=keyFor(name);if(!key)return;
  const track=catalog.get(key)||normalizeTrack({key,title:name,text:name},0);
  state.ratings[key]={liked:!!liked,at:Date.now()};
+ const priorTrack=state.tracks[key]||{};state.tracks[key]={...priorTrack,artist:track.artist||priorTrack.artist||'',vector:{...track.vector,...(priorTrack.vector||{})},at:Date.now()};
  if(liked){
   moveVector(state.user_vec,track.vector,.12);moveVector(sessionVector(),track.vector,.35);moveVector(ensureContext(),track.vector,.12);
-  const old=state.tracks[key]||{};state.tracks[key]={...old,vector:{...track.vector,familiarity:clamp((old.vector?.familiarity??track.vector.familiarity)+.10)},at:Date.now()};
+  const old=state.tracks[key]||{};state.tracks[key]={...old,artist:track.artist||old.artist||'',vector:{...track.vector,familiarity:clamp((old.vector?.familiarity??track.vector.familiarity)+.10)},at:Date.now()};
   state.bans=state.bans.filter(x=>x!==key);
  }else{
   moveVector(state.user_vec,track.vector,.15,-1);moveVector(sessionVector(),track.vector,.35,-1);moveVector(ensureContext(),track.vector,.15,-1);
