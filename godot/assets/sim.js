@@ -2300,6 +2300,37 @@ class Flight {
 
   // ---------- руление ----------
   setRoute(poly) { this.routePoly = poly; this.route = chamfer(poly, 16); this.ri = 0; }
+  setAirportSpawn(o) {
+    if (!o || !this.taxiOps || this.airborneOnce || this.time > 0) return false;
+    const x = Number(o.x), z = Number(o.z), taxiZ = Number(o.taxi_z);
+    const side = Math.sign(Number(o.side) || z);
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(taxiZ) || !side) return false;
+    if (Math.abs(x - this.fr0.gx) > Math.max(220, this.fr0.len * 0.18)) return false;
+    if (Math.abs(z - this.fr0.gz) > Math.max(260, this.fr0.len * 0.20)) return false;
+    if (Math.sign(z) !== side || Math.sign(taxiZ) !== side) return false;
+    const inward = Math.abs(z) - Math.abs(taxiZ);
+    if (inward < 12 || inward > 190) return false;
+    this.x = x; this.yPos = z;
+    this.fr0.gx = x; this.fr0.gz = z; this.fr0.side = side;
+    if (this.fr0.big) {
+      this.fr0.tz2 = taxiZ;
+      this.fr0.tz = side * Math.abs(this.fr0.tz);
+    } else {
+      this.fr0.tz = taxiZ;
+    }
+    const nearestConnector = this.fr0.conn.reduce((best, value) =>
+      Math.abs(value - x) < Math.abs(best - x) ? value : best, this.fr0.conn[0]);
+    this.fr0.conn = [nearestConnector, ...this.fr0.conn.filter(value => value !== nearestConnector)];
+    if (this.fr0.big && this.fr0.links && this.fr0.links.length) {
+      const nearestLink = this.fr0.links.reduce((best, value) =>
+        Math.abs(value - x) < Math.abs(best - x) ? value : best, this.fr0.links[0]);
+      this.fr0.links = [nearestLink, ...this.fr0.links.filter(value => value !== nearestLink)];
+    }
+    this.osmStartStand = { x, z, radius: 65 };
+    this.psi = this.cold ? side * Math.PI / 2 : -side * Math.PI / 2;
+    this.setRoute(this.buildOutRoute());
+    return true;
+  }
   buildOutRoute() {
     const f = this.fr0, cx = f.conn[0];
     if (f.big) { const xl = f.links[0]; return [{ x: this.x, z: this.yPos }, { x: f.gx, z: f.tz2, label: 'Рулёжная Браво' }, { x: xl, z: f.tz2, label: 'Рулёжная Браво' }, { x: xl, z: f.tz, label: 'Рулёжная Альфа' }, { x: cx, z: f.tz, label: 'Поворот к полосе' }, { x: cx, z: 0, label: 'Выезд на ВПП' }, { x: cx + 110, z: 0, label: 'Взлётная позиция' }]; }
@@ -2329,15 +2360,19 @@ class Flight {
         continue;
       }
       if (ax >= -60 && ax <= f.len + 60 && Math.abs(y) <= 40) return true;
-      if (ax >= -40 && ax <= f.len + 40 && y >= 115 && y <= 155) return true;
-      if (y >= 30 && y <= 150) for (const c of f.conn) if (Math.abs(x - c) <= 22) return true;
+      if (ax >= -40 && ax <= f.len + 40 && Math.abs(y - f.tz) <= 20) return true;
+      if (Math.abs(y) >= 30 && Math.abs(y) <= 190) for (const c of f.conn) if (Math.abs(x - c) <= 22) return true;
       if (f.big) {
-        if (ax >= f.len * 0.2 - 11 && ax <= f.len * 0.7 + 11 && y >= f.tz2 - 18 && y <= f.tz2 + 18) return true;
-        for (const l of f.links) if (Math.abs(x - l) <= 18 && y >= f.tz && y <= f.tz2) return true;
-        if (ax >= f.len * 0.2 && ax <= f.len * 0.7 && y >= f.tz2 && y <= 345) return true;
+        if (ax >= f.len * 0.2 - 11 && ax <= f.len * 0.7 + 11 && Math.abs(y - f.tz2) <= 20) return true;
+        for (const l of f.links) if (Math.abs(x - l) <= 18 && y >= Math.min(f.tz, f.tz2) - 18 && y <= Math.max(f.tz, f.tz2) + 18) return true;
+        const apronSide = Number(f.side || 1);
+        const apronZ0 = Math.min(f.tz2, apronSide * 345);
+        const apronZ1 = Math.max(f.tz2, apronSide * 345);
+        if (ax >= f.len * 0.2 && ax <= f.len * 0.7 && y >= apronZ0 && y <= apronZ1) return true;
         continue;
       }
-      if (ax >= f.len * 0.28 && ax <= f.len * 0.62 && y >= 145 && y <= 235) return true;
+      if (ax >= f.len * 0.28 && ax <= f.len * 0.62 && Math.abs(y) >= 145 && Math.abs(y) <= 235) return true;
+      if (this.osmStartStand && Math.hypot(x - this.osmStartStand.x, y - this.osmStartStand.z) <= this.osmStartStand.radius) return true;
     }
     return false;
   }
@@ -2730,11 +2765,12 @@ class Flight {
       if (this.eng[1] > 0.5) this.elec.engineGen2 = true;
     }
     // пушбэк: спецмашина толкает самолёт хвостом вперёд с гейта на рулёжку и разворачивает вдоль неё
-    if (this.taxiOps && this.pushbackRequested && !this.pushbackDone && !this.push) { const f = this.fr0; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: f.conn[0] < this.x ? Math.PI : 0 }; this.msg('Буксировщик начал pushback — самолёт толкают назад.'); }
+    if (this.taxiOps && this.pushbackRequested && !this.pushbackDone && !this.push) { const f = this.fr0; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: f.conn[0] < this.x ? Math.PI : 0, startPsi: this.psi }; this.msg('Буксировщик начал pushback — самолёт толкают назад.'); }
     const pb = this.push;
     if (pb && !pb.done) {
-      if (this.yPos > pb.y1 + 0.01) this.yPos = Math.max(pb.y1, this.yPos - Math.min(3, 0.6 + t * 0.5) * dt);
-      else { pb.rot += dt / 6; const k = Math.min(1, pb.rot), e = k * k * (3 - 2 * k); this.psi = Math.PI / 2 + (pb.hf - Math.PI / 2) * e; if (k >= 1) { pb.done = true; this.psi = pb.hf; } }
+      const remaining = pb.y1 - this.yPos;
+      if (Math.abs(remaining) > 0.01) this.yPos += Math.sign(remaining) * Math.min(Math.abs(remaining), Math.min(3, 0.6 + t * 0.5) * dt);
+      else { pb.rot += dt / 6; const k = Math.min(1, pb.rot), e = k * k * (3 - 2 * k); this.psi = wrapPi(pb.startPsi + wrapPi(pb.hf - pb.startPsi) * e); if (k >= 1) { pb.done = true; this.psi = pb.hf; } }
     }
     if (pb && pb.done && !this.pushbackDone) { this.pushbackDone = true; this.pushbackRequested = false; }
     if (t > 29) this.eng[0] = this.eng[1] = 1;
@@ -4546,6 +4582,12 @@ function sim_routes(planeId, fromId, seed) {
   return contractsFor(PL_BY[planeId], fromId, seed || 1);
 }
 // o: { plane, from, to, tod (0..2), wx (0..2 уровень погоды), emerg (0..3), taxi, force: [id], seed }
+function sim_set_airport_spawn(o) {
+  if (typeof o === 'string') {
+    try { o = JSON.parse(o); } catch (_) { return false; }
+  }
+  return !!(F && F.setAirportSpawn(o));
+}
 function sim_start(o) {
   const p = PL_BY[o.plane], from = AP_BY[o.from], to = AP_BY[o.to];
   let s = (o.seed || 12345) >>> 0;
