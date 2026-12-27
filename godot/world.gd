@@ -654,12 +654,12 @@ func _airport_osm_data(airport_id: String) -> Dictionary:
 	if not ResourceLoader.exists(script_path):
 		_airport_osm_cache[airport_id] = {}
 		return {}
-	var data_script: Script = load(script_path) as Script
+	var data_script: GDScript = load(script_path) as GDScript
 	if data_script == null:
 		_airport_osm_cache[airport_id] = {}
 		return {}
-	var data_holder: RefCounted = data_script.new() as RefCounted
-	var payload: Variant = data_holder.get("DATA")
+	var constants: Dictionary = data_script.get_script_constant_map()
+	var payload: Variant = constants.get("DATA", {})
 	if typeof(payload) != TYPE_DICTIONARY:
 		_airport_osm_cache[airport_id] = {}
 		return {}
