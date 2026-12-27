@@ -3549,9 +3549,11 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, airport_id: String, 
 		return
 	var white := Color(0.94, 0.94, 0.92)
 	var half := runway_width * 0.5
-	# Кромочные линии.
-	_airport_quad_rotated(st, -runway_len * 0.5, runway_len * 0.5, -half + 1.0, -half + 1.8, center, angle, 0.405, white)
-	_airport_quad_rotated(st, -runway_len * 0.5, runway_len * 0.5, half - 1.8, half - 1.0, center, angle, 0.405, white)
+	# Боковые полосы по EASA CS ADR-DSN.L.550: минимум 0,9 м для ВПП >=30 м,
+	# 0,45 м для более узких; внешняя кромка совмещена с краем покрытия.
+	var side_stripe_width := 0.9 if runway_width >= 30.0 else 0.45
+	_airport_quad_rotated(st, -runway_len * 0.5, runway_len * 0.5, -half, -half + side_stripe_width, center, angle, 0.405, white)
+	_airport_quad_rotated(st, -runway_len * 0.5, runway_len * 0.5, half - side_stripe_width, half, center, angle, 0.405, white)
 	# Число пороговых полос соответствует стандартным диапазонам ширины ВПП:
 	# 18 м — 4; 23 м — 6; 30 м — 8; 45 м — 12; 60 м — 16.
 	var stripe_count := 4
