@@ -1,4 +1,5 @@
 name: Build Godot APK
+# [build] authorized airport spawn, markings and visuals release
 # In-game updater diagnostics fix approved for APK packaging.
 # Release build approved by user on 2026-12-27.
 # Triggered explicitly for approved APK releases; keep both Android architectures enabled.
