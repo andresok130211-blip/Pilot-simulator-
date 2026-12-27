@@ -5769,6 +5769,8 @@ func _airport_osm_taxiway_lights(parent: Node3D, layout: Dictionary, origin_lat:
 		var width := clampf(float(row[1]), 8.0, 65.0)
 		var next_light := 32.0
 		for segment_index in range(pts.size() - 1):
+			if positions.size() >= max_light_positions:
+				break
 			var a: Vector2 = pts[segment_index]
 			var b: Vector2 = pts[segment_index + 1]
 			var delta := b - a
@@ -5777,7 +5779,7 @@ func _airport_osm_taxiway_lights(parent: Node3D, layout: Dictionary, origin_lat:
 				continue
 			var direction := delta / segment_length
 			var side := Vector2(-direction.y, direction.x)
-			while next_light < segment_length and positions.size() < 1200:
+			while next_light < segment_length and positions.size() < max_light_positions:
 				var center := a + direction * next_light
 				for sign in [-1.0, 1.0]:
 					var edge := center + side * float(sign) * (width * 0.5 + 1.7)
