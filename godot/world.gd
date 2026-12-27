@@ -5666,6 +5666,93 @@ func _airport_osm_facade_details(parent: Node3D, polygon: PackedVector2Array, he
 				rib_node.rotation.y = door_yaw
 
 # Blue taxiway edge lights follow the mapped centerlines. The cap keeps mobile scenes predictable.
+# Парные жёлтые огни runway guard lights у реальных точек удержания OSM.
+# Для каждого узла направление и ширина берутся с ближайшей рулёжки.
+func _airport_osm_holding_lights(parent: Node3D, layout: Dictionary, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
+	var holds: Array = layout.get("holding", [])
+	var paths: Array = layout.get("taxiways", []) + layout.get("taxilanes", [])
+	if holds.is_empty() or paths.is_empty():
+		return
+	var lamp_positions: Array[Vector3] = []
+	for hold in holds:
+		if lamp_positions.size() >= 320:
+			break
+		var hp := _airport_ll_to_local(float(hold[2]), float(hold[1]), origin_lat, origin_lon, airport_hd)
+		var nearest_direction := Vector2.RIGHT
+		var nearest_width := 23.0
+		var nearest_distance := INF
+		for path_row in paths:
+			var coordinates: Array = path_row[3]
+			for point_index in range(coordinates.size() - 1):
+				var a := _airport_ll_to_local(float(coordinates[point_index][1]), float(coordinates[point_index][0]), origin_lat, origin_lon, airport_hd)
+				var b := _airport_ll_to_local(float(coordinates[point_index + 1][1]), float(coordinates[point_index + 1][0]), origin_lat, origin_lon, airport_hd)
+				var segment := b - a
+				if segment.length_squared() < 0.01:
+					continue
+				var along := clampf((hp - a).dot(segment) / segment.length_squared(), 0.0, 1.0)
+				var projection := a + segment * along
+				var distance := hp.distance_squared_to(projection)
+				if distance < nearest_distance:
+					nearest_distance = distance
+					nearest_direction = segment.normalized()
+					nearest_width = clampf(float(path_row[1]), 8.0, 65.0)
+		if nearest_distance > 80.0 * 80.0:
+			continue
+		var side := Vector2(-nearest_direction.y, nearest_direction.x)
+		var offset := nearest_width * 0.5 + 2.0
+		for side_sign in [-1.0, 1.0]:
+			var p := hp + side * float(side_sign) * offset
+			lamp_positions.append(Vector3(p.x, 0.72, p.y))
+	if lamp_positions.is_empty():
+		return
+	var base_mesh := BoxMesh.new()
+	base_mesh.size = Vector3(0.82, 0.62, 0.68)
+	var base_mm := MultiMesh.new()
+	base_mm.transform_format = MultiMesh.TRANSFORM_3D
+	base_mm.mesh = base_mesh
+	base_mm.instance_count = lamp_positions.size()
+	for i in range(lamp_positions.size()):
+		var p := lamp_positions[i]
+		base_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(p.x, 0.48, p.z)))
+	var base_material := StandardMaterial3D.new()
+	base_material.albedo_color = Color(0.16, 0.18, 0.19)
+	base_material.metallic = 0.55
+	base_material.roughness = 0.42
+	var bases := MultiMeshInstance3D.new()
+	bases.name = "RunwayGuardLight_Housings"
+	bases.multimesh = base_mm
+	bases.material_override = base_material
+	bases.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bases.add_to_group("airport_runway_lights")
+	bases.visible = light_k > 0.5
+	parent.add_child(bases)
+
+	var lens_mesh := SphereMesh.new()
+	lens_mesh.radius = 0.34
+	lens_mesh.height = 0.68
+	lens_mesh.radial_segments = 6
+	lens_mesh.rings = 3
+	var lens_mm := MultiMesh.new()
+	lens_mm.transform_format = MultiMesh.TRANSFORM_3D
+	lens_mm.mesh = lens_mesh
+	lens_mm.instance_count = lamp_positions.size()
+	for i in range(lamp_positions.size()):
+		lens_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, lamp_positions[i]))
+	var lens_material := StandardMaterial3D.new()
+	lens_material.albedo_color = Color(1.0, 0.71, 0.08)
+	lens_material.emission_enabled = true
+	lens_material.emission = Color(1.0, 0.52, 0.035)
+	lens_material.emission_energy_multiplier = 1.6
+	lens_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var lenses := MultiMeshInstance3D.new()
+	lenses.name = "RunwayGuardLight_AmberLenses"
+	lenses.multimesh = lens_mm
+	lenses.material_override = lens_material
+	lenses.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lenses.add_to_group("airport_runway_lights")
+	lenses.visible = light_k > 0.5
+	parent.add_child(lenses)
+
 func _airport_osm_taxiway_lights(parent: Node3D, layout: Dictionary, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
 	var positions: Array[Vector3] = []
 	var taxiways: Array = layout.get("taxiways", [])
@@ -5926,6 +6013,7 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 	parent.add_child(detail)
 	parent.set_meta("airport_detail_root", detail)
 	_airport_osm_taxiway_lights(detail, layout, origin_lat, origin_lon, airport_hd)
+	_airport_osm_holding_lights(detail, layout, origin_lat, origin_lon, airport_hd)
 	var pr: Dictionary = AP.P.get(airport_id, {})
 	var terminal_color := Color.html(str(pr.get("tc", "d5dce2")))
 	var apron_center := Vector2.ZERO
