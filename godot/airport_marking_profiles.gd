@@ -21,7 +21,8 @@ const P := {
 			"P20": "blue",
 			"P24": "blue",
 			"P22": "orange",
-			"P26": "orange"
+			"P26": "orange",
+			"U": "white"
 		},
 		"notes": [
 			"Yellow taxiway centre lines are the standard; A19E/A19W and remote holding positions P20/P22/P24/P26 have published colour exceptions.",
