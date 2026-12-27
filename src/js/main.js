@@ -13,7 +13,9 @@ const cv = $('c'), ctx = cv.getContext('2d');
 const flightMusicToggle = $('flightMusicToggle'), flightMusicPanel = $('flightMusicPanel');
 let flightMusicPlaying = false, flightMusicMood = 'mix', flightMusicOrder = [], onlineRadioMode = false, onlineRadioSearchText = '';
 function radioFilterOptions(){return {lang:$('flightMusicLang')?.value||'any',novelty:$('flightMusicNovelty')?.value||'balanced'};}
+function applyFlightRadioContext(){setRadioContext(flightMusicMood==='night'?'night':'flight');}
 function rebuildFlightRadio(preserveCurrent = true) {
+  applyFlightRadioContext();
   const names = userPlaylistNames();
   if (!names.length) { flightMusicOrder = []; setUserTrackOrder([]); return; }
   flightMusicOrder = buildRadioQueue(names, flightMusicMood, radioFilterOptions());
@@ -44,7 +46,7 @@ function refreshFlightMusic() {
 if (flightMusicToggle && flightMusicPanel) {
   flightMusicToggle.addEventListener('click', () => {
     flightMusicPanel.classList.toggle('on');
-    if (flightMusicPanel.classList.contains('on')) { setRadioContext('flight'); setRadioFilters(radioFilterOptions()); rebuildFlightRadio(true); }
+    if (flightMusicPanel.classList.contains('on')) { applyFlightRadioContext(); setRadioFilters(radioFilterOptions()); rebuildFlightRadio(true); }
     refreshFlightMusic();
   });
   $('flightMusicClose').addEventListener('click', () => flightMusicPanel.classList.remove('on'));
@@ -64,6 +66,7 @@ if (flightMusicToggle && flightMusicPanel) {
     refreshFlightMusic();
   });
   async function loadOnlineRadio(query = '') {
+    applyFlightRadioContext();
     onlineRadioMode = true; stopMenuMusic(); stopRemoteRadio(); flightMusicPlaying = false;
     const status = $('flightMusicStatus');
     if (status) status.textContent = 'Ищем музыку с лицензией CC0 / Public Domain…';
@@ -96,6 +99,7 @@ if (flightMusicToggle && flightMusicPanel) {
   $('flightMusicNovelty').addEventListener('change', applyRadioFilters);
   $('flightMusicMood').addEventListener('change', e => {
     flightMusicMood = e.target.value || 'mix';
+    applyFlightRadioContext();
     if (onlineRadioMode) loadOnlineRadio(($('flightMusicSearch').value || '').trim());
     else { rebuildFlightRadio(true); refreshFlightMusic(); }
   });
