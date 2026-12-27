@@ -29,5 +29,32 @@ const P := {
 			"Centreline markings continue across the full runway width at N2-E6 across RWY 09/27 and S7W-S8 across RWY 06/24.",
 			"White parallel towing guidance east of RWY 18L/36R is for towing operations, not pilot taxi guidance."
 		]
+	},
+	"CDG": {
+		"source": "AIP France LFPG AD 2.9, AD 2.12 and AD 2.14, AIRAC 24 DEC 2026",
+		"source_url": "https://www.sia.aviation-civile.gouv.fr/media/dvd/eAIP_24_DEC_2026/FRANCE/AIRAC-2026-12-24/html/eAIP/FR-AD-2.LFPG-fr-FR.html",
+		# AD 2.9 confirms touchdown-area markings on the four runway pairs.
+		"tdz": ["08L", "26R", "08R", "26L", "09L", "27R", "09R", "27L"],
+		# The published AIP states 300 m fixed-distance markings. TDZ pair
+		# spacing follows the standard pattern; the AIP does not publish per-pair
+		# coordinates in AD 2.9, so no finer airport-specific geometry is invented.
+		"fixed_distance_marking_m": 300.0,
+		"tdz_distances": [150.0, 300.0, 450.0, 600.0, 750.0, 900.0],
+		"displaced_thresholds": {
+			"26R": {"lat": 48.9983194, "lon": 2.6020111},
+			"27L": {"lat": 49.0232528, "lon": 2.5621167}
+		},
+		"no_first_chevrons": ["26R"],
+		"ils_cat_i_holding_offsets_m": [90.0, 107.5],
+		"ils_cat_iii_holding_positions": true,
+		"no_entry_markings": true,
+		"rwsl_runways": ["09R/27L", "08L/26R"],
+		"notes": [
+			"AD 2.9 specifies ICAO runway markings, threshold markings, runway centreline, fixed-distance markings at 300 m and touchdown-area markings.",
+			"AD 2.12 lists displaced thresholds for 26R and 27L; 26R has no first displaced-threshold chevrons.",
+			"ILS CAT I holding markings are 90 m or 107.5 m from runway centreline; CAT III holding markings are also published.",
+			"No-entry markings apply on exit-only taxiways towards the runway. Exact taxiway geometry must come from the current airport chart.",
+			"Runway Status Lights are installed on 09R/27L and 08L/26R."
+		]
 	}
 }
