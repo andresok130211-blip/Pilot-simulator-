@@ -1,4 +1,5 @@
 name: Build Godot APK
+# Release build approved by user on 2026-12-27.
 # Triggered explicitly for approved APK releases; keep both Android architectures enabled.
 # Release authorization confirmed by the user on 2026-12-24.
 
