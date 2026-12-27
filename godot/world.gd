@@ -3574,10 +3574,14 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, airport_id: String, 
 	while dash_x < runway_len * 0.5 - 95.0:
 		_airport_quad_rotated(st, dash_x, dash_x + 30.0, -0.55, 0.55, center, angle, 0.412, white)
 		dash_x += 50.0
-	# Общие параметры aiming point используются также при расчёте расстояния TDZ.
-	var aim := 300.0 if runway_len >= 2400.0 else 150.0
-	var aim_len := 45.0 if runway_len >= 2400.0 else 30.0
+	# Параметры aiming point по EASA CS ADR-DSN.L.540, Table L-1.
+	# Для полос 2400 м и длиннее начало разметки находится в 400 м от порога;
+	# для 1200–2400 м — в 300 м. PAPI может менять фактическое положение.
+	var aim := 400.0 if runway_len >= 2400.0 else 300.0
+	var aim_len := 45.0
 	var aim_width := 10.0 if runway_width >= 45.0 else 6.0
+	var aim_inner_gap := 22.5 if runway_width >= 60.0 else (18.0 if runway_width >= 45.0 else 9.0)
+	var aim_lateral_center := aim_inner_gap * 0.5 + aim_width * 0.5
 	# Знаки прицеливания учитывают сведения AIP по каждому торцу отдельно.
 	# Для аэропортов без опубликованного профиля сохраняется прежнее общее правило.
 	if runway_len >= 1200.0:
@@ -3589,7 +3593,7 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, airport_id: String, 
 					continue
 				var aim_start := -runway_len * 0.5 + aim if end_index == 0 else runway_len * 0.5 - aim - aim_len
 				for side in [-1.0, 1.0]:
-					var zc: float = float(side) * half * 0.48
+					var zc: float = float(side) * aim_lateral_center
 					_airport_quad_rotated(st, aim_start, aim_start + aim_len, zc - aim_width * 0.5, zc + aim_width * 0.5, center, angle, 0.413, white)
 
 	# TDZ: рисуем только на торцах, где они прямо перечислены в AIP.
@@ -3607,9 +3611,7 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, airport_id: String, 
 					if _airport_marking_has(airport_id, "aiming", tdz_designation) and absf(distance - aim) <= 50.0:
 						continue
 					var mark_center_x := -runway_len * 0.5 + distance if end_index == 0 else runway_len * 0.5 - distance
-					var lateral_offset := half * 0.48 - aim_width * 0.5 + 1.5
-					if not _airport_marking_has(airport_id, "aiming", tdz_designation):
-						lateral_offset = minf(half * 0.42, 10.0)
+					var lateral_offset := aim_inner_gap * 0.5 + 1.5
 					for side in [-1.0, 1.0]:
 						var zc: float = float(side) * lateral_offset
 						_airport_quad_rotated(st, mark_center_x - 11.25, mark_center_x + 11.25, zc - 1.5, zc + 1.5, center, angle, 0.414, white)
