@@ -3403,6 +3403,21 @@ func _airport_runway_number(parent: Node3D, designation: String, position_xz: Ve
 	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(label)
 
+func _airport_runway_papi(parent: Node3D, position_xz: Vector2, approach_direction: Vector2) -> void:
+	if approach_direction.length_squared() < 0.01:
+		return
+	var direction := approach_direction.normalized()
+	var side := Vector2(-direction.y, direction.x)
+	var yaw := atan2(-direction.y, direction.x)
+	var base := _box(parent, Vector3(5.4, 0.18, 1.25), Color(0.12, 0.14, 0.16), Vector3(position_xz.x, 0.48, position_xz.y))
+	base.rotation.y = yaw
+	for lamp_index in range(4):
+		var offset := (float(lamp_index) - 1.5) * 1.25
+		var lamp_position := position_xz + side * offset
+		var lens_color := Color(0.96, 0.94, 0.82) if lamp_index < 2 else Color(0.88, 0.12, 0.08)
+		var lens := _box(parent, Vector3(1.0, 0.42, 0.82), lens_color, Vector3(lamp_position.x, 0.77, lamp_position.y))
+		lens.rotation.y = yaw
+
 func _airport_runway_designators(parent: Node3D, rows: Array, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
 	for row_value in rows:
 		var row: Array = row_value
@@ -3423,6 +3438,11 @@ func _airport_runway_designators(parent: Node3D, rows: Array, origin_lat: float,
 		var inset := minf(115.0, maxf(65.0, float(row[1]) * 0.045))
 		_airport_runway_number(parent, str(halves[0]), start + direction * inset, direction)
 		_airport_runway_number(parent, str(halves[1]), finish - direction * inset, -direction)
+		var papi_distance := minf(320.0, maxf(180.0, float(row[1]) * 0.08))
+		var papi_side := Vector2(-direction.y, direction.x)
+		var papi_lateral := maxf(float(row[2]) * 0.5 + 13.0, 27.0)
+		_airport_runway_papi(parent, start + direction * papi_distance + papi_side * papi_lateral, direction)
+		_airport_runway_papi(parent, finish - direction * papi_distance - papi_side * papi_lateral, -direction)
 
 # Дополнительные ВПП получают собственную параллельную рулёжку и плавные соединители.
 # Геометрия строится из фактических координат торцов, а не из условных смещений профиля.
