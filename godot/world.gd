@@ -6110,6 +6110,8 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 		if direction.length_squared() < 1.0:
 			direction = Vector2(0.0, 1.0)
 		var yaw := rad_to_deg(atan2(-direction.x, -direction.y))
+		var stand_side := Vector2(-direction.y, direction.x)
+		var stand_mark_position := stand + stand_side * 36.0
 		var model_id := plane_types[posmod(abs(hash(airport_id)) + i * 3, plane_types.size())]
 		parked_plane(detail, model_id, Vector3(stand.x, 0.0, stand.y), yaw, APRON_Y)
 		if i < 2:
@@ -6132,7 +6134,8 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 			stand_label.modulate = Color(0.96, 0.97, 0.99)
 			stand_label.outline_size = 5
 			stand_label.outline_modulate = Color(0.06, 0.08, 0.11)
-			stand_label.position = Vector3(stand.x, 1.8, stand.y + 15.0)
+			stand_label.rotation.y = deg_to_rad(yaw)
+			stand_label.position = Vector3(stand_mark_position.x, 1.8, stand_mark_position.y)
 			detail.add_child(stand_label)
 			# Номер стоянки также нанесён на покрытие перрона как плоская разметка.
 			var painted_stand := Label3D.new()
@@ -6144,7 +6147,7 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 			painted_stand.outline_size = 3
 			painted_stand.outline_modulate = Color(0.12, 0.13, 0.14)
 			painted_stand.rotation_degrees = Vector3(-90.0, yaw, 0.0)
-			painted_stand.position = Vector3(stand.x, APRON_Y + 0.42, stand.y + 18.0)
+			painted_stand.position = Vector3(stand_mark_position.x, APRON_Y + 0.42, stand_mark_position.y)
 			detail.add_child(painted_stand)
 	# Маркеры настоящих выходов на посадку, с ограничением для мобильной производительности.
 	var gates: Array = layout.get("gates", [])
