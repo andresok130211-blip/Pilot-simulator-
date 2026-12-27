@@ -71,10 +71,10 @@ if (flightMusicToggle && flightMusicPanel) {
       const count = $('flightMusicOnlineCount');
       if (count) count.textContent = tracks.length + ' композиций найдено · только CC0 / Public Domain';
     } catch (error) {
-      if (status) status.textContent = error && error.message ? error.message : 'Не удалось получить каталог. Проверь интернет или попробуй позже.';
       const count = $('flightMusicOnlineCount');
       if (count) count.textContent = 'Онлайн-каталог недоступен. Локальная музыка продолжает работать.';
       refreshFlightMusic();
+      if (status) status.textContent = error && error.message ? error.message : 'Не удалось получить каталог. Проверь интернет или попробуй позже.';
     }
   }
   $('flightMusicOnline').addEventListener('click', () => loadOnlineRadio(''));
@@ -837,6 +837,7 @@ function showResult() {
     ${drill ? '' : `<div class="row">${stat('💰', fmtRub(save.money))}${stat('📍', apLoc().city)}</div>`}
     <div class="mrow"><button class="btn go" id="bAgain">${drill ? 'Ещё тренировка' : 'Следующий рейс'}</button><button class="btn g" id="bHub">В меню</button></div>
   </div>`;
+  stopRemoteRadio(); onlineRadioMode = false; flightMusicPlaying = false;
   mode = 'menu'; ui.classList.remove('on'); menu.classList.add('on');
   drawReplay(f, 1); $('bRep') && ($('bRep').onclick = () => { const t0 = performance.now(), n = f.track.length, dur = 9000 / (window._repSp || 1); const st = () => { const k = Math.min(1, (performance.now() - t0) / dur); drawReplay(f, k); if (k < 1 && mode === 'menu') requestAnimationFrame(st); }; st(); });
   window._repSp = 1; $('bRepS') && ($('bRepS').onclick = () => { const L = [1, 0.5, 0.25, 3]; window._repSp = L[(L.indexOf(window._repSp) + 1) % L.length]; $('bRepS').textContent = 'Скорость ×' + window._repSp; });
