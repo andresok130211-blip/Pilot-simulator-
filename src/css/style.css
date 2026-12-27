@@ -120,3 +120,13 @@ table.res td:last-child{text-align:right;font-weight:700}
 #radioP.on{display:grid}
 #radioP button{padding:8px 10px;font-size:13px;border-radius:8px;background:#22304c;color:#fff;border:1px solid rgba(255,255,255,.2)}
 #radioP button.red{background:#8a2530}
+
+/* ---------- праздничное стеклянное оформление главного меню ---------- */
+#menu .panel:has(#bFly){width:min(520px,58vw);right:auto;left:3vw;top:5vh;bottom:5vh;padding:clamp(16px,2.4vw,30px);border:1px solid rgba(151,220,255,.48);border-radius:24px;background:linear-gradient(145deg,rgba(8,24,48,.84),rgba(7,13,31,.91));box-shadow:0 18px 55px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.16);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+#menu .panel:has(#bFly) h1{font-size:clamp(25px,3vw,38px);letter-spacing:1.5px;text-shadow:0 2px 14px rgba(95,190,255,.55)}
+#menu .panel:has(#bFly) .btn{border:1px solid rgba(190,229,255,.48);border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 5px 16px rgba(0,0,0,.22);transition:transform .16s ease,filter .16s ease,box-shadow .16s ease}
+#menu .panel:has(#bFly) .btn:active{transform:translateY(2px) scale(.985);filter:brightness(1.18);box-shadow:inset 0 2px 8px rgba(0,0,0,.24)}
+#menu .panel:has(#bFly) .btn.go{background:linear-gradient(135deg,#f8d78a,#c58a35 58%,#8d5b22);color:#182033;border-color:#ffe7aa;text-shadow:0 1px rgba(255,255,255,.35)}
+#menu .panel:has(#bFly) .btn.g{background:linear-gradient(145deg,rgba(124,190,229,.24),rgba(27,65,104,.48));color:#f3f8ff}
+@media(max-width:700px){#menu .panel:has(#bFly){left:2vw;top:3vh;bottom:3vh;width:min(560px,66vw)}}
+@media(max-height:430px){#menu .panel:has(#bFly){top:2vh;bottom:2vh;padding:10px 14px}}
