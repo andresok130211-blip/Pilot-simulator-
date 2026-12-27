@@ -242,6 +242,8 @@ jobs:
               "FuelPumpLeftBtn", "FuelPumpRightBtn",
               "Pack1Btn", "Pack2Btn", "ApuBleedBtn", "PressAutoBtn",
               "OutflowValveBtn", "PaxOxygenBtn",
+              # These are optional LED meshes, not interactive buttons. The GLB may omit them.
+              "APUMasterBtn2", "APUGenBtn2", "Gen1Btn2", "Gen2Btn2", "ExtPwrBtn2",
           }
           required_names = mapped_names - optional_aliases
           missing = sorted(required_names - node_names)
