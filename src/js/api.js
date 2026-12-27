@@ -81,6 +81,10 @@ export function sim_act(a) {
     return;
   }
   switch (a) {
+    case 'a320_battery': {
+      f.toggleAirbusBattery();
+      break;
+    }
     case 'battery': {
       f.elec.battery = !f.elec.battery;
       if (!f.hasElectricalPower()) f.elec.avionics = false;
