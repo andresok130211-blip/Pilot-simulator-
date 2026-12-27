@@ -3445,11 +3445,8 @@ func _airport_osm_surface(st: SurfaceTool, airport_id: String, origin_lat: float
 		_line_strip(st, pts, width, 0.30, pavement)
 		if not asphalt and pts.size() >= 3:
 			_taxiway_concrete_curve_joints(st, pts, width, 0.31, 28.0)
-		# Кромки реальных рулёжек выделены тонкими жёлтыми линиями, не закрывая покрытие.
-		if width >= 18.0:
-			var edge_offset := maxf(4.0, width * 0.5 - 1.2)
-			_line_strip(st, _airport_path_offset(pts, edge_offset), 0.18, 0.352, Color(0.90, 0.68, 0.12))
-			_line_strip(st, _airport_path_offset(pts, -edge_offset), 0.18, 0.352, Color(0.90, 0.68, 0.12))
+		# Осевая линия рулёжки — непрерывная жёлтая. Краевые линии не рисуем автоматически:
+		# они нужны только там, где реальная схема/разметка аэродрома их предусматривает.
 		_line_strip(st, pts, 0.42, 0.365, Color(0.98, 0.78, 0.16))
 	# Линии стояночных мест; они совпадают с геометрией OSM parking_position.
 	for parking_row in layout.get("parking", []):
@@ -3457,14 +3454,14 @@ func _airport_osm_surface(st: SurfaceTool, airport_id: String, origin_lat: float
 		for coord in parking_row[1]:
 			parking_pts.append(_airport_ll_to_local(float(coord[1]), float(coord[0]), origin_lat, origin_lon, airport_hd))
 		if parking_pts.size() >= 2:
-			# Жёлтая направляющая и поперечная стоп-линия на конце каждой реальной стоянки.
+			# Направляющая и линия остановки на стоянке выполняются жёлтым цветом.
 			_line_strip(st, parking_pts, 0.42, 0.395, Color(0.98, 0.78, 0.18))
 			var stand_axis: Vector2 = parking_pts[parking_pts.size() - 1] - parking_pts[0]
 			if stand_axis.length_squared() > 0.1:
 				stand_axis = stand_axis.normalized()
 				var stand_side := Vector2(-stand_axis.y, stand_axis.x)
 				var stop_point: Vector2 = parking_pts[parking_pts.size() - 1]
-				_line_strip(st, [stop_point - stand_side * 6.0, stop_point + stand_side * 6.0], 0.48, 0.405, Color(0.92, 0.94, 0.92))
+				_line_strip(st, [stop_point - stand_side * 6.0, stop_point + stand_side * 6.0], 0.48, 0.405, Color(0.98, 0.78, 0.18))
 	# Stop bars are rotated perpendicular to the closest real taxiway segment.
 	for hold in layout.get("holding", []):
 		var hp := _airport_ll_to_local(float(hold[2]), float(hold[1]), origin_lat, origin_lon, airport_hd)
@@ -3488,6 +3485,9 @@ func _airport_osm_surface(st: SurfaceTool, airport_id: String, origin_lat: float
 					nearest_distance = distance
 					nearest_direction = segment.normalized()
 					nearest_width = clampf(float(path_row[1]), 8.0, 65.0)
+		# Не создаём линию ожидания, если точка OSM не привязана к ближайшей рулёжке.
+		if nearest_distance > pow(maxf(nearest_width, 15.0) * 1.5, 2.0):
+			continue
 		var bar_angle := atan2(nearest_direction.y, nearest_direction.x) + PI * 0.5
 		var half_bar := maxf(4.0, nearest_width * 0.5 - 1.0)
 		# ICAO-style holding position: paired solid and broken yellow lines.
@@ -3527,10 +3527,19 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, origin_lat: float, o
 	# Кромочные линии.
 	_airport_quad_rotated(st, -runway_len * 0.5, runway_len * 0.5, -half + 1.0, -half + 1.8, center, angle, 0.405, white)
 	_airport_quad_rotated(st, -runway_len * 0.5, runway_len * 0.5, half - 1.8, half - 1.0, center, angle, 0.405, white)
-	# Пороговые полосы на обоих направлениях.
-	var stripe_count := 8 if runway_width >= 45.0 else (6 if runway_width >= 30.0 else 4)
+	# Число пороговых полос соответствует стандартным диапазонам ширины ВПП:
+	# 18 м — 4; 23 м — 6; 30 м — 8; 45 м — 12; 60 м — 16.
+	var stripe_count := 4
+	if runway_width >= 55.0:
+		stripe_count = 16
+	elif runway_width >= 40.0:
+		stripe_count = 12
+	elif runway_width >= 27.0:
+		stripe_count = 8
+	elif runway_width >= 21.0:
+		stripe_count = 6
 	var stripe_step := runway_width / float(stripe_count + 1)
-	var stripe_len := 28.0 if runway_len >= 2400.0 else 18.0
+	var stripe_len := 30.0 if runway_len >= 2400.0 else 24.0
 	for i in range(stripe_count):
 		var z := -half + stripe_step * float(i + 1)
 		_airport_quad_rotated(st, -runway_len * 0.5 + 8.0, -runway_len * 0.5 + 8.0 + stripe_len, z - 0.75, z + 0.75, center, angle, 0.41, white)
@@ -3540,33 +3549,20 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, origin_lat: float, o
 	while dash_x < runway_len * 0.5 - 95.0:
 		_airport_quad_rotated(st, dash_x, dash_x + 30.0, -0.55, 0.55, center, angle, 0.412, white)
 		dash_x += 50.0
-	var aim := 300.0 if runway_len >= 2400.0 else 150.0
-	var aim_len := 45.0 if runway_len >= 2400.0 else 30.0
-	var aim_width := 10.0 if runway_width >= 45.0 else 6.0
-	for side in [-1.0, 1.0]:
-		var zc: float = float(side) * half * 0.48
-		for threshold_sign in [-1.0, 1.0]:
-			var aim_start := -runway_len * 0.5 + aim if threshold_sign < 0.0 else runway_len * 0.5 - aim - aim_len
-			_airport_quad_rotated(st, aim_start, aim_start + aim_len, zc - aim_width * 0.5, zc + aim_width * 0.5, center, angle, 0.413, white)
+	# Парные знаки прицеливания: только на достаточно длинных ВПП.
+	# На коротких полосах этот элемент не рисуется, чтобы не создавать неверную схему.
+	if runway_len >= 1200.0:
+		var aim := 300.0 if runway_len >= 2400.0 else 150.0
+		var aim_len := 45.0 if runway_len >= 2400.0 else 30.0
+		var aim_width := 10.0 if runway_width >= 45.0 else 6.0
+		for side in [-1.0, 1.0]:
+			var zc: float = float(side) * half * 0.48
+			for threshold_sign in [-1.0, 1.0]:
+				var aim_start := -runway_len * 0.5 + aim if threshold_sign < 0.0 else runway_len * 0.5 - aim - aim_len
+				_airport_quad_rotated(st, aim_start, aim_start + aim_len, zc - aim_width * 0.5, zc + aim_width * 0.5, center, angle, 0.413, white)
 
-	# Парные знаки touchdown zone у обоих порогов.
-	# Шаг 150 м, короткие ВПП получают меньше пар, чтобы разметка не пересекалась.
-	var touchdown_distances: Array[float] = [150.0, 300.0, 450.0, 600.0, 750.0, 900.0]
-	var touchdown_count := 0
-	var touchdown_lane_offset := minf(half * 0.55, 12.0)
-	for threshold_sign in [-1.0, 1.0]:
-		for distance in touchdown_distances:
-			if distance + 36.0 >= runway_len * 0.5:
-				continue
-			for side_sign in [-1.0, 1.0]:
-				var touchdown_center: float = float(threshold_sign) * (runway_len * 0.5 - float(distance) - 11.0)
-				var lateral: float = float(side_sign) * touchdown_lane_offset
-				_airport_quad_rotated(st, touchdown_center - 11.0, touchdown_center + 11.0, lateral - 1.35, lateral + 1.35, center, angle, 0.414, white)
-			touchdown_count += 1
-			if touchdown_count >= 12:
-				break
-		if touchdown_count >= 12:
-			break
+	# Touchdown-zone markings намеренно не добавляем без достоверной категории захода:
+	# такие пары применяются не на каждой ВПП, а OSM-строка категории не содержит.
 
 # Реальные номера ВПП по координатам обоих торцов — одинаково для всех встроенных аэропортов.
 func _airport_runway_number(parent: Node3D, designation: String, position_xz: Vector2, facing: Vector2) -> void:
