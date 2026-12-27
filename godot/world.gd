@@ -3453,9 +3453,11 @@ func _airport_osm_surface(st: SurfaceTool, airport_id: String, origin_lat: float
 		_line_strip(st, pts, width, 0.30, pavement)
 		if not asphalt and pts.size() >= 3:
 			_taxiway_concrete_curve_joints(st, pts, width, 0.31, 28.0)
-		# Осевая линия рулёжки — непрерывная жёлтая. Краевые линии не рисуем автоматически:
-		# они нужны только там, где реальная схема/разметка аэродрома их предусматривает.
-		_line_strip(st, pts, 0.42, 0.365, Color(0.98, 0.78, 0.16))
+		# Цвет осевой линии берётся из AIP-профиля, если OSM содержит имя рулёжки.
+		# Для безымянных OSM-сегментов сохраняем стандартный жёлтый цвет, не угадывая их идентичность.
+		var taxiway_name := str(row[0]).strip_edges().to_upper()
+		var centerline_color := _airport_taxiway_centerline_color(airport_id, taxiway_name)
+		_line_strip(st, pts, 0.42, 0.365, centerline_color)
 	# Линии стояночных мест; они совпадают с геометрией OSM parking_position.
 	for parking_row in layout.get("parking", []):
 		var parking_pts: Array = []
@@ -3507,6 +3509,21 @@ func _airport_osm_surface(st: SurfaceTool, airport_id: String, origin_lat: float
 				var dash_end := minf(dash_x + 2.4, half_bar)
 				_airport_quad_rotated(st, dash_x, dash_end, -0.11, 0.11, hp + nearest_direction * float(offset), bar_angle, 0.415, Color(0.98, 0.78, 0.12))
 				dash_x += 4.0
+
+
+func _airport_taxiway_centerline_color(airport_id: String, taxiway_name: String) -> Color:
+	var profile: Dictionary = AM.P.get(airport_id, {})
+	var exceptions: Dictionary = profile.get("taxiway_centerline_exceptions", {})
+	var colour_name := str(exceptions.get(taxiway_name, "yellow")).to_lower()
+	match colour_name:
+		"orange":
+			return Color(1.0, 0.43, 0.08)
+		"blue":
+			return Color(0.20, 0.48, 0.98)
+		"white":
+			return Color(0.94, 0.94, 0.92)
+		_:
+			return Color(0.98, 0.78, 0.16)
 
 
 func _airport_draw_real_runway(st: SurfaceTool, row: Array, airport_id: String, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
@@ -3573,6 +3590,27 @@ func _airport_draw_real_runway(st: SurfaceTool, row: Array, airport_id: String, 
 				for side in [-1.0, 1.0]:
 					var zc: float = float(side) * half * 0.48
 					_airport_quad_rotated(st, aim_start, aim_start + aim_len, zc - aim_width * 0.5, zc + aim_width * 0.5, center, angle, 0.413, white)
+
+	# TDZ: рисуем только на торцах, где они прямо перечислены в AIP.
+	# Для полос длиной >= 2400 м применяется шестипарный базовый шаблон EASA:
+	# пары через 150 м от порога; пару в пределах 50 м от aiming point пропускаем.
+	if runway_len >= 2400.0:
+		var tdz_ends := str(row[0]).split("/")
+		if tdz_ends.size() == 2:
+			for end_index in range(2):
+				var tdz_designation := str(tdz_ends[end_index])
+				if not _airport_marking_has(airport_id, "tdz", tdz_designation):
+					continue
+				var inward_sign := 1.0 if end_index == 0 else -1.0
+				for distance in [150.0, 300.0, 450.0, 600.0, 750.0, 900.0]:
+					# Пара, совпадающая с aiming point или находящаяся в пределах 50 м, удаляется.
+					if _airport_marking_has(airport_id, "aiming", tdz_designation) and absf(distance - aim) <= 50.0:
+						continue
+					var mark_center_x := -runway_len * 0.5 + distance if end_index == 0 else runway_len * 0.5 - distance
+					var lateral_offset := maxf(aim_width + 1.5, 7.5)
+					for side in [-1.0, 1.0]:
+						var zc: float = float(side) * lateral_offset
+						_airport_quad_rotated(st, mark_center_x - 11.25, mark_center_x + 11.25, zc - 1.5, zc + 1.5, center, angle, 0.414, white)
 
 # If a marking list is present in the airport's AIP profile, it is authoritative.
 # Airports without a profile keep the general fallback until their charts are reviewed.
