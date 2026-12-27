@@ -200,3 +200,19 @@ table.res td:last-child{text-align:right;font-weight:700}
 #flightMusicSource[hidden]{display:none}
 
 .flightMusicMood select{background:#101d33;color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:6px}
+
+/* Дополнительная полировка: мягкий снег, последовательное появление и тактильный отклик */
+#menu .panel:has(#bFly){overflow-x:hidden;scrollbar-color:rgba(160,215,255,.35) transparent}
+#menu .panel:has(#bFly)::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;opacity:.38;background-image:radial-gradient(2px 2px at 12% 18%,rgba(255,255,255,.9) 45%,transparent 60%),radial-gradient(1.5px 1.5px at 68% 32%,rgba(210,239,255,.95) 45%,transparent 60%),radial-gradient(2px 2px at 86% 76%,rgba(255,255,255,.85) 45%,transparent 60%),radial-gradient(1px 1px at 34% 88%,rgba(220,242,255,.9) 45%,transparent 60%);background-size:190px 220px,230px 260px,170px 210px,250px 230px;animation:menu-snow 22s linear infinite}
+#menu .panel:has(#bFly)>*{position:relative;z-index:1}
+#menu .panel:has(#bFly) h1{animation:title-glint 5.5s ease-in-out infinite}
+#menu .panel:has(#bFly) .mrow .btn{min-height:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#menu .panel:has(#bFly) .mrow .btn:focus-visible{outline:2px solid #e6f7ff;outline-offset:3px}
+#menu .panel:has(#bFly) .mrow .btn:not(.go){background-image:linear-gradient(145deg,rgba(180,225,255,.19),rgba(22,52,84,.4) 58%,rgba(7,18,37,.28))}
+#menu .panel:has(#bFly) .mrow .btn:nth-child(5){animation-delay:.28s}
+#menu .panel:has(#bFly) .mrow .btn:nth-child(6){animation-delay:.34s}
+#menu .panel:has(#bFly) .mrow .btn:nth-child(7){animation-delay:.4s}
+#menu .panel:has(#bFly) .mrow .btn:nth-child(8){animation-delay:.46s}
+@keyframes menu-snow{from{background-position:0 -220px,40px -260px,80px -210px,120px -230px}to{background-position:0 440px,40px 520px,80px 420px,120px 460px}}
+@keyframes title-glint{0%,72%,100%{filter:drop-shadow(0 2px 10px rgba(95,190,255,.35))}84%{filter:drop-shadow(0 2px 18px rgba(205,240,255,.85))}}
+@media(prefers-reduced-motion:reduce){#menu .panel:has(#bFly)::after,#menu .panel:has(#bFly) h1{animation:none}}
