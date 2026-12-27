@@ -11,7 +11,7 @@ const MOOD_QUERY = {
 const CACHE_TTL = 10 * 60 * 1000;
 const MIN_REQUEST_GAP = 5000;
 const cache = new Map();
-let queue = [], index = -1, volume = 0.34, lastRequestAt = 0, controller = null;
+let sourceQueue = [], queue = [], index = -1, volume = 0.34, lastRequestAt = 0, controller = null;
 const audio = new Audio();
 audio.preload = 'none';
 audio.addEventListener('ended', () => { nextRemoteRadioTrack(); });
@@ -28,7 +28,7 @@ function normalize(item) {
   const filetype = String(item.filetype || '').toLowerCase();
   const duration = Number(item.duration || 0);
   if (!url || !landingUrl || !['cc0', 'pdm'].includes(license)) return null;
-  if (duration && duration < 45) return null;
+  if (!duration || duration < 45) return null;
   if (filetype && !['mp3', 'ogg', 'oga', 'wav', 'mpeg'].includes(filetype)) return null;
   return {
     id: String(item.id || item.identifier || landingUrl),
@@ -48,7 +48,7 @@ export async function searchOpenverseRadio({ mood = 'mix', query = '' } = {}) {
   const term = String(query || '').trim().slice(0, 80) || MOOD_QUERY[mood] || MOOD_QUERY.mix;
   const key = term.toLowerCase();
   const cached = cache.get(key);
-  if (cached && Date.now() - cached.at < CACHE_TTL) { queue = cached.tracks.slice(); index = -1; return queue.slice(); }
+  if (cached && Date.now() - cached.at < CACHE_TTL) { sourceQueue = cached.tracks.slice(); queue = sourceQueue.slice(); index = -1; return sourceQueue.slice(); }
   if (Date.now() - lastRequestAt < MIN_REQUEST_GAP) {
     throw new Error('Подожди несколько секунд перед следующим поиском.');
   }
@@ -75,19 +75,20 @@ export async function searchOpenverseRadio({ mood = 'mix', query = '' } = {}) {
   const data = await response.json();
   const found = (Array.isArray(data.results) ? data.results : []).map(normalize).filter(Boolean);
   if (!found.length) throw new Error('Подходящих длинных композиций с CC0 / Public Domain не найдено. Попробуй другой запрос.');
-  queue = found;
+  sourceQueue = found.slice(); queue = sourceQueue.slice();
   index = -1;
   cache.set(key, { at: Date.now(), tracks: found.slice() });
-  return found.slice();
+  return sourceQueue.slice();
 }
 export function setRemoteRadioOrder(order) {
   const currentId = queue[index]?.id;
-  const valid = Array.from(new Set((order || []).map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < queue.length)));
+  const valid = Array.from(new Set((order || []).map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < sourceQueue.length)));
   if (!valid.length) return;
-  const currentPos = currentId ? valid.findIndex(i => queue[i]?.id === currentId) : -1;
-  queue = valid.map(i => queue[i]);
-  index = currentPos >= 0 ? currentPos : -1;
+  queue = valid.map(i => sourceQueue[i]);
+  const currentPos = currentId ? queue.findIndex(track => track.id === currentId) : -1;
+  index = currentPos;
 }
+export function getRemoteRadioQueue() { return sourceQueue.slice(); }
 export function getRemoteRadioTrack() { return index >= 0 ? queue[index] || null : null; }
 export function isRemoteRadioPlaying() { return !audio.paused; }
 export function setRemoteRadioVolume(value) { volume = Math.max(0, Math.min(1, Number(value) || 0)); audio.volume = volume; }
