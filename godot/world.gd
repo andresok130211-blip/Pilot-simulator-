@@ -3290,10 +3290,29 @@ func _airport_osm_surface(st: SurfaceTool, airport_id: String, origin_lat: float
 			parking_pts.append(_airport_ll_to_local(float(coord[1]), float(coord[0]), origin_lat, origin_lon, airport_hd))
 		if parking_pts.size() >= 2:
 			_line_strip(st, parking_pts, 0.24, 0.385, Color(0.93, 0.94, 0.91))
-	# Hold-short positions отмечены поперечной жёлтой линией на реальной точке.
+	# Stop bars are rotated perpendicular to the closest real taxiway segment.
 	for hold in layout.get("holding", []):
 		var hp := _airport_ll_to_local(float(hold[2]), float(hold[1]), origin_lat, origin_lon, airport_hd)
-		_quad(st, hp.x - 10.0, hp.x + 10.0, hp.y - 0.24, hp.y + 0.24, 0.415, Color(0.98, 0.78, 0.12))
+		var nearest_direction := Vector2.RIGHT
+		var nearest_distance := INF
+		for path_row in paths:
+			var path_points: Array = []
+			for coordinate in path_row[3]:
+				path_points.append(_airport_ll_to_local(float(coordinate[1]), float(coordinate[0]), origin_lat, origin_lon, airport_hd))
+			for point_index in range(path_points.size() - 1):
+				var pa: Vector2 = path_points[point_index]
+				var pb: Vector2 = path_points[point_index + 1]
+				var segment := pb - pa
+				if segment.length_squared() < 0.01:
+					continue
+				var along := clampf((hp - pa).dot(segment) / segment.length_squared(), 0.0, 1.0)
+				var projection := pa + segment * along
+				var distance := hp.distance_squared_to(projection)
+				if distance < nearest_distance:
+					nearest_distance = distance
+					nearest_direction = segment.normalized()
+		var bar_angle := atan2(nearest_direction.y, nearest_direction.x) + PI * 0.5
+		_airport_quad_rotated(st, -10.0, 10.0, -0.24, 0.24, hp, bar_angle, 0.415, Color(0.98, 0.78, 0.12))
 
 
 func _airport_draw_real_runway(st: SurfaceTool, row: Array, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
@@ -5416,6 +5435,67 @@ func _airport_osm_facade_details(parent: Node3D, polygon: PackedVector2Array, he
 				var rib_node := _box(parent, Vector3(0.12, door_height - 0.5, 0.36), Color(0.56, 0.62, 0.68), Vector3(rib_pos.x, 0.34 + door_height * 0.5, rib_pos.y))
 				rib_node.rotation.y = door_yaw
 
+# Blue taxiway edge lights follow the mapped centerlines. The cap keeps mobile scenes predictable.
+func _airport_osm_taxiway_lights(parent: Node3D, layout: Dictionary, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
+	var positions: Array[Vector3] = []
+	var taxiways: Array = layout.get("taxiways", [])
+	for row in taxiways:
+		if positions.size() >= 1200:
+			break
+		var pts: Array[Vector2] = []
+		for coordinate in row[3]:
+			pts.append(_airport_ll_to_local(float(coordinate[1]), float(coordinate[0]), origin_lat, origin_lon, airport_hd))
+		if pts.size() < 2:
+			continue
+		var width := clampf(float(row[1]), 8.0, 65.0)
+		var next_light := 32.0
+		for segment_index in range(pts.size() - 1):
+			var a: Vector2 = pts[segment_index]
+			var b: Vector2 = pts[segment_index + 1]
+			var delta := b - a
+			var segment_length := delta.length()
+			if segment_length < 0.1:
+				continue
+			var direction := delta / segment_length
+			var side := Vector2(-direction.y, direction.x)
+			while next_light < segment_length and positions.size() < 1200:
+				var center := a + direction * next_light
+				for sign in [-1.0, 1.0]:
+					var edge := center + side * float(sign) * (width * 0.5 + 1.7)
+					positions.append(Vector3(edge.x, 0.62, edge.y))
+				next_light += 64.0
+			next_light -= segment_length
+			if next_light < 0.0:
+				next_light = fposmod(next_light, 64.0)
+	if positions.is_empty():
+		return
+	var bulb := SphereMesh.new()
+	bulb.radius = 0.34
+	bulb.height = 0.68
+	bulb.radial_segments = 6
+	bulb.rings = 3
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.18, 0.46, 1.0)
+	material.emission_enabled = true
+	material.emission = Color(0.10, 0.36, 1.0)
+	material.emission_energy_multiplier = 1.7
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bulb.material = material
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = bulb
+	multimesh.instance_count = positions.size()
+	for i in range(positions.size()):
+		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, positions[i]))
+	var lights := MultiMeshInstance3D.new()
+	lights.name = "OSM_Taxiway_Edge_Lights"
+	lights.multimesh = multimesh
+	lights.custom_aabb = AABB(Vector3(-7000.0, -2.0, -7000.0), Vector3(14000.0, 8.0, 14000.0))
+	lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lights.add_to_group("airport_runway_lights")
+	lights.visible = light_k > 0.5
+	parent.add_child(lights)
+
 func _airport_osm_building(parent: Node3D, row: Array, origin_lat: float, origin_lon: float, airport_hd: float, terminal: bool, terminal_color: Color, apron_center: Vector2 = Vector2.ZERO) -> Vector2:
 	var polygon := PackedVector2Array()
 	for coord in row[2]:
@@ -5476,6 +5556,7 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 	detail.add_to_group("det")
 	parent.add_child(detail)
 	parent.set_meta("airport_detail_root", detail)
+	_airport_osm_taxiway_lights(detail, layout, origin_lat, origin_lon, airport_hd)
 	var pr: Dictionary = AP.P.get(airport_id, {})
 	var terminal_color := Color.html(str(pr.get("tc", "d5dce2")))
 	var apron_center := Vector2.ZERO
@@ -5548,6 +5629,37 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 		gate_label.outline_size = 5
 		gate_label.position = Vector3(gp.x, 2.25, gp.y - 0.14)
 		detail.add_child(gate_label)
+	# Real taxiway references become compact blue/yellow edge signs, limited to unique IDs.
+	var signed_refs: Dictionary = {}
+	var taxiway_sign_count := 0
+	for taxiway_row in layout.get("taxiways", []):
+		var taxiway_ref := str(taxiway_row[0]).strip_edges()
+		if taxiway_ref.is_empty() or signed_refs.has(taxiway_ref) or taxiway_sign_count >= 14:
+			continue
+		signed_refs[taxiway_ref] = true
+		var taxiway_coords: Array = taxiway_row[3]
+		if taxiway_coords.size() < 2:
+			continue
+		var mid_index := int(taxiway_coords.size() / 2)
+		var ta := _airport_ll_to_local(float(taxiway_coords[maxi(0, mid_index - 1)][1]), float(taxiway_coords[maxi(0, mid_index - 1)][0]), origin_lat, origin_lon, airport_hd)
+		var tb := _airport_ll_to_local(float(taxiway_coords[mid_index][1]), float(taxiway_coords[mid_index][0]), origin_lat, origin_lon, airport_hd)
+		var direction := (tb - ta).normalized()
+		if direction.length_squared() < 0.01:
+			continue
+		var normal := Vector2(-direction.y, direction.x)
+		var sign_pos := (ta + tb) * 0.5 + normal * 19.0
+		var sign_yaw := atan2(-direction.y, direction.x)
+		var sign_board := _box(detail, Vector3(4.4, 1.55, 0.18), Color(0.035, 0.18, 0.11), Vector3(sign_pos.x, 2.3, sign_pos.y))
+		sign_board.rotation.y = sign_yaw
+		var sign_label := Label3D.new()
+		sign_label.text = taxiway_ref.to_upper()
+		sign_label.font_size = 34
+		sign_label.pixel_size = 0.020
+		sign_label.modulate = Color(0.98, 0.84, 0.28)
+		sign_label.outline_size = 5
+		sign_label.position = Vector3(sign_pos.x, 2.25, sign_pos.y)
+		detail.add_child(sign_label)
+		taxiway_sign_count += 1
 	# Ветровые рукава с OSM-точек и простая диспетчерская башня возле реального терминала.
 	for windsock in layout.get("windsocks", []):
 		var wp := _airport_ll_to_local(float(windsock[1]), float(windsock[0]), origin_lat, origin_lon, airport_hd)
