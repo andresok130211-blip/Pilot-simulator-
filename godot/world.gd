@@ -3418,6 +3418,85 @@ func _airport_runway_papi(parent: Node3D, position_xz: Vector2, approach_directi
 		var lens := _box(parent, Vector3(1.0, 0.42, 0.82), lens_color, Vector3(lamp_position.x, 0.77, lamp_position.y))
 		lens.rotation.y = yaw
 
+func _airport_runway_approach_lights(parent: Node3D, threshold: Vector2, approach_direction: Vector2) -> void:
+	if approach_direction.length_squared() < 0.01:
+		return
+	var axis := approach_direction.normalized()
+	var side := Vector2(-axis.y, axis.x)
+	var white_positions: Array[Vector3] = []
+	var red_positions: Array[Vector3] = []
+	# Centerline lights extend 600 m out from each published runway threshold.
+	for distance in range(30, 601, 30):
+		var center := threshold - axis * float(distance)
+		white_positions.append(Vector3(center.x, 0.58, center.y))
+	# Crossbars at 150 m intervals make the approach corridor readable from above.
+	for distance in [150.0, 300.0, 450.0]:
+		var center := threshold - axis * distance
+		for light_index in range(-3, 4):
+			var p := center + side * float(light_index) * 5.0
+			white_positions.append(Vector3(p.x, 0.58, p.y))
+	# Red side barrettes on the inner approach segment.
+	for distance in [300.0, 450.0]:
+		var center := threshold - axis * distance
+		for side_sign in [-1.0, 1.0]:
+			for light_index in range(3):
+				var p := center + side * side_sign * (17.0 + float(light_index) * 3.0)
+				red_positions.append(Vector3(p.x, 0.58, p.y))
+	if not white_positions.is_empty():
+		var white_mesh := SphereMesh.new()
+		white_mesh.radius = 0.22
+		white_mesh.height = 0.44
+		white_mesh.radial_segments = 6
+		white_mesh.rings = 3
+		var white_material := StandardMaterial3D.new()
+		white_material.albedo_color = Color(0.96, 0.96, 0.88)
+		white_material.emission_enabled = true
+		white_material.emission = Color(0.90, 0.90, 0.78)
+		white_material.emission_energy_multiplier = 1.8
+		white_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		white_mesh.material = white_material
+		var white_mm := MultiMesh.new()
+		white_mm.transform_format = MultiMesh.TRANSFORM_3D
+		white_mm.mesh = white_mesh
+		white_mm.instance_count = white_positions.size()
+		for i in range(white_positions.size()):
+			white_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, white_positions[i]))
+		var white_instance := MultiMeshInstance3D.new()
+		white_instance.name = "Runway_Approach_White_Lights"
+		white_instance.multimesh = white_mm
+		white_instance.custom_aabb = AABB(Vector3(-850.0, -2.0, -850.0), Vector3(1700.0, 8.0, 1700.0))
+		white_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		white_instance.add_to_group("airport_runway_lights")
+		white_instance.visible = light_k > 0.5
+		parent.add_child(white_instance)
+	if not red_positions.is_empty():
+		var red_mesh := SphereMesh.new()
+		red_mesh.radius = 0.24
+		red_mesh.height = 0.48
+		red_mesh.radial_segments = 6
+		red_mesh.rings = 3
+		var red_material := StandardMaterial3D.new()
+		red_material.albedo_color = Color(0.95, 0.10, 0.07)
+		red_material.emission_enabled = true
+		red_material.emission = Color(0.95, 0.045, 0.025)
+		red_material.emission_energy_multiplier = 1.7
+		red_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		red_mesh.material = red_material
+		var red_mm := MultiMesh.new()
+		red_mm.transform_format = MultiMesh.TRANSFORM_3D
+		red_mm.mesh = red_mesh
+		red_mm.instance_count = red_positions.size()
+		for i in range(red_positions.size()):
+			red_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, red_positions[i]))
+		var red_instance := MultiMeshInstance3D.new()
+		red_instance.name = "Runway_Approach_Red_Side_Lights"
+		red_instance.multimesh = red_mm
+		red_instance.custom_aabb = AABB(Vector3(-850.0, -2.0, -850.0), Vector3(1700.0, 8.0, 1700.0))
+		red_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		red_instance.add_to_group("airport_runway_lights")
+		red_instance.visible = light_k > 0.5
+		parent.add_child(red_instance)
+
 func _airport_runway_designators(parent: Node3D, rows: Array, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
 	for row_value in rows:
 		var row: Array = row_value
@@ -3443,6 +3522,8 @@ func _airport_runway_designators(parent: Node3D, rows: Array, origin_lat: float,
 		var papi_lateral := maxf(float(row[2]) * 0.5 + 13.0, 27.0)
 		_airport_runway_papi(parent, start + direction * papi_distance + papi_side * papi_lateral, direction)
 		_airport_runway_papi(parent, finish - direction * papi_distance - papi_side * papi_lateral, -direction)
+		_airport_runway_approach_lights(parent, start, direction)
+		_airport_runway_approach_lights(parent, finish, -direction)
 
 # Дополнительные ВПП получают собственную параллельную рулёжку и плавные соединители.
 # Геометрия строится из фактических координат торцов, а не из условных смещений профиля.
