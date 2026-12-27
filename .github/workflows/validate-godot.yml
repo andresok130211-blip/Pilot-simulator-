@@ -321,6 +321,9 @@ jobs:
           fi
           echo "Godot project import and script parse checks passed."
 
+
+      - name: Smoke-test A320neo cockpit resource
+        run: ./godot-bin --headless --path godot --script res://tests/a320neo_cockpit_smoke.gd
       - name: Smoke-test airport AI aircraft orientation
         run: ./godot-bin --headless --path godot --script res://tests/airport_ai_orientation_smoke.gd
       - name: Smoke-test real OSM airport layouts
@@ -328,9 +331,6 @@ jobs:
 
       - name: Smoke-test passenger cabin button and return path
         run: ./godot-bin --headless --path godot --script res://tests/cabin_button_smoke.gd
-
-      - name: Smoke-test A320neo cockpit resource
-        run: ./godot-bin --headless --path godot --script res://tests/a320neo_cockpit_smoke.gd
 
       - name: Smoke-test Boeing 787 cockpit resource
         run: ./godot-bin --headless --path godot --script res://tests/b787_cockpit_smoke.gd
