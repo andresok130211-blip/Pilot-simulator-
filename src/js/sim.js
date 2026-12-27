@@ -411,6 +411,14 @@ export class Flight {
       (this.apu && this.elec.apuGen) || this.elec.ratReady
     );
   }
+  // The A320neo cockpit has no separate AVIONICS toggle in its original overhead model.
+  // Its battery switch therefore powers the displays whenever an electrical source is available,
+  // while Pro difficulty still leaves fuel, hydraulic and bleed systems under manual control.
+  toggleAirbusBattery() {
+    this.elec.battery = !this.elec.battery;
+    this.elec.avionics = this.hasElectricalPower();
+    this.msg('Аккумулятор ' + (this.elec.battery ? 'включён' : 'выключен') + '.');
+  }
   systemsTick(dt) {
     const e = this.elec, sys = this.systems, hyd = sys.hyd, air = sys.air, fuel = sys.fuel;
     const enginePower = !!(e.engineGen1 || e.engineGen2);
