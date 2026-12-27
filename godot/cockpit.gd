@@ -1098,7 +1098,7 @@ func _cockpit_surface_finish(top: Node) -> void:
 			var soft := key.contains("leather") or key.contains("fabric") or key.contains("seat") or key.contains("cushion") or key.contains("carpet")
 			if not metal and not controls and not rubber and not soft: continue
 			var mat := original.duplicate() as StandardMaterial3D
-			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC_ANISOTROPIC
 			if metal:
 				# Металлические кромки и фурнитура получают более читаемые блики,
 				# но остаются матовыми — без прежнего мерцания на телефонах.
@@ -1213,7 +1213,7 @@ func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2
 	mat.emission_enabled = true
 	mat.emission = Color(0.72, 0.82, 1.0)
 	mat.emission_texture = screen.get_texture()
-	mat.emission_energy_multiplier = 0.30
+	mat.emission_energy_multiplier = 0.42
 	mi.set_surface_override_material(surface_index, mat)
 	if clickable:
 		var a := mi.mesh.get_aabb()
