@@ -5226,7 +5226,196 @@ func _real_secondary_runway_lights(parent: Node3D, row: Array, origin_lat: float
 	lights.add_to_group("airport_runway_lights")
 	holder.add_child(lights)
 
-func _airport_osm_building(parent: Node3D, row: Array, origin_lat: float, origin_lon: float, airport_hd: float, terminal: bool, terminal_color: Color) -> Vector2:
+# Оконные ленты, фасадные стойки, техника на крыше и входные узлы для контуров OSM.
+# Повторяющиеся элементы собраны в MultiMesh, чтобы не перегружать мобильный рендер.
+func _airport_osm_facade_details(parent: Node3D, polygon: PackedVector2Array, height: float, terminal: bool, apron_center: Vector2) -> void:
+	var window_mesh := BoxMesh.new()
+	window_mesh.size = Vector3.ONE
+	var window_mm := MultiMesh.new()
+	window_mm.transform_format = MultiMesh.TRANSFORM_3D
+	window_mm.mesh = window_mesh
+	var frame_mm := MultiMesh.new()
+	frame_mm.transform_format = MultiMesh.TRANSFORM_3D
+	frame_mm.mesh = window_mesh
+	var window_xforms: Array[Transform3D] = []
+	var frame_xforms: Array[Transform3D] = []
+	var budget := 220 if terminal else 72
+	var floor_count := mini(3, maxi(1, int(floor((height - 2.0) / 4.2))))
+	var pane_h := clampf((height - 1.0) / float(floor_count + 1) * 0.58, 1.1, 2.35)
+	for edge_index in range(polygon.size()):
+		var a: Vector2 = polygon[edge_index]
+		var b: Vector2 = polygon[(edge_index + 1) % polygon.size()]
+		var delta := b - a
+		var edge_length := delta.length()
+		if edge_length < 7.0:
+			continue
+		var direction := delta / edge_length
+		var normal := Vector2(-direction.y, direction.x)
+		var yaw := atan2(-direction.y, direction.x)
+		var bays := clampi(int(floor(edge_length / 7.5)), 1, 28)
+		var bay_width := edge_length / float(bays)
+		for bay_index in range(bays):
+			if window_xforms.size() >= budget:
+				break
+			var along := (float(bay_index) + 0.5) * bay_width
+			var pane_width := minf(4.8, bay_width * 0.68)
+			var floor_y := 0.34 + height * 0.5
+			for floor_index in range(floor_count):
+				var center_y := 0.34 + (float(floor_index) + 1.0) * height / float(floor_count + 1)
+				var pane_center := a + direction * along + normal * 0.13
+				var pane_basis := Basis(Vector3.UP, yaw).scaled(Vector3(pane_width, pane_h, 0.20))
+				window_xforms.append(Transform3D(pane_basis, Vector3(pane_center.x, center_y, pane_center.y)))
+			var mullion_center := a + direction * (float(bay_index) * bay_width) + normal * 0.17
+			var frame_basis := Basis(Vector3.UP, yaw).scaled(Vector3(0.13, maxf(2.0, height - 0.9), 0.26))
+			frame_xforms.append(Transform3D(frame_basis, Vector3(mullion_center.x, height * 0.5 + 0.34, mullion_center.y)))
+		if window_xforms.size() >= budget:
+			break
+	window_mm.instance_count = window_xforms.size()
+	for i in range(window_xforms.size()):
+		window_mm.set_instance_transform(i, window_xforms[i])
+	var glass_material := StandardMaterial3D.new()
+	glass_material.albedo_color = Color(0.16, 0.30, 0.40, 0.94) if terminal else Color(0.20, 0.28, 0.34, 0.92)
+	glass_material.metallic = 0.42 if terminal else 0.18
+	glass_material.roughness = 0.18 if terminal else 0.34
+	glass_material.emission_enabled = true
+	glass_material.emission = Color(0.055, 0.12, 0.18) if terminal else Color(0.025, 0.045, 0.06)
+	glass_material.emission_energy_multiplier = 0.5
+	var windows := MultiMeshInstance3D.new()
+	windows.name = "OSM_Terminal_WindowBands" if terminal else "OSM_Hangar_Windows"
+	windows.multimesh = window_mm
+	windows.material_override = glass_material
+	windows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(windows)
+	frame_mm.instance_count = frame_xforms.size()
+	for i in range(frame_xforms.size()):
+		frame_mm.set_instance_transform(i, frame_xforms[i])
+	var frame_material := StandardMaterial3D.new()
+	frame_material.albedo_color = Color(0.48, 0.56, 0.64) if terminal else Color(0.32, 0.37, 0.42)
+	frame_material.metallic = 0.48
+	frame_material.roughness = 0.44
+	var frames := MultiMeshInstance3D.new()
+	frames.name = "OSM_Facade_Mullions"
+	frames.multimesh = frame_mm
+	frames.material_override = frame_material
+	frames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(frames)
+
+	# Кровельные вентиляционные блоки размещаются только внутри фактического контура здания.
+	var min_x := INF
+	var max_x := -INF
+	var min_z := INF
+	var max_z := -INF
+	var center := Vector2.ZERO
+	for point in polygon:
+		min_x = minf(min_x, point.x)
+		max_x = maxf(max_x, point.x)
+		min_z = minf(min_z, point.y)
+		max_z = maxf(max_z, point.y)
+		center += point
+	center /= float(polygon.size())
+	var roof_mm := MultiMesh.new()
+	roof_mm.transform_format = MultiMesh.TRANSFORM_3D
+	roof_mm.mesh = window_mesh
+	var roof_xforms: Array[Transform3D] = []
+	var roof_slots := 12 if terminal else 4
+	for slot in range(roof_slots):
+		var gx := (float(slot % 4) + 0.5) / 4.0
+		var gz := (float(slot / 4) + 0.5) / 3.0
+		var roof_point := Vector2(lerpf(min_x, max_x, gx), lerpf(min_z, max_z, gz))
+		if not Geometry2D.is_point_in_polygon(roof_point, polygon):
+			continue
+		var sx := 2.8 if terminal else 3.8
+		var sz := 2.1 if terminal else 3.2
+		var roof_basis := Basis().scaled(Vector3(sx, 0.85, sz))
+		roof_xforms.append(Transform3D(roof_basis, Vector3(roof_point.x, height + 0.78, roof_point.y)))
+	roof_mm.instance_count = roof_xforms.size()
+	for i in range(roof_xforms.size()):
+		roof_mm.set_instance_transform(i, roof_xforms[i])
+	var roof_material := StandardMaterial3D.new()
+	roof_material.albedo_color = Color(0.55, 0.59, 0.64)
+	roof_material.roughness = 0.78
+	var roof_units := MultiMeshInstance3D.new()
+	roof_units.name = "OSM_Rooftop_HVAC"
+	roof_units.multimesh = roof_mm
+	roof_units.material_override = roof_material
+	roof_units.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(roof_units)
+
+	if terminal and height >= 6.0:
+		# Входной фасад выбирается по ближайшему к реальному перрону ребру здания.
+		var toward_apron := apron_center - center
+		var best_distance := INF
+		var entry_mid := Vector2.ZERO
+		var entry_normal := Vector2.ZERO
+		var entry_direction := Vector2.RIGHT
+		var entry_length := 0.0
+		for edge_index in range(polygon.size()):
+			var a: Vector2 = polygon[edge_index]
+			var b: Vector2 = polygon[(edge_index + 1) % polygon.size()]
+			var delta := b - a
+			var edge_length := delta.length()
+			if edge_length < 8.0:
+				continue
+			var midpoint := (a + b) * 0.5
+			var distance := midpoint.distance_to(apron_center)
+			if distance < best_distance:
+				best_distance = distance
+				entry_mid = midpoint
+				entry_direction = delta.normalized()
+				entry_normal = Vector2(-entry_direction.y, entry_direction.x)
+				if entry_normal.dot(toward_apron) < 0.0:
+					entry_normal = -entry_normal
+				entry_length = edge_length
+		if entry_length > 8.0:
+			var entry_yaw := atan2(-entry_direction.y, entry_direction.x)
+			var canopy_width := minf(entry_length * 0.68, 28.0)
+			var canopy_center := entry_mid + entry_normal * 2.3
+			var canopy := _box(parent, Vector3(canopy_width, 0.55, 4.8), Color(0.72, 0.78, 0.84), Vector3(canopy_center.x, 4.2, canopy_center.y))
+			canopy.rotation.y = entry_yaw
+			var fascia := _box(parent, Vector3(canopy_width * 0.84, 0.22, 0.24), Color(0.20, 0.48, 0.68), Vector3(canopy_center.x, 3.82, canopy_center.y - entry_normal.y * 1.9))
+			fascia.rotation.y = entry_yaw
+			var door := _box(parent, Vector3(5.2, 2.8, 0.22), Color(0.10, 0.22, 0.31), Vector3(entry_mid.x + entry_normal.x * 0.22, 2.0, entry_mid.y + entry_normal.y * 0.22))
+			door.rotation.y = entry_yaw
+			for side_sign in [-1.0, 1.0]:
+				var pillar_pos := canopy_center + entry_direction * side_sign * (canopy_width * 0.43)
+				_box(parent, Vector3(0.34, 3.8, 0.34), Color(0.62, 0.67, 0.72), Vector3(pillar_pos.x, 2.3, pillar_pos.y))
+			var entry_label := Label3D.new()
+			entry_label.text = "DEPARTURES  ·  ARRIVALS"
+			entry_label.font_size = 30
+			entry_label.pixel_size = 0.018
+			entry_label.modulate = Color(0.92, 0.97, 1.0)
+			entry_label.outline_size = 5
+			entry_label.position = Vector3(canopy_center.x, 5.2, canopy_center.y)
+			parent.add_child(entry_label)
+	else:
+		# У ангара — крупные секционные ворота на самой длинной стене.
+		var longest_edge := -1.0
+		var door_mid := Vector2.ZERO
+		var door_direction := Vector2.RIGHT
+		var door_normal := Vector2.ZERO
+		for edge_index in range(polygon.size()):
+			var a: Vector2 = polygon[edge_index]
+			var b: Vector2 = polygon[(edge_index + 1) % polygon.size()]
+			var delta := b - a
+			if delta.length() > longest_edge:
+				longest_edge = delta.length()
+				door_mid = (a + b) * 0.5
+				door_direction = delta.normalized()
+				door_normal = Vector2(-door_direction.y, door_direction.x)
+		if longest_edge > 12.0:
+			var door_width := minf(longest_edge * 0.72, 42.0)
+			var door_height := minf(height * 0.72, 13.0)
+			var door_yaw := atan2(-door_direction.y, door_direction.x)
+			var door_center := door_mid + door_normal * 0.22
+			var shutter := _box(parent, Vector3(door_width, door_height, 0.28), Color(0.23, 0.29, 0.36), Vector3(door_center.x, 0.34 + door_height * 0.5, door_center.y))
+			shutter.rotation.y = door_yaw
+			for rib in range(1, 6):
+				var rib_x := -door_width * 0.5 + door_width * float(rib) / 6.0
+				var rib_pos := door_center + door_direction * rib_x
+				var rib_node := _box(parent, Vector3(0.12, door_height - 0.5, 0.36), Color(0.56, 0.62, 0.68), Vector3(rib_pos.x, 0.34 + door_height * 0.5, rib_pos.y))
+				rib_node.rotation.y = door_yaw
+
+func _airport_osm_building(parent: Node3D, row: Array, origin_lat: float, origin_lon: float, airport_hd: float, terminal: bool, terminal_color: Color, apron_center: Vector2 = Vector2.ZERO) -> Vector2:
 	var polygon := PackedVector2Array()
 	for coord in row[2]:
 		polygon.append(_airport_ll_to_local(float(coord[1]), float(coord[0]), origin_lat, origin_lon, airport_hd))
@@ -5275,7 +5464,9 @@ func _airport_osm_building(parent: Node3D, row: Array, origin_lat: float, origin
 	var center := Vector2.ZERO
 	for point in polygon:
 		center += point
-	return center / float(polygon.size())
+	center /= float(polygon.size())
+	_airport_osm_facade_details(parent, polygon, height, terminal, apron_center)
+	return center
 
 func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
 	var layout: Dictionary = AO.DATA.get(airport_id, {})
@@ -5286,9 +5477,17 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 	parent.set_meta("airport_detail_root", detail)
 	var pr: Dictionary = AP.P.get(airport_id, {})
 	var terminal_color := Color.html(str(pr.get("tc", "d5dce2")))
+	var apron_center := Vector2.ZERO
+	var apron_points := 0
+	for apron_ring in layout.get("aprons", []):
+		for coordinate in apron_ring:
+			apron_center += _airport_ll_to_local(float(coordinate[1]), float(coordinate[0]), origin_lat, origin_lon, airport_hd)
+			apron_points += 1
+	if apron_points > 0:
+		apron_center /= float(apron_points)
 	var terminal_centers: Array[Vector2] = []
 	for row in layout.get("terminals", []):
-		var center := _airport_osm_building(detail, row, origin_lat, origin_lon, airport_hd, true, terminal_color)
+		var center := _airport_osm_building(detail, row, origin_lat, origin_lon, airport_hd, true, terminal_color, apron_center)
 		if center != Vector2.ZERO:
 			terminal_centers.append(center)
 			if not str(row[0]).is_empty():
@@ -5301,11 +5500,11 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 				terminal_label.position = Vector3(center.x, float(row[1]) + 2.0, center.y)
 				detail.add_child(terminal_label)
 	for row in layout.get("hangars", []):
-		_airport_osm_building(detail, row, origin_lat, origin_lon, airport_hd, false, terminal_color)
+		_airport_osm_building(detail, row, origin_lat, origin_lon, airport_hd, false, terminal_color, apron_center)
 	# До шести самолётов ставим в центры настоящих стояночных позиций, ориентируя нос к терминалу.
 	var parking: Array = layout.get("parking", [])
-	var parked_count := mini(6, parking.size())
-	var plane_types: Array[String] = ["A320", "B737", "CRJ200", "A321", "A330", "B787"]
+	var parked_count := mini(8, parking.size())
+	var plane_types: Array[String] = ["A320", "B737", "CRJ200", "A321", "A330", "B787", "A350", "B767"]
 	for i in range(parked_count):
 		var pick_index := int(floor((float(i) + 0.5) * float(parking.size()) / float(parked_count)))
 		var parking_row: Array = parking[pick_index]
@@ -5338,13 +5537,15 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 		if str(gate[0]).is_empty():
 			continue
 		var gp := _airport_ll_to_local(float(gate[2]), float(gate[1]), origin_lat, origin_lon, airport_hd)
+		var gate_pad := _cyl(detail, 1.45, 0.16, Color(0.13, 0.20, 0.27), Vector3(gp.x, 0.48, gp.y))
+		var gate_board := _box(detail, Vector3(4.8, 1.8, 0.24), Color(0.035, 0.16, 0.25), Vector3(gp.x, 2.3, gp.y))
 		var gate_label := Label3D.new()
 		gate_label.text = "GATE " + str(gate[0])
-		gate_label.font_size = 24
-		gate_label.pixel_size = 0.018
-		gate_label.modulate = Color(0.98, 0.82, 0.34)
-		gate_label.outline_size = 4
-		gate_label.position = Vector3(gp.x, 1.35, gp.y)
+		gate_label.font_size = 30
+		gate_label.pixel_size = 0.020
+		gate_label.modulate = Color(1.0, 0.84, 0.38)
+		gate_label.outline_size = 5
+		gate_label.position = Vector3(gp.x, 2.25, gp.y - 0.14)
 		detail.add_child(gate_label)
 	# Ветровые рукава с OSM-точек и простая диспетчерская башня возле реального терминала.
 	for windsock in layout.get("windsocks", []):
