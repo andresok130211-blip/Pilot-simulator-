@@ -3367,7 +3367,7 @@ func _airport_runway_designators(parent: Node3D, rows: Array, origin_lat: float,
 		if row.size() < 9:
 			continue
 		var surface_type := str(row[3]).to_upper()
-		if surface_type.contains("GRASS") or surface_type.contains("TURF") or surface_type.contains("DIRT") or surface_type.contains("GRVL"):
+		if surface_type.contains("GRASS") or surface_type == "GRE" or surface_type.contains("TURF") or surface_type.contains("DIRT") or surface_type.contains("GRVL"):
 			continue
 		var halves := str(row[0]).split("/")
 		if halves.size() != 2:
