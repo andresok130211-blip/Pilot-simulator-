@@ -211,19 +211,35 @@ export function buildRadioQueue(items,mood='mix',filters={}){
  let candidates=allowed.filter(t=>!recent.has(t.key));if(!candidates.length)candidates=allowed;
  if(!candidates.length)return [];
  const likedAudio=Object.entries(state.ratings).filter(([key,r])=>r?.liked===true).map(([key])=>state.tracks[key]?.vector).filter(v=>v?.audioAnalyzed);
+ const artistFeedback=new Map();
+ for(const [key,rating] of Object.entries(state.ratings)){
+  const saved=state.tracks[key],artist=String(saved?.artist||'').trim().toLocaleLowerCase();
+  if(!artist||typeof rating?.liked!=='boolean')continue;
+  const entry=artistFeedback.get(artist)||{good:0,bad:0};
+  if(rating.liked)entry.good++;else entry.bad++;
+  artistFeedback.set(artist,entry);
+ }
+ const recentArtistCounts=new Map();
+ history.slice(-8).forEach((entry,i)=>{const artist=String(entry.artist||'').toLocaleLowerCase();if(artist)recentArtistCounts.set(artist,(recentArtistCounts.get(artist)||0)+(i>=5?1.5:1));});
  const scored=candidates.map(t=>{
   const saved=state.tracks[t.key]||{},last=Number(saved.lastPlayedAt)||0;
   const hours=last?Math.max(0,(now-last)/3600000):Infinity;
-  const repeatPenalty=last ? .40*Math.exp(-hours/36) : 0;
-  const sameArtistPenalty=(t.artist&&recentArtists.includes(t.artist)) ? .25 : 0;
+  const repeatPenalty=last ? .42*Math.exp(-hours/48) : 0;
+  const artistKey=t.artist.toLocaleLowerCase(),artistRecent=recentArtistCounts.get(artistKey)||0;
+  const sameArtistPenalty=Math.min(.34,artistRecent*.065);
   const familiarity=clamp(saved.vector?.familiarity??t.vector.familiarity),novelty=state.filters.novelty;
-  const exploration=novelty==='discovery'?.15*(1-familiarity):novelty==='familiar'?.15*familiarity:0;
+  const exploration=novelty==='discovery'?.19*(1-familiarity):novelty==='familiar'?.16*familiarity:0;
   const profileSimilarity=cosine(target,{...t.vector,familiarity});
   const acousticSimilarity=t.vector.audioAnalyzed&&likedAudio.length?Math.max(...likedAudio.map(v=>cosine(v,t.vector))):profileSimilarity;
   const similarity=(t.vector.audioAnalyzed&&likedAudio.length)?(.65*profileSimilarity+.35*acousticSimilarity):profileSimilarity;
+  const artistStats=artistFeedback.get(artistKey),artistTotal=artistStats?artistStats.good+artistStats.bad:0;
+  const artistAffinity=artistTotal?Math.max(-.12,Math.min(.12,(artistStats.good-artistStats.bad)/artistTotal*.12*Math.min(1,artistTotal/3))):0;
+  const plays=Number(saved.plays)||0,skips=Number(saved.skips)||0,completed=Number(saved.completed)||0;
+  const behaviorTotal=skips+completed;
+  const behaviorAdjustment=behaviorTotal?Math.max(-.16,Math.min(.10,(completed-skips*.8)/behaviorTotal*.10*Math.min(1,behaviorTotal/4))):0;
   const previousKey=history[history.length-1]?.key;
   const transition=transitionBoost(previousKey,t.key);
-  let score=Math.max(.01,similarity-repeatPenalty-sameArtistPenalty+exploration+transition);
+  let score=Math.max(.01,similarity-repeatPenalty-sameArtistPenalty+exploration+transition+artistAffinity+behaviorAdjustment);
   if(mood!=='mix'&&TAGS[mood]?.test([t.title,t.artist,...t.tags].join(' ')))score+=.08;
   return {track:t,score};
  }).sort((a,b)=>b.score-a.score);
