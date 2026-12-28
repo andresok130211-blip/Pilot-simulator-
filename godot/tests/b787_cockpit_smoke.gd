@@ -50,6 +50,11 @@ func _run_smoke_test() -> void:
 			return
 
 	var instrument_source := FileAccess.get_file_as_string("res://instr.gd")
+	if not instrument_source.contains("NO ELECTRICAL POWER") or not instrument_source.contains("AVIONICS OFF"):
+		push_error("B787 instrument screens must show an understandable power/avionics status.")
+		instance.free()
+		quit(1)
+		return
 	for required_display in ["\"KTS\"", "\"ALT FT\"", "1.943844", "3.28084"]:
 		if not instrument_source.contains(required_display):
 			push_error("B787 PFD is missing Boeing-standard display: " + required_display)
@@ -69,8 +74,26 @@ func _run_smoke_test() -> void:
 			instance.free()
 			quit(1)
 			return
-	if cockpit_source.contains("nm.albedo_color.r * 0.5"):
-		push_error("The old grey half-brightness fallback is still present in the B787 cabin.")
+	if cockpit_source.contains("nm.albedo_color.r * 0.5") or cockpit_source.contains("mat.albedo_color = mat.albedo_color * surface_tint"):
+		push_error("The B787 cabin still applies guessed colour changes to unclassified materials.")
+		instance.free()
+		quit(1)
+		return
+	if not cockpit_source.contains('mi.add_to_group("cockpit_display_surface")'):
+		push_error("B787 LCD meshes are not protected from static geometry merging.")
+		instance.free()
+		quit(1)
+		return
+	var build_start := cockpit_source.find("func _build_787() -> void:")
+	var build_end := cockpit_source.find("\\n# A320: детали панели FCU", build_start)
+	if build_start < 0 or build_end <= build_start:
+		push_error("B787 cockpit builder could not be isolated for material checks.")
+		instance.free()
+		quit(1)
+		return
+	var b787_build := cockpit_source.substr(build_start, build_end - build_start)
+	if b787_build.contains("CULL_DISABLED"):
+		push_error("B787 cockpit must preserve the GLB's original back-face culling.")
 		instance.free()
 		quit(1)
 		return
