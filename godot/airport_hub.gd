@@ -402,6 +402,17 @@ func _build_ui() -> void:
 	_make_button(actions, "НАЗЕМНЫЕ СЛУЖБЫ", func(): services_requested.emit())
 	_make_button(actions, "АНГАР / САМОЛЁТЫ", func(): hangar_requested.emit())
 
+	var movement := GridContainer.new()
+	movement.columns = 3
+	movement.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	movement.position = Vector2(24.0, -224.0)
+	movement.size = Vector2(198.0, 190.0)
+	root.add_child(movement)
+	_make_walk_button(movement, "↑", Vector2(0.0, -1.0))
+	_make_walk_button(movement, "←", Vector2(-1.0, 0.0))
+	_make_walk_button(movement, "↓", Vector2(0.0, 1.0))
+	_make_walk_button(movement, "→", Vector2(1.0, 0.0))
+
 	pause_layer = ColorRect.new()
 	pause_layer.color = Color(0.008, 0.018, 0.035, 0.76)
 	pause_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -565,3 +576,13 @@ func _process(delta: float) -> void:
 	hub_camera.position.x = clampf(hub_camera.position.x, -68.0, 68.0)
 	hub_camera.position.z = clampf(hub_camera.position.z, -55.0, 100.0)
 	hub_camera.position.y = 15.5
+
+func _make_walk_button(parent: GridContainer, caption: String, axis: Vector2) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(58.0, 58.0)
+	button.add_theme_font_size_override("font_size", 24)
+	button.add_theme_stylebox_override("normal", _panel_style(Color(0.025, 0.055, 0.10, 0.82)))
+	button.button_down.connect(func(): walk_axis = axis)
+	button.button_up.connect(func(): walk_axis = Vector2.ZERO)
+	parent.add_child(button)
