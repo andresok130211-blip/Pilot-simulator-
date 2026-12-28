@@ -21,6 +21,8 @@ var _user_args: PackedStringArray = []
 var _flight_opts: Dictionary = {}
 var _flight_starting := false
 var _flight_stage := "idle"
+var airport_hub: Node3D
+var immersive_mode_on := false
 func _ready():
 	_user_args = OS.get_cmdline_user_args()
 	# сначала рисуем экран загрузки и отдаём системе кадры между тяжёлыми шагами (слабые телефоны: иначе «приложение не отвечает»)
@@ -67,7 +69,7 @@ func _ready():
 	var rep := Node.new(); rep.set_script(load("res://report.gd")); rep.name = "Report"; add_child(rep)
 	ll.text = "Почти готово…"; pb.value = 0.92
 	await get_tree().process_frame
-	menu = load("res://menu.gd").new(); menu.name = "Menu"; add_child(menu)
+	menu = load("res://menu.gd").new(); menu.name = "Menu"; add_child(menu); menu.layer = 20
 	menu.start_flight.connect(func(to, drill): _start(to, drill))
 	menu.world_ref = world
 	menu.walk_request.connect(_walk)
@@ -96,7 +98,8 @@ func _ready():
 	if not _args():
 		var boot_hub: Dictionary = Sim.g("game_hub")
 		var boot_opts: Dictionary = boot_hub.get("opts", {})
-		if bool(boot_opts.get("immersive", false)): menu.open("select")
+		immersive_mode_on = bool(boot_opts.get("immersive", false))
+		if immersive_mode_on: _show_airport_hub()
 		else: _show_menu()
 	if screen_arg == "walk":
 		menu.sel_to = "LED"; menu.pre = Sim.g("game_preflight", "\"LED\""); menu.pf_i = {"f": 1, "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}; _walk(); return
@@ -238,7 +241,37 @@ func _show_menu():
 	world.ckp.set_active(false)
 	if is_instance_valid(coach): coach.queue_free(); coach = null
 	playing = false; hud.visible = false; world.visible = false
+	if airport_hub != null and is_instance_valid(airport_hub): airport_hub.visible = false
 	menu.open("hub")
+
+func _show_airport_hub() -> void:
+	world.ckp.set_active(false)
+	playing = false
+	hud.visible = false
+	world.visible = false
+	if airport_hub == null or not is_instance_valid(airport_hub):
+		airport_hub = load("res://airport_hub.gd").new()
+		airport_hub.name = "AirportHub"
+		add_child(airport_hub)
+		airport_hub.flights_requested.connect(func(): _open_airport_hub_screen("select"))
+		airport_hub.services_requested.connect(func():
+			menu.services_back = "select"
+			_open_airport_hub_screen("services")
+		)
+		airport_hub.hangar_requested.connect(func(): _open_airport_hub_screen("hangar"))
+		airport_hub.settings_requested.connect(func(): _open_airport_hub_screen("settings"))
+		airport_hub.main_menu_requested.connect(_show_menu)
+	airport_hub.visible = true
+	if menu != null and is_instance_valid(menu): menu.close()
+
+func _open_airport_hub_screen(screen: String) -> void:
+	if airport_hub != null and is_instance_valid(airport_hub): airport_hub.visible = true
+	if menu != null and is_instance_valid(menu):
+		menu.open_external_screen(screen, Callable(self, "_return_to_airport_hub"))
+
+func _return_to_airport_hub() -> void:
+	if airport_hub != null and is_instance_valid(airport_hub):
+		airport_hub.visible = true
 
 var flight_load_layer: CanvasLayer
 var flight_load_label: Label
@@ -326,6 +359,7 @@ func _start(to := "", drill := ""):
 	if _flight_starting:
 		push_warning("Flight start ignored: another start is already running.")
 		return
+	if airport_hub != null and is_instance_valid(airport_hub): airport_hub.visible = false
 	_flight_starting = true
 	_flight_stage = "sim_begin"
 	var report_node := get_node_or_null("Report")

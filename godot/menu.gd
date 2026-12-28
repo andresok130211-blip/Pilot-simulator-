@@ -37,6 +37,8 @@ var hg_i := -1
 var hg_scroll := 0
 var rec_mode := ""
 var pause_settings_return := false
+var external_screen_return := false
+var external_screen_callback: Callable = Callable()
 const UI := preload("res://ui.gd")
 
 var menu_music_player: AudioStreamPlayer
@@ -166,9 +168,16 @@ func open_pause_settings() -> void:
 	pause_settings_return = true
 	open("settings")
 
+func open_external_screen(screen: String, return_callback: Callable) -> void:
+	external_screen_return = true
+	external_screen_callback = return_callback
+	open(screen)
+
 func close():
 	_stop_menu_music()
 	if root: root.queue_free(); root = null
+	external_screen_return = false
+	external_screen_callback = Callable()
 
 func show_start_error(message: String) -> void:
 	if root == null or not is_instance_valid(root):
@@ -194,12 +203,19 @@ func _frame_back(back: String) -> void:
 		close()
 		var game = get_parent()
 		if game != null and game.get("hud") != null: game.hud.set_pause(true)
+	elif external_screen_return and back == "hub":
+		var callback := external_screen_callback
+		external_screen_return = false
+		external_screen_callback = Callable()
+		close()
+		if callback.is_valid(): callback.call()
 	else:
 		rec_mode = ""
 		scr = back
 		_render()
 
 func _frame(title: String, back := "", nav := "") -> VBoxContainer:
+	if external_screen_return: nav = ""
 	var h = Sim.g("game_hub")
 	_scene(0.9)
 	var vs := _vs()
@@ -275,20 +291,29 @@ func _vs() -> Vector2:
 
 func _scene(dim := 0.7, shift := 0.0) -> Control:
 	festive_flakes.clear()
-	# полноэкранная сцена с фоном (без прокрутки): главная и ангар
+	# Внешние экраны открываются поверх 3D-хаба, не заменяя сцену отдельным фоном.
 	if root: root.queue_free()
 	sc = null; hsc = null; sliders = []; sl_cur = null; sl_id = -1
 	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(root); root.theme = _theme()
 	var vs := _vs()
 	var on_hub := scr == "hub"
-	var pic := TextureRect.new(); pic.texture = load("res://assets/ui/menu/bg.jpg" if on_hub else "res://assets/ui/menu_bg.jpg"); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_SCALE
-	var base := ColorRect.new(); base.color = Color(0.02, 0.05, 0.12); base.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(base)
-	root.add_child(pic); UI.cover(pic, vs, Vector2(1280, 720)); pic.position.x += shift
-	if on_hub:
-		# новогодний фон без затемнения; на широких экранах лишнее срезаем в основном снизу (там кнопки)
-		pic.position.y = (vs.y - pic.size.y) * 0.45
-	else:
-		root.add_child(UI.side_shade(dim)); root.add_child(UI.shade(vs.y, 0.0, 0.55))
+	var base := ColorRect.new()
+	base.color = Color(0.015, 0.035, 0.065, 0.52) if external_screen_return else Color(0.02, 0.05, 0.12)
+	base.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(base)
+	if not external_screen_return:
+		var pic := TextureRect.new()
+		pic.texture = load("res://assets/ui/menu/bg.jpg" if on_hub else "res://assets/ui/menu_bg.jpg")
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_SCALE
+		root.add_child(pic)
+		UI.cover(pic, vs, Vector2(1280, 720))
+		pic.position.x += shift
+		if on_hub:
+			pic.position.y = (vs.y - pic.size.y) * 0.45
+		else:
+			root.add_child(UI.side_shade(dim))
+			root.add_child(UI.shade(vs.y, 0.0, 0.55))
 	_fix.call_deferred()
 	return root
 
@@ -1145,7 +1170,7 @@ func _sec(b: VBoxContainer, title: String, sub := "") -> void:
 
 func _settings():
 	var h = Sim.g("game_hub")
-	var b := _frame("Настройки", "hub", "" if pause_settings_return else "settings")
+	var b := _frame("Настройки", "hub", "" if pause_settings_return or external_screen_return else "settings")
 	var o = h.opts
 	var tr := _row(); b.add_child(tr)
 	for i in range(SET_TABS.size()):
@@ -1364,7 +1389,14 @@ func show_result(r: Dictionary):
 		return
 	if has_replay:
 		var bp := _btn("▶ Повтор полёта", func(): close(); replay_request.emit()); bp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(bp)
-	var bm := _btn("В меню", func(): scr = "hub"; _render()); bm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(bm)
+	var bm := _btn("В меню", func():
+		var game = get_parent()
+		if game != null and bool(game.get("immersive_mode_on")):
+			close()
+			game.call("_show_airport_hub")
+		else:
+			scr = "hub"; _render()
+	); bm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(bm)
 	var ba := _btn("Ещё рейс", func(): scr = "select"; _render()); ba.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(ba)
 
 # ---------- ввод: свой маршрутизатор касаний (кнопки внутри прокрутки иначе «глотают» нажатия) ----------

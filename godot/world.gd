@@ -129,7 +129,7 @@ func set_tod(tod: int):
 	for lm in light_mats: lm.albedo_color = Color(1, 1, 1, light_k)
 	for pl in pools: if is_instance_valid(pl): (pl as Node3D).visible = light_k > 0.5
 	for rl in get_tree().get_nodes_in_group("airport_runway_lights"): (rl as Node3D).visible = light_k > 0.5
-	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as OmniLight3D).visible = light_k > 0.5 and quality >= 2
+	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as SpotLight3D).visible = light_k > 0.5 and quality >= 2
 	for beacon in get_tree().get_nodes_in_group("airport_tower_beacons"): (beacon as Node3D).visible = light_k > 0.5 and _tower_beacon_on
 	for strip in get_tree().get_nodes_in_group("airport_shelter_lights"): (strip as Node3D).visible = light_k > 0.5
 	for strip in get_tree().get_nodes_in_group("airport_jetway_lights"): (strip as Node3D).visible = light_k > 0.5
@@ -621,7 +621,7 @@ func set_quality(q: int) -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_4X if q >= 3 else (Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED)
 	sun.directional_shadow_max_distance = 420.0 if q >= 3 else (280.0 if q >= 2 else 180.0)
 	RenderingServer.directional_shadow_atlas_set_size(4096 if q >= 3 else (2048 if q >= 2 else 1024), true)
-	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as OmniLight3D).visible = q >= 2 and light_k > 0.5
+	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as SpotLight3D).visible = q >= 2 and light_k > 0.5
 	# 60 кадров в секунду: выше телефон только греется и начинает сбрасывать частоты.
 	Engine.max_fps = 60
 	mat.set_shader_parameter("lite", 1.0 if q == 0 else 0.0)
@@ -4491,13 +4491,19 @@ func _airport_details(par: Node3D, len: float, id := "") -> void:
 		# Real local apron illumination: limited to the four main perimeter masts
 		# and disabled on lower graphics presets to protect mobile performance.
 		if mast_i < 4:
-			var apron_light := OmniLight3D.new()
+			var apron_light := SpotLight3D.new()
 			apron_light.name = "ApronFloodlight_%d" % mast_i
 			apron_light.light_color = Color(1.0, 0.88, 0.70)
-			apron_light.light_energy = 1.15
-			apron_light.omni_range = 92.0
+			apron_light.light_energy = 1.35
+			apron_light.spot_range = 96.0
+			apron_light.spot_angle = 72.0
+			apron_light.spot_attenuation = 1.25
 			apron_light.shadow_enabled = false
 			apron_light.position = Vector3(mv.x, 27.0, mv.z)
+			apron_light.rotation_degrees = Vector3(62.0, 0.0, 0.0)
+			apron_light.distance_fade_enabled = true
+			apron_light.distance_fade_begin = 72.0
+			apron_light.distance_fade_length = 38.0
 			apron_light.visible = light_k > 0.5 and quality >= 2
 			apron_light.add_to_group("airport_apron_lights")
 			n.add_child(apron_light)

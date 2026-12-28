@@ -145,8 +145,8 @@ func _build_city() -> void:
 	for bx in [-175.0, 0.0, 175.0]:
 		for bz in [-175.0, 0.0, 175.0]:
 			for side in [-1.0, 1.0]:
-				var px := bx + side * rng.randf_range(20.0, 34.0)
-				var pz := bz + rng.randf_range(-24.0, 24.0)
+				var px: float = float(bx) + float(side) * rng.randf_range(20.0, 34.0)
+				var pz: float = float(bz) + rng.randf_range(-24.0, 24.0)
 				if Vector2(px - 180.0, pz - 180.0).length() < 65.0:
 					continue
 				if Vector2(px + 45.0, pz + 60.0).length() < 42.0:
