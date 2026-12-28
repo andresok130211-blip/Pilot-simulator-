@@ -33,6 +33,7 @@ var planner_date: LineEdit
 var planner_time: LineEdit
 var planner_notes: LineEdit
 var planner_hint: Label
+var planner_route_summary: Label
 
 const PLANE_MODELS := {
 	"ssj": "CRJ200", "crj2": "CRJ200", "e190": "A320", "e175": "CRJ200",
@@ -629,17 +630,29 @@ func _open_planner() -> void:
 			continue
 		destinations.append({
 			"id": destination_id,
-			"city": str(route.get("city", destination_id))
+			"city": str(route.get("city", destination_id)),
+			"km": int(route.get("km", 0)),
+			"eta": int(route.get("eta", 0)),
+			"pax": int(route.get("pax", 0)),
+			"fuel": int(route.get("fuel", 0)),
+			"revenue": str(route.get("revenueText", "—"))
 		})
 	for destination in destinations:
 		planner_destination.add_item("%s  ·  %s" % [str(destination.city), str(destination.id)])
-		planner_destination.set_item_metadata(planner_destination.get_item_count() - 1, str(destination.id))
+		planner_destination.set_item_metadata(planner_destination.get_item_count() - 1, destination)
+	planner_destination.item_selected.connect(_update_planner_route_summary)
 	if planner_destination.get_item_count() <= 1:
 		planner_destination.add_item("Нет прямых маршрутов для этого самолёта")
 		planner_destination.set_item_disabled(1, true)
 	else:
 		planner_destination.select(1)
 	layout.add_child(planner_destination)
+	planner_route_summary = Label.new()
+	planner_route_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	planner_route_summary.add_theme_font_size_override("font_size", 15)
+	planner_route_summary.add_theme_color_override("font_color", Color(0.56, 0.91, 0.84))
+	layout.add_child(planner_route_summary)
+	_update_planner_route_summary(planner_destination.selected)
 	var date_time := HBoxContainer.new()
 	date_time.add_theme_constant_override("separation", 8)
 	planner_date = LineEdit.new()
@@ -682,16 +695,35 @@ func _open_planner() -> void:
 		planner_notes.text = str(saved.get("notes", ""))
 		var saved_destination := str(saved.get("destination", ""))
 		for index in range(planner_destination.get_item_count()):
-			if str(planner_destination.get_item_metadata(index)) == saved_destination:
+			var meta: Variant = planner_destination.get_item_metadata(index)
+			if meta is Dictionary and str(meta.get("id", "")) == saved_destination:
 				planner_destination.select(index)
 				break
+		_update_planner_route_summary(planner_destination.selected)
+
+func _update_planner_route_summary(index: int) -> void:
+	if planner_route_summary == null or planner_destination == null:
+		return
+	var meta: Variant = planner_destination.get_item_metadata(index)
+	if not meta is Dictionary:
+		planner_route_summary.text = "Выберите маршрут, чтобы увидеть его параметры."
+		return
+	planner_route_summary.text = "МАРШРУТ: %s → %s\nДистанция: %s км · Расчётное время: %s мин\nПассажиры: %s · Топливо по расчёту: %s кг\nОриентировочная выручка: %s" % [
+		airport_code, str(meta.get("id", "—")), str(meta.get("km", "—")),
+		str(meta.get("eta", "—")), str(meta.get("pax", "—")),
+		str(meta.get("fuel", "—")), str(meta.get("revenue", "—"))
+	]
 
 func _save_flight_plan() -> void:
 	var selected_index := planner_destination.get_selected()
 	if selected_index < 0 or selected_index >= planner_destination.get_item_count():
 		planner_hint.text = "Сначала выберите аэропорт назначения."
 		return
-	var destination := str(planner_destination.get_item_metadata(selected_index))
+	var route_meta: Variant = planner_destination.get_item_metadata(selected_index)
+	if not route_meta is Dictionary:
+		planner_hint.text = "Выберите доступный маршрут из списка."
+		return
+	var destination := str(route_meta.get("id", ""))
 	if destination == "":
 		planner_hint.text = "Выберите доступный маршрут из списка."
 		return
@@ -703,10 +735,17 @@ func _save_flight_plan() -> void:
 	if not date_parts[0].is_valid_int() or not date_parts[1].is_valid_int() or not date_parts[2].is_valid_int():
 		planner_hint.text = "В дате должны быть только цифры и дефисы."
 		return
+	var year := int(date_parts[0])
 	var month := int(date_parts[1])
 	var day := int(date_parts[2])
-	if month < 1 or month > 12 or day < 1 or day > 31:
-		planner_hint.text = "Проверьте месяц и день в дате."
+	if year < 2020 or month < 1 or month > 12 or day < 1:
+		planner_hint.text = "Проверьте год, месяц и день."
+		return
+	var days_in_month := [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+	if year % 400 == 0 or (year % 4 == 0 and year % 100 != 0):
+		days_in_month[1] = 29
+	if day > int(days_in_month[month - 1]):
+		planner_hint.text = "В указанном месяце нет такого числа."
 		return
 	if time_parts.size() != 2 or time_parts[0].length() != 2 or time_parts[1].length() != 2:
 		planner_hint.text = "Проверьте время: используйте формат ЧЧ:ММ."
@@ -725,7 +764,12 @@ func _save_flight_plan() -> void:
 		"date": planner_date.text.strip_edges(),
 		"time": planner_time.text.strip_edges(),
 		"notes": planner_notes.text.strip_edges(),
-		"plane": selected_plane
+		"plane": selected_plane,
+		"route_km": int(route_meta.get("km", 0)),
+		"route_eta_min": int(route_meta.get("eta", 0)),
+		"passengers": int(route_meta.get("pax", 0)),
+		"planned_fuel_kg": int(route_meta.get("fuel", 0)),
+		"estimated_revenue": str(route_meta.get("revenue", ""))
 	}
 	var config := ConfigFile.new()
 	config.set_value("flight_plan", "current", plan)
