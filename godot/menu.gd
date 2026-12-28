@@ -263,13 +263,15 @@ func _scene(dim := 0.7, shift := 0.0) -> Control:
 	sc = null; hsc = null; sliders = []; sl_cur = null; sl_id = -1
 	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(root); root.theme = _theme()
 	var vs := _vs()
-	var pic := TextureRect.new(); pic.texture = load("res://assets/ui/menu_bg.jpg"); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_SCALE
+	var on_hub := scr == "hub"
+	var pic := TextureRect.new(); pic.texture = load("res://assets/ui/menu/bg.jpg" if on_hub else "res://assets/ui/menu_bg.jpg"); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_SCALE
 	var base := ColorRect.new(); base.color = Color(0.02, 0.05, 0.12); base.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(base)
 	root.add_child(pic); UI.cover(pic, vs, Vector2(1280, 720)); pic.position.x += shift
-	# На широком альбомном экране сохраняем верх фонового арта (логотип и шапку),
-	# чтобы режим cover не срезал их при вертикальном центрировании.
-	if scr == "hub": pic.position.y = 0.0
-	root.add_child(UI.side_shade(dim)); root.add_child(UI.shade(vs.y, 0.0, 0.55))
+	if on_hub:
+		# новогодний фон без затемнения; на широких экранах лишнее срезаем в основном снизу (там кнопки)
+		pic.position.y = (vs.y - pic.size.y) * 0.45
+	else:
+		root.add_child(UI.side_shade(dim)); root.add_child(UI.shade(vs.y, 0.0, 0.55))
 	_fix.call_deferred()
 	return root
 
@@ -301,198 +303,156 @@ func _gold_btn(text: String, cb: Callable, fs := 32) -> Button:
 	b.add_theme_color_override("font_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_pressed_color", Color(0.1, 0.07, 0.0)); b.add_theme_color_override("font_disabled_color", Color(0.75, 0.78, 0.84))
 	return b
 
-func _hero_button(title: String, subtitle: String, glyph: String, cb: Callable, bg: Color, edge: Color, fs := 30) -> Button:
-	var b := Button.new()
-	b.text = ""
-	b.mouse_filter = Control.MOUSE_FILTER_PASS
-	b.pressed.connect(cb)
-	var st := UI.glass(bg, 19, edge)
-	st.set_border_width_all(3)
-	st.shadow_color = Color(0.0, 0.02, 0.08, 0.58)
-	st.shadow_size = 11
-	for n in ["normal", "hover"]: b.add_theme_stylebox_override(n, st)
-	var pressed := UI.glass(bg.lightened(0.12), 19, edge.lightened(0.12))
-	pressed.set_border_width_all(3)
-	b.add_theme_stylebox_override("pressed", pressed)
-	var row := HBoxContainer.new()
-	row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 18
-	row.offset_right = -14
-	row.add_theme_constant_override("separation", 14)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(row)
-	var icon := Label.new()
-	icon.text = glyph
-	icon.add_theme_font_size_override("font_size", int(fs * 1.45))
-	icon.add_theme_color_override("font_color", Color(1.0, 0.86, 0.52))
-	icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(icon)
-	var texts := VBoxContainer.new()
-	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	texts.alignment = BoxContainer.ALIGNMENT_CENTER
-	texts.add_theme_constant_override("separation", 3)
-	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(texts)
-	var head := Label.new()
-	head.text = title
-	head.add_theme_font_size_override("font_size", fs)
-	head.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
-	head.add_theme_color_override("font_outline_color", Color(0.12, 0.07, 0.02, 0.8))
-	head.add_theme_constant_override("outline_size", 2)
-	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texts.add_child(head)
-	var detail := Label.new()
-	detail.text = subtitle
-	detail.add_theme_font_size_override("font_size", maxi(13, int(fs * 0.53)))
-	detail.add_theme_color_override("font_color", Color(1.0, 0.91, 0.72, 0.96))
-	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texts.add_child(detail)
+# Главное меню по макету: координаты заданы в точках картинки 1344×756 и масштабируются целиком.
+const HUB_ART := "res://assets/ui/menu/"
+const HUB_DESIGN := Vector2(1344, 756)
+
+func _art(parent: Control, file: String, r: Rect2, alpha := 1.0) -> TextureRect:
+	var t := TextureRect.new(); t.texture = load(HUB_ART + file + ".png")
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.position = r.position; t.size = r.size; t.modulate.a = alpha; t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(t); return t
+
+func _cap(parent: Control, file: String, r: Rect2) -> void:
+	var t := _art(parent, file, r); t.stretch_mode = TextureRect.STRETCH_SCALE
+
+func _txt(parent: Control, text: String, pos: Vector2, fs: int, col: Color, bold := 0.0) -> Label:
+	var l := Label.new(); l.text = text; l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_shadow_color", Color(0.02, 0.03, 0.08, 0.65))
+	l.add_theme_constant_override("shadow_offset_x", 1); l.add_theme_constant_override("shadow_offset_y", 2)
+	if bold > 0.0:
+		var f := FontVariation.new(); f.base_font = ThemeDB.fallback_font; f.variation_embolden = bold
+		l.add_theme_font_override("font", f)
+	l.position = pos; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; parent.add_child(l); return l
+
+func _text_w(l: Label) -> float:
+	return l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+
+# Кнопка с «морозной» подложкой; подложка нарисована вдвое крупнее и растягивается по краям.
+func _frost(parent: Control, file: String, r: Rect2, cb: Callable = Callable()) -> Control:
+	var b: Control
+	if cb.is_valid():
+		var btn := Button.new(); btn.pressed.connect(cb); btn.mouse_filter = Control.MOUSE_FILTER_PASS
+		for n in ["normal", "hover", "pressed", "focus", "disabled"]: btn.add_theme_stylebox_override(n, StyleBoxEmpty.new())
+		b = btn
+	else:
+		b = Control.new(); b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.position = r.position; b.size = r.size; parent.add_child(b)
+	var n := NinePatchRect.new(); n.texture = load(HUB_ART + file + ".png")
+	n.patch_margin_left = 56; n.patch_margin_right = 56; n.patch_margin_top = 56; n.patch_margin_bottom = 56
+	n.position = Vector2(-8, -8); n.size = (r.size + Vector2(16, 16)) * 2.0; n.scale = Vector2(0.5, 0.5)
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(n)
 	return b
 
-func _hub():
-	var h = Sim.g("game_hub")
-	_scene(0.22, 0.0)
-	var vs := _vs()
-	var ui_scale := clampf(minf(vs.x / 1100.0, vs.y / 600.0), 0.62, 1.0)
-	var margin := maxf(18.0, vs.x * 0.03)
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
+func _snowfall(vs: Vector2) -> void:
+	var rng := RandomNumberGenerator.new(); rng.randomize()
+	var tex: Texture2D = load(HUB_ART + "dot.png")
 	for i in range(34):
-		var flake := Label.new()
-		flake.text = "❄"
-		flake.add_theme_font_size_override("font_size", int(rng.randi_range(12, 21) * ui_scale))
-		flake.add_theme_color_override("font_color", Color(0.88, 0.95, 1.0, rng.randf_range(0.22, 0.62)))
-		flake.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var flake := TextureRect.new(); flake.texture = tex; flake.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		flake.size = Vector2.ONE * rng.randf_range(3.0, 8.0); flake.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flake.modulate = Color(0.92, 0.96, 1.0, rng.randf_range(0.3, 0.75))
 		flake.position = Vector2(rng.randf_range(0.0, vs.x), rng.randf_range(0.0, vs.y))
 		root.add_child(flake)
 		festive_flakes.append({"node": flake, "speed": rng.randf_range(16.0, 34.0), "drift": rng.randf_range(-8.0, 8.0)})
-	_topbar(h)
-	# Центральный авиационный логотип: чистая типографика поверх фонового кадра.
-	var brand := VBoxContainer.new()
-	brand.alignment = BoxContainer.ALIGNMENT_CENTER
-	brand.add_theme_constant_override("separation", 1)
-	brand.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var brand_title := Label.new()
-	brand_title.text = "PILOT SIMULATOR"
-	brand_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	brand_title.add_theme_font_size_override("font_size", int(36 * ui_scale))
-	brand_title.add_theme_font_override("font", UI.logo_font())
-	brand_title.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
-	brand_title.add_theme_color_override("font_outline_color", Color(0.015, 0.035, 0.075, 0.92))
-	brand_title.add_theme_constant_override("outline_size", 6)
-	brand.add_child(brand_title)
-	var brand_subtitle := Label.new()
-	brand_subtitle.text = "FLIGHT  •  WORLD  •  SIMULATION"
-	brand_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	brand_subtitle.add_theme_font_size_override("font_size", int(12 * ui_scale))
-	brand_subtitle.add_theme_color_override("font_color", Color(0.76, 0.87, 1.0, 0.95))
-	brand.add_child(brand_subtitle)
-	_at(brand, Vector2(vs.x * 0.31, vs.y * 0.045), Vector2(vs.x * 0.38, vs.y * 0.105))
-	_animate_menu_item(brand, 0.0, 8.0)
-	# Верхняя левая карточка профиля — как на референсе.
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UI.glass(Color(0.035, 0.075, 0.15, 0.78), 20, Color(0.82, 0.88, 1.0, 0.62)))
-	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 2)
-	card.add_child(cv)
-	var welcome := Label.new()
-	welcome.text = "❄  С НОВЫМ ГОДОМ, ПИЛОТ!  ❄" if ui_locale != "en" else "❄  HAPPY NEW YEAR, PILOT!  ❄"
-	welcome.add_theme_font_size_override("font_size", int(22 * ui_scale))
-	welcome.add_theme_color_override("font_color", Color(1.0, 0.86, 0.52))
-	cv.add_child(welcome)
-	var sub := Label.new()
-	sub.text = "%s · %s (%s) · Рейсов: %d · Посадок: %d" % [h.rank.name, h.city, h.loc, int(h.flights), int(h.landings)]
-	sub.add_theme_font_size_override("font_size", int(16 * ui_scale))
-	sub.add_theme_color_override("font_color", Color(0.86, 0.92, 1.0))
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	cv.add_child(sub)
-	_at(card, Vector2(margin, vs.y * 0.055), Vector2(minf(vs.x * 0.43, 620.0), vs.y * 0.13))
-	# Компактные верхние кнопки профиля и подарков.
-	var gift := Button.new()
-	gift.text = "🎁"
-	gift.add_theme_font_size_override("font_size", int(28 * ui_scale))
-	gift.pressed.connect(func(): scr = "more"; _render())
-	var gift_style := UI.glass(Color(0.06, 0.13, 0.25, 0.82), 15, Color(0.78, 0.88, 1.0, 0.68))
-	for n in ["normal", "hover", "pressed"]: gift.add_theme_stylebox_override(n, gift_style)
-	_at(gift, Vector2(vs.x - margin - 112.0, 14.0), Vector2(48.0, 48.0))
-	var gear := Button.new()
-	gear.text = "⚙"
-	gear.add_theme_font_size_override("font_size", int(31 * ui_scale))
-	gear.pressed.connect(func(): scr = "settings"; _render())
-	var gear_style := UI.glass(Color(0.06, 0.13, 0.25, 0.82), 15, Color(0.78, 0.88, 1.0, 0.68))
-	for n in ["normal", "hover", "pressed"]: gear.add_theme_stylebox_override(n, gear_style)
-	_at(gear, Vector2(vs.x - margin - 56.0, 14.0), Vector2(48.0, 48.0))
-	var music_btn := Button.new()
-	music_btn.text = "♫" if menu_music_enabled else "♪"
-	music_btn.tooltip_text = "Выключить музыку" if menu_music_enabled else "Включить музыку"
-	music_btn.add_theme_font_size_override("font_size", int(27 * ui_scale))
-	music_btn.pressed.connect(func(): _set_menu_music_enabled(not menu_music_enabled))
-	for n in ["normal", "hover", "pressed"]: music_btn.add_theme_stylebox_override(n, gear_style)
-	_at(music_btn, Vector2(vs.x - margin - 168.0, 14.0), Vector2(48.0, 48.0))
+
+func _hub():
+	var h = Sim.g("game_hub")
+	_scene()
+	var vs := _vs()
+	_snowfall(vs)
+	var k := minf(vs.x / HUB_DESIGN.x, vs.y / HUB_DESIGN.y)
+	var st := Control.new(); st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st.scale = Vector2(k, k); st.size = vs / k; root.add_child(st)
+	var W := st.size.x
+	var H := st.size.y
+	var white := Color(0.95, 0.97, 1.0)
+	var gold := Color(1.0, 0.85, 0.46)
+
+	# Приветствие и краткая статистика.
+	var card := Control.new(); card.mouse_filter = Control.MOUSE_FILTER_IGNORE; st.add_child(card)
+	var title_text := "HAPPY NEW YEAR, PILOT!" if ui_locale == "en" else "С НОВЫМ ГОДОМ, ПИЛОТ!"
+	var stats := "%s · %s (%s) · Рейсов: %d · Посадок: %d" % [h.rank.name, h.city, h.loc, int(h.flights), int(h.landings)]
+	var back := _frost(card, "btn_card", Rect2(44, 35, 406, 72))
+	var t1 := _txt(card, title_text, Vector2(98, 42), 21, gold, 0.8)
+	var t2 := _txt(card, stats, Vector2(65, 76), 16, white)
+	var cw := maxf(406.0, _text_w(t2) + 44.0)
+	back.size.x = cw; (back.get_child(0) as NinePatchRect).size.x = (cw + 16.0) * 2.0
+	_art(card, "i_flake", Rect2(68, 47, 22, 22))
+	_art(card, "i_flake", Rect2(106 + _text_w(t1), 47, 22, 22))
+	_art(card, "hat", Rect2(22, 14, 62, 56))
 	_animate_menu_item(card, 0.02, 10.0)
-	_animate_menu_item(gift, 0.08, 10.0)
-	_animate_menu_item(gear, 0.12, 10.0)
-	_animate_menu_item(music_btn, 0.16, 10.0)
-	# Две главные кнопки вертикально слева: золото для полёта и праздничный красный для сюжета.
-	var main_w := minf(vs.x * 0.405, 620.0)
-	var main_h := clampf(vs.y * 0.155, 78.0, 118.0)
-	var start_y := vs.y * 0.255
+
+	# Логотип.
+	var logo := _art(st, "logo", Rect2(W * 0.5 - 132.0, 14, 264, 118))
+	_animate_menu_item(logo, 0.0, 8.0)
+
+	# Правый верхний угол: музыка, очки, деньги, настройки, подарок.
+	var gift := _frost(st, "btn_pill", Rect2(W - 86, 36, 44, 44), func(): scr = "more"; _render())
+	_art(gift, "i_gift", Rect2(7, 6, 30, 30))
+	var gear := _frost(st, "btn_pill", Rect2(W - 142, 36, 44, 44), func(): scr = "settings"; _render())
+	_art(gear, "i_gear", Rect2(8, 8, 28, 28))
+	var money := _txt(st, str(h.moneyText), Vector2.ZERO, 21, white, 0.6)
+	var mw := maxf(120.0, _text_w(money) + 32.0)
+	var money_x := W - 156.0 - mw
+	_frost(st, "btn_pill", Rect2(money_x, 36, mw, 44))
+	money.position = Vector2(money_x + (mw - _text_w(money)) * 0.5, 43); st.move_child(money, -1)
+	var xp := _txt(st, "%d" % int(h.xp), Vector2.ZERO, 21, white, 0.6)
+	var xw := maxf(88.0, _text_w(xp) + 58.0)
+	var xp_x := money_x - 14.0 - xw
+	_frost(st, "btn_pill", Rect2(xp_x, 36, xw, 44))
+	_art(st, "i_star", Rect2(xp_x + 12, 45, 26, 26))
+	xp.position = Vector2(xp_x + 44, 43); st.move_child(xp, -1)
+	var music := _frost(st, "btn_pill", Rect2(xp_x - 58.0, 36, 44, 44), func(): _set_menu_music_enabled(not menu_music_enabled))
+	_art(music, "i_music", Rect2(9, 8, 28, 28), 1.0 if menu_music_enabled else 0.35)
+
+	# Две главные кнопки.
 	var di = Sim.g("game_daily_info")
-	var daily_text := "Испытание дня · %s" % ("Лучшая посадка %.2f м/с" % float(di.best) if di.best != null else "Ещё не пройдено")
-	var start_btn := _hero_button("НАЧАТЬ ПОЛЁТ  ›", daily_text, "✈", func(): scr = "select"; _render(), Color(0.58, 0.34, 0.06, 0.92), Color(1.0, 0.85, 0.42, 0.98), int(29 * ui_scale))
-	_at(start_btn, Vector2(margin, start_y), Vector2(main_w, main_h))
-	_animate_menu_item(start_btn, 0.22, 24.0)
+	var start := _frost(st, "btn_gold", Rect2(42, 173, 538, 107), func(): scr = "select"; _render())
+	_cap(start, "cap_wide", Rect2(8, -8, 522, 24))
+	_art(start, "i_flake", Rect2(8, 74, 30, 30), 0.55)
+	_art(start, "i_flake", Rect2(496, 56, 36, 36), 0.7)
+	_art(start, "i_plane", Rect2(22, 20, 66, 66))
+	var head := _txt(start, "НАЧАТЬ ПОЛЁТ", Vector2(98, 16), 36, Color(1.0, 0.98, 0.92), 0.9)
+	_art(start, "i_chevron", Rect2(108 + _text_w(head), 27, 26, 26))
+	_txt(start, "Испытание дня · %s" % ("Лучшая посадка %.2f м/с" % float(di.best) if di.best != null else "Ещё не пройдено"), Vector2(99, 66), 17, Color(1.0, 0.93, 0.76))
+	_animate_menu_item(start, 0.12, 22.0)
 	var sl = Sim.g("story_list")
-	var story_btn := _hero_button("СЮЖЕТ · %d из %d" % [int(sl.done), int(sl.count)], "Сюжетные миссии и испытания с наградами", "★", func(): story_sc = -1; scr = "story"; _render(), Color(0.43, 0.045, 0.075, 0.94), Color(1.0, 0.69, 0.62, 0.98), int(25 * ui_scale))
-	_at(story_btn, Vector2(margin, start_y + main_h + 14.0), Vector2(main_w, main_h * 0.9))
-	_animate_menu_item(story_btn, 0.30, 24.0)
+	var story := _frost(st, "btn_red", Rect2(42, 300, 538, 96), func(): story_sc = -1; scr = "story"; _render())
+	_cap(story, "cap_wide", Rect2(8, -8, 522, 24))
+	_art(story, "i_star", Rect2(24, 18, 62, 62))
+	_txt(story, "СЮЖЕТ · %d из %d" % [int(sl.done), int(sl.count)], Vector2(98, 14), 29, Color(1.0, 0.95, 0.88), 0.9)
+	_txt(story, "Сюжетные миссии и испытания с наградами", Vector2(99, 56), 17, Color(1.0, 0.86, 0.78))
+	_art(story, "bow", Rect2(486, -22, 80, 80))
+	_animate_menu_item(story, 0.18, 22.0)
+
 	if upd_url != "":
-		var ub: Button = _btn("⬇ Обновление · сборка %d" % upd_num, func(): pass, int(16 * ui_scale))
-		ub.pressed.connect(func(): ub.text = str(upd_cb.call()))
-		var us := UI.glass(Color(0.08, 0.36, 0.2, 0.9), 14, Color(0.6, 1.0, 0.72, 0.8))
-		ub.add_theme_stylebox_override("normal", us)
-		_at(ub, Vector2(margin, start_y + main_h * 1.9 + 25.0), Vector2(main_w, 38.0))
-	# Нижние восемь кнопок — два ряда по четыре, как на скриншоте.
-	var items := [["✈", "Выбор самолёта", "hangar"], ["◈", "Маршруты", "select"], ["▣", "Обслуживание", "services"], ["▤", "Обучение", "school"], ["◷", "История полётов", "hist"], ["✉", "Отзывы", "feedback"], ["♟", "Авторы", "credits"], ["•••", "Ещё", "more"]]
-	var tile_gap := 10.0
-	var tile_w := (vs.x - margin * 2.0 - tile_gap * 3.0) / 4.0
-	var tile_h := clampf(vs.y * 0.095, 52.0, 76.0)
-	var tile_start_y := vs.y - tile_h * 2.0 - 34.0
+		var ub := _frost(st, "btn_green", Rect2(42, 416, 538, 46), func(): pass) as Button
+		var ul := _txt(ub, "Обновление · сборка %d — скачать" % upd_num, Vector2(20, 10), 18, white, 0.6)
+		ub.pressed.connect(func(): ul.text = str(upd_cb.call()))
+
+	# Нижние восемь кнопок: два ряда по четыре.
+	var items := [["i_plane", "ВЫБОР САМОЛЁТА", "hangar"], ["i_map", "МАРШРУТЫ", "select"], ["i_fuel", "ОБСЛУЖИВАНИЕ", "services"], ["i_school", "ОБУЧЕНИЕ", "school"], ["i_clock", "ИСТОРИЯ ПОЛЁТОВ", "hist"], ["i_mail", "ОТЗЫВЫ", "feedback"], ["i_people", "АВТОРЫ", "credits"], ["i_dots", "ЕЩЁ", "more"]]
+	var gap := 14.0
+	var tw := (W - 84.0 - gap * 3.0) / 4.0
 	for i in range(items.size()):
 		var it: Array = items[i]
 		var sc_to: String = it[2]
-		var t := _tile(str(it[0]), str(it[1]), func():
+		var pos := Vector2(42.0 + float(i % 4) * (tw + gap), H - 173.0 + float(int(i / 4)) * 76.0)
+		var tile := _frost(st, "btn_blue", Rect2(pos, Vector2(tw, 62)), func():
 			if sc_to == "hist": rec_mode = sc_to; scr = "records"
 			elif sc_to == "services": services_back = "hub"; service_notice = ""; scr = "services"
 			else: scr = sc_to
-			_render(), int(27 * ui_scale), int(15 * ui_scale))
-		var cold := UI.glass(Color(0.075, 0.15, 0.28, 0.74), 17, Color(0.74, 0.86, 1.0, 0.72))
-		cold.set_border_width_all(2)
-		cold.shadow_color = Color(0.01, 0.03, 0.08, 0.55)
-		cold.shadow_size = 8
-		for n in ["normal", "hover"]: t.add_theme_stylebox_override(n, cold)
-		var pressed_tile := UI.glass(Color(0.18, 0.31, 0.5, 0.92), 17, Color(0.95, 0.98, 1.0, 0.9))
-		pressed_tile.set_border_width_all(2)
-		t.add_theme_stylebox_override("pressed", pressed_tile)
-		var col := i % 4
-		var row := int(i / 4)
-		_at(t, Vector2(margin + col * (tile_w + tile_gap), tile_start_y + row * (tile_h + 8.0)), Vector2(tile_w, tile_h))
-		_animate_menu_item(t, 0.36 + float(i) * 0.045, 16.0)
-	var ft := Label.new()
-	ft.text = "Andresok Games"
-	ft.add_theme_font_size_override("font_size", int(15 * ui_scale))
-	ft.add_theme_color_override("font_color", Color(0.85, 0.92, 1, 0.9))
-	ft.position = Vector2(margin, vs.y - 22.0)
-	root.add_child(ft)
-	var fv := Label.new()
-	fv.text = "Pilot Simulator"
-	fv.add_theme_font_size_override("font_size", int(14 * ui_scale))
-	fv.add_theme_color_override("font_color", Color(0.7, 0.8, 0.95, 0.8))
-	fv.position = Vector2(vs.x - 190.0 * ui_scale, vs.y - 22.0)
-	root.add_child(fv)
+			_render())
+		_cap(tile, "cap_small", Rect2(6, -8, tw - 12.0, 22))
+		_art(tile, "i_flake", Rect2(tw - 34.0, 6, 26, 26), 0.6)
+		_art(tile, str(it[0]), Rect2(20, 12, 38, 38))
+		_txt(tile, str(it[1]), Vector2(70, 17), 19, white, 0.7)
+		_animate_menu_item(tile, 0.24 + float(i) * 0.04, 14.0)
+
+	_txt(st, "Andresok Games", Vector2(43, H - 28.0), 15, Color(0.85, 0.92, 1.0))
+	var ver := _txt(st, "Pilot Simulator v%s" % str(ProjectSettings.get_setting("application/config/version", "1.0")), Vector2.ZERO, 15, Color(0.85, 0.92, 1.0))
+	ver.position = Vector2(W - 42.0 - _text_w(ver), H - 28.0)
 
 func _more():
 	var h = Sim.g("game_hub")
@@ -1484,7 +1444,7 @@ func _process(dt: float) -> void:
 		var height := _vs().y
 		var width := _vs().x
 		for flake_data in festive_flakes:
-			var flake: Label = flake_data.node
+			var flake: Control = flake_data.node
 			if not is_instance_valid(flake): continue
 			flake.position.y += float(flake_data.speed) * dt
 			flake.position.x += float(flake_data.drift) * dt
