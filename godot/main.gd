@@ -173,11 +173,12 @@ func _enter_city() -> void:
 	city_mode = load("res://city.gd").new()
 	city_mode.name = "AirportCity"
 	add_child(city_mode)
-	city_mode.exit_requested.connect(_exit_city)
+	city_mode.connect("exit_requested", _exit_city)
 	city_mode.start(airport, hub)
 
 func _exit_city() -> void:
 	if city_mode != null and is_instance_valid(city_mode):
+		city_mode.call("persist_city_state")
 		city_mode.queue_free()
 	city_mode = null
 	world.visible = false

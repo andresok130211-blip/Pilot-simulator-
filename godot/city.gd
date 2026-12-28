@@ -377,7 +377,7 @@ func _build_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(root)
-	var top := PanelContainer.new()
+	var top := Panel.new()
 	top.position = Vector2(18.0, 16.0)
 	top.custom_minimum_size = Vector2(470.0, 76.0)
 	top.size = Vector2(470.0, 76.0)
@@ -606,6 +606,11 @@ func _input(event: InputEvent) -> void:
 			_update_camera()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		exit_requested.emit()
+
+func persist_city_state() -> void:
+	Sim.g("game_opt", "\"city_clock\",%s" % str(clock_hours))
+	Sim.g("game_opt", "\"city_nights\",%d" % city_nights)
+	Sim.persist()
 
 func _process(delta: float) -> void:
 	if not in_hotel:
