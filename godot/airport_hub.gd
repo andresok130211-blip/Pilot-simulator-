@@ -37,6 +37,11 @@ var planner_route_summary: Label
 var preflight_checks: Array[CheckBox] = []
 var preflight_status: Label
 var planner_submit_button: Button
+var crew_commander: OptionButton
+var crew_first_officer: OptionButton
+var crew_purser: OptionButton
+var crew_attendant: OptionButton
+var crew_status: Label
 
 const PLANE_MODELS := {
 	"ssj": "CRJ200", "crj2": "CRJ200", "e190": "A320", "e175": "CRJ200",
@@ -674,6 +679,30 @@ func _open_planner() -> void:
 	plane_label.add_theme_font_size_override("font_size", 16)
 	plane_label.add_theme_color_override("font_color", Color(0.78, 0.88, 0.98))
 	layout.add_child(plane_label)
+
+	var crew_title := Label.new()
+	crew_title.text = "НАЗНАЧЕНИЕ ЭКИПАЖА"
+	crew_title.add_theme_font_size_override("font_size", 19)
+	crew_title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
+	layout.add_child(crew_title)
+	var crew_note := Label.new()
+	crew_note.text = "Назначьте сотрудников на роли. Это планировщик состава, не отдельная система поведения экипажа."
+	crew_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	crew_note.add_theme_font_size_override("font_size", 14)
+	layout.add_child(crew_note)
+	var crew_roster := ["Алексей Орлов", "Мария Волкова", "Даниил Соколов", "Елена Морозова", "Илья Кузнецов", "Анна Павлова", "Михаил Лебедев", "София Новикова"]
+	crew_commander = _make_crew_selector(layout, "Командир воздушного судна", crew_roster, 0)
+	crew_first_officer = _make_crew_selector(layout, "Второй пилот", crew_roster, 1)
+	crew_purser = _make_crew_selector(layout, "Старший бортпроводник", crew_roster, 2)
+	crew_attendant = _make_crew_selector(layout, "Бортпроводник", crew_roster, 3)
+	crew_status = Label.new()
+	crew_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	crew_status.add_theme_font_size_override("font_size", 14)
+	layout.add_child(crew_status)
+	for selector in [crew_commander, crew_first_officer, crew_purser, crew_attendant]:
+		selector.item_selected.connect(_update_crew_assignment_status)
+	_update_crew_assignment_status()
+
 	planner_notes = LineEdit.new()
 	planner_notes.placeholder_text = "Примечания к рейсу (необязательно)"
 	layout.add_child(planner_notes)
@@ -734,6 +763,52 @@ func _open_planner() -> void:
 				break
 		_update_planner_route_summary(planner_destination.selected)
 
+func _make_crew_selector(parent: VBoxContainer, role: String, roster: Array, default_index: int) -> OptionButton:
+	var role_label := Label.new()
+	role_label.text = role
+	role_label.add_theme_font_size_override("font_size", 15)
+	parent.add_child(role_label)
+	var selector := OptionButton.new()
+	selector.custom_minimum_size = Vector2(0.0, 46.0)
+	for person in roster:
+		selector.add_item(str(person))
+	selector.select(clampi(default_index, 0, selector.item_count - 1))
+	parent.add_child(selector)
+	return selector
+
+func _update_crew_assignment_status(_index: int = -1) -> void:
+	if crew_status == null:
+		return
+	var assigned := [
+		crew_commander.get_item_text(crew_commander.selected),
+		crew_first_officer.get_item_text(crew_first_officer.selected),
+		crew_purser.get_item_text(crew_purser.selected),
+		crew_attendant.get_item_text(crew_attendant.selected)
+	]
+	var unique := {}
+	for person in assigned:
+		unique[person] = true
+	if unique.size() != assigned.size():
+		crew_status.text = "Внимание: один сотрудник назначен на несколько ролей. Выберите разных людей."
+		crew_status.add_theme_color_override("font_color", Color(1.0, 0.55, 0.42))
+	else:
+		crew_status.text = "Состав назначен: 2 пилота и 2 сотрудника салона."
+		crew_status.add_theme_color_override("font_color", Color(0.56, 0.91, 0.84))
+
+func _crew_assignment_valid() -> bool:
+	if crew_commander == null or crew_first_officer == null or crew_purser == null or crew_attendant == null:
+		return false
+	var assigned := [
+		crew_commander.get_item_text(crew_commander.selected),
+		crew_first_officer.get_item_text(crew_first_officer.selected),
+		crew_purser.get_item_text(crew_purser.selected),
+		crew_attendant.get_item_text(crew_attendant.selected)
+	]
+	var unique := {}
+	for person in assigned:
+		unique[person] = true
+	return unique.size() == assigned.size()
+
 func _preflight_complete() -> bool:
 	if preflight_checks.is_empty():
 		return false
@@ -771,6 +846,9 @@ func _update_planner_route_summary(index: int) -> void:
 func _save_flight_plan() -> void:
 	if not _preflight_complete():
 		planner_hint.text = "Сначала подтвердите все пункты предполётной подготовки."
+		return
+	if not _crew_assignment_valid():
+		planner_hint.text = "Назначьте четырёх разных сотрудников на все роли экипажа."
 		return
 	var selected_index := planner_destination.get_selected()
 	if selected_index < 0 or selected_index >= planner_destination.get_item_count():
@@ -822,6 +900,12 @@ func _save_flight_plan() -> void:
 		"time": planner_time.text.strip_edges(),
 		"notes": planner_notes.text.strip_edges(),
 		"plane": selected_plane,
+		"crew": {
+			"commander": crew_commander.get_item_text(crew_commander.selected),
+			"first_officer": crew_first_officer.get_item_text(crew_first_officer.selected),
+			"purser": crew_purser.get_item_text(crew_purser.selected),
+			"attendant": crew_attendant.get_item_text(crew_attendant.selected)
+		},
 		"route_km": int(route_meta.get("km", 0)),
 		"route_eta_min": int(route_meta.get("eta", 0)),
 		"passengers": int(route_meta.get("pax", 0)),
