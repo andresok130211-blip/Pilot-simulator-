@@ -18,6 +18,13 @@ var interaction_action_button: Button
 var interaction_action := ""
 var checkin_completed := false
 var _paused := false
+var hub_camera: Camera3D
+var walk_axis := Vector2.ZERO
+var planner_panel: PanelContainer
+var planner_destination: LineEdit
+var planner_date: LineEdit
+var planner_time: LineEdit
+var planner_notes: LineEdit
 
 const PLANE_MODELS := {
 	"ssj": "CRJ200", "crj2": "CRJ200", "e190": "A320", "e175": "CRJ200",
@@ -36,6 +43,7 @@ func _ready() -> void:
 	_build_aircraft()
 	_build_lights()
 	_build_ui()
+	_build_planning_office()
 
 func _read_airport() -> void:
 	var hub: Dictionary = Sim.g("game_hub")
@@ -89,13 +97,13 @@ func _build_environment() -> void:
 	world_environment.environment = environment
 	add_child(world_environment)
 
-	var camera := Camera3D.new()
-	camera.name = "AirportHubCamera"
-	camera.position = Vector3(18.0, 15.5, 55.0)
-	camera.fov = 58.0
-	add_child(camera)
-	camera.look_at(Vector3(0.0, 7.0, -2.0), Vector3.UP)
-	camera.make_current()
+	hub_camera = Camera3D.new()
+	hub_camera.name = "AirportHubCamera"
+	hub_camera.position = Vector3(18.0, 15.5, 55.0)
+	hub_camera.fov = 58.0
+	add_child(hub_camera)
+	hub_camera.look_at(Vector3(0.0, 7.0, -2.0), Vector3.UP)
+	hub_camera.make_current()
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "AirportHubSun"
@@ -245,6 +253,8 @@ func _on_interaction_input(_camera: Node, event: InputEvent, _position: Vector3,
 		return
 	if action == "flights":
 		flights_requested.emit()
+	elif action == "planner":
+		_open_planner()
 	else:
 		_show_interaction(title, description, action)
 
@@ -456,3 +466,102 @@ func is_paused() -> bool:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_set_paused(not _paused)
+func _build_planning_office() -> void:
+	var wall := _material(Color(0.20, 0.27, 0.34), 0.88)
+	var desk := _material(Color(0.12, 0.16, 0.20), 0.42, 0.18)
+	var display := _material(Color(0.02, 0.22, 0.27), 0.28, 0.12)
+	display.emission_enabled = true
+	display.emission = Color(0.02, 0.35, 0.42)
+	display.emission_energy_multiplier = 1.1
+	_box(self, Vector3(24.0, 10.0, 18.0), Vector3(48.0, 5.0, -42.0), wall)
+	_box(self, Vector3(24.5, 0.45, 18.5), Vector3(48.0, 10.2, -42.0), desk)
+	_box(self, Vector3(8.0, 0.25, 4.0), Vector3(48.0, 1.0, -37.0), desk)
+	_box(self, Vector3(3.8, 2.5, 0.18), Vector3(48.0, 3.0, -39.0), display, false)
+	var pc_label := Label3D.new()
+	pc_label.text = "FLIGHT OPERATIONS\nПЛАНИРОВАНИЕ РЕЙСА"
+	pc_label.font_size = 34
+	pc_label.pixel_size = 0.026
+	pc_label.modulate = Color(0.46, 0.96, 0.91)
+	pc_label.position = Vector3(41.0, 5.2, -39.0)
+	add_child(pc_label)
+	_add_interaction_box("FlightPlanningComputer", Vector3(8.0, 5.0, 5.0), Vector3(48.0, 3.0, -38.0), "Компьютер планирования рейса", "Здесь можно задать маршрут, дату, время вылета и дополнительные пожелания.", "planner")
+	var sign := Label3D.new()
+	sign.text = "FLIGHT OPS  →"
+	sign.font_size = 42
+	sign.pixel_size = 0.035
+	sign.modulate = Color(1.0, 0.78, 0.32)
+	sign.position = Vector3(34.0, 8.0, -32.0)
+	add_child(sign)
+
+func _open_planner() -> void:
+	if planner_panel != null:
+		planner_panel.visible = true
+		return
+	planner_panel = PanelContainer.new()
+	planner_panel.set_anchors_preset(Control.PRESET_CENTER)
+	planner_panel.offset_left = -300.0
+	planner_panel.offset_top = -245.0
+	planner_panel.offset_right = 300.0
+	planner_panel.offset_bottom = 245.0
+	planner_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.10, 0.99), Color(0.95, 0.74, 0.30, 0.95)))
+	main_layer.add_child(planner_panel)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 9)
+	planner_panel.add_child(layout)
+	var heading := Label.new()
+	heading.text = "FLIGHT OPERATIONS · ПЛАН РЕЙСА"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 23)
+	heading.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
+	layout.add_child(heading)
+	planner_destination = LineEdit.new()
+	planner_destination.placeholder_text = "Пункт назначения / ICAO"
+	layout.add_child(planner_destination)
+	planner_date = LineEdit.new()
+	planner_date.placeholder_text = "Дата вылета (ГГГГ-ММ-ДД)"
+	planner_date.text = Time.get_date_string_from_system()
+	layout.add_child(planner_date)
+	planner_time = LineEdit.new()
+	planner_time.placeholder_text = "Время вылета (ЧЧ:ММ)"
+	planner_time.text = "12:00"
+	layout.add_child(planner_time)
+	planner_notes = LineEdit.new()
+	planner_notes.placeholder_text = "Погода, тип рейса и другие пожелания"
+	layout.add_child(planner_notes)
+	_make_button(layout, "СОХРАНИТЬ ПЛАН И ОТКРЫТЬ ВЫБОР РЕЙСА", _save_flight_plan, true)
+	_make_button(layout, "ЗАКРЫТЬ КАБИНЕТ", func(): planner_panel.visible = false)
+
+func _save_flight_plan() -> void:
+	var destination := planner_destination.text.strip_edges()
+	if destination == "":
+		planner_destination.placeholder_text = "Сначала укажите пункт назначения"
+		return
+	var plan := {"origin": airport_code, "destination": destination, "date": planner_date.text.strip_edges(), "time": planner_time.text.strip_edges(), "notes": planner_notes.text.strip_edges()}
+	var config := ConfigFile.new()
+	config.set_value("flight_plan", "current", plan)
+	if config.save("user://airport_flight_plan.cfg") != OK:
+		planner_destination.placeholder_text = "Не удалось сохранить план — попробуйте ещё раз"
+		return
+	planner_panel.visible = false
+	flights_requested.emit()
+
+func _process(delta: float) -> void:
+	if _paused or (planner_panel != null and planner_panel.visible) or hub_camera == null:
+		return
+	var axis := Vector2.ZERO
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): axis.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): axis.y += 1.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): axis.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): axis.x += 1.0
+	axis += walk_axis
+	if axis.length() > 1.0: axis = axis.normalized()
+	var forward := -hub_camera.global_transform.basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	var right := hub_camera.global_transform.basis.x
+	right.y = 0.0
+	right = right.normalized()
+	hub_camera.position += (right * axis.x + forward * -axis.y) * 15.0 * delta
+	hub_camera.position.x = clampf(hub_camera.position.x, -68.0, 68.0)
+	hub_camera.position.z = clampf(hub_camera.position.z, -55.0, 100.0)
+	hub_camera.position.y = 15.5
