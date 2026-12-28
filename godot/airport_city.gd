@@ -164,7 +164,7 @@ func _add_city_trees() -> void:
 		tree.name = "CityPine_%02d" % index
 		var side := -1.0 if index % 2 == 0 else 1.0
 		var x := -145.0 + float(index) * 22.0
-		tree.position = Vector3(x, -0.18, -119.0 if side < 0.0 else -151.0)
+		tree.position = Vector3(x, -0.18, -111.0 if side < 0.0 else -163.0)
 		var scale_value := 0.72 + float(index % 4) * 0.10
 		tree.scale = Vector3.ONE * scale_value
 		add_child(tree)
@@ -192,10 +192,6 @@ func _add_city_street_furniture() -> void:
 		_add_box(Vector3(0.72, 1.0, 0.66), bin_position + Vector3(0.0, 0.5, 0.0), bin_body, false)
 		_add_box(Vector3(0.82, 0.12, 0.74), bin_position + Vector3(0.0, 1.05, 0.0), bin_lid, false)
 		_add_box(Vector3(0.28, 0.04, 0.12), bin_position + Vector3(0.0, 0.88, -0.36), bin_lid, false)
-		var lamp := Node3D.new()
-		lamp.name = "CityStreetLamp_%02d" % index
-		lamp.position = Vector3(x + 7.0, 0.0, -130.5)
-		add_child(lamp)
 		_add_box(Vector3(0.22, 7.0, 0.22), Vector3(x + 7.0, 3.5, -130.5), lamp_material, false)
 		_add_box(Vector3(1.4, 0.16, 0.42), Vector3(x + 7.55, 7.0, -130.5), lamp_material, false)
 		_add_box(Vector3(0.55, 0.10, 0.28), Vector3(x + 7.55, 6.88, -130.5), lamp_glow, false)
@@ -204,9 +200,11 @@ func _add_city_vehicles() -> void:
 	# Используем уже включённые в репозиторий лицензированные GLB-модели.
 	var vehicle_paths := [
 		"res://assets/ground_services/follow-me-car-b3c6a5.glb",
+		"res://assets/ground_services/follow-me-car-b3c6a5.glb",
 		"res://assets/ground_services/apron-passenger-bus-c46aef.glb"
 	]
 	var vehicle_positions := [
+		Vector3(-112.0, 0.0, -137.0),
 		Vector3(-72.0, 0.0, -137.0),
 		Vector3(54.0, 0.0, -137.0)
 	]
