@@ -551,7 +551,6 @@ func _build_planning_office() -> void:
 	_box(self, Vector3(0.7, 1.1, 10.0), Vector3(72.0, 7.95, -27.0), trim)
 	_box(self, Vector3(0.7, 8.0, 0.7), Vector3(94.0, 4.5, -27.0), wall)
 	# Подсветка входа и окна кабинета.
-	_box(self, Vector3(0.18, 4.2, 8.0), Vector3(72.0, 4.5, -27.0), display, false)
 	_box(self, Vector3(0.25, 5.0, 12.0), Vector3(83.0, 4.8, -37.0), display, false)
 	_box(self, Vector3(0.5, 8.0, 0.35), Vector3(83.0, 4.5, -17.0), trim, false)
 	# Рабочий стол, монитор, клавиатура и кресло.
@@ -622,16 +621,16 @@ func _open_planner() -> void:
 	planner_destination.add_item("Выберите аэропорт назначения")
 	planner_destination.set_item_disabled(0, true)
 	var destinations: Array[Dictionary] = []
-	for airport in Sim.data.airports:
-		var destination_id := str(airport.get("id", ""))
+	var contract_data: Variant = Sim.g("game_contracts")
+	var contract_list: Array = contract_data.get("list", []) if contract_data is Dictionary else []
+	for route in contract_list:
+		var destination_id := str(route.get("to", ""))
 		if destination_id == "" or destination_id == airport_code:
 			continue
-		var reachable := bool(Sim.g("game_leg_ok", "%s,%s" % [JSON.stringify(airport_code), JSON.stringify(destination_id)]))
-		if reachable:
-			destinations.append({"id": destination_id, "city": str(airport.get("city", destination_id))})
-	destinations.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return str(a.get("city", "")) < str(b.get("city", ""))
-	)
+		destinations.append({
+			"id": destination_id,
+			"city": str(route.get("city", destination_id))
+		})
 	for destination in destinations:
 		planner_destination.add_item("%s  ·  %s" % [str(destination.city), str(destination.id)])
 		planner_destination.set_item_metadata(planner_destination.get_item_count() - 1, str(destination.id))
