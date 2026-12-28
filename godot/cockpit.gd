@@ -1234,7 +1234,12 @@ func _screen_view(kind: String, px: Vector2i, is_airbus := false) -> SubViewport
 # Привязывает показания к конкретной физической поверхности LCD внутри исходной GLB.
 # UV-остров экрана нормализуется до 0..1, чтобы viewport занимал всю матрицу дисплея.
 func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2i, clickable := false, allow_main_panel := false, allow_first_surface := false, is_airbus_screen := false, flip_v := false, flip_h := false) -> bool:
-	var mi := m.find_child(node_name, true, false) as MeshInstance3D
+	# GLB display references use dotted NodePaths (for example pfd1.screen).
+	# find_child() treats that string as one literal name, so resolve the path first.
+	var display_node: Node = m.get_node_or_null(NodePath(node_name))
+	if display_node == null:
+		display_node = m.find_child(node_name, true, false)
+	var mi := display_node as MeshInstance3D
 	if mi == null or mi.mesh == null:
 		push_warning("Cockpit display node not found: " + node_name)
 		return false
