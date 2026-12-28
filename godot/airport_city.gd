@@ -117,6 +117,19 @@ func _build_airport_foreground() -> void:
 	for index in range(10):
 		var x := -126.0 + float(index) * 28.0
 		_add_box(Vector3(0.16, 0.025, 5.2), Vector3(x, -0.055, -124.0), marking, false)
+	# Пешеходные переходы и короткие поперечные улицы формируют читаемые квартальные связи.
+	for crossing_x in [-88.0, 0.0, 88.0]:
+		for stripe in range(8):
+			_add_box(Vector3(1.0, 0.035, 0.52), Vector3(crossing_x - 3.5 + float(stripe), -0.075, -137.0), marking, false)
+		_add_box(Vector3(10.0, 0.12, 12.0), Vector3(crossing_x, -0.17, -137.0), road, false)
+	# Тротуарные островки, газоны и невысокие ограждения у переходов.
+	for island_x in [-44.0, 44.0]:
+		_add_box(Vector3(8.0, 0.24, 2.2), Vector3(island_x, -0.02, -137.0), green, false)
+		_add_box(Vector3(0.16, 0.9, 0.16), Vector3(island_x - 2.8, 0.42, -137.0), curb, false)
+		_add_box(Vector3(0.16, 0.9, 0.16), Vector3(island_x + 2.8, 0.42, -137.0), curb, false)
+		_add_box(Vector3(5.6, 0.12, 0.12), Vector3(island_x, 0.78, -137.0), curb, false)
+	# Светофоры — геометрические модели без логотипов и сторонних брендированных элементов.
+	_add_city_traffic_lights()
 	# Настоящие низкополигональные деревья из проекта, повторно используем один импортированный ресурс.
 	_add_city_trees()
 	_add_city_street_furniture()
@@ -195,6 +208,37 @@ func _add_city_street_furniture() -> void:
 		_add_box(Vector3(0.22, 7.0, 0.22), Vector3(x + 7.0, 3.5, -130.5), lamp_material, false)
 		_add_box(Vector3(1.4, 0.16, 0.42), Vector3(x + 7.55, 7.0, -130.5), lamp_material, false)
 		_add_box(Vector3(0.55, 0.10, 0.28), Vector3(x + 7.55, 6.88, -130.5), lamp_glow, false)
+
+func _add_city_traffic_lights() -> void:
+	var pole := StandardMaterial3D.new()
+	pole.albedo_color = Color(0.12, 0.14, 0.16)
+	pole.metallic = 0.68
+	pole.roughness = 0.42
+	var housing := StandardMaterial3D.new()
+	housing.albedo_color = Color(0.045, 0.052, 0.06)
+	housing.roughness = 0.72
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Color(0.5, 0.035, 0.025)
+	red.emission_enabled = true
+	red.emission = Color(0.8, 0.035, 0.015)
+	red.emission_energy_multiplier = 0.8
+	var amber := StandardMaterial3D.new()
+	amber.albedo_color = Color(0.62, 0.27, 0.025)
+	amber.emission_enabled = true
+	amber.emission = Color(0.9, 0.28, 0.02)
+	amber.emission_energy_multiplier = 0.65
+	var green_light := StandardMaterial3D.new()
+	green_light.albedo_color = Color(0.025, 0.38, 0.12)
+	green_light.emission_enabled = true
+	green_light.emission = Color(0.02, 0.75, 0.12)
+	green_light.emission_energy_multiplier = 0.75
+	for index in range(3):
+		var x := -88.0 + float(index) * 88.0
+		_add_box(Vector3(0.18, 5.4, 0.18), Vector3(x + 6.0, 2.7, -130.2), pole, false)
+		_add_box(Vector3(0.78, 1.9, 0.52), Vector3(x + 6.0, 5.0, -130.2), housing, false)
+		_add_box(Vector3(0.34, 0.34, 0.08), Vector3(x + 6.0, 5.55, -129.91), red, false)
+		_add_box(Vector3(0.34, 0.34, 0.08), Vector3(x + 6.0, 5.0, -129.91), amber, false)
+		_add_box(Vector3(0.34, 0.34, 0.08), Vector3(x + 6.0, 4.45, -129.91), green_light, false)
 
 func _add_city_vehicles() -> void:
 	# Используем уже включённые в репозиторий лицензированные GLB-модели.
