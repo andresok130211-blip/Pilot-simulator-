@@ -139,6 +139,19 @@ func _screen():
 	draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.01, 0.015, 0.02))
 	cockpit = true
 	var c: Dictionary = s.c
+	var electrical: Dictionary = s.get("elec", {})
+	if not bool(electrical.get("available", false)):
+		draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.008, 0.012, 0.019))
+		var message_size := clampi(int(sz.x / 18), 12, 20)
+		_t(Vector2(8, int(sz.y * 0.48)), "NO ELECTRICAL POWER", message_size, Color(1.0, 0.68, 0.28))
+		_t(Vector2(8, int(sz.y * 0.48) + message_size + 10), "CHECK BATTERY / GPU / APU GEN", maxi(10, message_size - 3), Color(0.72, 0.82, 0.92))
+		return
+	if not bool(electrical.get("avionics", false)):
+		draw_rect(Rect2(Vector2.ZERO, Vector2(sz)), Color(0.008, 0.012, 0.019))
+		var message_size := clampi(int(sz.x / 18), 12, 20)
+		_t(Vector2(8, int(sz.y * 0.48)), "AVIONICS OFF", message_size, Color(1.0, 0.68, 0.28))
+		_t(Vector2(8, int(sz.y * 0.48) + message_size + 10), "CHECK AVIONICS SWITCH", maxi(10, message_size - 3), Color(0.72, 0.82, 0.92))
+		return
 	match kind:
 		"pfd":
 			if airbus:
