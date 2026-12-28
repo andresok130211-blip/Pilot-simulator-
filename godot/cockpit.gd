@@ -2189,6 +2189,7 @@ func _can_operate_action(act: String) -> bool:
 	return true
 
 func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
+	var elec: Dictionary = s.get("elec", {})
 	# Do not hide the instrument UI when power is missing. The LCD should show a clear
 	# NO POWER / AVIONICS OFF status instead of silently disappearing into a black panel.
 	for display_data in scr.values():
