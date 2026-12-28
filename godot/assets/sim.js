@@ -1,3 +1,4 @@
+// СГЕНЕРИРОВАНО tools/buildsim.mjs из src/js. Не править вручную: сборка APK создаёт файл заново и стирает правки.
 var __m = {};
 if (typeof atob === 'undefined') { var atob = function (s) { var T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', o = '', b = 0, n = 0; for (var i = 0; i < s.length; i++) { var k = T.indexOf(s[i]); if (k < 0) continue; b = (b << 6) | k; n += 6; if (n >= 8) { n -= 8; o += String.fromCharCode((b >> n) & 255); } } return o; }; }
 __m.data = (function(){
@@ -2548,6 +2549,14 @@ class Flight {
       (this.apu && this.elec.apuGen) || this.elec.ratReady
     );
   }
+  // The A320neo cockpit has no separate AVIONICS toggle in its original overhead model.
+  // Its battery switch therefore powers the displays whenever an electrical source is available,
+  // while Pro difficulty still leaves fuel, hydraulic and bleed systems under manual control.
+  toggleAirbusBattery() {
+    this.elec.battery = !this.elec.battery;
+    this.elec.avionics = this.hasElectricalPower();
+    this.msg('Аккумулятор ' + (this.elec.battery ? 'включён' : 'выключен') + '.');
+  }
   systemsTick(dt) {
     const e = this.elec, sys = this.systems, hyd = sys.hyd, air = sys.air, fuel = sys.fuel;
     const enginePower = !!(e.engineGen1 || e.engineGen2);
@@ -4579,13 +4588,14 @@ function sim_data() {
 function sim_routes(planeId, fromId, seed) {
   return contractsFor(PL_BY[planeId], fromId, seed || 1);
 }
-// o: { plane, from, to, tod (0..2), wx (0..2 уровень погоды), emerg (0..3), taxi, force: [id], seed }
+// Переставить самолёт на реальную стоянку аэропорта до начала руления (стоянку выбирает сцена Godot).
 function sim_set_airport_spawn(o) {
   if (typeof o === 'string') {
     try { o = JSON.parse(o); } catch (_) { return false; }
   }
   return !!(F && F.setAirportSpawn(o));
 }
+// o: { plane, from, to, tod (0..2), wx (0..2 уровень погоды), emerg (0..3), taxi, force: [id], seed }
 function sim_start(o) {
   const p = PL_BY[o.plane], from = AP_BY[o.from], to = AP_BY[o.to];
   let s = (o.seed || 12345) >>> 0;
@@ -4642,6 +4652,10 @@ function sim_act(a) {
     return;
   }
   switch (a) {
+    case 'a320_battery': {
+      f.toggleAirbusBattery();
+      break;
+    }
     case 'battery': {
       f.elec.battery = !f.elec.battery;
       if (!f.hasElectricalPower()) f.elec.avionics = false;
@@ -5417,10 +5431,11 @@ function story_info(id) {
 }
 function sim_dbg_info() { const f = F; return f ? { plane: f.p.id, pax: f.pax, ev: f.evq.map(e => e.id), from: f.fromAp.id, to: f.toAp.id, roll: f.c.roll, rud: f.c.rud, rudUse: f.c.rudUse, taxiOps: f.taxiOps, asym: f.asym, eng: f.eng, t1: f.c.t1, t2: f.c.t2, thrA: f.thrA, manual: !f.assist.auto, cfg: f.assist.config, tod: f.tod } : null; }
 
-return {sim_data,sim_routes,sim_start,sim_step,sim_ctl,sim_bot_runway,sim_act,sim_alts,sim_divert,sim_state,sim_cities,sim_terrain,sim_ll,sim_debug,game_load,game_dump,game_hub,game_leg_ok,game_opt,game_view_plane,game_view_end,game_set_plane,game_rest,game_contracts,game_hangar,game_buy,game_lease,game_crew,game_copilot,game_preflight,game_preflight_load,game_broken,game_repair,game_maint,game_service_info,game_service,game_tut,game_lessons,game_daily_info,game_begin,game_finish,game_drills,game_dump_json,story_list,story_info,sim_dbg_info};
+return {sim_data,sim_routes,sim_set_airport_spawn,sim_start,sim_step,sim_ctl,sim_bot_runway,sim_act,sim_alts,sim_divert,sim_state,sim_cities,sim_terrain,sim_ll,sim_debug,game_load,game_dump,game_hub,game_leg_ok,game_opt,game_view_plane,game_view_end,game_set_plane,game_rest,game_contracts,game_hangar,game_buy,game_lease,game_crew,game_copilot,game_preflight,game_preflight_load,game_broken,game_repair,game_maint,game_service_info,game_service,game_tut,game_lessons,game_daily_info,game_begin,game_finish,game_drills,game_dump_json,story_list,story_info,sim_dbg_info};
 })();
 var sim_data = __m.api.sim_data;
 var sim_routes = __m.api.sim_routes;
+var sim_set_airport_spawn = __m.api.sim_set_airport_spawn;
 var sim_start = __m.api.sim_start;
 var sim_step = __m.api.sim_step;
 var sim_ctl = __m.api.sim_ctl;

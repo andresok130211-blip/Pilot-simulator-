@@ -24,6 +24,13 @@ export function sim_data() {
 export function sim_routes(planeId, fromId, seed) {
   return contractsFor(PL_BY[planeId], fromId, seed || 1);
 }
+// Переставить самолёт на реальную стоянку аэропорта до начала руления (стоянку выбирает сцена Godot).
+export function sim_set_airport_spawn(o) {
+  if (typeof o === 'string') {
+    try { o = JSON.parse(o); } catch (_) { return false; }
+  }
+  return !!(F && F.setAirportSpawn(o));
+}
 // o: { plane, from, to, tod (0..2), wx (0..2 уровень погоды), emerg (0..3), taxi, force: [id], seed }
 export function sim_start(o) {
   const p = PL_BY[o.plane], from = AP_BY[o.from], to = AP_BY[o.to];

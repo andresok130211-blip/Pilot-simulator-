@@ -1,7 +1,8 @@
 // Собирает логику без графики (data, geo, events, terrain, sim, api) в один файл godot/assets/sim.js для встроенного JS-движка.
 import fs from 'fs';
 const R = p => fs.readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
-let out = `var __m = {};
+let out = `// СГЕНЕРИРОВАНО tools/buildsim.mjs из src/js. Не править вручную: сборка APK создаёт файл заново и стирает правки.
+var __m = {};
 if (typeof atob === 'undefined') { var atob = function (s) { var T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', o = '', b = 0, n = 0; for (var i = 0; i < s.length; i++) { var k = T.indexOf(s[i]); if (k < 0) continue; b = (b << 6) | k; n += 6; if (n >= 8) { n -= 8; o += String.fromCharCode((b >> n) & 255); } } return o; }; }
 `;
 const exp = [];
