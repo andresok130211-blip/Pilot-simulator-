@@ -85,7 +85,7 @@ func _run_smoke_test() -> void:
 		quit(1)
 		return
 	var build_start := cockpit_source.find("func _build_787() -> void:")
-	var build_end := cockpit_source.find("\\n# A320: детали панели FCU", build_start)
+	var build_end := cockpit_source.find("\n# A320: детали панели FCU", build_start)
 	if build_start < 0 or build_end <= build_start:
 		push_error("B787 cockpit builder could not be isolated for material checks.")
 		instance.free()
