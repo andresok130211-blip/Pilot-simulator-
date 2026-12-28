@@ -75,6 +75,9 @@ func _material(color: Color, roughness := 0.85, emission := false) -> StandardMa
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = roughness
+	material.metallic = 0.04
+	material.metallic_specular = 0.42
+	material.clearcoat_enabled = false
 	if emission:
 		material.emission_enabled = true
 		material.emission = color

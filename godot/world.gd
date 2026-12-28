@@ -13,6 +13,9 @@ var plane: Node3D
 var cam: Camera3D
 var sun: DirectionalLight3D
 var env: Environment
+var bloom_layer: CanvasLayer
+var bloom_rect: ColorRect
+var sun_shafts: Array[MeshInstance3D] = []
 var sky_mat: ProceduralSkyMaterial
 var airports := []   # {node, lat, lon, elev, len, id}
 var brg := 0.0
@@ -77,6 +80,8 @@ func _ready():
 				_debug_aview.resize(6)
 				for i: int in range(6): _debug_aview[i] = float(values[i])
 	_build_env(0)
+	_build_bloom()
+	_build_sun_shafts()
 	_build_terrain()
 	_build_clouds()
 	set_tod(0)
@@ -86,6 +91,7 @@ func _ready():
 	# can keep drawing from the default viewport camera instead of the pilot view.
 	cam.make_current()
 	ckp = load("res://cockpit.gd").new(); add_child(ckp)
+	_update_sun_shafts()
 
 func set_shadows(on: bool) -> void:
 	sun.shadow_enabled = on
@@ -119,6 +125,7 @@ func set_tod(tod: int):
 	var lk: float = [1.0, 0.62, 0.10][tod]
 	for c in clouds: c.set_shader_parameter("lightk", lk); c.set_shader_parameter("tint", [Color(1, 1, 1), Color(1.0, 0.8, 0.7), Color(0.6, 0.7, 1.0)][tod])
 	light_k = [0.3, 0.7, 1.0][tod]
+	_update_sun_shafts()
 	for lm in light_mats: lm.albedo_color = Color(1, 1, 1, light_k)
 	for pl in pools: if is_instance_valid(pl): (pl as Node3D).visible = light_k > 0.5
 	for rl in get_tree().get_nodes_in_group("airport_runway_lights"): (rl as Node3D).visible = light_k > 0.5
@@ -135,10 +142,76 @@ func _build_env(tod: int):
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.fog_enabled = true; env.fog_density = 0.00003; env.fog_sky_affect = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.08; env.tonemap_white = 6.5
-	env.adjustment_enabled = true; env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.10
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.10; env.adjustment_contrast = 1.12; env.adjustment_brightness = 1.01
 	we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); add_child(sun)
 	set_shadows(shadows_wanted())
+
+
+# Compatibility-safe screen-space bloom. It is intentionally subtle for mobile GPUs.
+func _build_bloom() -> void:
+	bloom_layer = CanvasLayer.new()
+	bloom_layer.layer = 0
+	add_child(bloom_layer)
+	bloom_rect = ColorRect.new()
+	bloom_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bloom_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shader := Shader.new()
+	shader.code = """
+shader_type canvas_item;
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
+uniform float strength = 0.20;
+uniform float threshold = 0.72;
+void fragment() {
+	vec2 px = SCREEN_PIXEL_SIZE * 2.0;
+	vec3 c = texture(screen_texture, SCREEN_UV).rgb;
+	vec3 b = vec3(0.0);
+	for (int x = -1; x <= 1; x++) {
+		for (int y = -1; y <= 1; y++) {
+			vec3 s = texture(screen_texture, SCREEN_UV + vec2(float(x), float(y)) * px).rgb;
+			float l = max(max(s.r, s.g), s.b);
+			b += max(s - vec3(threshold), vec3(0.0)) * step(threshold, l);
+		}
+	}
+	COLOR = vec4(c + b * (strength / 9.0), 1.0);
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	bloom_rect.material = material
+	bloom_layer.add_child(bloom_rect)
+
+# Light shafts are simple translucent geometry, so they also work on the Android Compatibility renderer.
+func _build_sun_shafts() -> void:
+	for i in range(3):
+		var shaft := MeshInstance3D.new()
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.8 + float(i) * 0.55
+		cone.bottom_radius = 5.0 + float(i) * 2.0
+		cone.height = 34.0 + float(i) * 12.0
+		cone.radial_segments = 12
+		shaft.mesh = cone
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		material.albedo_color = Color(1.0, 0.78, 0.48, 0.025)
+		material.no_depth_test = false
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		shaft.material_override = material
+		shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shaft.visible = false
+		add_child(shaft)
+		sun_shafts.append(shaft)
+
+func _update_sun_shafts() -> void:
+	var show_shafts := light_k > 0.55 and quality >= 1
+	for i in range(sun_shafts.size()):
+		var shaft := sun_shafts[i]
+		shaft.visible = show_shafts
+		if show_shafts:
+			shaft.global_position = cam.global_position + Vector3(0.0, 18.0 + float(i) * 5.0, -28.0 - float(i) * 8.0)
+			shaft.rotation = sun.global_rotation
 
 func mip_tex(path: String) -> ImageTexture:
 	var im: Image = (load(path) as Texture2D).get_image(); im.generate_mipmaps(); return ImageTexture.create_from_image(im)

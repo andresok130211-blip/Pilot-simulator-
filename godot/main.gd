@@ -59,6 +59,7 @@ func _ready():
 	await get_tree().process_frame
 	hud = load("res://hud.gd").new(); hud.name = "HUD"; add_child(hud); hud.visible = false
 	hud.exit_pressed.connect(_to_menu)
+	hud.settings_pressed.connect(_pause_settings)
 	hud.cabin_pressed.connect(_cabin)
 	snd = load("res://sound.gd").new(); add_child(snd)
 	speko_voice = AudioStreamPlayer.new(); speko_voice.name = "SpekoRadioVoice"; add_child(speko_voice)
@@ -92,7 +93,11 @@ func _ready():
 	)
 	menu.poi_request.connect(func(): _apply_poi(true))
 	ld.queue_free(); ready_ok = true
-	if not _args(): _show_menu()
+	if not _args():
+		var boot_hub: Dictionary = Sim.g("game_hub")
+		var boot_opts: Dictionary = boot_hub.get("opts", {})
+		if bool(boot_opts.get("immersive", false)): menu.open("select")
+		else: _show_menu()
 	if screen_arg == "walk":
 		menu.sel_to = "LED"; menu.pre = Sim.g("game_preflight", "\"LED\""); menu.pf_i = {"f": 1, "c": 1, "flex": false, "deice": false, "ck": [false, false, false, false, false]}; _walk(); return
 	if screen_arg == "pre":
@@ -144,6 +149,10 @@ func _args() -> bool:
 		_start(to, "")
 		return true
 	return false
+
+func _pause_settings() -> void:
+	if hud != null and hud.paused and menu != null and is_instance_valid(menu):
+		menu.open_pause_settings()
 
 func _walk():
 	# Старый запрос осмотра самолёта остаётся совместимым с меню.

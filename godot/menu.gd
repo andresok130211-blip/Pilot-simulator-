@@ -36,6 +36,7 @@ var t_h0 := 0
 var hg_i := -1
 var hg_scroll := 0
 var rec_mode := ""
+var pause_settings_return := false
 const UI := preload("res://ui.gd")
 
 var menu_music_player: AudioStreamPlayer
@@ -161,6 +162,10 @@ func open(screen := "hub"):
 		return
 	_render()
 
+func open_pause_settings() -> void:
+	pause_settings_return = true
+	open("settings")
+
 func close():
 	_stop_menu_music()
 	if root: root.queue_free(); root = null
@@ -189,7 +194,14 @@ func _frame(title: String, back := "", nav := "") -> VBoxContainer:
 	var vs := _vs()
 	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 14)
 	if back != "":
-		var bk := _btn("‹ Назад", func(): rec_mode = ""; scr = back; _render(), 22); bk.custom_minimum_size = Vector2(140, 54); top.add_child(bk)
+		var bk := _btn("‹ Назад", func():
+			if pause_settings_return:
+				pause_settings_return = false
+				close()
+				var game = get_parent()
+				if game != null and game.get("hud") != null: game.hud.set_pause(true)
+			else:
+				rec_mode = ""; scr = back; _render(), 22); bk.custom_minimum_size = Vector2(140, 54); top.add_child(bk)
 	var t := Label.new(); t.text = _tr(title); t.add_theme_font_size_override("font_size", 36); t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; top.add_child(t)
 	_at(top, Vector2(24, 14), Vector2(vs.x - 500, 56))
 	_topbar(h)
@@ -1129,7 +1141,7 @@ func _sec(b: VBoxContainer, title: String, sub := "") -> void:
 
 func _settings():
 	var h = Sim.g("game_hub")
-	var b := _frame("Настройки", "hub", "settings")
+	var b := _frame("Настройки", "hub", "" if pause_settings_return else "settings")
 	var o = h.opts
 	var tr := _row(); b.add_child(tr)
 	for i in range(SET_TABS.size()):
@@ -1141,6 +1153,7 @@ func _settings():
 	match set_tab:
 		0:
 			_sec(b, "Пилотирование", "Сложность и помощь автоматики")
+			_toggle(b, "Режим без главного меню: открывать выбор рейса сразу в аэропорту", "immersive", bool(o.get("immersive", false)))
 			_choice(b, "Режим пилотирования", "mode", ["лёгкий (помощники)", "нормальный (PFD, ручной заход)", "профи (все приборы, без помощи)"], int(o.get("mode", 0)))
 			_choice(b, "Сложность кабины и запуска", "cockpitLevel", ["Легко", "Средне", "Про"], int(o.get("cockpitLevel", 1)))
 			_lbl("Легко: питание и генераторы готовятся автоматически. Средне: вручную аккумулятор и ВСУ, генераторы подключаются сами. Про: вручную аккумулятор, ВСУ, генератор ВСУ и авионику; после запуска — GEN 1 и GEN 2. Двигатели на всех уровнях запускаются отдельной кнопкой.", 16, Color(0.65, 0.78, 0.92))

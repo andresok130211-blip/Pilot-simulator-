@@ -2,6 +2,7 @@ extends CanvasLayer
 # Интерфейс полёта: приборы, органы управления касанием, кнопки, сообщения.
 signal exit_pressed
 signal cabin_pressed
+signal settings_pressed
 var info: Label
 var topbar: Label
 var svcbar: VBoxContainer
@@ -644,7 +645,8 @@ func _build_pause() -> void:
 	var bg := ColorRect.new(); bg.color = Color(0, 0.03, 0.08, 0.7); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; pause_ui.add_child(bg)
 	var t := _lbl(48); t.text = "ПАУЗА"; t.position = Vector2(520, 130); pause_ui.add_child(t)
 	var b1 := _button("ПРОДОЛЖИТЬ", "resume", 320); b1.position = Vector2(480, 250); b1.custom_minimum_size = Vector2(320, 80); b1.add_theme_font_size_override("font_size", 28); pause_ui.add_child(b1)
-	var b2 := _button("ЗАВЕРШИТЬ РЕЙС", "exit", 320); b2.position = Vector2(480, 360); b2.custom_minimum_size = Vector2(320, 70); b2.add_theme_font_size_override("font_size", 24); pause_ui.add_child(b2)
+	var bs := _button("НАСТРОЙКИ", "settings", 320); bs.position = Vector2(480, 360); bs.custom_minimum_size = Vector2(320, 64); bs.add_theme_font_size_override("font_size", 24); pause_ui.add_child(bs)
+	var b2 := _button("ЗАВЕРШИТЬ РЕЙС", "exit", 320); b2.position = Vector2(480, 450); b2.custom_minimum_size = Vector2(320, 64); b2.add_theme_font_size_override("font_size", 22); pause_ui.add_child(b2)
 
 func _build_appanel() -> void:
 	appanel = PanelContainer.new(); appanel.visible = false
@@ -1167,6 +1169,7 @@ func _on_act(a: String):
 			else: set_pause(true)
 		"cabin": cabin_pressed.emit()
 		"resume": set_pause(false)
+		"settings": settings_pressed.emit()
 		"exit": set_pause(false); exit_pressed.emit()
 		"skipboard": get_parent().board_left = 0.0
 		"services":
