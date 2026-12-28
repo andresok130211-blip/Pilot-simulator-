@@ -31,13 +31,29 @@ func _run_smoke_test() -> void:
 		quit(1)
 		return
 	var cockpit_source := FileAccess.get_file_as_string("res://cockpit.gd")
+	var hud_source := FileAccess.get_file_as_string("res://hud.gd")
+	if not hud_source.contains("func toggle_cockpit_help()") or not hud_source.contains("const CHECKLIST_HINTS") or not hud_source.contains(" [РУЧН]") or not hud_source.contains(" [АВТО]"):
+		push_error("Cockpit help or clear manual/automatic checklist guidance is missing.")
+		instance.free()
+		quit(1)
+		return
 	if not cockpit_source.contains("Vector2i(512, 416)") or not cockpit_source.contains("Viewport.MSAA_4X") or not cockpit_source.contains("COCKPIT_RENDER_SCALE"):
 		push_error("High-quality cockpit rendering and sharper A320neo displays are missing.")
 		instance.free()
 		quit(1)
 		return
+	if not cockpit_source.contains('mi.add_to_group("cockpit_display_surface")') or not cockpit_source.contains("display_control.visible = true"):
+		push_error("Live cockpit LCD surfaces must stay separate from static mesh batching and show a power status.")
+		instance.free()
+		quit(1)
+		return
 	if not instrument_source.contains("МАРШРУТ") or not instrument_source.contains("ДИСТАНЦИЯ") or not instrument_source.contains("ОСТАЛОСЬ"):
 		push_error("The redesigned flight status panel is incomplete.")
+		instance.free()
+		quit(1)
+		return
+	if not instrument_source.contains("NO ELECTRICAL POWER") or not instrument_source.contains("AVIONICS OFF"):
+		push_error("Cockpit LCDs must explain why a screen has no power instead of silently disappearing.")
 		instance.free()
 		quit(1)
 		return
