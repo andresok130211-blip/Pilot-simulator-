@@ -168,6 +168,7 @@ func _build_airport_foreground() -> void:
 	_add_city_trees()
 	_add_city_street_furniture()
 	_add_city_vehicles()
+	_add_city_signage_and_bus_stops()
 
 func _add_paving_multimesh() -> void:
 	var tile_mesh := BoxMesh.new()
@@ -298,6 +299,71 @@ func _add_city_vehicles() -> void:
 		vehicle.rotation_degrees.y = 90.0
 		vehicle.scale = Vector3.ONE * (0.82 if index == 0 else 0.92)
 		add_child(vehicle)
+
+
+
+func _add_city_signage_and_bus_stops() -> void:
+	var post_material := StandardMaterial3D.new()
+	post_material.albedo_color = Color(0.13, 0.16, 0.19)
+	post_material.metallic = 0.62
+	post_material.roughness = 0.48
+	var sign_material := StandardMaterial3D.new()
+	sign_material.albedo_color = Color(0.035, 0.19, 0.30)
+	sign_material.metallic = 0.18
+	sign_material.roughness = 0.52
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.48, 0.66, 0.72, 0.22)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.18
+	glass.metallic = 0.12
+	var seat_material := StandardMaterial3D.new()
+	seat_material.albedo_color = Color(0.18, 0.22, 0.25)
+	seat_material.roughness = 0.76
+	var sign_positions := [-88.0, 0.0, 88.0]
+	for index in range(sign_positions.size()):
+		var x: float = sign_positions[index] - 7.0
+		_add_box(Vector3(0.16, 3.2, 0.16), Vector3(x, 1.6, -128.2), post_material, false)
+		_add_box(Vector3(3.2, 1.05, 0.16), Vector3(x + 1.35, 2.95, -128.2), sign_material, false)
+		var label := Label3D.new()
+		label.text = "AIRPORT" if index == 1 else "CITY"
+		label.font_size = 42
+		label.pixel_size = 0.009
+		label.modulate = Color(0.94, 0.97, 1.0)
+		label.outline_size = 6
+		label.position = Vector3(x + 1.35, 2.95, -128.08)
+		add_child(label)
+	# Небольшая остановка рядом с автобусной площадкой: стеклянные панели, крыша и скамья.
+	var stop_x := 67.0
+	var stop_z := -126.0
+	_add_box(Vector3(7.2, 0.16, 2.5), Vector3(stop_x, 3.0, stop_z), post_material, false)
+	for side in [-1.0, 1.0]:
+		_add_box(Vector3(0.12, 2.8, 0.12), Vector3(stop_x + side * 3.45, 1.45, stop_z), post_material, false)
+		_add_box(Vector3(0.12, 2.55, 2.1), Vector3(stop_x + side * 3.45, 1.42, stop_z + 0.18), glass, false)
+	_add_box(Vector3(6.8, 0.12, 0.12), Vector3(stop_x, 1.2, stop_z + 1.05), post_material, false)
+	_add_box(Vector3(3.8, 0.28, 0.72), Vector3(stop_x - 0.5, 0.72, stop_z + 0.55), seat_material, false)
+	for leg_x in [-2.0, 1.0]:
+		_add_box(Vector3(0.12, 0.62, 0.12), Vector3(stop_x + leg_x, 0.34, stop_z + 0.55), post_material, false)
+	_add_box(Vector3(1.0, 1.65, 0.12), Vector3(stop_x - 4.0, 1.25, stop_z), sign_material, false)
+	var stop_label := Label3D.new()
+	stop_label.text = "BUS"
+	stop_label.font_size = 36
+	stop_label.pixel_size = 0.009
+	stop_label.modulate = Color(0.96, 0.98, 1.0)
+	stop_label.position = Vector3(stop_x - 4.0, 1.25, stop_z + 0.075)
+	add_child(stop_label)
+	# Велопарковка и урна у остановки делают пространство более похожим на реальный городской тротуар.
+	for rack_x in [-1.2, 0.0, 1.2]:
+		var rack := MeshInstance3D.new()
+		var tube := TorusMesh.new()
+		tube.inner_radius = 0.28
+		tube.outer_radius = 0.36
+		tube.rings = 6
+		tube.ring_segments = 10
+		rack.mesh = tube
+		rack.material_override = post_material
+		rack.position = Vector3(stop_x + rack_x, 0.52, stop_z - 1.1)
+		rack.rotation_degrees.x = 90.0
+		add_child(rack)
 
 
 func _build_atmosphere_particles() -> void:
