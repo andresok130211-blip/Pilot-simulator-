@@ -23,6 +23,7 @@ func _run_smoke_test() -> void:
 		push_error("A320neo cockpit PackedScene could not be instantiated.")
 		quit(1)
 		return
+	root.add_child(instance)
 
 	var instrument_source := FileAccess.get_file_as_string("res://instr.gd")
 	if not instrument_source.contains("heading_caption = \"ЗАД. КУРС\"") or not instrument_source.contains("float(c.get(\"hdgSel\"))"):
@@ -133,7 +134,10 @@ func _run_smoke_test() -> void:
 		"mcdu1.screen", "mcdu2.screen"
 	]
 	for display_name in display_names:
-		var display_node := instance.find_child(display_name, true, false) as MeshInstance3D
+		var display_ref: Node = instance.get_node_or_null(NodePath(display_name))
+		if display_ref == null:
+			display_ref = instance.find_child(display_name, true, false)
+		var display_node := display_ref as MeshInstance3D
 		if display_node == null or display_node.mesh == null:
 			push_error("A320neo display node failed to import: " + display_name)
 			instance.free()
