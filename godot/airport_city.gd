@@ -74,6 +74,7 @@ func _build_city_blocks() -> void:
 			var center := Vector3(x + rng.randf_range(-3.0, 3.0), height * 0.5, z + rng.randf_range(-4.0, 4.0))
 			var material := building_materials[rng.randi_range(0, building_materials.size() - 1)]
 			_add_box(Vector3(width, height, depth), center, material)
+			_add_building_architecture_details(center, width, height, depth, floors, material, rng)
 			if floors >= 5:
 				_add_box(Vector3(width * 0.48, rng.randf_range(1.0, 2.2), depth * 0.55), center + Vector3(0.0, height * 0.5 + 0.8, 0.0), material, false)
 			for floor_index in range(mini(floors, 6)):
@@ -83,6 +84,39 @@ func _build_city_blocks() -> void:
 					_add_box(Vector3(1.15, 1.25, 0.08), center + Vector3(wx, y - height * 0.5, -depth * 0.5 - 0.05), window_material, false)
 					_add_box(Vector3(1.15, 1.25, 0.08), center + Vector3(wx, y - height * 0.5, depth * 0.5 + 0.05), window_material, false)
 				_add_box(Vector3(0.08, 1.15, 1.25), center + Vector3(width * 0.5 + 0.05, y - height * 0.5, 0.0), window_material, false)
+
+
+func _add_building_architecture_details(center: Vector3, width: float, height: float, depth: float, floors: int, wall: Material, rng: RandomNumberGenerator) -> void:
+	# Тонкие фасадные пояса и угловые пилоны разбивают большие однотонные поверхности.
+	var trim := StandardMaterial3D.new()
+	trim.albedo_color = Color(0.66, 0.69, 0.70)
+	trim.roughness = 0.72
+	trim.metallic = 0.16
+	var dark_trim := StandardMaterial3D.new()
+	dark_trim.albedo_color = Color(0.12, 0.16, 0.19)
+	dark_trim.roughness = 0.62
+	dark_trim.metallic = 0.28
+	var roof_y := center.y + height * 0.5
+	_add_box(Vector3(width + 0.35, 0.22, depth + 0.35), Vector3(center.x, roof_y + 0.08, center.z), trim, false)
+	for side in [-1.0, 1.0]:
+		_add_box(Vector3(0.18, height * 0.88, 0.22), Vector3(center.x + side * (width * 0.5 - 0.12), center.y, center.z - depth * 0.5 - 0.12), trim, false)
+	# Небольшие балконы встречаются не на каждом доме, чтобы кварталы не выглядели клонами.
+	if floors >= 4 and rng.randf() > 0.38:
+		var balcony_y := center.y - height * 0.5 + height * 0.62
+		for balcony_index in range(2):
+			var bx := center.x + (-1.0 if balcony_index == 0 else 1.0) * width * 0.22
+			_add_box(Vector3(width * 0.34, 0.16, 0.85), Vector3(bx, balcony_y, center.z - depth * 0.5 - 0.48), dark_trim, false)
+			_add_box(Vector3(width * 0.34, 0.52, 0.08), Vector3(bx, balcony_y + 0.28, center.z - depth * 0.5 - 0.88), trim, false)
+	# На крышах — компактные вентиляционные короба, без тяжёлых дополнительных мешей.
+	var roof_units := rng.randi_range(1, 2) if floors >= 4 else 1
+	for unit_index in range(roof_units):
+		var unit_size := Vector3(rng.randf_range(1.0, 1.8), rng.randf_range(0.55, 0.95), rng.randf_range(0.9, 1.5))
+		var unit_x := center.x + rng.randf_range(-width * 0.25, width * 0.25)
+		var unit_z := center.z + rng.randf_range(-depth * 0.22, depth * 0.22)
+		_add_box(unit_size, Vector3(unit_x, roof_y + unit_size.y * 0.5 + 0.18, unit_z), dark_trim, false)
+	# Цокольная полоса визуально связывает здание с тротуаром.
+	_add_box(Vector3(width + 0.12, 0.32, depth + 0.12), Vector3(center.x, 0.20, center.z), dark_trim, false)
+
 
 func _build_airport_foreground() -> void:
 	var green := StandardMaterial3D.new()
