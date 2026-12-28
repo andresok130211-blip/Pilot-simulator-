@@ -559,7 +559,8 @@ func _build_787() -> void:
 			elif mt is StandardMaterial3D:
 				# Keep the original texture/albedo until the aircraft-specific palette is applied.
 				var nm := (mt as StandardMaterial3D).duplicate() as StandardMaterial3D
-				nm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				# Keep the source GLB back-face culling; forcing two-sided rendering on every panel
+				# increases overdraw and can expose overlapping interior surfaces on mobile GPUs.
 				nm.render_priority = int(PRIO787.get(str(mt.resource_name), 0))
 				(mi as MeshInstance3D).set_surface_override_material(i, nm)
 	# коричневые «подушки» с лямками (козырьки) закрывают обзор — убираем
@@ -1114,7 +1115,6 @@ func _apply_cockpit_palette(top: Node, aircraft_id: String) -> void:
 	var palette_table: Dictionary = AIRBUS_COCKPIT_PALETTES if is_airbus_cockpit else BOEING_COCKPIT_PALETTES
 	var palette: Dictionary = palette_table.get(aircraft_id, palette_table.get("a320" if is_airbus_cockpit else "b789", {}))
 	if palette.is_empty(): return
-	var surface_tint: Color = palette.get("surface_tint", Color.WHITE)
 	for node in _meshes(top):
 		var mi := node as MeshInstance3D
 		if mi.mesh == null: continue
@@ -1124,8 +1124,9 @@ func _apply_cockpit_palette(top: Node, aircraft_id: String) -> void:
 			if not source is StandardMaterial3D: continue
 			var mat := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
 			var material_name := str(source.resource_name).to_lower()
-			# Never recolour the live LCD pixel surfaces or windshield glass.
-			if node_name.contains("screen") or material_name in ["main_display", "side_display", "main_panel", "787_glass"]:
+			# LCDs and their display materials must retain their original, unmodified pixels.
+			# Their MeshInstances are also pinned so Batch.merge cannot absorb them into cabin geometry.
+			if mi.is_in_group("cockpit_display_surface") or node_name.contains("screen") or node_name.contains("display") or material_name.contains("display") or material_name.contains("screen") or material_name.contains("lcd") or material_name in ["main_display", "side_display", "main_panel", "787_glass"]:
 				continue
 			var color_key := ""
 			if is_airbus_cockpit:
@@ -1153,11 +1154,11 @@ func _apply_cockpit_palette(top: Node, aircraft_id: String) -> void:
 					"stick_black": color_key = "stick"
 					"dreamliner_logo1": color_key = "accent"
 					"material_21": color_key = "seat"
-			if color_key != "" and palette.has(color_key):
-				mat.albedo_color = palette[color_key]
-			else:
-				# Slight aircraft-specific hue keeps unlabelled trim from looking uniformly grey.
-				mat.albedo_color = mat.albedo_color * surface_tint
+			# Unknown materials keep their original albedo, textures and colour. Only explicitly
+			# classified cabin parts receive a palette colour; avoid guessing based on brightness.
+			if color_key == "" or not palette.has(color_key):
+				continue
+			mat.albedo_color = palette[color_key]
 			mi.set_surface_override_material(surface_index, mat)
 
 func _cockpit_surface_finish(top: Node) -> void:
@@ -1278,6 +1279,10 @@ func _bind_model_display(m: Node3D, node_name: String, kind: String, px: Vector2
 	if uv_size.x < 0.0001 or uv_size.y < 0.0001:
 		push_warning("Cockpit display UV range invalid: " + node_name)
 		return false
+	# LCD meshes must survive the later Batch.merge pass as independent display surfaces.
+	# Group membership makes batch.gd treat this MeshInstance as a pinned anchor.
+	if not mi.is_in_group("cockpit_display_surface"):
+		mi.add_to_group("cockpit_display_surface")
 	var screen := _screen_view(kind, px, allow_main_panel or is_airbus_screen)
 	var source := mi.get_active_material(surface_index)
 	var mat := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
@@ -2184,12 +2189,12 @@ func _can_operate_action(act: String) -> bool:
 	return true
 
 func _sync(s: Dictionary, c: Dictionary, dt: float) -> void:
-	var elec: Dictionary = s.get("elec", {})
-	var screens_powered := bool(elec.get("available", false)) and bool(elec.get("avionics", false))
+	# Do not hide the instrument UI when power is missing. The LCD should show a clear
+	# NO POWER / AVIONICS OFF status instead of silently disappearing into a black panel.
 	for display_data in scr.values():
 		if display_data is Dictionary and display_data.has("ins"):
 			var display_control := display_data["ins"] as Control
-			if is_instance_valid(display_control): display_control.visible = screens_powered
+			if is_instance_valid(display_control): display_control.visible = true
 	var tt := Time.get_ticks_msec() * 0.001
 	var warn: bool = s.alerts.size() > 0 or s.warnings.size() > 0
 	if chrono_running: chrono_elapsed += maxf(0.0, dt)
