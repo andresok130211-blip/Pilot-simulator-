@@ -1166,6 +1166,8 @@ func _cockpit_surface_finish(top: Node) -> void:
 	for node in _meshes(top):
 		var mi := node as MeshInstance3D
 		if mi.mesh == null: continue
+		# A bound LCD is already configured for its SubViewport; do not alter its PBR material.
+		if mi.is_in_group("cockpit_display_surface"): continue
 		var node_name := mi.name.to_lower()
 		for i in range(mi.mesh.get_surface_count()):
 			var active_mat := mi.get_active_material(i)
