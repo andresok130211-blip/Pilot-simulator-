@@ -254,6 +254,7 @@ func _show_airport_hub() -> void:
 		airport_hub.name = "AirportHub"
 		add_child(airport_hub)
 		airport_hub.connect("flights_requested", func(): _open_airport_hub_screen("select"))
+		airport_hub.connect("plan_submitted", _apply_airport_flight_plan)
 		airport_hub.connect("services_requested", func():
 			menu.services_back = "select"
 			_open_airport_hub_screen("services")
@@ -263,6 +264,28 @@ func _show_airport_hub() -> void:
 		airport_hub.connect("main_menu_requested", _show_menu)
 	airport_hub.visible = true
 	if menu != null and is_instance_valid(menu): menu.close()
+
+func _apply_airport_flight_plan(plan: Dictionary) -> void:
+	var destination := str(plan.get("destination", ""))
+	if destination == "" or menu == null or not is_instance_valid(menu):
+		return
+	if not bool(menu.call("apply_airport_plan", destination)):
+		airport_hub.visible = true
+		airport_hub.call("_open_planner")
+		return
+	# План сохраняется в профиле; час вылета управляет освещением сцены полёта.
+	Sim.g("game_opt", "\"airportFlightPlan\",%s" % JSON.stringify(plan))
+	Sim.persist()
+	var clock := str(plan.get("time", "12:00")).split(":")
+	if clock.size() == 2:
+		var hour := int(clock[0])
+		if hour >= 7 and hour < 17:
+			tod = 0
+		elif (hour >= 5 and hour < 7) or (hour >= 17 and hour < 21):
+			tod = 1
+		else:
+			tod = 2
+	_open_airport_hub_screen("select")
 
 func _open_airport_hub_screen(screen: String) -> void:
 	if airport_hub != null and is_instance_valid(airport_hub): airport_hub.visible = true

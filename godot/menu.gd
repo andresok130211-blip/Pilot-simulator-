@@ -544,6 +544,17 @@ func _leg_ok(a: String, b: String) -> bool:
 func _save_plan() -> void:
 	Sim.g("game_opt", "\"routePlan\",%s" % JSON.stringify(route_plan)); Sim.persist()
 
+func apply_airport_plan(destination_id: String) -> bool:
+	var hub: Dictionary = Sim.g("game_hub")
+	var origin := str(hub.get("loc", ""))
+	if destination_id == "" or origin == destination_id or not _leg_ok(origin, destination_id):
+		return false
+	route_plan = [destination_id]
+	sel_chain = []
+	sel_to = destination_id
+	_save_plan()
+	return true
+
 func _select():
 	var h = Sim.g("game_hub"); var c = Sim.g("game_contracts")
 	route_plan = (h.opts.get("routePlan", []) as Array).duplicate()

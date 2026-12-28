@@ -5,6 +5,7 @@ signal services_requested
 signal hangar_requested
 signal settings_requested
 signal main_menu_requested
+signal plan_submitted(plan: Dictionary)
 
 var airport_code := "APT"
 var airport_city := "Аэропорт"
@@ -20,11 +21,18 @@ var checkin_completed := false
 var _paused := false
 var hub_camera: Camera3D
 var walk_axis := Vector2.ZERO
+var camera_yaw := 0.0
+var camera_pitch := -0.025
+var look_touch_id := -1
+var look_drag_active := false
+var last_drag_touch_id := -1
+var mouse_look_active := false
 var planner_panel: PanelContainer
-var planner_destination: LineEdit
+var planner_destination: OptionButton
 var planner_date: LineEdit
 var planner_time: LineEdit
 var planner_notes: LineEdit
+var planner_hint: Label
 
 const PLANE_MODELS := {
 	"ssj": "CRJ200", "crj2": "CRJ200", "e190": "A320", "e175": "CRJ200",
@@ -99,10 +107,10 @@ func _build_environment() -> void:
 
 	hub_camera = Camera3D.new()
 	hub_camera.name = "AirportHubCamera"
-	hub_camera.position = Vector3(18.0, 15.5, 55.0)
-	hub_camera.fov = 58.0
+	hub_camera.position = Vector3(0.0, 1.72, 55.0)
+	hub_camera.fov = 76.0
+	hub_camera.rotation = Vector3(camera_pitch, camera_yaw, 0.0)
 	add_child(hub_camera)
-	hub_camera.look_at(Vector3(0.0, 7.0, -2.0), Vector3.UP)
 	hub_camera.make_current()
 
 	var sun := DirectionalLight3D.new()
@@ -132,13 +140,24 @@ func _build_terminal() -> void:
 	screen.emission = Color(0.02, 0.18, 0.24)
 	screen.emission_energy_multiplier = 0.8
 
-	_box(self, Vector3(300.0, 0.8, 250.0), Vector3(0.0, -0.55, 0.0), concrete, false)
-	_box(self, Vector3(132.0, 24.0, 28.0), Vector3(0.0, 12.0, -27.0), concrete)
+	# Пол и крыша; стены оставляют свободное пространство внутри терминала.
+	_box(self, Vector3(132.0, 0.8, 28.0), Vector3(0.0, 0.0, -27.0), concrete, false)
 	_box(self, Vector3(136.0, 1.6, 32.0), Vector3(0.0, 24.3, -27.0), dark_concrete)
-	_box(self, Vector3(130.0, 17.5, 0.65), Vector3(0.0, 11.0, -12.6), glass, false)
+	_box(self, Vector3(132.0, 23.0, 0.8), Vector3(0.0, 12.0, -40.6), concrete)
+	_box(self, Vector3(1.0, 24.0, 28.0), Vector3(-65.5, 12.0, -27.0), concrete)
+	# Восточная стена разделена на секции: через проход можно попасть в кабинет.
+	_box(self, Vector3(1.0, 24.0, 8.0), Vector3(65.5, 12.0, -36.0), concrete)
+	_box(self, Vector3(1.0, 24.0, 8.0), Vector3(65.5, 12.0, -18.0), concrete)
+
+	# Стеклянный фасад с центральными раздвижными дверями.
+	_box(self, Vector3(59.0, 17.5, 0.65), Vector3(-35.5, 11.0, -12.6), glass, false)
+	_box(self, Vector3(59.0, 17.5, 0.65), Vector3(35.5, 11.0, -12.6), glass, false)
+	_box(self, Vector3(14.0, 1.4, 0.65), Vector3(0.0, 20.0, -12.6), glass, false)
+	_box(self, Vector3(4.0, 9.0, 0.28), Vector3(-2.15, 5.7, -12.6), glass, false)
+	_box(self, Vector3(4.0, 9.0, 0.28), Vector3(2.15, 5.7, -12.6), glass, false)
+	_box(self, Vector3(0.35, 10.0, 0.55), Vector3(-4.35, 5.0, -12.6), metal, false)
+	_box(self, Vector3(0.35, 10.0, 0.55), Vector3(4.35, 5.0, -12.6), metal, false)
 	_box(self, Vector3(130.0, 1.0, 1.2), Vector3(0.0, 20.2, -11.9), metal)
-	_box(self, Vector3(2.0, 18.0, 1.0), Vector3(-62.0, 11.0, -11.8), metal)
-	_box(self, Vector3(2.0, 18.0, 1.0), Vector3(62.0, 11.0, -11.8), metal)
 	_box(self, Vector3(130.0, 0.65, 12.0), Vector3(0.0, 22.8, -5.5), metal)
 	_box(self, Vector3(130.0, 0.35, 11.0), Vector3(0.0, 21.8, -5.5), warm, false)
 
@@ -147,7 +166,7 @@ func _build_terminal() -> void:
 		_box(self, Vector3(0.32, 15.8, 0.42), Vector3(x, 10.5, -12.0), metal, false)
 		_box(self, Vector3(0.18, 14.5, 0.25), Vector3(x + 1.8, 10.5, -12.25), warm, false)
 
-	# Внутренние стойки регистрации и светящееся табло вылета.
+	# Внутренние стойки регистрации.
 	for index in range(5):
 		var x := -39.0 + float(index) * 19.5
 		_box(self, Vector3(10.0, 1.25, 4.2), Vector3(x, 1.3, -20.0), dark_concrete)
@@ -182,11 +201,11 @@ func _build_terminal() -> void:
 	_box(self, Vector3(7.4, 0.4, 0.6), Vector3(19.0, 2.25, -5.7), warm, false)
 	_add_interaction_box("BoardingGateInteraction", Vector3(10.0, 7.0, 8.0), Vector3(19.0, 6.0, -4.0), "Выход на посадку · Gate 04", "Переход к выбору рейса и предполётной подготовке.", "flights")
 
-	# Подсветка входной группы и входные двери.
-	_box(self, Vector3(15.0, 11.0, 0.45), Vector3(0.0, 7.0, -12.0), glass, false)
+	# Подсветка входной группы и двери со стороны перрона.
 	for side in [-1.0, 1.0]:
 		_box(self, Vector3(0.7, 10.0, 1.0), Vector3(side * 8.0, 5.0, -10.8), metal)
 		_box(self, Vector3(5.0, 0.28, 0.4), Vector3(side * 8.0, 10.4, -10.8), warm, false)
+
 
 func _build_apron() -> void:
 	var asphalt := _material(Color(0.075, 0.09, 0.11), 0.96)
@@ -248,7 +267,7 @@ func _on_interaction_input(_camera: Node, event: InputEvent, _position: Vector3,
 	if event is InputEventMouseButton:
 		pressed = event.pressed and event.button_index == MOUSE_BUTTON_LEFT
 	elif event is InputEventScreenTouch:
-		pressed = event.pressed
+		pressed = not event.pressed and event.index != last_drag_touch_id
 	if not pressed or _paused:
 		return
 	if action == "flights":
@@ -372,7 +391,7 @@ func _build_ui() -> void:
 	title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
 	header_content.add_child(title)
 	var subtitle := Label.new()
-	subtitle.text = airport_city + "  ·  ТЕРМИНАЛ ВЫЛЕТА"
+	subtitle.text = airport_city + "  ·  СВАЙП СПРАВА — ОБЗОР"
 	subtitle.add_theme_font_size_override("font_size", 16)
 	subtitle.add_theme_color_override("font_color", Color(0.78, 0.87, 0.96))
 	header_content.add_child(subtitle)
@@ -408,10 +427,15 @@ func _build_ui() -> void:
 	movement.position = Vector2(24.0, -224.0)
 	movement.size = Vector2(198.0, 190.0)
 	root.add_child(movement)
+	_make_walk_button(movement, "", Vector2.ZERO)
 	_make_walk_button(movement, "↑", Vector2(0.0, -1.0))
+	_make_walk_button(movement, "", Vector2.ZERO)
 	_make_walk_button(movement, "←", Vector2(-1.0, 0.0))
-	_make_walk_button(movement, "↓", Vector2(0.0, 1.0))
+	_make_walk_button(movement, "", Vector2.ZERO)
 	_make_walk_button(movement, "→", Vector2(1.0, 0.0))
+	_make_walk_button(movement, "", Vector2.ZERO)
+	_make_walk_button(movement, "↓", Vector2(0.0, 1.0))
+	_make_walk_button(movement, "", Vector2.ZERO)
 
 	pause_layer = ColorRect.new()
 	pause_layer.color = Color(0.008, 0.018, 0.035, 0.76)
@@ -470,94 +494,257 @@ func _set_paused(value: bool) -> void:
 	pause_layer.visible = value
 	if value and interaction_panel != null:
 		interaction_panel.visible = false
+	if value and planner_panel != null:
+		planner_panel.visible = false
 
 func is_paused() -> bool:
 	return _paused
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		_set_paused(not _paused)
+		if planner_panel != null and planner_panel.visible:
+			planner_panel.visible = false
+		else:
+			_set_paused(not _paused)
+		return
+	if _paused or (planner_panel != null and planner_panel.visible):
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if event.position.x >= get_viewport().get_visible_rect().size.x * 0.38:
+				look_touch_id = event.index
+				look_drag_active = false
+		elif event.index == look_touch_id:
+			last_drag_touch_id = event.index if look_drag_active else -1
+			look_touch_id = -1
+			look_drag_active = false
+			call_deferred("_clear_drag_touch")
+	elif event is InputEventScreenDrag and event.index == look_touch_id:
+		if event.relative.length() > 2.0:
+			look_drag_active = true
+			_rotate_camera(event.relative)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		mouse_look_active = event.pressed
+	elif event is InputEventMouseMotion and mouse_look_active:
+		_rotate_camera(event.relative)
+
+func _clear_drag_touch() -> void:
+	last_drag_touch_id = -1
+
 func _build_planning_office() -> void:
 	var wall := _material(Color(0.20, 0.27, 0.34), 0.88)
+	var floor_mat := _material(Color(0.27, 0.32, 0.37), 0.92)
+	var trim := _material(Color(0.58, 0.66, 0.73), 0.32, 0.72)
 	var desk := _material(Color(0.12, 0.16, 0.20), 0.42, 0.18)
 	var display := _material(Color(0.02, 0.22, 0.27), 0.28, 0.12)
 	display.emission_enabled = true
 	display.emission = Color(0.02, 0.35, 0.42)
 	display.emission_energy_multiplier = 1.1
-	_box(self, Vector3(24.0, 10.0, 18.0), Vector3(48.0, 5.0, -42.0), wall)
-	_box(self, Vector3(24.5, 0.45, 18.5), Vector3(48.0, 10.2, -42.0), desk)
-	_box(self, Vector3(8.0, 0.25, 4.0), Vector3(48.0, 1.0, -37.0), desk)
-	_box(self, Vector3(3.8, 2.5, 0.18), Vector3(48.0, 3.0, -39.0), display, false)
+	# Отдельное помещение Flight Operations справа от главного зала.
+	_box(self, Vector3(22.0, 0.5, 20.0), Vector3(83.0, 0.1, -27.0), floor_mat, false)
+	_box(self, Vector3(23.0, 0.7, 21.0), Vector3(83.0, 8.5, -27.0), wall)
+	_box(self, Vector3(22.0, 8.0, 0.7), Vector3(83.0, 4.5, -37.0), wall)
+	_box(self, Vector3(22.0, 8.0, 0.7), Vector3(83.0, 4.5, -17.0), wall)
+	# Западная стена с широким входом со стороны терминала.
+	_box(self, Vector3(0.7, 8.0, 5.0), Vector3(72.0, 4.5, -34.5), wall)
+	_box(self, Vector3(0.7, 8.0, 5.0), Vector3(72.0, 4.5, -19.5), wall)
+	_box(self, Vector3(0.7, 1.1, 10.0), Vector3(72.0, 7.95, -27.0), trim)
+	_box(self, Vector3(0.7, 8.0, 0.7), Vector3(94.0, 4.5, -27.0), wall)
+	# Подсветка входа и окна кабинета.
+	_box(self, Vector3(0.18, 4.2, 8.0), Vector3(72.0, 4.5, -27.0), display, false)
+	_box(self, Vector3(0.25, 5.0, 12.0), Vector3(83.0, 4.8, -37.0), display, false)
+	_box(self, Vector3(0.5, 8.0, 0.35), Vector3(83.0, 4.5, -17.0), trim, false)
+	# Рабочий стол, монитор, клавиатура и кресло.
+	_box(self, Vector3(7.0, 0.65, 8.0), Vector3(87.0, 1.15, -27.0), desk)
+	_box(self, Vector3(4.2, 2.8, 0.22), Vector3(90.2, 3.35, -27.0), display, false)
+	_box(self, Vector3(2.2, 1.4, 1.6), Vector3(89.0, 0.85, -30.0), desk)
+	_box(self, Vector3(2.4, 0.18, 1.2), Vector3(84.0, 1.62, -27.0), trim, false)
+	_box(self, Vector3(1.0, 2.4, 1.0), Vector3(80.0, 1.2, -27.0), desk)
+	_box(self, Vector3(2.4, 0.5, 2.4), Vector3(80.0, 2.4, -27.0), desk)
 	var pc_label := Label3D.new()
-	pc_label.text = "FLIGHT OPERATIONS\nПЛАНИРОВАНИЕ РЕЙСА"
-	pc_label.font_size = 34
-	pc_label.pixel_size = 0.026
+	pc_label.text = "FLIGHT OPS\nПЛАНИРОВАНИЕ РЕЙСА"
+	pc_label.font_size = 32
+	pc_label.pixel_size = 0.024
 	pc_label.modulate = Color(0.46, 0.96, 0.91)
-	pc_label.position = Vector3(41.0, 5.2, -39.0)
+	pc_label.position = Vector3(90.0, 5.2, -25.6)
+	pc_label.rotation_degrees.y = 90.0
 	add_child(pc_label)
-	_add_interaction_box("FlightPlanningComputer", Vector3(8.0, 5.0, 5.0), Vector3(48.0, 3.0, -38.0), "Компьютер планирования рейса", "Здесь можно задать маршрут, дату, время вылета и дополнительные пожелания.", "planner")
-	var sign := Label3D.new()
-	sign.text = "FLIGHT OPS  →"
-	sign.font_size = 42
-	sign.pixel_size = 0.035
-	sign.modulate = Color(1.0, 0.78, 0.32)
-	sign.position = Vector3(34.0, 8.0, -32.0)
-	add_child(sign)
+	var room_sign := Label3D.new()
+	room_sign.text = "FLIGHT OPERATIONS  →"
+	room_sign.font_size = 34
+	room_sign.pixel_size = 0.032
+	room_sign.modulate = Color(1.0, 0.78, 0.32)
+	room_sign.position = Vector3(69.0, 7.5, -27.0)
+	room_sign.rotation_degrees.y = 90.0
+	add_child(room_sign)
+	var room_light := OmniLight3D.new()
+	room_light.position = Vector3(83.0, 7.0, -27.0)
+	room_light.light_color = Color(0.62, 0.86, 1.0)
+	room_light.light_energy = 0.7
+	room_light.omni_range = 22.0
+	room_light.shadow_enabled = false
+	add_child(room_light)
+	_add_interaction_box("FlightPlanningComputer", Vector3(7.0, 5.0, 8.0), Vector3(87.0, 2.8, -27.0), "Компьютер планирования рейса", "Подойдите к рабочему месту и откройте компьютер, чтобы выбрать доступный маршрут, дату и время вылета.", "planner")
 
 func _open_planner() -> void:
-	if planner_panel != null:
+	if planner_panel != null and is_instance_valid(planner_panel):
 		planner_panel.visible = true
 		return
 	planner_panel = PanelContainer.new()
 	planner_panel.set_anchors_preset(Control.PRESET_CENTER)
-	planner_panel.offset_left = -300.0
-	planner_panel.offset_top = -245.0
-	planner_panel.offset_right = 300.0
-	planner_panel.offset_bottom = 245.0
+	planner_panel.offset_left = -310.0
+	planner_panel.offset_top = -185.0
+	planner_panel.offset_right = 310.0
+	planner_panel.offset_bottom = 185.0
 	planner_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.10, 0.99), Color(0.95, 0.74, 0.30, 0.95)))
 	main_layer.add_child(planner_panel)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	planner_panel.add_child(scroll)
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 9)
-	planner_panel.add_child(layout)
+	layout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout.add_theme_constant_override("separation", 8)
+	scroll.add_child(layout)
 	var heading := Label.new()
-	heading.text = "FLIGHT OPERATIONS · ПЛАН РЕЙСА"
+	heading.text = "FLIGHT OPERATIONS  ·  ПЛАН РЕЙСА"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_font_size_override("font_size", 23)
 	heading.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
 	layout.add_child(heading)
-	planner_destination = LineEdit.new()
-	planner_destination.placeholder_text = "Пункт назначения / ICAO"
+	var origin_label := Label.new()
+	origin_label.text = "ВЫЛЕТ ИЗ: %s · %s" % [airport_code, airport_city]
+	origin_label.add_theme_font_size_override("font_size", 17)
+	origin_label.add_theme_color_override("font_color", Color(0.82, 0.91, 1.0))
+	layout.add_child(origin_label)
+	planner_destination = OptionButton.new()
+	planner_destination.custom_minimum_size = Vector2(0.0, 48.0)
+	planner_destination.add_item("Выберите аэропорт назначения")
+	planner_destination.set_item_disabled(0, true)
+	var destinations: Array[Dictionary] = []
+	for airport in Sim.data.airports:
+		var destination_id := str(airport.get("id", ""))
+		if destination_id == "" or destination_id == airport_code:
+			continue
+		var reachable := bool(Sim.g("game_leg_ok", "%s,%s" % [JSON.stringify(airport_code), JSON.stringify(destination_id)]))
+		if reachable:
+			destinations.append({"id": destination_id, "city": str(airport.get("city", destination_id))})
+	destinations.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("city", "")) < str(b.get("city", ""))
+	)
+	for destination in destinations:
+		planner_destination.add_item("%s  ·  %s" % [str(destination.city), str(destination.id)])
+		planner_destination.set_item_metadata(planner_destination.get_item_count() - 1, str(destination.id))
+	if planner_destination.get_item_count() <= 1:
+		planner_destination.add_item("Нет прямых маршрутов для этого самолёта")
+		planner_destination.set_item_disabled(1, true)
+	else:
+		planner_destination.select(1)
 	layout.add_child(planner_destination)
+	var date_time := HBoxContainer.new()
+	date_time.add_theme_constant_override("separation", 8)
 	planner_date = LineEdit.new()
-	planner_date.placeholder_text = "Дата вылета (ГГГГ-ММ-ДД)"
+	planner_date.placeholder_text = "Дата · ГГГГ-ММ-ДД"
 	planner_date.text = Time.get_date_string_from_system()
-	layout.add_child(planner_date)
+	planner_date.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	date_time.add_child(planner_date)
 	planner_time = LineEdit.new()
-	planner_time.placeholder_text = "Время вылета (ЧЧ:ММ)"
-	planner_time.text = "12:00"
-	layout.add_child(planner_time)
+	planner_time.placeholder_text = "Время · ЧЧ:ММ"
+	planner_time.text = Time.get_time_string_from_system().substr(0, 5)
+	planner_time.custom_minimum_size = Vector2(145.0, 0.0)
+	date_time.add_child(planner_time)
+	layout.add_child(date_time)
+	var plane_label := Label.new()
+	plane_label.text = "САМОЛЁТ: %s  ·  Изменить можно в ангаре" % selected_plane.to_upper()
+	plane_label.add_theme_font_size_override("font_size", 16)
+	plane_label.add_theme_color_override("font_color", Color(0.78, 0.88, 0.98))
+	layout.add_child(plane_label)
 	planner_notes = LineEdit.new()
-	planner_notes.placeholder_text = "Погода, тип рейса и другие пожелания"
+	planner_notes.placeholder_text = "Примечания к рейсу (необязательно)"
 	layout.add_child(planner_notes)
-	_make_button(layout, "СОХРАНИТЬ ПЛАН И ОТКРЫТЬ ВЫБОР РЕЙСА", _save_flight_plan, true)
-	_make_button(layout, "ЗАКРЫТЬ КАБИНЕТ", func(): planner_panel.visible = false)
+	planner_hint = Label.new()
+	planner_hint.text = "Дата и точное время сохраняются в плане. Время задаёт дневное освещение: день, сумерки или ночь."
+	planner_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	planner_hint.add_theme_font_size_override("font_size", 15)
+	planner_hint.add_theme_color_override("font_color", Color(0.66, 0.78, 0.91))
+	layout.add_child(planner_hint)
+	_make_button(layout, "ВЫБРАТЬ ДРУГОЙ САМОЛЁТ В АНГАРЕ", func():
+		planner_panel.visible = false
+		hangar_requested.emit()
+	)
+	var submit := _make_button(layout, "СОХРАНИТЬ ПЛАН И ПЕРЕЙТИ К РЕЙСАМ", _save_flight_plan, true)
+	submit.disabled = planner_destination.get_item_count() <= 1
+	_make_button(layout, "ЗАКРЫТЬ КОМПЬЮТЕР", func(): planner_panel.visible = false)
+	var config := ConfigFile.new()
+	if config.load("user://airport_flight_plan.cfg") == OK:
+		var saved: Dictionary = config.get_value("flight_plan", "current", {})
+		planner_date.text = str(saved.get("date", planner_date.text))
+		planner_time.text = str(saved.get("time", planner_time.text))
+		planner_notes.text = str(saved.get("notes", ""))
+		var saved_destination := str(saved.get("destination", ""))
+		for index in range(planner_destination.get_item_count()):
+			if str(planner_destination.get_item_metadata(index)) == saved_destination:
+				planner_destination.select(index)
+				break
 
 func _save_flight_plan() -> void:
-	var destination := planner_destination.text.strip_edges()
-	if destination == "":
-		planner_destination.placeholder_text = "Сначала укажите пункт назначения"
+	var selected_index := planner_destination.get_selected()
+	if selected_index < 0 or selected_index >= planner_destination.get_item_count():
+		planner_hint.text = "Сначала выберите аэропорт назначения."
 		return
-	var plan := {"origin": airport_code, "destination": destination, "date": planner_date.text.strip_edges(), "time": planner_time.text.strip_edges(), "notes": planner_notes.text.strip_edges()}
+	var destination := str(planner_destination.get_item_metadata(selected_index))
+	if destination == "":
+		planner_hint.text = "Выберите доступный маршрут из списка."
+		return
+	var date_parts := planner_date.text.strip_edges().split("-")
+	var time_parts := planner_time.text.strip_edges().split(":")
+	if date_parts.size() != 3 or date_parts[0].length() != 4 or date_parts[1].length() != 2 or date_parts[2].length() != 2:
+		planner_hint.text = "Проверьте дату: используйте формат ГГГГ-ММ-ДД."
+		return
+	if not date_parts[0].is_valid_int() or not date_parts[1].is_valid_int() or not date_parts[2].is_valid_int():
+		planner_hint.text = "В дате должны быть только цифры и дефисы."
+		return
+	var month := int(date_parts[1])
+	var day := int(date_parts[2])
+	if month < 1 or month > 12 or day < 1 or day > 31:
+		planner_hint.text = "Проверьте месяц и день в дате."
+		return
+	if time_parts.size() != 2 or time_parts[0].length() != 2 or time_parts[1].length() != 2:
+		planner_hint.text = "Проверьте время: используйте формат ЧЧ:ММ."
+		return
+	if not time_parts[0].is_valid_int() or not time_parts[1].is_valid_int():
+		planner_hint.text = "Время должно содержать только цифры и двоеточие."
+		return
+	var hour := int(time_parts[0])
+	var minute := int(time_parts[1])
+	if hour < 0 or hour > 23 or minute < 0 or minute > 59:
+		planner_hint.text = "Укажите время в пределах 00:00–23:59."
+		return
+	var plan := {
+		"origin": airport_code,
+		"destination": destination,
+		"date": planner_date.text.strip_edges(),
+		"time": planner_time.text.strip_edges(),
+		"notes": planner_notes.text.strip_edges(),
+		"plane": selected_plane
+	}
 	var config := ConfigFile.new()
 	config.set_value("flight_plan", "current", plan)
 	if config.save("user://airport_flight_plan.cfg") != OK:
-		planner_destination.placeholder_text = "Не удалось сохранить план — попробуйте ещё раз"
+		planner_hint.text = "Не удалось сохранить план на устройстве. Попробуйте ещё раз."
 		return
 	planner_panel.visible = false
-	flights_requested.emit()
+	plan_submitted.emit(plan)
+
+
+func _rotate_camera(relative: Vector2) -> void:
+	camera_yaw -= relative.x * 0.004
+	camera_pitch = clampf(camera_pitch - relative.y * 0.0035, -0.55, 0.50)
+	if hub_camera != null:
+		hub_camera.rotation = Vector3(camera_pitch, camera_yaw, 0.0)
 
 func _process(delta: float) -> void:
-	if _paused or (planner_panel != null and planner_panel.visible) or hub_camera == null:
+	if _paused or (planner_panel != null and is_instance_valid(planner_panel) and planner_panel.visible) or hub_camera == null:
 		return
 	var axis := Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): axis.y -= 1.0
@@ -565,17 +752,14 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): axis.x -= 1.0
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): axis.x += 1.0
 	axis += walk_axis
-	if axis.length() > 1.0: axis = axis.normalized()
-	var forward := -hub_camera.global_transform.basis.z
-	forward.y = 0.0
-	forward = forward.normalized()
-	var right := hub_camera.global_transform.basis.x
-	right.y = 0.0
-	right = right.normalized()
-	hub_camera.position += (right * axis.x + forward * -axis.y) * 15.0 * delta
-	hub_camera.position.x = clampf(hub_camera.position.x, -68.0, 68.0)
-	hub_camera.position.z = clampf(hub_camera.position.z, -55.0, 100.0)
-	hub_camera.position.y = 15.5
+	if axis.length() > 1.0:
+		axis = axis.normalized()
+	var forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
+	var right := Vector3(cos(camera_yaw), 0.0, sin(camera_yaw))
+	hub_camera.position += (right * axis.x + forward * -axis.y) * 6.5 * delta
+	hub_camera.position.x = clampf(hub_camera.position.x, -78.0, 98.0)
+	hub_camera.position.z = clampf(hub_camera.position.z, -72.0, 112.0)
+	hub_camera.position.y = 1.72
 
 func _make_walk_button(parent: GridContainer, caption: String, axis: Vector2) -> void:
 	var button := Button.new()
@@ -583,6 +767,11 @@ func _make_walk_button(parent: GridContainer, caption: String, axis: Vector2) ->
 	button.custom_minimum_size = Vector2(58.0, 58.0)
 	button.add_theme_font_size_override("font_size", 24)
 	button.add_theme_stylebox_override("normal", _panel_style(Color(0.025, 0.055, 0.10, 0.82)))
-	button.button_down.connect(func(): walk_axis = axis)
-	button.button_up.connect(func(): walk_axis = Vector2.ZERO)
+	button.focus_mode = Control.FOCUS_NONE
+	button.disabled = caption == ""
+	if caption != "":
+		button.button_down.connect(func(): walk_axis = axis)
+		button.button_up.connect(func(): walk_axis = Vector2.ZERO)
+	else:
+		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(button)
