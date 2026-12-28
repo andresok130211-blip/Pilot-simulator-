@@ -2,8 +2,8 @@ extends RefCounted
 # Offline airport geometry from OpenStreetMap; see OSM_AIRPORT_DATA_LICENSE.md.
 # Coordinates are [longitude, latitude]. Loaded only when this airport is in view.
 const DATA := {
-"retrieved":"2026-12-27",
-"osm_base":"2026-12-27T06:35:29Z",
+"retrieved":"2026-12-28",
+"osm_base":"2026-12-28T09:52:04Z",
 "taxiways":[
 [
 "",
