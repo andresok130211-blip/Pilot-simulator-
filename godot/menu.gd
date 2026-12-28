@@ -188,20 +188,24 @@ func show_start_error(message: String) -> void:
 	root.add_child(note)
 
 # ---------- каркас ----------
+func _frame_back(back: String) -> void:
+	if pause_settings_return:
+		pause_settings_return = false
+		close()
+		var game = get_parent()
+		if game != null and game.get("hud") != null: game.hud.set_pause(true)
+	else:
+		rec_mode = ""
+		scr = back
+		_render()
+
 func _frame(title: String, back := "", nav := "") -> VBoxContainer:
 	var h = Sim.g("game_hub")
 	_scene(0.9)
 	var vs := _vs()
 	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 14)
 	if back != "":
-		var bk := _btn("‹ Назад", func():
-			if pause_settings_return:
-				pause_settings_return = false
-				close()
-				var game = get_parent()
-				if game != null and game.get("hud") != null: game.hud.set_pause(true)
-			else:
-				rec_mode = ""; scr = back; _render(), 22); bk.custom_minimum_size = Vector2(140, 54); top.add_child(bk)
+		var bk := _btn("‹ Назад", func(): _frame_back(back), 22); bk.custom_minimum_size = Vector2(140, 54); top.add_child(bk)
 	var t := Label.new(); t.text = _tr(title); t.add_theme_font_size_override("font_size", 36); t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; top.add_child(t)
 	_at(top, Vector2(24, 14), Vector2(vs.x - 500, 56))
 	_topbar(h)

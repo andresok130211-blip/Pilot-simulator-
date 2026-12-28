@@ -125,7 +125,7 @@ func set_tod(tod: int):
 	var lk: float = [1.0, 0.62, 0.10][tod]
 	for c in clouds: c.set_shader_parameter("lightk", lk); c.set_shader_parameter("tint", [Color(1, 1, 1), Color(1.0, 0.8, 0.7), Color(0.6, 0.7, 1.0)][tod])
 	light_k = [0.3, 0.7, 1.0][tod]
-	_update_sun_shafts()
+	if cam != null: _update_sun_shafts()
 	for lm in light_mats: lm.albedo_color = Color(1, 1, 1, light_k)
 	for pl in pools: if is_instance_valid(pl): (pl as Node3D).visible = light_k > 0.5
 	for rl in get_tree().get_nodes_in_group("airport_runway_lights"): (rl as Node3D).visible = light_k > 0.5
