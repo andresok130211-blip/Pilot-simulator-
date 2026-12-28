@@ -81,20 +81,148 @@ func _build_city_blocks() -> void:
 				for window_index in range(3):
 					var wx := -width * 0.32 + float(window_index) * width * 0.32
 					_add_box(Vector3(1.15, 1.25, 0.08), center + Vector3(wx, y - height * 0.5, -depth * 0.5 - 0.05), window_material, false)
+					_add_box(Vector3(1.15, 1.25, 0.08), center + Vector3(wx, y - height * 0.5, depth * 0.5 + 0.05), window_material, false)
+				_add_box(Vector3(0.08, 1.15, 1.25), center + Vector3(width * 0.5 + 0.05, y - height * 0.5, 0.0), window_material, false)
 
 func _build_airport_foreground() -> void:
 	var green := StandardMaterial3D.new()
 	green.albedo_color = Color(0.13, 0.22, 0.17)
 	green.roughness = 1.0
 	var road := StandardMaterial3D.new()
-	road.albedo_color = Color(0.075, 0.09, 0.105)
-	road.roughness = 0.96
+	road.albedo_texture = _noise_texture(Color(0.055, 0.065, 0.075), Color(0.12, 0.13, 0.14))
+	road.roughness = 0.94
+	var sidewalk := StandardMaterial3D.new()
+	sidewalk.albedo_texture = _noise_texture(Color(0.38, 0.39, 0.37), Color(0.57, 0.55, 0.49))
+	sidewalk.roughness = 0.92
+	var curb := StandardMaterial3D.new()
+	curb.albedo_color = Color(0.62, 0.63, 0.60)
+	curb.roughness = 0.88
+	var marking := StandardMaterial3D.new()
+	marking.albedo_color = Color(0.91, 0.86, 0.68)
+	marking.roughness = 0.8
 	_add_box(Vector3(330.0, 0.2, 92.0), Vector3(0.0, -0.32, -154.0), green, false)
 	_add_box(Vector3(330.0, 0.16, 12.0), Vector3(0.0, -0.20, -137.0), road, false)
-	var line := StandardMaterial3D.new()
-	line.albedo_color = Color(0.88, 0.78, 0.48)
+	# Пешеходные тротуары и бордюры по обеим сторонам городской дороги.
+	for side in [-1.0, 1.0]:
+		_add_box(Vector3(330.0, 0.22, 4.8), Vector3(0.0, -0.12, -128.6 + side * 0.0), sidewalk, false)
+		_add_box(Vector3(330.0, 0.22, 4.8), Vector3(0.0, -0.12, -145.4), sidewalk, false)
+		_add_box(Vector3(330.0, 0.32, 0.28), Vector3(0.0, -0.02, -131.0), curb, false)
+		_add_box(Vector3(330.0, 0.32, 0.28), Vector3(0.0, -0.02, -143.0), curb, false)
+	# Небольшие бетонные плиты и брусчатка собираются одним MultiMesh для мобильного рендера.
+	_add_paving_multimesh()
 	for index in range(22):
-		_add_box(Vector3(5.0, 0.025, 0.18), Vector3(-150.0 + float(index) * 14.0, -0.10, -137.0), line, false)
+		var x := -150.0 + float(index) * 14.0
+		_add_box(Vector3(5.0, 0.025, 0.18), Vector3(x, -0.10, -137.0), marking, false)
+	# Парковочные карманы и разметка рядом с тротуаром.
+	for index in range(10):
+		var x := -126.0 + float(index) * 28.0
+		_add_box(Vector3(0.16, 0.025, 5.2), Vector3(x, -0.055, -124.0), marking, false)
+	# Настоящие низкополигональные деревья из проекта, повторно используем один импортированный ресурс.
+	_add_city_trees()
+	_add_city_street_furniture()
+	_add_city_vehicles()
+
+func _add_paving_multimesh() -> void:
+	var tile_mesh := BoxMesh.new()
+	tile_mesh.size = Vector3(1.35, 0.12, 0.62)
+	var tile_material := StandardMaterial3D.new()
+	tile_material.albedo_color = Color(0.48, 0.49, 0.47)
+	tile_material.roughness = 0.96
+	tile_mesh.material = tile_material
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = tile_mesh
+	var count := 0
+	for side in [-1.0, 1.0]:
+		for row in range(3):
+			for column in range(112):
+				count += 1
+	multi.instance_count = count
+	var instance_index := 0
+	for side in [-1.0, 1.0]:
+		for row in range(3):
+			for column in range(112):
+				var x := -166.0 + float(column) * 2.98 + (0.72 if row % 2 == 1 else 0.0)
+				var z := -128.6 + float(row) * 0.72 if side < 0.0 else -145.4 + float(row) * 0.72
+				var transform := Transform3D(Basis.IDENTITY, Vector3(x, -0.015, z))
+				multi.set_instance_transform(instance_index, transform)
+				instance_index += 1
+	var paving := MultiMeshInstance3D.new()
+	paving.name = "CityCobblestonePaving"
+	paving.multimesh = multi
+	paving.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(paving)
+
+func _add_city_trees() -> void:
+	var tree_resource := load("res://assets/props/small_pine.glb") as PackedScene
+	if tree_resource == null:
+		return
+	for index in range(14):
+		var tree := tree_resource.instantiate() as Node3D
+		if tree == null:
+			continue
+		tree.name = "CityPine_%02d" % index
+		var side := -1.0 if index % 2 == 0 else 1.0
+		var x := -145.0 + float(index) * 22.0
+		tree.position = Vector3(x, -0.18, -119.0 if side < 0.0 else -151.0)
+		var scale_value := 0.72 + float(index % 4) * 0.10
+		tree.scale = Vector3.ONE * scale_value
+		add_child(tree)
+
+func _add_city_street_furniture() -> void:
+	var bin_body := StandardMaterial3D.new()
+	bin_body.albedo_color = Color(0.12, 0.25, 0.20)
+	bin_body.roughness = 0.82
+	var bin_lid := StandardMaterial3D.new()
+	bin_lid.albedo_color = Color(0.08, 0.10, 0.11)
+	bin_lid.metallic = 0.22
+	bin_lid.roughness = 0.58
+	var lamp_material := StandardMaterial3D.new()
+	lamp_material.albedo_color = Color(0.18, 0.20, 0.22)
+	lamp_material.metallic = 0.72
+	lamp_material.roughness = 0.38
+	var lamp_glow := StandardMaterial3D.new()
+	lamp_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lamp_glow.emission_enabled = true
+	lamp_glow.emission = Color(1.0, 0.78, 0.48)
+	lamp_glow.emission_energy_multiplier = 1.4
+	for index in range(10):
+		var x := -135.0 + float(index) * 30.0
+		var bin_position := Vector3(x, 0.0, -126.2)
+		_add_box(Vector3(0.72, 1.0, 0.66), bin_position + Vector3(0.0, 0.5, 0.0), bin_body, false)
+		_add_box(Vector3(0.82, 0.12, 0.74), bin_position + Vector3(0.0, 1.05, 0.0), bin_lid, false)
+		_add_box(Vector3(0.28, 0.04, 0.12), bin_position + Vector3(0.0, 0.88, -0.36), bin_lid, false)
+		var lamp := Node3D.new()
+		lamp.name = "CityStreetLamp_%02d" % index
+		lamp.position = Vector3(x + 7.0, 0.0, -130.5)
+		add_child(lamp)
+		_add_box(Vector3(0.22, 7.0, 0.22), Vector3(x + 7.0, 3.5, -130.5), lamp_material, false)
+		_add_box(Vector3(1.4, 0.16, 0.42), Vector3(x + 7.55, 7.0, -130.5), lamp_material, false)
+		_add_box(Vector3(0.55, 0.10, 0.28), Vector3(x + 7.55, 6.88, -130.5), lamp_glow, false)
+
+func _add_city_vehicles() -> void:
+	# Используем уже включённые в репозиторий лицензированные GLB-модели.
+	var vehicle_paths := [
+		"res://assets/ground_services/follow-me-car-b3c6a5.glb",
+		"res://assets/ground_services/apron-passenger-bus-c46aef.glb"
+	]
+	var vehicle_positions := [
+		Vector3(-72.0, 0.0, -137.0),
+		Vector3(54.0, 0.0, -137.0)
+	]
+	for index in range(vehicle_paths.size()):
+		var packed := load(vehicle_paths[index]) as PackedScene
+		if packed == null:
+			continue
+		var vehicle := packed.instantiate() as Node3D
+		if vehicle == null:
+			continue
+		vehicle.name = "CityRoadVehicle_%02d" % index
+		vehicle.position = vehicle_positions[index]
+		vehicle.rotation_degrees.y = 90.0
+		vehicle.scale = Vector3.ONE * (0.82 if index == 0 else 0.92)
+		add_child(vehicle)
+
 
 func _build_atmosphere_particles() -> void:
 	var particles := GPUParticles3D.new()
