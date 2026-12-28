@@ -841,12 +841,15 @@ func _refresh_crew_schedule_display() -> void:
 		shown += 1
 	crew_schedule_status.text = "\n".join(lines)
 
-func _crew_schedule_conflict(plan: Dictionary) -> String:
+func _crew_schedule_conflict(plan: Dictionary, ignored_key: String) -> String:
 	var crew: Dictionary = plan.get("crew", {})
 	var assigned: Array = crew.values()
 	var new_start := Time.get_unix_time_from_datetime_string("%sT%s:00" % [str(plan.get("date", "")), str(plan.get("time", "00:00"))])
 	var new_duration := maxi(30, int(plan.get("route_eta_min", 0))) * 60
-	for entry in crew_schedule.values():
+	for key in crew_schedule.keys():
+		if str(key) == ignored_key:
+			continue
+		var entry: Dictionary = crew_schedule[key]
 		if str(entry.get("date", "")) != str(plan.get("date", "")):
 			continue
 		var old_crew: Dictionary = entry.get("crew", {})
@@ -1001,7 +1004,8 @@ func _save_flight_plan() -> void:
 		"preflight_confirmed": _preflight_complete(),
 		"preflight_items": ["Маршрут и аэропорт назначения проверены", "Самолёт выбран в ангаре и соответствует плану", "Дата и время вылета согласованы", "Расчёт топлива и пассажирская загрузка просмотрены", "Примечания и ограничения рейса проверены"]
 	}
-	var conflict := _crew_schedule_conflict(plan)
+	var schedule_key := "%s_%s_%s_%s" % [str(plan.date), str(plan.time).replace(":", ""), str(plan.origin), str(plan.destination)]
+	var conflict := _crew_schedule_conflict(plan, schedule_key)
 	if conflict != "":
 		planner_hint.text = conflict
 		return
@@ -1010,7 +1014,6 @@ func _save_flight_plan() -> void:
 	if config.save("user://airport_flight_plan.cfg") != OK:
 		planner_hint.text = "Не удалось сохранить план на устройстве. Попробуйте ещё раз."
 		return
-	var schedule_key := "%s_%s_%s_%s" % [str(plan.date), str(plan.time).replace(":", ""), str(plan.origin), str(plan.destination)]
 	crew_schedule[schedule_key] = plan.duplicate(true)
 	if not _save_crew_schedule():
 		crew_schedule.erase(schedule_key)
