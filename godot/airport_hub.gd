@@ -34,6 +34,9 @@ var planner_time: LineEdit
 var planner_notes: LineEdit
 var planner_hint: Label
 var planner_route_summary: Label
+var preflight_checks: Array[CheckBox] = []
+var preflight_status: Label
+var planner_submit_button: Button
 
 const PLANE_MODELS := {
 	"ssj": "CRJ200", "crj2": "CRJ200", "e190": "A320", "e175": "CRJ200",
@@ -680,12 +683,42 @@ func _open_planner() -> void:
 	planner_hint.add_theme_font_size_override("font_size", 15)
 	planner_hint.add_theme_color_override("font_color", Color(0.66, 0.78, 0.91))
 	layout.add_child(planner_hint)
+
+	var checklist_title := Label.new()
+	checklist_title.text = "ПРЕДПОЛЁТНАЯ ПОДГОТОВКА"
+	checklist_title.add_theme_font_size_override("font_size", 19)
+	checklist_title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
+	layout.add_child(checklist_title)
+	var checklist_note := Label.new()
+	checklist_note.text = "Подтвердите пункты подготовки перед передачей плана на экран выбора рейса."
+	checklist_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	checklist_note.add_theme_font_size_override("font_size", 14)
+	layout.add_child(checklist_note)
+	preflight_checks.clear()
+	for item_text in [
+		"Маршрут и аэропорт назначения проверены",
+		"Самолёт выбран в ангаре и соответствует плану",
+		"Дата и время вылета согласованы",
+		"Расчёт топлива и пассажирская загрузка просмотрены",
+		"Примечания и ограничения рейса проверены"
+	]:
+		var item := CheckBox.new()
+		item.text = item_text
+		item.add_theme_font_size_override("font_size", 15)
+		item.toggled.connect(_update_preflight_status)
+		preflight_checks.append(item)
+		layout.add_child(item)
+	preflight_status = Label.new()
+	preflight_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	preflight_status.add_theme_font_size_override("font_size", 15)
+	layout.add_child(preflight_status)
+	_update_preflight_status()
 	_make_button(layout, "ВЫБРАТЬ ДРУГОЙ САМОЛЁТ В АНГАРЕ", func():
 		planner_panel.visible = false
 		hangar_requested.emit()
 	)
-	var submit := _make_button(layout, "СОХРАНИТЬ ПЛАН И ПЕРЕЙТИ К РЕЙСАМ", _save_flight_plan, true)
-	submit.disabled = planner_destination.get_item_count() <= 1
+	planner_submit_button = _make_button(layout, "ПОДТВЕРДИТЬ ПОДГОТОВКУ И ПЕРЕЙТИ К РЕЙСАМ", _save_flight_plan, true)
+	planner_submit_button.disabled = planner_destination.get_item_count() <= 1 or not _preflight_complete()
 	_make_button(layout, "ЗАКРЫТЬ КОМПЬЮТЕР", func(): planner_panel.visible = false)
 	var config := ConfigFile.new()
 	if config.load("user://airport_flight_plan.cfg") == OK:
@@ -701,6 +734,27 @@ func _open_planner() -> void:
 				break
 		_update_planner_route_summary(planner_destination.selected)
 
+func _preflight_complete() -> bool:
+	if preflight_checks.is_empty():
+		return false
+	for item in preflight_checks:
+		if not item.button_pressed:
+			return false
+	return true
+
+func _update_preflight_status(_checked: bool = false) -> void:
+	if preflight_status == null:
+		return
+	var completed := 0
+	for item in preflight_checks:
+		if item.button_pressed:
+			completed += 1
+	preflight_status.text = "Подготовка: %d из %d пунктов подтверждено." % [completed, preflight_checks.size()]
+	if completed == preflight_checks.size():
+		preflight_status.text += "\nВсе пункты отмечены. План можно передать на выбор рейса."
+	if planner_submit_button != null:
+		planner_submit_button.disabled = completed != preflight_checks.size() or (planner_destination != null and planner_destination.get_item_count() <= 1)
+
 func _update_planner_route_summary(index: int) -> void:
 	if planner_route_summary == null or planner_destination == null:
 		return
@@ -715,6 +769,9 @@ func _update_planner_route_summary(index: int) -> void:
 	]
 
 func _save_flight_plan() -> void:
+	if not _preflight_complete():
+		planner_hint.text = "Сначала подтвердите все пункты предполётной подготовки."
+		return
 	var selected_index := planner_destination.get_selected()
 	if selected_index < 0 or selected_index >= planner_destination.get_item_count():
 		planner_hint.text = "Сначала выберите аэропорт назначения."
@@ -769,7 +826,9 @@ func _save_flight_plan() -> void:
 		"route_eta_min": int(route_meta.get("eta", 0)),
 		"passengers": int(route_meta.get("pax", 0)),
 		"planned_fuel_kg": int(route_meta.get("fuel", 0)),
-		"estimated_revenue": str(route_meta.get("revenue", ""))
+		"estimated_revenue": str(route_meta.get("revenue", "")),
+		"preflight_confirmed": _preflight_complete(),
+		"preflight_items": ["Маршрут и аэропорт назначения проверены", "Самолёт выбран в ангаре и соответствует плану", "Дата и время вылета согласованы", "Расчёт топлива и пассажирская загрузка просмотрены", "Примечания и ограничения рейса проверены"]
 	}
 	var config := ConfigFile.new()
 	config.set_value("flight_plan", "current", plan)
