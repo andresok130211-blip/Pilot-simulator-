@@ -11,6 +11,12 @@ var airport_city := "Аэропорт"
 var selected_plane := "a320"
 var pause_layer: ColorRect
 var main_layer: CanvasLayer
+var interaction_panel: PanelContainer
+var interaction_title: Label
+var interaction_body: Label
+var interaction_action_button: Button
+var interaction_action := ""
+var checkin_completed := false
 var _paused := false
 
 const PLANE_MODELS := {
@@ -147,8 +153,10 @@ func _build_terminal() -> void:
 		label.outline_size = 4
 		label.position = Vector3(x - 4.5, 4.0, -22.0)
 		add_child(label)
+		_add_interaction_box("CheckIn_%02d" % (index + 1), Vector3(10.5, 3.4, 5.0), Vector3(x, 2.0, -20.0), "Регистрация · стойка %02d" % (index + 1), "Подтвердите регистрацию на рейс. После этого можно перейти к табло вылетов и выбрать маршрут.", "checkin")
 
 	_box(self, Vector3(24.0, 5.0, 0.7), Vector3(0.0, 17.0, -11.9), screen, false)
+	_add_interaction_box("DepartureBoardInteraction", Vector3(25.0, 6.0, 2.0), Vector3(0.0, 17.0, -11.5), "Табло вылетов", "Откройте список доступных рейсов из текущего аэропорта.", "flights")
 	var board := Label3D.new()
 	board.text = "DEPARTURES  /  ВЫЛЕТЫ\n%s  ·  %s\nGATE  04     BOARDING" % [airport_code, airport_city.to_upper()]
 	board.font_size = 38
@@ -164,6 +172,7 @@ func _build_terminal() -> void:
 	_box(self, Vector3(12.0, 5.8, 0.7), Vector3(19.0, 10.8, -5.0), glass, false)
 	_box(self, Vector3(8.0, 0.7, 7.0), Vector3(19.0, 1.8, -2.5), metal)
 	_box(self, Vector3(7.4, 0.4, 0.6), Vector3(19.0, 2.25, -5.7), warm, false)
+	_add_interaction_box("BoardingGateInteraction", Vector3(10.0, 7.0, 8.0), Vector3(19.0, 6.0, -4.0), "Выход на посадку · Gate 04", "Переход к выбору рейса и предполётной подготовке.", "flights")
 
 	# Подсветка входной группы и входные двери.
 	_box(self, Vector3(15.0, 11.0, 0.45), Vector3(0.0, 7.0, -12.0), glass, false)
@@ -209,6 +218,52 @@ func _build_aircraft() -> void:
 	aircraft.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	aircraft.position = Vector3(0.0, 0.0, 24.0)
 	add_child(aircraft)
+
+func _add_interaction_box(node_name: String, size: Vector3, position_: Vector3, title: String, description: String, action: String) -> void:
+	var area := Area3D.new()
+	area.name = node_name
+	area.position = position_
+	area.collision_layer = 1
+	area.collision_mask = 0
+	area.input_ray_pickable = true
+	area.monitoring = false
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	area.add_child(collision)
+	area.input_event.connect(_on_interaction_input.bind(title, description, action))
+	add_child(area)
+
+func _on_interaction_input(_camera: Node, event: InputEvent, _position: Vector3, _normal: Vector3, _shape_idx: int, title: String, description: String, action: String) -> void:
+	var pressed := false
+	if event is InputEventMouseButton:
+		pressed = event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+	elif event is InputEventScreenTouch:
+		pressed = event.pressed
+	if not pressed or _paused:
+		return
+	if action == "flights":
+		flights_requested.emit()
+	else:
+		_show_interaction(title, description, action)
+
+func _show_interaction(title: String, description: String, action: String) -> void:
+	interaction_action = action
+	interaction_title.text = title
+	interaction_body.text = description
+	interaction_action_button.text = "ПОДТВЕРДИТЬ РЕГИСТРАЦИЮ" if action == "checkin" and not checkin_completed else "ПЕРЕЙТИ К РЕЙСАМ"
+	interaction_panel.visible = true
+
+func _interaction_action() -> void:
+	if interaction_action == "checkin" and not checkin_completed:
+		checkin_completed = true
+		interaction_title.text = "Регистрация завершена"
+		interaction_body.text = "Посадочный этап отмечен. Теперь откройте табло вылетов или нажмите кнопку ниже, чтобы выбрать рейс."
+		interaction_action_button.text = "ПЕРЕЙТИ К РЕЙСАМ"
+		return
+	interaction_panel.visible = false
+	flights_requested.emit()
 
 func _build_lights() -> void:
 	# Только два прожектора; тени оставлены одному солнечному источнику.
@@ -362,6 +417,32 @@ func _build_ui() -> void:
 	_make_button(content, "ПРОДОЛЖИТЬ", func(): _set_paused(false), true)
 	_make_button(content, "НАСТРОЙКИ", func(): settings_requested.emit())
 	_make_button(content, "ГЛАВНОЕ МЕНЮ", func(): main_menu_requested.emit())
+
+	interaction_panel = PanelContainer.new()
+	interaction_panel.set_anchors_preset(Control.PRESET_CENTER)
+	interaction_panel.offset_left = -250.0
+	interaction_panel.offset_top = -135.0
+	interaction_panel.offset_right = 250.0
+	interaction_panel.offset_bottom = 135.0
+	interaction_panel.visible = false
+	interaction_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.10, 0.98), Color(0.95, 0.74, 0.30, 0.95)))
+	root.add_child(interaction_panel)
+	var interaction_content := VBoxContainer.new()
+	interaction_content.add_theme_constant_override("separation", 12)
+	interaction_panel.add_child(interaction_content)
+	interaction_title = Label.new()
+	interaction_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	interaction_title.add_theme_font_size_override("font_size", 25)
+	interaction_title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
+	interaction_content.add_child(interaction_title)
+	interaction_body = Label.new()
+	interaction_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	interaction_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	interaction_body.add_theme_font_size_override("font_size", 18)
+	interaction_body.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
+	interaction_content.add_child(interaction_body)
+	interaction_action_button = _make_button(interaction_content, "ПЕРЕЙТИ К РЕЙСАМ", _interaction_action, true)
+	_make_button(interaction_content, "ЗАКРЫТЬ", func(): interaction_panel.visible = false)
 
 func _set_paused(value: bool) -> void:
 	_paused = value
