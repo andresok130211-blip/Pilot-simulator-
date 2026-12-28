@@ -447,6 +447,8 @@ func _build_ui() -> void:
 func _set_paused(value: bool) -> void:
 	_paused = value
 	pause_layer.visible = value
+	if value and interaction_panel != null:
+		interaction_panel.visible = false
 
 func is_paused() -> bool:
 	return _paused
