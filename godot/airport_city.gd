@@ -26,7 +26,41 @@ func _noise_texture(base: Color, variation: Color) -> NoiseTexture2D:
 	texture.color_ramp = gradient
 	return texture
 
+func _surface_normal_texture(frequency: float, bump: float, seed_value: int) -> NoiseTexture2D:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = frequency
+	noise.fractal_octaves = 3
+	noise.seed = seed_value
+	var texture := NoiseTexture2D.new()
+	texture.width = 128
+	texture.height = 128
+	texture.seamless = true
+	texture.noise = noise
+	texture.as_normal_map = true
+	texture.bump_strength = bump
+	return texture
+
+func _roughness_texture(frequency: float, low: float, high: float, seed_value: int) -> NoiseTexture2D:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = frequency
+	noise.fractal_octaves = 3
+	noise.seed = seed_value
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(low, low, low))
+	ramp.set_color(1, Color(high, high, high))
+	var texture := NoiseTexture2D.new()
+	texture.width = 128
+	texture.height = 128
+	texture.seamless = true
+	texture.noise = noise
+	texture.color_ramp = ramp
+	return texture
+
 func _build_materials() -> void:
+	var facade_normal := _surface_normal_texture(0.075, 0.22, 240128)
+	var facade_roughness := _roughness_texture(0.045, 0.68, 0.94, 240129)
 	var palettes := [
 		[Color(0.24, 0.30, 0.36), Color(0.48, 0.55, 0.61)],
 		[Color(0.34, 0.29, 0.25), Color(0.68, 0.59, 0.48)],
@@ -36,6 +70,10 @@ func _build_materials() -> void:
 	for palette in palettes:
 		var material := StandardMaterial3D.new()
 		material.albedo_texture = _noise_texture(palette[0], palette[1])
+		material.normal_enabled = true
+		material.normal_texture = facade_normal
+		material.normal_scale = 0.28
+		material.roughness_texture = facade_roughness
 		material.roughness = 0.78
 		material.metallic = 0.12
 		material.metallic_specular = 0.42
@@ -60,6 +98,8 @@ func _add_box(size: Vector3, position_: Vector3, material: Material, shadow := t
 
 func _build_city_blocks() -> void:
 	var rng := RandomNumberGenerator.new()
+	var front_window_transforms: Array[Transform3D] = []
+	var side_window_transforms: Array[Transform3D] = []
 	for row in range(3):
 		for column in range(17):
 			var x := -154.0 + float(column) * 19.0
@@ -81,9 +121,29 @@ func _build_city_blocks() -> void:
 				var y := 1.7 + float(floor_index) * (height / float(floors))
 				for window_index in range(3):
 					var wx := -width * 0.32 + float(window_index) * width * 0.32
-					_add_box(Vector3(1.15, 1.25, 0.08), center + Vector3(wx, y - height * 0.5, -depth * 0.5 - 0.05), window_material, false)
-					_add_box(Vector3(1.15, 1.25, 0.08), center + Vector3(wx, y - height * 0.5, depth * 0.5 + 0.05), window_material, false)
-				_add_box(Vector3(0.08, 1.15, 1.25), center + Vector3(width * 0.5 + 0.05, y - height * 0.5, 0.0), window_material, false)
+					front_window_transforms.append(Transform3D(Basis.IDENTITY, center + Vector3(wx, y - height * 0.5, -depth * 0.5 - 0.05)))
+					front_window_transforms.append(Transform3D(Basis.IDENTITY, center + Vector3(wx, y - height * 0.5, depth * 0.5 + 0.05)))
+				side_window_transforms.append(Transform3D(Basis.IDENTITY, center + Vector3(width * 0.5 + 0.05, y - height * 0.5, 0.0)))
+	_add_window_multimesh(front_window_transforms, Vector3(1.15, 1.25, 0.08), "CityFacadeWindows")
+	_add_window_multimesh(side_window_transforms, Vector3(0.08, 1.15, 1.25), "CitySideWindows")
+
+func _add_window_multimesh(transforms: Array[Transform3D], size: Vector3, node_name: String) -> void:
+	if transforms.is_empty():
+		return
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = transforms.size()
+	for index in range(transforms.size()):
+		multi.set_instance_transform(index, transforms[index])
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = multi
+	instance.material_override = window_material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
 
 
 func _add_building_architecture_details(center: Vector3, width: float, height: float, depth: float, floors: int, wall: Material, rng: RandomNumberGenerator) -> void:
@@ -124,9 +184,17 @@ func _build_airport_foreground() -> void:
 	green.roughness = 1.0
 	var road := StandardMaterial3D.new()
 	road.albedo_texture = _noise_texture(Color(0.055, 0.065, 0.075), Color(0.12, 0.13, 0.14))
+	road.normal_enabled = true
+	road.normal_texture = _surface_normal_texture(0.13, 0.18, 240130)
+	road.normal_scale = 0.22
+	road.roughness_texture = _roughness_texture(0.07, 0.86, 0.99, 240131)
 	road.roughness = 0.94
 	var sidewalk := StandardMaterial3D.new()
 	sidewalk.albedo_texture = _noise_texture(Color(0.38, 0.39, 0.37), Color(0.57, 0.55, 0.49))
+	sidewalk.normal_enabled = true
+	sidewalk.normal_texture = _surface_normal_texture(0.19, 0.12, 240132)
+	sidewalk.normal_scale = 0.16
+	sidewalk.roughness_texture = _roughness_texture(0.09, 0.82, 0.98, 240133)
 	sidewalk.roughness = 0.92
 	var curb := StandardMaterial3D.new()
 	curb.albedo_color = Color(0.62, 0.63, 0.60)
