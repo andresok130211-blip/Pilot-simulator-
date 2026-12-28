@@ -253,14 +253,14 @@ func _show_airport_hub() -> void:
 		airport_hub = load("res://airport_hub.gd").new()
 		airport_hub.name = "AirportHub"
 		add_child(airport_hub)
-		airport_hub.flights_requested.connect(func(): _open_airport_hub_screen("select"))
-		airport_hub.services_requested.connect(func():
+		airport_hub.connect("flights_requested", func(): _open_airport_hub_screen("select"))
+		airport_hub.connect("services_requested", func():
 			menu.services_back = "select"
 			_open_airport_hub_screen("services")
 		)
-		airport_hub.hangar_requested.connect(func(): _open_airport_hub_screen("hangar"))
-		airport_hub.settings_requested.connect(func(): _open_airport_hub_screen("settings"))
-		airport_hub.main_menu_requested.connect(_show_menu)
+		airport_hub.connect("hangar_requested", func(): _open_airport_hub_screen("hangar"))
+		airport_hub.connect("settings_requested", func(): _open_airport_hub_screen("settings"))
+		airport_hub.connect("main_menu_requested", _show_menu)
 	airport_hub.visible = true
 	if menu != null and is_instance_valid(menu): menu.close()
 
