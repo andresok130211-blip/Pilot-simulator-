@@ -20,6 +20,7 @@ var evbox: Label
 var radio_caption: Label
 var radio_caption_bg: Panel
 var checklist_panel: PanelContainer
+var cockpit_help_panel: PanelContainer
 var checklist_progress_label: Label
 var checklist_state := {}
 var checklist_buttons := {}
@@ -804,6 +805,77 @@ func _build_power_panel() -> void:
 	power_panel.visible = false
 	add_child(power_panel)
 
+func toggle_cockpit_help() -> void:
+	if cockpit_help_panel != null and is_instance_valid(cockpit_help_panel):
+		cockpit_help_panel.visible = not cockpit_help_panel.visible
+		return
+	if checklist_panel != null and is_instance_valid(checklist_panel): checklist_panel.visible = false
+	if power_panel != null and is_instance_valid(power_panel): power_panel.visible = false
+	cockpit_help_panel = PanelContainer.new()
+	cockpit_help_panel.name = "CockpitReference"
+	cockpit_help_panel.set_anchors_preset(Control.PRESET_CENTER)
+	cockpit_help_panel.position = Vector2(-320, -285)
+	cockpit_help_panel.custom_minimum_size = Vector2(640, 570)
+	cockpit_help_panel.size = Vector2(640, 570)
+	cockpit_help_panel.z_index = 60
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.025, 0.045, 0.075, 0.98)
+	panel_style.border_color = Color(0.36, 0.58, 0.78, 0.95)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(14)
+	panel_style.content_margin_left = 16
+	panel_style.content_margin_right = 16
+	panel_style.content_margin_top = 12
+	panel_style.content_margin_bottom = 12
+	cockpit_help_panel.add_theme_stylebox_override("panel", panel_style)
+	add_child(cockpit_help_panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	cockpit_help_panel.add_child(outer)
+	var head := HBoxContainer.new()
+	outer.add_child(head)
+	var title := _lbl(22)
+	title.text = "СПРАВКА ПО КАБИНЕ"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(_button("ЗАКРЫТЬ", "cockpit_help", 105))
+	var intro := _lbl(14)
+	intro.text = "Выбери орган управления и смотри на соответствующий экран/индикатор. На нажатие некоторых физических кнопок также выводится сообщение симулятора."
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.custom_minimum_size = Vector2(0, 40)
+	outer.add_child(intro)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+	var help_rows := [
+		["PFD — основные пилотажные экраны", "Показывают положение самолёта, скорость, высоту и режимы полёта. Проверка: смотри, как меняются ленты и индикация при изменении состояния самолёта."],
+		["ND — навигационные экраны", "Показывают маршрут и навигационную картину. Кнопки MODE переключают ARC / ROSE / PLAN, RANGE меняет масштаб. Проверка: режим и масштаб должны меняться на экране."],
+		["A320neo — ECAM", "Кнопки ENG, FUEL, WHEEL, F/CTL и STS выбирают страницы нижнего ECAM. Верхний экран показывает параметры двигателей. Некоторые страницы систем пока упрощены."],
+		["B787 — EICAS и SYS", "EICAS показывает доступные параметры двигателей; SYS — доступные системы. Если параметр ещё не моделируется, симулятор не должен подставлять выдуманное значение."],
+		["FCU / MCP — панель автопилота", "Ручки скорости, курса, высоты и вертикальной скорости меняют выбранные значения. AP, FD, A/THR и APPR включают соответствующие режимы. Проверка: смотри выбранные значения и FMA на PFD."],
+		["MCDU", "Кнопки F-PLN, PROG, PERF, FUEL и DATA переключают доступные страницы MCDU. Проверка: заголовок/содержимое экрана должно измениться. Часть функций пока только отображает данные."],
+		["Питание и экраны", "A320neo: нажми BATTERY — в этой модели она включает доступное питание авионики. Другие самолёты: используй ПИТАНИЕ, затем при необходимости GPU или ВСУ и генератор. На тёмном экране появится подсказка о причине."],
+		["ВСУ и генераторы", "ВСУ запускается отдельной кнопкой; после готовности включается её генератор. Генераторы двигателей подключаются после запуска двигателей. Проверка: статус в панели ПИТАНИЕ и сообщения симулятора."],
+		["Шасси, закрылки, тормоз и спойлеры", "Перемещай физические рычаги или используй соответствующие органы управления HUD. Проверка: следи за положением рычага и индикаторами шасси/закрылков/спойлеров."],
+		["Освещение и противообледенение", "Переключатели огней меняют внешнее освещение. Anti-Ice управляет доступными системами обогрева. Проверка: смотри на самолёт с внешней камеры и состояние соответствующих систем."],
+		["Упрощённые функции", "Это игровой учебный симулятор: некоторые системы, страницы и органы управления пока реализованы частично. Пустое/недоступное поле не означает, что надо угадывать его значение."]
+	]
+	for entry in help_rows:
+		var row := _lbl(15)
+		row.text = str(entry[0]) + "\n" + str(entry[1])
+		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.custom_minimum_size = Vector2(0, 62)
+		row.add_theme_color_override("font_color", Color(0.88, 0.92, 0.98))
+		content.add_child(row)
+	var foot := _lbl(12)
+	foot.text = "Справка относится только к функциям текущей версии игры и не заменяет реальные авиационные инструкции."
+	foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	outer.add_child(foot)
+
 func toggle_checklist() -> void:
 	if checklist_panel != null and is_instance_valid(checklist_panel):
 		checklist_panel.visible = not checklist_panel.visible
@@ -881,7 +953,7 @@ func toggle_checklist() -> void:
 		]],
 		["6 • CRUISE / APPROACH PREP", [
 			["cruise_fuel", "Расход топлива сверяется с планом"],
-			["cruise_systems", "Герметизация, гидравлика, электрика и Anti-Ice проверены"],
+			["cruise_systems", "PACK 1/2 и автомат наддува включены"],
 			["cruise_atis", "ATIS, STAR и минимумы захода введены и сверены"],
 			["cruise_brief", "Брифинг захода и ухода на второй круг завершён"]
 		]],
@@ -909,20 +981,60 @@ func toggle_checklist() -> void:
 			var key := str(item[0])
 			var caption := str(item[1])
 			var checked := bool(checklist_state.get(key, false))
-			var row := _button(("✓  " if checked else "□  ") + caption, "cl:" + key, 610)
+			var check_tag := " [АВТО]" if key in CHECKLIST_AUTO_KEYS else " [РУЧН]"
+			var row := _button(("✓  " if checked else "□  ") + caption + check_tag, "cl:" + key, 610)
 			row.custom_minimum_size = Vector2(610, 42)
 			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_theme_font_size_override("font_size", 15)
+			row.tooltip_text = _checklist_hint(key)
 			row.set_meta("check_label", caption)
 			checklist_buttons[key] = row
 			content.add_child(row)
 	var foot := _lbl(13)
-	foot.text = "Пункты [АВТО] сверяются с состоянием систем. Остальные отмечайте вручную после проверки."
+	foot.text = "[АВТО] — состояние берётся из симулятора. [РУЧН] — отмечайте только после визуальной проверки. Это учебная карта игры, а не реальный контрольный лист воздушного судна."
+	foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	foot.custom_minimum_size = Vector2(0, 42)
 	foot.add_theme_color_override("font_color", Color(0.72, 0.79, 0.88))
 	outer.add_child(foot)
 	_refresh_checklist_progress()
 
 const CHECKLIST_AUTO_KEYS := ["start_thrust", "taxi_flaps", "takeoff_gear", "cruise_systems", "landing_gear", "after_apu", "after_engines"]
+
+const CHECKLIST_HINTS := {
+	"dispatch_weather": "Проверка: открой сводку погоды и просмотри условия вылета и прибытия. В текущей версии пункт отмечается вручную.",
+	"dispatch_fuel": "Проверка: сверь остаток топлива на HUD с планом маршрута. Расчёт резерва автоматически не подтверждается.",
+	"dispatch_roles": "Проверка: перед стартом определи, кто пилотирует и кто контролирует. Распределение ролей симулятор не отслеживает.",
+	"prep_walkaround": "Проверка: используй внешний обзор самолёта и осмотри модель. Заглушки и фиксаторы в игре полностью не моделируются.",
+	"prep_fuel_cg": "Проверка: сверь отображаемое топливо и доступные данные загрузки. Полный расчёт ZFW/центровки пока не реализован.",
+	"prep_fms": "Проверка: открой MCDU и сверь доступные данные маршрута. SID и скорости V1/VR/V2 могут быть не полностью смоделированы.",
+	"prep_baro": "Проверка: измени QNH на органе управления и убедись, что значение на приборе обновилось.",
+	"prep_brief": "Проверка: вручную просмотри маршрут и план действий. Симулятор не распознаёт устный брифинг.",
+	"start_doors": "Проверка: проверь готовность салона и наземного обслуживания на экране служб. Не все дверные механизмы доступны.",
+	"start_beacon": "Проверка: включи BEACON и посмотри на красные маяки с внешнего вида самолёта.",
+	"start_brake": "Проверка: убедись, что стояночный тормоз включён перед соответствующим этапом обслуживания.",
+	"start_clearance": "Проверка: прочитай последние сообщения ATC и убедись, что получил нужное разрешение в рамках сценария.",
+	"taxi_pin": "Проверка: осмотри рулёжную зону и убедись, что рядом нет наземной техники или другого самолёта.",
+	"taxi_controls": "Проверка: слегка перемести органы управления и проверь реакцию индикаторов управления. Полная наземная проверка рулей не смоделирована.",
+	"taxi_autobrake": "Проверка: выбери режим автоторможения и убедись, что положение органов управления отображается на панели.",
+	"taxi_lights": "Проверка: включи рулёжные огни и проверь их с внешнего вида самолёта.",
+	"takeoff_cabin": "Проверка: дождись завершения посадки пассажиров и проверь состояние салона в интерфейсе.",
+	"takeoff_lights": "Проверка: включи необходимые для сценария огни и проверь их с внешнего вида.",
+	"takeoff_tcas": "Проверка: открой доступные настройки ответчика/TCAS. Часть функций TCAS в игре упрощена.",
+	"takeoff_altimeter": "Проверка: установи стандартное давление на высоте перехода и проверь показание прибора.",
+	"cruise_fuel": "Проверка: периодически сверяй остаток топлива на HUD с оставшейся дистанцией.",
+	"cruise_atis": "Проверка: просмотри доступные сведения о погоде и прибытии. Полный ввод ATIS/STAR пока ограничен.",
+	"cruise_brief": "Проверка: заранее просмотри заход и доступные настройки APPR/автопилота. Это ручная учебная отметка.",
+	"landing_cabin": "Проверка: включи табло ремней и дождись готовности салона по интерфейсу.",
+	"landing_autobrake": "Проверка: выбери доступный режим автоторможения и проверь положение спойлеров.",
+	"landing_flaps": "Проверка: проверь положение закрылков и посадочных огней по органам управления и внешнему виду.",
+	"landing_stable": "Проверка: следи за скоростью, вертикальной скоростью и положением самолёта; при нестабильном заходе используй уход на второй круг в симуляторе.",
+	"after_config": "Проверка: после освобождения полосы убери закрылки/спойлеры и выключи посадочные огни.",
+	"after_brake": "Проверка: останови самолёт на стоянке и проверь индикатор стояночного тормоза.",
+	"after_log": "Проверка: заверши сценарий и просмотри доступную сводку полёта. Полный технический журнал не реализован."
+}
+
+func _checklist_hint(key: String) -> String:
+	return str(CHECKLIST_HINTS.get(key, "Пункт проверяется вручную: сначала подтверди условие по доступным приборам и интерфейсу, затем отмечай его."))
 
 func _sync_checklist_from_state(state: Dictionary) -> void:
 	# Автоматически отмечаем только пункты, для которых симулятор публикует фактическое состояние.
@@ -949,7 +1061,7 @@ func _sync_checklist_from_state(state: Dictionary) -> void:
 		checklist_state[key] = checked
 		if checklist_buttons.has(key) and is_instance_valid(checklist_buttons[key]):
 			var button := checklist_buttons[key] as Button
-			button.text = ("✓  " if checked else "○  ") + str(button.get_meta("check_label", key)) + "  [АВТО]"
+			button.text = ("✓  " if checked else "○  ") + str(button.get_meta("check_label", key)) + " [АВТО]"
 	_refresh_checklist_progress()
 
 func _refresh_checklist_progress() -> void:
@@ -965,7 +1077,7 @@ func reset_checklist() -> void:
 	for key in checklist_buttons:
 		var button := checklist_buttons[key] as Button
 		if is_instance_valid(button):
-			button.text = "□  " + str(button.get_meta("check_label", key))
+			button.text = "□  " + str(button.get_meta("check_label", key)) + (" [АВТО]" if key in CHECKLIST_AUTO_KEYS else " [РУЧН]")
 	_refresh_checklist_progress()
 
 func _layout_quickbar() -> void:
@@ -1015,8 +1127,9 @@ func _on_act(a: String):
 		var checked := not bool(checklist_state.get(key, false))
 		checklist_state[key] = checked
 		if checklist_buttons.has(key) and is_instance_valid(checklist_buttons[key]):
-			(checklist_buttons[key] as Button).text = ("✓  " if checked else "□  ") + str(checklist_buttons[key].get_meta("check_label", key))
+			(checklist_buttons[key] as Button).text = ("✓  " if checked else "□  ") + str(checklist_buttons[key].get_meta("check_label", key)) + " [РУЧН]"
 		_refresh_checklist_progress()
+		_toast(_checklist_hint(key))
 		return
 	if a.begins_with("radio_page:"):
 		ecam_page = a.substr(11)
@@ -1092,6 +1205,7 @@ func _on_act(a: String):
 		"radio_close":
 			if radio_p != null: radio_p.visible = false
 		"mcdu": get_parent().world.ckp.cycle_mcdu()
+		"cockpit_help": toggle_cockpit_help()
 		"checklist": toggle_checklist()
 		_:
 			if a.begins_with("lamp:"): _lamp(a.substr(5))
@@ -1147,7 +1261,7 @@ func _ready():
 	_build_ground_service_panel()
 	_build_power_panel()
 	ckbar = HBoxContainer.new(); ckbar.add_theme_constant_override("separation", 4); ckbar.position = Vector2(1000, 4); ckbar.visible = false; add_child(ckbar)
-	for d in [["СБРОС\nГОЛОВЫ", "ck:fwd"], ["ДРУГОЙ\nПИЛОТ", "ck:other"], ["МЕСТО\nКАП/2П", "ck:seat"], ["ЗУМ", "ck:zoom"], ["MCDU", "mcdu"], ["ЧЕК", "checklist"], ["×1", "warp"], ["ЗАПАСН.", "altp"], ["ПИТАНИЕ", "power"], ["ВИД", "view"], ["ПАУЗА", "pause"]]:
+	for d in [["СБРОС\nГОЛОВЫ", "ck:fwd"], ["ДРУГОЙ\nПИЛОТ", "ck:other"], ["МЕСТО\nКАП/2П", "ck:seat"], ["ЗУМ", "ck:zoom"], ["MCDU", "mcdu"], ["СПРАВКА", "cockpit_help"], ["ЧЕК", "checklist"], ["×1", "warp"], ["ЗАПАСН.", "altp"], ["ПИТАНИЕ", "power"], ["ВИД", "view"], ["ПАУЗА", "pause"]]:
 		var kb := _button(d[0], d[1], 86); kb.add_theme_font_size_override("font_size", 13)
 		if d[1] in ["warp", "altp", "mcdu", "checklist"]: btn["c_" + d[1]] = kb
 		if d[1] == "power": cockpit_power_button = kb; cockpit_power_button.visible = false
