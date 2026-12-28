@@ -425,7 +425,7 @@ func _update_camera() -> void:
 		return
 	if in_hotel:
 		camera.position = HOTEL_ROOM_POS + Vector3(0.0, 1.7, 4.0)
-		camera.rotation = Vector3(-0.08, PI, 0.0)
+		camera.rotation = Vector3(-0.08, 0.22, 0.0)
 	else:
 		camera.position = player_position + Vector3(0.0, 1.68, 0.0)
 		camera.rotation = Vector3(pitch, yaw, 0.0)
