@@ -70,6 +70,7 @@ func _ready():
 	menu.start_flight.connect(func(to, drill): _start(to, drill))
 	menu.world_ref = world
 	menu.walk_request.connect(_walk)
+	menu.city_request.connect(_enter_city)
 	menu.tutorial_request.connect(_tutorial)
 	menu.view_plane.connect(_view)
 	menu.replay_request.connect(_replay)
@@ -145,8 +146,43 @@ func _args() -> bool:
 	return false
 
 func _walk():
-	# Осмотр самолёта удалён: сразу переходим к обычному запуску рейса.
+	# Старый запрос осмотра самолёта остаётся совместимым с меню.
 	_start(menu.sel_to, "")
+
+var city_mode: Node3D = null
+
+func _enter_city() -> void:
+	if city_mode != null and is_instance_valid(city_mode):
+		return
+	var hub: Dictionary = Sim.g("game_hub")
+	var airport_id := str(hub.get("loc", ""))
+	var airport: Dictionary = {}
+	for item in Sim.data.get("airports", []):
+		if str(item.get("id", "")) == airport_id:
+			airport = item
+			break
+	if airport.is_empty():
+		menu.show_start_error("Не удалось найти данные текущего аэропорта.")
+		return
+	if menu != null and is_instance_valid(menu):
+		menu.close()
+	world.ckp.set_active(false)
+	world.visible = false
+	hud.visible = false
+	playing = false
+	city_mode = load("res://city.gd").new()
+	city_mode.name = "AirportCity"
+	add_child(city_mode)
+	city_mode.exit_requested.connect(_exit_city)
+	city_mode.start(airport, hub)
+
+func _exit_city() -> void:
+	if city_mode != null and is_instance_valid(city_mode):
+		city_mode.queue_free()
+	city_mode = null
+	world.visible = false
+	hud.visible = false
+	menu.open("hub")
 
 var coach: Node
 func _tutorial() -> void:
