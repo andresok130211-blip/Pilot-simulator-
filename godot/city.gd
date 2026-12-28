@@ -26,7 +26,7 @@ var hotel_sleep_button: Button
 var hotel_exit_button: Button
 var notice_label: Label
 var player_position := Vector3(0.0, 0.0, 142.0)
-var yaw := PI
+var yaw := 0.0
 var pitch := -0.04
 var touch_move_id := -1
 var touch_look_id := -1
@@ -37,7 +37,7 @@ var city_nights := 0
 var city_seconds := 0.0
 var in_hotel := false
 var saved_outside_position := Vector3.ZERO
-var saved_outside_yaw := PI
+var saved_outside_yaw := 0.0
 var current_interaction := -1
 var interactions: Array[Dictionary] = []
 var collision_rects: Array[Rect2] = []
@@ -208,12 +208,10 @@ func _add_building(pos: Vector3, zone: int, footprint := Vector2(24.0, 22.0), fo
 	var roof_color := facade.darkened(0.28)
 	_box(root, Vector3(footprint.x + 1.0, 0.65, footprint.y + 1.0), Vector3(0.0, height + 0.30, 0.0), _material(roof_color))
 	var glass := _material(Color(0.15, 0.28, 0.38), 0.22, true)
-	for floor_index in range(mini(4, maxi(1, int(height / 5.0)))):
-		var wy := 2.4 + float(floor_index) * 4.0
-		if wy >= height - 1.0: continue
-		for wx in [-1.0, 1.0]:
-			var win := _box(root, Vector3(3.2, 1.8, 0.15), Vector3(wx * footprint.x * 0.23, wy, -footprint.y * 0.5 - 0.09), glass)
-			window_nodes.append(win)
+	var glass_height := clampf(height * 0.52, 2.2, 14.0)
+	var glass_width := footprint.x * 0.70
+	var win := _box(root, Vector3(glass_width, glass_height, 0.15), Vector3(0.0, height * 0.57, -footprint.y * 0.5 - 0.09), glass)
+	window_nodes.append(win)
 	return root
 
 func _add_special_building(label: String, pos: Vector3, footprint: Vector2, height: float, color: Color) -> void:
@@ -252,7 +250,7 @@ func _add_tree(pos: Vector3) -> void:
 
 func _add_street_lights() -> void:
 	var pole_material := _material(Color(0.18, 0.20, 0.23), 0.45)
-	for x in [-250.0, -80.0, 80.0, 250.0]:
+	for x in [-80.0, 80.0]:
 		for z in [-210.0, -35.0, 140.0, 245.0]:
 			var pole := CylinderMesh.new()
 			pole.top_radius = 0.10
@@ -335,10 +333,10 @@ func _build_hotel_room() -> void:
 
 func _build_player() -> void:
 	camera = Camera3D.new()
-	camera.current = true
 	camera.fov = 76.0
 	camera.near = 0.08
 	add_child(camera)
+	camera.make_current()
 	_update_camera()
 
 func _make_label(parent: Control, text: String, size: int, pos: Vector2) -> Label:
