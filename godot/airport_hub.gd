@@ -42,6 +42,8 @@ var crew_first_officer: OptionButton
 var crew_purser: OptionButton
 var crew_attendant: OptionButton
 var crew_status: Label
+var crew_schedule_status: Label
+var crew_schedule: Dictionary = {}
 
 const PLANE_MODELS := {
 	"ssj": "CRJ200", "crj2": "CRJ200", "e190": "A320", "e175": "CRJ200",
@@ -54,9 +56,13 @@ const PLANE_MODELS := {
 
 func _ready() -> void:
 	_read_airport()
+	_load_crew_schedule()
 	_build_environment()
 	_build_terminal()
 	_build_apron()
+	var city_scene := Node3D.new()
+	city_scene.set_script(load("res://airport_city.gd"))
+	add_child(city_scene)
 	_build_aircraft()
 	_build_lights()
 	_build_ui()
@@ -105,6 +111,11 @@ func _build_environment() -> void:
 	environment.ambient_light_color = Color(0.68, 0.73, 0.82)
 	environment.ambient_light_energy = 0.82
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.42
+	environment.glow_strength = 0.72
+	environment.glow_bloom = 0.08
+	environment.glow_hdr_threshold = 1.15
 	environment.adjustment_enabled = true
 	environment.adjustment_saturation = 1.08
 	environment.adjustment_contrast = 1.08
@@ -699,6 +710,12 @@ func _open_planner() -> void:
 	crew_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	crew_status.add_theme_font_size_override("font_size", 14)
 	layout.add_child(crew_status)
+	crew_schedule_status = Label.new()
+	crew_schedule_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	crew_schedule_status.add_theme_font_size_override("font_size", 14)
+	crew_schedule_status.add_theme_color_override("font_color", Color(0.66, 0.82, 0.96))
+	layout.add_child(crew_schedule_status)
+	_refresh_crew_schedule_display()
 	for selector in [crew_commander, crew_first_officer, crew_purser, crew_attendant]:
 		selector.item_selected.connect(_update_crew_assignment_status)
 	_update_crew_assignment_status()
@@ -755,6 +772,12 @@ func _open_planner() -> void:
 		planner_date.text = str(saved.get("date", planner_date.text))
 		planner_time.text = str(saved.get("time", planner_time.text))
 		planner_notes.text = str(saved.get("notes", ""))
+		var saved_crew: Dictionary = saved.get("crew", {})
+		_restore_crew_selector(crew_commander, str(saved_crew.get("commander", "")))
+		_restore_crew_selector(crew_first_officer, str(saved_crew.get("first_officer", "")))
+		_restore_crew_selector(crew_purser, str(saved_crew.get("purser", "")))
+		_restore_crew_selector(crew_attendant, str(saved_crew.get("attendant", "")))
+		_update_crew_assignment_status()
 		var saved_destination := str(saved.get("destination", ""))
 		for index in range(planner_destination.get_item_count()):
 			var meta: Variant = planner_destination.get_item_metadata(index)
@@ -775,6 +798,70 @@ func _make_crew_selector(parent: VBoxContainer, role: String, roster: Array, def
 	selector.select(clampi(default_index, 0, selector.item_count - 1))
 	parent.add_child(selector)
 	return selector
+
+
+func _restore_crew_selector(selector: OptionButton, person: String) -> void:
+	if person == "":
+		return
+	for index in range(selector.item_count):
+		if selector.get_item_text(index) == person:
+			selector.select(index)
+			return
+
+func _load_crew_schedule() -> void:
+	var config := ConfigFile.new()
+	if config.load("user://airport_crew_schedule.cfg") == OK:
+		var saved: Variant = config.get_value("crew_schedule", "entries", {})
+		if saved is Dictionary:
+			crew_schedule = saved.duplicate(true)
+
+func _save_crew_schedule() -> bool:
+	var config := ConfigFile.new()
+	config.set_value("crew_schedule", "entries", crew_schedule)
+	return config.save("user://airport_crew_schedule.cfg") == OK
+
+func _refresh_crew_schedule_display() -> void:
+	if crew_schedule_status == null:
+		return
+	var entries: Array = crew_schedule.values()
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("date", "")) + str(a.get("time", "")) < str(b.get("date", "")) + str(b.get("time", ""))
+	)
+	if entries.is_empty():
+		crew_schedule_status.text = "РАСПИСАНИЕ ЭКИПАЖА: пока нет сохранённых назначений."
+		return
+	var lines := ["РАСПИСАНИЕ ЭКИПАЖА · %d рейс(а)" % entries.size()]
+	var shown := 0
+	for entry in entries:
+		if shown >= 4:
+			lines.append("Ещё %d рейс(а) сохранено в расписании." % (entries.size() - shown))
+			break
+		var crew: Dictionary = entry.get("crew", {})
+		lines.append("%s %s · %s → %s / КВС: %s · 2П: %s" % [str(entry.get("date", "")), str(entry.get("time", "")), str(entry.get("origin", "")), str(entry.get("destination", "")), str(crew.get("commander", "—")), str(crew.get("first_officer", "—"))])
+		shown += 1
+	crew_schedule_status.text = "\n".join(lines)
+
+func _crew_schedule_conflict(plan: Dictionary) -> String:
+	var crew: Dictionary = plan.get("crew", {})
+	var assigned: Array = crew.values()
+	var new_start := Time.get_unix_time_from_datetime_string("%sT%s:00" % [str(plan.get("date", "")), str(plan.get("time", "00:00"))])
+	var new_duration := maxi(30, int(plan.get("route_eta_min", 0))) * 60
+	for entry in crew_schedule.values():
+		if str(entry.get("date", "")) != str(plan.get("date", "")):
+			continue
+		var old_crew: Dictionary = entry.get("crew", {})
+		var overlaps := false
+		for person in assigned:
+			if person != "" and old_crew.values().has(person):
+				overlaps = true
+				break
+		if not overlaps:
+			continue
+		var old_start := Time.get_unix_time_from_datetime_string("%sT%s:00" % [str(entry.get("date", "")), str(entry.get("time", "00:00"))])
+		var old_duration := maxi(30, int(entry.get("route_eta_min", 0))) * 60
+		if new_start < old_start + old_duration and old_start < new_start + new_duration:
+			return "Сотрудник уже назначен на пересекающийся рейс %s → %s (%s)." % [str(entry.get("origin", "")), str(entry.get("destination", "")), str(entry.get("time", ""))]
+	return ""
 
 func _update_crew_assignment_status(_index: int = -1) -> void:
 	if crew_status == null:
@@ -914,11 +1001,22 @@ func _save_flight_plan() -> void:
 		"preflight_confirmed": _preflight_complete(),
 		"preflight_items": ["Маршрут и аэропорт назначения проверены", "Самолёт выбран в ангаре и соответствует плану", "Дата и время вылета согласованы", "Расчёт топлива и пассажирская загрузка просмотрены", "Примечания и ограничения рейса проверены"]
 	}
+	var conflict := _crew_schedule_conflict(plan)
+	if conflict != "":
+		planner_hint.text = conflict
+		return
 	var config := ConfigFile.new()
 	config.set_value("flight_plan", "current", plan)
 	if config.save("user://airport_flight_plan.cfg") != OK:
 		planner_hint.text = "Не удалось сохранить план на устройстве. Попробуйте ещё раз."
 		return
+	var schedule_key := "%s_%s_%s_%s" % [str(plan.date), str(plan.time).replace(":", ""), str(plan.origin), str(plan.destination)]
+	crew_schedule[schedule_key] = plan.duplicate(true)
+	if not _save_crew_schedule():
+		crew_schedule.erase(schedule_key)
+		planner_hint.text = "План сохранён, но расписание экипажа не удалось записать. Повторите сохранение."
+		return
+	_refresh_crew_schedule_display()
 	planner_panel.visible = false
 	plan_submitted.emit(plan)
 
