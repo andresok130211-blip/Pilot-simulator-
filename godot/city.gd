@@ -54,6 +54,9 @@ var city_collision_notice_cooldown := 0.0
 var notice_time := 0.0
 var _last_clock_minute := -1
 var _base_city_hue := 0.55
+var career_data: Dictionary = {"cash": 250000, "owned_cars": [], "rental_until": 0.0, "airport_owned": false, "airport_role": ""}
+var career_panel: PanelContainer
+var career_status: Label
 
 func start(airport_data: Dictionary, hub_data: Dictionary) -> void:
 	airport = airport_data.duplicate(true)
@@ -66,6 +69,9 @@ func start(airport_data: Dictionary, hub_data: Dictionary) -> void:
 	if save_data is Dictionary:
 		clock_hours = float(save_data.get("city_clock", 16.5))
 		city_nights = int(save_data.get("city_nights", 0))
+		var saved_career = save_data.get("city_career", {})
+		if saved_career is Dictionary:
+			career_data = saved_career.duplicate(true)
 	world_root = Node3D.new()
 	world_root.name = "CityWorld"
 	add_child(world_root)
@@ -199,6 +205,9 @@ func _build_city() -> void:
 	_add_special_building("ГОСТИНИЦА", Vector3(-44.0, 0.0, -62.0), Vector2(30.0, 23.0), 22.0, Color(0.48, 0.36, 0.25))
 	_add_special_building("КАФЕ", Vector3(47.0, 0.0, -62.0), Vector2(24.0, 20.0), 10.0, Color(0.65, 0.36, 0.19))
 	_add_special_building("МАГАЗИНЫ", Vector3(155.0, 0.0, 60.0), Vector2(34.0, 22.0), 13.0, Color(0.30, 0.46, 0.60))
+	_add_special_building("АВТОСАЛОН", Vector3(-155.0, 0.0, -62.0), Vector2(36.0, 26.0), 14.0, Color(0.16, 0.34, 0.48))
+	_add_special_building("ПРОКАТ", Vector3(155.0, 0.0, -62.0), Vector2(30.0, 22.0), 11.0, Color(0.28, 0.42, 0.34))
+	_add_special_building("АДМИНИСТРАЦИЯ АЭРОПОРТА", Vector3(-155.0, 0.0, 62.0), Vector2(38.0, 25.0), 17.0, Color(0.32, 0.34, 0.42))
 	_add_city_sign()
 	_add_city_road_markings()
 	_add_traffic_and_people()
@@ -753,6 +762,9 @@ func _add_special_building(label: String, pos: Vector3, footprint: Vector2, heig
 	for lamp_x in [-footprint.x * 0.34, footprint.x * 0.34]:
 		_box(storefront, Vector3(0.32, 0.42, 0.18), Vector3(lamp_x, 3.0, front_z - 0.25), sconce_material)
 	var kind := "hotel" if label == "ГОСТИНИЦА" else ("cafe" if label == "КАФЕ" else "shop")
+	if label == "АВТОСАЛОН": kind = "dealership"
+	elif label == "ПРОКАТ": kind = "rental"
+	elif label == "АДМИНИСТРАЦИЯ АЭРОПОРТА": kind = "airport_office"
 	interactions.append({"name": label, "kind": kind, "position": Vector3(pos.x, 0.0, pos.z - footprint.y * 0.5 - 10.0)})
 	
 func _add_tree(pos: Vector3) -> void:
@@ -1176,7 +1188,7 @@ func _add_traffic_and_people() -> void:
 		moving_cars.append(car_data)
 	_add_city_traffic_signals()
 	_add_crossing_pedestrians()
-	for i in range(6):
+	for i in range(12):
 		var person := Node3D.new()
 		person.name = "CityPedestrian_%02d" % i
 		world_root.add_child(person)
@@ -1185,8 +1197,9 @@ func _add_traffic_and_people() -> void:
 		pedestrians.append({
 			"node": person,
 			"rig": rig,
-			"phase": float(i) * TAU / 6.0,
-			"radius": rng.randf_range(16.0, 30.0)
+			"phase": float(i) * TAU / 12.0,
+			"radius": rng.randf_range(16.0, 30.0),
+			"pace": rng.randf_range(0.16, 0.30)
 		})
 
 func _add_crossing_pedestrians() -> void:
@@ -1861,6 +1874,104 @@ func _interact() -> void:
 			_show_notice("Кафе %s: здесь можно сделать остановку во время прогулки." % city_name)
 		"shop":
 			_show_notice("Торговый квартал %s. Магазины и сервисы будут расширяться." % city_name)
+		"dealership":
+			_open_career_panel("АВТОСАЛОН", [["Городской седан · 180 000", "buy_sedan"], ["Семейный внедорожник · 420 000", "buy_suv"], ["Электромобиль · 650 000", "buy_ev"]])
+		"rental":
+			_open_career_panel("ПРОКАТ ТРАНСПОРТА", [["Арендовать автомобиль · 12 000 / сутки", "rent_car"], ["Арендовать микроавтобус · 28 000 / сутки", "rent_van"], ["Вернуть транспорт", "return_rental"]])
+		"airport_office":
+			if bool(career_data.get("airport_owned", false)):
+				_open_career_panel("УПРАВЛЕНИЕ АЭРОПОРТОМ", [["Стать диспетчером", "role_atc"], ["Руководить наземными службами", "role_ground"], ["Роль владельца", "role_owner"]])
+			else:
+				_open_career_panel("ПОКУПКА АЭРОПОРТА", [["Приобрести аэропорт · 250 000 000", "buy_airport"]])
+
+
+func _save_career() -> void:
+	Sim.g("game_opt", "\"city_career\",%s" % JSON.stringify(career_data))
+	Sim.persist()
+
+func _open_career_panel(title: String, choices: Array) -> void:
+	if career_panel != null and is_instance_valid(career_panel):
+		career_panel.queue_free()
+	career_panel = PanelContainer.new()
+	career_panel.set_anchors_preset(Control.PRESET_CENTER)
+	career_panel.position = Vector2(-270.0, -210.0)
+	career_panel.custom_minimum_size = Vector2(540.0, 420.0)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.025, 0.055, 0.09, 0.98)
+	style.border_color = Color(0.42, 0.68, 0.82)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(16)
+	career_panel.add_theme_stylebox_override("panel", style)
+	ui.add_child(career_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	career_panel.add_child(column)
+	var heading := Label.new()
+	heading.text = title
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 26)
+	column.add_child(heading)
+	career_status = Label.new()
+	career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 250000)))
+	career_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(career_status)
+	for choice in choices:
+		var button := Button.new()
+		button.text = str(choice[0])
+		button.custom_minimum_size = Vector2(0.0, 54.0)
+		button.pressed.connect(_career_action.bind(str(choice[1])))
+		column.add_child(button)
+	var close := Button.new()
+	close.text = "ЗАКРЫТЬ"
+	close.pressed.connect(func(): career_panel.queue_free())
+	column.add_child(close)
+
+func _career_action(action: String) -> void:
+	var cash := int(career_data.get("cash", 250000))
+	var cost := 0
+	match action:
+		"buy_sedan": cost = 180000
+		"buy_suv": cost = 420000
+		"buy_ev": cost = 650000
+		"rent_car": cost = 12000
+		"rent_van": cost = 28000
+		"buy_airport": cost = 250000000
+	if action.begins_with("buy_") or action.begins_with("rent_"):
+		if cash < cost:
+			_show_notice("Недостаточно средств. Баланс: %s ₽." % str(cash))
+			return
+		career_data.cash = cash - cost
+	if action.begins_with("buy_") and action != "buy_airport":
+		var cars: Array = career_data.get("owned_cars", [])
+		cars.append(action.trim_prefix("buy_"))
+		career_data.owned_cars = cars
+		_show_notice("Покупка оформлена. Автомобиль добавлен в гараж.")
+	elif action == "rent_car" or action == "rent_van":
+		career_data.rental_until = city_seconds + 86400.0
+		career_data.rental_type = "городской автомобиль" if action == "rent_car" else "микроавтобус"
+		_show_notice("Аренда оформлена на одни игровые сутки.")
+	elif action == "return_rental":
+		if float(career_data.get("rental_until", 0.0)) <= city_seconds:
+			_show_notice("Нет активной аренды.")
+		else:
+			career_data.rental_until = 0.0
+			_show_notice("Аренда завершена.")
+	elif action == "buy_airport":
+		career_data.airport_owned = true
+		career_data.airport_role = "owner"
+		_show_notice("Аэропорт приобретён! Открыты диспетчерская и наземные службы.")
+	elif action == "role_atc":
+		career_data.airport_role = "atc"
+		_show_notice("Роль диспетчера активирована.")
+	elif action == "role_ground":
+		career_data.airport_role = "ground"
+		_show_notice("Руководство наземными службами активировано.")
+	elif action == "role_owner":
+		career_data.airport_role = "owner"
+		_show_notice("Вы снова управляете аэропортом.")
+	_save_career()
+	if career_status != null and is_instance_valid(career_status):
+		career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 250000)))
 
 func _enter_hotel() -> void:
 	saved_outside_position = player_position
@@ -1992,7 +2103,7 @@ func _process(delta: float) -> void:
 		_update_city_traffic(delta)
 		for person_data in pedestrians:
 			var person: Node3D = person_data.node
-			var angle := city_seconds * 0.22 + float(person_data.phase)
+			var angle := city_seconds * float(person_data.get("pace", 0.22)) + float(person_data.phase)
 			var radius := float(person_data.radius)
 			person.position = Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
 			var tangent := Vector3(-sin(angle), 0.0, cos(angle))
