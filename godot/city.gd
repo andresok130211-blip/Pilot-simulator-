@@ -1851,6 +1851,7 @@ func _create_city_vehicle(index: int, color: Color) -> Dictionary:
 		hazard_lamps.append(_box(car, Vector3(0.12, 0.15, 0.18), Vector3(2.20, 0.95, side * 0.88), amber_lamp))
 		hazard_lamps.append(_box(car, Vector3(0.12, 0.15, 0.18), Vector3(-2.20, 0.95, side * 0.88), amber_lamp))
 	var wheel_nodes: Array[MeshInstance3D] = []
+	var hub_nodes: Array[MeshInstance3D] = []
 	var hub_material := _material(Color(0.48, 0.52, 0.56), 0.32)
 	for x_side in [-1.0, 1.0]:
 		for z_side in [-1.0, 1.0]:
@@ -1877,6 +1878,7 @@ func _create_city_vehicle(index: int, color: Color) -> Dictionary:
 			hub_node.position = wheel.position
 			hub_node.rotation_degrees.x = 90.0
 			car.add_child(hub_node)
+		hub_nodes.append(hub_node)
 	var brake_lamps: Array[MeshInstance3D] = []
 	var brake_material := _material(Color(1.0, 0.055, 0.025), 0.32, true)
 	brake_material.emission_energy_multiplier = 1.15
@@ -1900,6 +1902,8 @@ func _create_city_vehicle(index: int, color: Color) -> Dictionary:
 		"brake_lamps": brake_lamps,
 		"hazard_lamps": hazard_lamps,
 		"wheel_nodes": wheel_nodes,
+		"hub_nodes": hub_nodes,
+		"glass_material": glass_material,
 		"health": 100.0,
 		"damage_level": 0,
 		"wrecked": false,
@@ -2740,6 +2744,13 @@ func _refresh_owned_city_cars() -> void:
 		var paint := Color.from_string(str(record.get("paint", _car_default_color(model).to_html())), _car_default_color(model))
 		var car_data := _create_city_vehicle(700 + index, paint)
 		var car_node: Node3D = car_data.node
+		var glass_tints := [Color(0.10, 0.18, 0.24), Color(0.055, 0.075, 0.10), Color(0.16, 0.22, 0.26)]
+		var tint_index := clampi(int(record.get("glass_tint", 0)), 0, glass_tints.size() - 1)
+		(car_data.glass_material as StandardMaterial3D).albedo_color = glass_tints[tint_index]
+		var rim_colors := [Color(0.48, 0.52, 0.56), Color(0.12, 0.14, 0.16), Color(0.72, 0.60, 0.34), Color(0.72, 0.76, 0.80)]
+		var rim_index := clampi(int(record.get("rim_style", 0)), 0, rim_colors.size() - 1)
+		for hub in car_data.hub_nodes:
+			(hub as MeshInstance3D).material_override = _material(rim_colors[rim_index], 0.32)
 		if bool(record.get("body_kit", false)):
 			var kit_material := _material(Color(0.055, 0.065, 0.075), 0.58)
 			_box(car_node, Vector3(0.46, 0.12, 1.94), Vector3(-1.78, 1.35, 0.0), kit_material)
@@ -2806,6 +2817,8 @@ func _open_selected_service_panel(index: int) -> void:
 		["Замена масла и диагностика · 8 000 ₽ · двигатель %d%%" % int(record.get("engine_condition", 100)), "service_engine"],
 		["Новый комплект шин · 10 000 ₽ · износ %d%%" % (100 - int(record.get("tire_condition", 100))), "service_tires"],
 		["Спортивный обвес · 35 000 ₽ · %s" % ("установлен" if bool(record.get("body_kit", false)) else "не установлен"), "service_kit"],
+		["Сменить диски · 12 000 ₽ · вариант %d/4" % (int(record.get("rim_style", 0)) + 1), "service_rims"],
+		["Тонировка стёкол · 9 000 ₽ · вариант %d/3" % (int(record.get("glass_tint", 0)) + 1), "service_tint"],
 		["Вернуться к списку машин", "service_back"]
 	])
 
@@ -2823,7 +2836,7 @@ func _service_selected_car(service: String) -> void:
 		_show_notice("Выберите машину в списке автосервиса.")
 		return
 	var record: Dictionary = records[selected_owned_car_index]
-	var costs := {"repair": 15000, "engine": 8000, "tires": 10000, "kit": 35000}
+	var costs := {"repair": 15000, "engine": 8000, "tires": 10000, "kit": 35000, "rims": 12000, "tint": 9000}
 	var cost := int(costs.get(service, 0))
 	if cost <= 0: return
 	var cash := int(career_data.get("cash", 0))
@@ -2844,6 +2857,12 @@ func _service_selected_car(service: String) -> void:
 		"kit":
 			record.body_kit = not bool(record.get("body_kit", false))
 			_show_notice("Спортивный обвес %s." % ("установлен" if bool(record.body_kit) else "снят"))
+		"rims":
+			record.rim_style = (int(record.get("rim_style", 0)) + 1) % 4
+			_show_notice("Стиль дисков изменён. Вариант %d из 4." % (int(record.rim_style) + 1))
+		"tint":
+			record.glass_tint = (int(record.get("glass_tint", 0)) + 1) % 3
+			_show_notice("Тонировка стёкол изменена. Вариант %d из 3." % (int(record.glass_tint) + 1))
 	records[selected_owned_car_index] = record
 	_save_city_car_records(records)
 	_save_career()
