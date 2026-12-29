@@ -46,6 +46,7 @@ var street_lights: Array[Light3D] = []
 var street_lamp_glow_materials: Array[StandardMaterial3D] = []
 var moving_cars: Array[Dictionary] = []
 var pedestrians: Array[Dictionary] = []
+var crossing_pedestrians: Array[Dictionary] = []
 var traffic_signal_heads: Array[Dictionary] = []
 var city_collision_notice_cooldown := 0.0
 var notice_time := 0.0
@@ -473,6 +474,7 @@ func _add_traffic_and_people() -> void:
 			car.rotation.y = -PI * 0.5 if direction > 0.0 else PI * 0.5
 		moving_cars.append(car_data)
 	_add_city_traffic_signals()
+	_add_crossing_pedestrians()
 	for i in range(6):
 		var person := Node3D.new()
 		world_root.add_child(person)
@@ -485,6 +487,78 @@ func _add_traffic_and_people() -> void:
 		figure.position.y = 0.95
 		person.add_child(figure)
 		pedestrians.append({"node": person, "phase": float(i) * TAU / 6.0, "radius": rng.randf_range(16.0, 30.0)})
+
+func _add_crossing_pedestrians() -> void:
+	crossing_pedestrians.clear()
+	var clothing_colors := [
+		Color(0.82, 0.28, 0.15), Color(0.16, 0.38, 0.70),
+		Color(0.76, 0.59, 0.22), Color(0.22, 0.52, 0.36)
+	]
+	var index := 0
+	for cross_x in [-80.0, 80.0]:
+		for cross_z in [-80.0, 80.0]:
+			var along_x_start := Vector3(cross_x - 11.5, 0.0, cross_z - 17.0)
+			var along_x_end := Vector3(cross_x - 11.5, 0.0, cross_z + 17.0)
+			_create_crossing_pedestrian(along_x_start, along_x_end, "x", clothing_colors[index % clothing_colors.size()])
+			index += 1
+			var along_z_start := Vector3(cross_x - 17.0, 0.0, cross_z - 11.5)
+			var along_z_end := Vector3(cross_x + 17.0, 0.0, cross_z - 11.5)
+			_create_crossing_pedestrian(along_z_start, along_z_end, "z", clothing_colors[index % clothing_colors.size()])
+			index += 1
+
+func _create_crossing_pedestrian(start_position: Vector3, finish_position: Vector3, signal_axis: String, clothing_color: Color) -> void:
+	var person := Node3D.new()
+	person.name = "CityCrossingPedestrian_%02d" % crossing_pedestrians.size()
+	person.position = start_position
+	world_root.add_child(person)
+	var body_mesh := CapsuleMesh.new()
+	body_mesh.radius = 0.32
+	body_mesh.height = 1.42
+	var body := MeshInstance3D.new()
+	body.mesh = body_mesh
+	body.material_override = _material(clothing_color, 0.82)
+	body.position.y = 0.76
+	person.add_child(body)
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.22
+	head_mesh.height = 0.44
+	var head := MeshInstance3D.new()
+	head.mesh = head_mesh
+	head.material_override = _material(Color(0.70, 0.53, 0.40), 0.92)
+	head.position.y = 1.62
+	person.add_child(head)
+	crossing_pedestrians.append({
+		"node": person,
+		"axis": signal_axis,
+		"start": start_position,
+		"finish": finish_position,
+		"active": false,
+		"speed": 1.55
+	})
+
+func _update_city_pedestrian_crossings(delta: float) -> void:
+	for pedestrian_data in crossing_pedestrians:
+		var person: Node3D = pedestrian_data.node
+		if not is_instance_valid(person):
+			continue
+		if not bool(pedestrian_data.active) and _traffic_signal_state(str(pedestrian_data.axis)) == 0:
+			pedestrian_data.active = true
+		if not bool(pedestrian_data.active):
+			continue
+		var target: Vector3 = pedestrian_data.finish
+		var current := person.position
+		var remaining := Vector2(target.x - current.x, target.z - current.z).length()
+		var step := float(pedestrian_data.speed) * delta
+		if remaining <= step + 0.001:
+			person.position = target
+			var previous_start: Vector3 = pedestrian_data.start
+			pedestrian_data.start = target
+			pedestrian_data.finish = previous_start
+			pedestrian_data.active = false
+		else:
+			var direction := Vector3(target.x - current.x, 0.0, target.z - current.z).normalized()
+			person.position += direction * step
+			person.rotation.y = atan2(direction.x, direction.z)
 
 func _create_city_vehicle(index: int, color: Color) -> Dictionary:
 	var car := Node3D.new()
@@ -685,6 +759,14 @@ func _update_city_traffic(delta: float) -> void:
 			if player_gap < 11.0:
 				var pedestrian_safe_speed := sqrt(2.0 * 7.0 * maxf(0.0, player_gap - 4.0))
 				target_speed = minf(target_speed, pedestrian_safe_speed)
+		for crossing_data in crossing_pedestrians:
+			if not bool(crossing_data.active) or str(crossing_data.axis) != axis:
+				continue
+			var crossing_person: Node3D = crossing_data.node
+			var crossing_gap := Vector2(car.position.x - crossing_person.position.x, car.position.z - crossing_person.position.z).length()
+			if crossing_gap < 12.0:
+				var crossing_safe_speed := sqrt(2.0 * 6.0 * maxf(0.0, crossing_gap - 6.0))
+				target_speed = minf(target_speed, crossing_safe_speed)
 		var current_speed := float(car_data.speed)
 		var response := 15.0 if target_speed < current_speed else 4.0
 		current_speed = move_toward(current_speed, target_speed, response * delta)
@@ -1142,6 +1224,7 @@ func _process(delta: float) -> void:
 	city_collision_notice_cooldown = maxf(0.0, city_collision_notice_cooldown - delta)
 	if not in_hotel:
 		_move_player(delta)
+		_update_city_pedestrian_crossings(delta)
 		_update_city_traffic(delta)
 		for person_data in pedestrians:
 			var person: Node3D = person_data.node
