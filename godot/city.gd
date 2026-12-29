@@ -1928,10 +1928,62 @@ func _interact() -> void:
 			_open_career_panel("ПРОКАТ ТРАНСПОРТА", [["Арендовать автомобиль · 12 000 / сутки", "rent_car"], ["Арендовать микроавтобус · 28 000 / сутки", "rent_van"], ["Вернуть транспорт", "return_rental"]])
 		"airport_office":
 			if bool(career_data.get("airport_owned", false)):
-				_open_career_panel("УПРАВЛЕНИЕ АЭРОПОРТОМ", [["Стать диспетчером", "role_atc"], ["Руководить наземными службами", "role_ground"], ["Роль владельца", "role_owner"]])
+				_open_airport_management_panel()
 			else:
 				_open_career_panel("ПОКУПКА АЭРОПОРТА", [["Приобрести аэропорт · 250 000 000", "buy_airport"]])
 
+
+func _open_airport_management_panel() -> void:
+	var role := str(career_data.get("airport_role", "owner"))
+	if role == "atc":
+		_open_career_panel("ДИСПЕТЧЕРСКАЯ · " + airport_code, [
+			["Разрешить вылет следующему рейсу", "atc_clear_departure"],
+			["Удержать рейс на рулении", "atc_hold_taxi"],
+			["Разрешить посадку следующему рейсу", "atc_clear_landing"],
+			["Сменить должность", "airport_change_role"]
+		])
+	elif role == "ground":
+		_open_career_panel("НАЗЕМНЫЕ СЛУЖБЫ · " + airport_code, [
+			["Обслужить багаж следующего рейса", "ground_baggage"],
+			["Заправить самолёт", "ground_refuel"],
+			["Подготовить посадку пассажиров", "ground_boarding"],
+			["Подготовить выталкивание", "ground_pushback"],
+			["Сменить должность", "airport_change_role"]
+		])
+	else:
+		_open_career_panel("АДМИНИСТРАЦИЯ АЭРОПОРТА · " + airport_code, [
+			["Диспетчерская", "role_atc"],
+			["Наземные службы", "role_ground"],
+			["Статистика аэропорта", "airport_stats"]
+		])
+
+func _airport_operation(action: String) -> void:
+	if not bool(career_data.get("airport_owned", false)):
+		_show_notice("Сначала необходимо приобрести аэропорт.")
+		return
+	var operations: Dictionary = career_data.get("airport_operations", {})
+	var labels := {
+		"atc_clear_departure": "Разрешение на вылет выдано",
+		"atc_hold_taxi": "Рейс удержан на рулении",
+		"atc_clear_landing": "Разрешение на посадку выдано",
+		"ground_baggage": "Багажное обслуживание завершено",
+		"ground_refuel": "Заправка самолёта завершена",
+		"ground_boarding": "Посадка пассажиров подготовлена",
+		"ground_pushback": "Самолёт подготовлен к выталкиванию"
+	}
+	var expected_role := "atc" if action.begins_with("atc_") else "ground"
+	if str(career_data.get("airport_role", "owner")) != expected_role:
+		_show_notice("Для этой операции нужна соответствующая должность.")
+		return
+	var count := int(operations.get(action, 0)) + 1
+	operations[action] = count
+	career_data.airport_operations = operations
+	var reward := 2500 if expected_role == "atc" else 3500
+	career_data.cash = int(career_data.get("cash", 0)) + reward
+	_show_notice("%s · +%s ₽ · выполнено: %d" % [str(labels.get(action, "Операция завершена")), str(reward), count])
+	_save_career()
+	if career_status != null and is_instance_valid(career_status):
+		career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 0)))
 
 func _interact_with_npc(npc: Dictionary) -> void:
 	var npc_name := str(npc.get("npc_name", "Житель"))
@@ -1986,6 +2038,21 @@ func _open_career_panel(title: String, choices: Array) -> void:
 	column.add_child(close)
 
 func _career_action(action: String) -> void:
+	if action.begins_with("atc_") or action.begins_with("ground_"):
+		_airport_operation(action)
+		return
+	if action == "airport_change_role":
+		_open_career_panel("УПРАВЛЕНИЕ АЭРОПОРТОМ", [["Стать диспетчером", "role_atc"], ["Руководить наземными службами", "role_ground"], ["Роль владельца", "role_owner"]])
+		return
+	if action == "airport_stats":
+		var ops: Dictionary = career_data.get("airport_operations", {})
+		var total := 0
+		for value in ops.values():
+			total += int(value)
+		_open_career_panel("СТАТИСТИКА АЭРОПОРТА", [["Выполнено операций: %d" % total, "airport_stats_close"]])
+		return
+	if action == "airport_stats_close":
+		return
 	var cash := int(career_data.get("cash", 250000))
 	var cost := 0
 	var job_reward := 0
@@ -2033,10 +2100,10 @@ func _career_action(action: String) -> void:
 		_show_notice("Аэропорт приобретён! Открыты диспетчерская и наземные службы.")
 	elif action == "role_atc":
 		career_data.airport_role = "atc"
-		_show_notice("Роль диспетчера активирована.")
+		_show_notice("Диспетчерская открыта. Выберите операцию в администрации аэропорта.")
 	elif action == "role_ground":
 		career_data.airport_role = "ground"
-		_show_notice("Руководство наземными службами активировано.")
+		_show_notice("Наземные службы открыты. Выберите операцию в администрации аэропорта.")
 	elif action == "role_owner":
 		career_data.airport_role = "owner"
 		_show_notice("Вы снова управляете аэропортом.")
