@@ -314,13 +314,13 @@ func _add_city_road_markings() -> void:
 	for cross_x in [-80.0, 80.0]:
 		for cross_z in [-80.0, 80.0]:
 			for approach in [-11.5, 11.5]:
-				var stripe_x := cross_x + approach
+				var stripe_x: float = float(cross_x) + float(approach)
 				for stripe in range(7):
-					var stripe_z := cross_z - 6.0 + float(stripe) * 2.0
+					var stripe_z: float = float(cross_z) - 6.0 + float(stripe) * 2.0
 					crosswalk_transforms.append(Transform3D(Basis.IDENTITY, Vector3(stripe_x, 0.09, stripe_z)))
-				var stripe_z2 := cross_z + approach
+				var stripe_z2: float = float(cross_z) + float(approach)
 				for stripe2 in range(7):
-					var stripe_x2 := cross_x - 6.0 + float(stripe2) * 2.0
+					var stripe_x2: float = float(cross_x) - 6.0 + float(stripe2) * 2.0
 					crosswalk_transforms.append(Transform3D(Basis.IDENTITY, Vector3(stripe_x2, 0.09, stripe_z2)))
 				horizontal_stop_transforms.append(Transform3D(Basis.IDENTITY, Vector3(cross_x + signf(approach) * 8.0, 0.09, cross_z)))
 				vertical_stop_transforms.append(Transform3D(Basis.IDENTITY, Vector3(cross_x, 0.09, cross_z + signf(approach) * 8.0)))
