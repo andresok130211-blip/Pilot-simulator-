@@ -45,6 +45,8 @@ var window_nodes: Array[MeshInstance3D] = []
 var street_lights: Array[Light3D] = []
 var street_lamp_glow_materials: Array[StandardMaterial3D] = []
 var moving_cars: Array[Dictionary] = []
+var city_buses: Array[Dictionary] = []
+var parked_city_vehicles: Array[Dictionary] = []
 var pedestrians: Array[Dictionary] = []
 var crossing_pedestrians: Array[Dictionary] = []
 var traffic_signal_heads: Array[Dictionary] = []
@@ -302,13 +304,12 @@ func _add_city_transit_and_parking() -> void:
 	var glass_material := _material(Color(0.30, 0.48, 0.56), 0.22)
 	var bench_material := _material(Color(0.34, 0.25, 0.17), 0.78)
 	var board_material := _material(Color(0.035, 0.18, 0.23), 0.54)
-	var stop_positions := [Vector3(-145.0, 0.0, -94.0), Vector3(145.0, 0.0, 94.0)]
+	# Обе остановки стоят на одной стороне прямого автобусного коридора.
+	var stop_positions := [Vector3(-145.0, 0.0, 94.0), Vector3(145.0, 0.0, 94.0)]
 	for index in range(stop_positions.size()):
 		var stop_root := Node3D.new()
 		stop_root.name = "CityBusStop_%02d" % (index + 1)
 		stop_root.position = stop_positions[index]
-		if index == 1:
-			stop_root.rotation.y = PI
 		world_root.add_child(stop_root)
 		_box(stop_root, Vector3(8.2, 0.18, 2.85), Vector3(0.0, 3.10, 0.0), frame_material, false)
 		for side in [-1.0, 1.0]:
@@ -366,6 +367,169 @@ func _add_city_transit_and_parking() -> void:
 	for charger_x in [-35.0, 35.0]:
 		_box(parking_root, Vector3(0.68, 1.45, 0.52), Vector3(charger_x, 0.80, 8.5), charger_material, false)
 		_box(parking_root, Vector3(0.25, 0.12, 0.06), Vector3(charger_x, 1.25, 8.20), charger_light, false)
+	# Несколько припаркованных машин заполняют часть парковочных мест.
+	parked_city_vehicles.clear()
+	var parked_colors := [Color(0.22, 0.36, 0.58), Color(0.68, 0.68, 0.62), Color(0.16, 0.18, 0.20), Color(0.56, 0.20, 0.16)]
+	var parking_slots := [-44.1, -14.7, 14.7, 44.1]
+	for index in range(parking_slots.size()):
+		var parked_data := _create_city_vehicle(30 + index, parked_colors[index])
+		var parked_node: Node3D = parked_data.node
+		parked_node.position = Vector3(160.0 + parking_slots[index], 0.0, 121.5)
+		parked_node.rotation.y = PI * 0.5
+		for lamp in parked_data.front_lamps:
+			(lamp as MeshInstance3D).visible = false
+		for lamp in parked_data.brake_lamps:
+			(lamp as MeshInstance3D).visible = false
+		for lamp in parked_data.hazard_lamps:
+			(lamp as MeshInstance3D).visible = false
+		parked_city_vehicles.append(parked_data)
+	_create_city_route_bus()
+
+func _create_city_route_bus() -> void:
+	city_buses.clear()
+	var bus := Node3D.new()
+	bus.name = "CityRouteBus_01"
+	world_root.add_child(bus)
+	var body_material := _material(Color(0.84, 0.86, 0.82), 0.46)
+	var lower_material := _material(Color(0.12, 0.18, 0.23), 0.58)
+	var stripe_material := _material(Color(0.04, 0.46, 0.39), 0.40)
+	var glass_material := _material(Color(0.08, 0.17, 0.22), 0.18)
+	var rubber_material := _material(Color(0.025, 0.03, 0.035), 0.94)
+	var hub_material := _material(Color(0.53, 0.57, 0.60), 0.30)
+	var white_light := _material(Color(0.90, 0.96, 1.0), 0.28, true)
+	var red_light := _material(Color(0.85, 0.035, 0.025), 0.30, true)
+	var amber_light := _material(Color(1.0, 0.38, 0.035), 0.30, true)
+	white_light.emission_energy_multiplier = 0.60
+	red_light.emission_energy_multiplier = 0.85
+	amber_light.emission_energy_multiplier = 0.65
+	_box(bus, Vector3(8.8, 1.95, 2.34), Vector3(0.0, 1.55, 0.0), body_material, false)
+	_box(bus, Vector3(8.55, 0.24, 2.40), Vector3(-0.05, 2.63, 0.0), body_material, false)
+	_box(bus, Vector3(8.65, 0.32, 2.42), Vector3(0.0, 0.70, 0.0), lower_material, false)
+	_box(bus, Vector3(8.56, 0.24, 2.44), Vector3(0.0, 1.02, 0.0), stripe_material, false)
+	_box(bus, Vector3(0.10, 0.94, 2.05), Vector3(4.43, 2.10, 0.0), glass_material, false)
+	_box(bus, Vector3(0.10, 0.82, 2.04), Vector3(-4.43, 2.12, 0.0), glass_material, false)
+	for side in [-1.0, 1.0]:
+		for window_index in range(4):
+			var window_x: float = -2.80 + float(window_index) * 1.55
+			_box(bus, Vector3(1.30, 0.82, 0.055), Vector3(window_x, 2.08, side * 1.19), glass_material, false)
+		# Двери есть с обеих сторон, чтобы автобус оставался читаемым при движении туда и обратно.
+		var door := _box(bus, Vector3(0.82, 1.54, 0.065), Vector3(2.34, 1.77, side * 1.205), lower_material, false)
+		door.visible = false
+		var door_window := _box(bus, Vector3(0.68, 0.60, 0.075), Vector3(2.34, 2.20, side * 1.205), glass_material, false)
+		door_window.visible = false
+	var wheels: Array[MeshInstance3D] = []
+	for axle_x in [-2.85, 0.0, 2.85]:
+		for side in [-1.0, 1.0]:
+			var wheel_mesh := CylinderMesh.new()
+			wheel_mesh.top_radius = 0.46
+			wheel_mesh.bottom_radius = 0.46
+			wheel_mesh.height = 0.30
+			wheel_mesh.radial_segments = 14
+			var wheel := MeshInstance3D.new()
+			wheel.mesh = wheel_mesh
+			wheel.material_override = rubber_material
+			wheel.position = Vector3(axle_x, 0.48, side * 1.18)
+			wheel.rotation_degrees.x = 90.0
+			bus.add_child(wheel)
+			wheels.append(wheel)
+			var hub_mesh := CylinderMesh.new()
+			hub_mesh.top_radius = 0.20
+			hub_mesh.bottom_radius = 0.20
+			hub_mesh.height = 0.315
+			hub_mesh.radial_segments = 12
+			var hub := MeshInstance3D.new()
+			hub.mesh = hub_mesh
+			hub.material_override = hub_material
+			hub.position = wheel.position
+			hub.rotation_degrees.x = 90.0
+			bus.add_child(hub)
+	var front_lamps: Array[MeshInstance3D] = []
+	var brake_lamps: Array[MeshInstance3D] = []
+	var indicators: Array[MeshInstance3D] = []
+	for side in [-1.0, 1.0]:
+		front_lamps.append(_box(bus, Vector3(0.12, 0.22, 0.32), Vector3(4.46, 1.38, side * 0.82), white_light, false))
+		brake_lamps.append(_box(bus, Vector3(0.12, 0.24, 0.32), Vector3(-4.46, 1.38, side * 0.82), red_light, false))
+		indicators.append(_box(bus, Vector3(0.14, 0.18, 0.20), Vector3(4.45, 1.12, side * 1.02), amber_light, false))
+		indicators.append(_box(bus, Vector3(0.14, 0.18, 0.20), Vector3(-4.45, 1.12, side * 1.02), amber_light, false))
+	_box(bus, Vector3(0.10, 0.24, 1.80), Vector3(4.48, 0.91, 0.0), lower_material, false)
+	_box(bus, Vector3(0.10, 0.24, 1.80), Vector3(-4.48, 0.91, 0.0), lower_material, false)
+	var destination := Label3D.new()
+	destination.text = "CITY LOOP  ·  1"
+	destination.font_size = 30
+	destination.pixel_size = 0.010
+	destination.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	destination.modulate = Color(0.92, 0.98, 0.88)
+	destination.position = Vector3(0.0, 3.05, 0.0)
+	bus.add_child(destination)
+	bus.position = Vector3(-145.0, 0.0, 87.0)
+	city_buses.append({
+		"node": bus,
+		"coordinate": -145.0,
+		"direction": 1.0,
+		"speed": 0.0,
+		"base_speed": 7.6,
+		"stop_timer": 0.0,
+		"wheel_nodes": wheels,
+		"front_lamps": front_lamps,
+		"brake_lamps": brake_lamps,
+		"indicators": indicators,
+		"door_nodes": bus.get_children().filter(func(child): return child is MeshInstance3D and (child as MeshInstance3D).visible == false)
+	})
+
+func _update_city_buses(delta: float) -> void:
+	for bus_data in city_buses:
+		var bus: Node3D = bus_data.node
+		if not is_instance_valid(bus):
+			continue
+		var stop_timer := float(bus_data.stop_timer)
+		if stop_timer > 0.0:
+			stop_timer = maxf(0.0, stop_timer - delta)
+			bus_data.stop_timer = stop_timer
+			bus_data.speed = 0.0
+			for lamp in bus_data.brake_lamps:
+				(lamp as MeshInstance3D).visible = true
+			for door in bus_data.door_nodes:
+				(door as MeshInstance3D).visible = true
+			var flash := int(city_seconds * 2.0) % 2 == 0
+			for lamp in bus_data.indicators:
+				(lamp as MeshInstance3D).visible = flash
+			if stop_timer <= 0.0:
+				for door in bus_data.door_nodes:
+					(door as MeshInstance3D).visible = false
+				for lamp in bus_data.indicators:
+					(lamp as MeshInstance3D).visible = false
+				var next_direction := -float(bus_data.direction)
+				bus_data.direction = next_direction
+				bus.rotation.y = PI if next_direction < 0.0 else 0.0
+			continue
+		var direction := float(bus_data.direction)
+		var coordinate := float(bus_data.coordinate)
+		var destination_x := 145.0 if direction > 0.0 else -145.0
+		var distance_to_stop := maxf(0.0, (destination_x - coordinate) * direction)
+		var target_speed := float(bus_data.base_speed)
+		if distance_to_stop < 11.0:
+			var approach_speed := sqrt(2.0 * 2.6 * maxf(0.0, distance_to_stop - 1.2))
+			target_speed = minf(target_speed, approach_speed)
+		var speed := move_toward(float(bus_data.speed), target_speed, (5.0 if target_speed < float(bus_data.speed) else 2.6) * delta)
+		var next_coordinate := coordinate + direction * speed * delta
+		var arrived := (direction > 0.0 and next_coordinate >= destination_x) or (direction < 0.0 and next_coordinate <= destination_x)
+		if arrived:
+			next_coordinate = destination_x
+			speed = 0.0
+			bus_data.stop_timer = 4.0
+		for wheel in bus_data.wheel_nodes:
+			(wheel as MeshInstance3D).rotate_z(direction * speed * delta / 0.46)
+		for lamp in bus_data.brake_lamps:
+			(lamp as MeshInstance3D).visible = target_speed + 0.6 < float(bus_data.speed) or arrived
+		for lamp in bus_data.front_lamps:
+			(lamp as MeshInstance3D).visible = clock_hours < 6.5 or clock_hours > 19.0
+		bus_data.coordinate = next_coordinate
+		bus_data.speed = speed
+		bus.position = Vector3(next_coordinate, 0.0, 87.0)
+		if arrived:
+			var flash := int(city_seconds * 2.0) % 2 == 0
+			for lamp in bus_data.indicators:
+				(lamp as MeshInstance3D).visible = flash
 
 func _add_city_sign() -> void:
 	var sign_root := Node3D.new()
@@ -1228,6 +1392,7 @@ func _process(delta: float) -> void:
 	if not in_hotel:
 		_move_player(delta)
 		_update_city_pedestrian_crossings(delta)
+		_update_city_buses(delta)
 		_update_city_traffic(delta)
 		for person_data in pedestrians:
 			var person: Node3D = person_data.node
