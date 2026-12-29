@@ -43,6 +43,7 @@ var interactions: Array[Dictionary] = []
 var collision_rects: Array[Rect2] = []
 var window_nodes: Array[MeshInstance3D] = []
 var street_lights: Array[Light3D] = []
+var street_lamp_glow_materials: Array[StandardMaterial3D] = []
 var moving_cars: Array[Dictionary] = []
 var pedestrians: Array[Dictionary] = []
 var traffic_signal_heads: Array[Dictionary] = []
@@ -185,6 +186,7 @@ func _build_city() -> void:
 	_add_tree(Vector3(-35.0, 0.0, 25.0))
 	_add_tree(Vector3(35.0, 0.0, 25.0))
 	_add_street_lights()
+	_add_city_transit_and_parking()
 	_add_special_building("ГОСТИНИЦА", Vector3(-44.0, 0.0, -62.0), Vector2(30.0, 23.0), 22.0, Color(0.48, 0.36, 0.25))
 	_add_special_building("КАФЕ", Vector3(47.0, 0.0, -62.0), Vector2(24.0, 20.0), 10.0, Color(0.65, 0.36, 0.19))
 	_add_special_building("МАГАЗИНЫ", Vector3(155.0, 0.0, 60.0), Vector2(34.0, 22.0), 13.0, Color(0.30, 0.46, 0.60))
@@ -256,25 +258,110 @@ func _add_tree(pos: Vector3) -> void:
 
 func _add_street_lights() -> void:
 	var pole_material := _material(Color(0.18, 0.20, 0.23), 0.45)
+	var housing_material := _material(Color(0.075, 0.09, 0.11), 0.48)
 	for x in [-80.0, 80.0]:
 		for z in [-210.0, -35.0, 140.0, 245.0]:
+			var pole_root := Node3D.new()
+			pole_root.name = "CityStreetLamp_%02d" % street_lights.size()
+			pole_root.position = Vector3(x + 12.0, 0.0, z + 12.0)
+			world_root.add_child(pole_root)
 			var pole := CylinderMesh.new()
 			pole.top_radius = 0.10
 			pole.bottom_radius = 0.16
 			pole.height = 6.5
-			var node := MeshInstance3D.new()
-			node.mesh = pole
-			node.material_override = pole_material
-			node.position = Vector3(x + 12.0, 3.25, z + 12.0)
-			world_root.add_child(node)
+			var pole_mesh := MeshInstance3D.new()
+			pole_mesh.mesh = pole
+			pole_mesh.material_override = pole_material
+			pole_mesh.position.y = 3.25
+			pole_root.add_child(pole_mesh)
+			_box(pole_root, Vector3(1.35, 0.12, 0.14), Vector3(0.58, 6.20, 0.0), pole_material, false)
+			_box(pole_root, Vector3(0.88, 0.20, 0.62), Vector3(1.04, 6.08, 0.0), housing_material, false)
+			var glow_material := _material(Color(1.0, 0.78, 0.52), 0.25, true)
+			glow_material.emission_energy_multiplier = 0.08
+			var bulb_mesh := SphereMesh.new()
+			bulb_mesh.radius = 0.22
+			bulb_mesh.height = 0.44
+			var bulb := MeshInstance3D.new()
+			bulb.mesh = bulb_mesh
+			bulb.material_override = glow_material
+			bulb.position = Vector3(1.04, 5.91, 0.0)
+			pole_root.add_child(bulb)
+			street_lamp_glow_materials.append(glow_material)
 			var lamp := OmniLight3D.new()
-			lamp.position = Vector3(x + 12.0, 6.2, z + 12.0)
+			lamp.position = Vector3(1.04, 5.85, 0.0)
 			lamp.light_color = Color(1.0, 0.78, 0.52)
 			lamp.light_energy = 0.8
 			lamp.omni_range = 18.0
 			lamp.visible = false
-			world_root.add_child(lamp)
+			pole_root.add_child(lamp)
 			street_lights.append(lamp)
+
+func _add_city_transit_and_parking() -> void:
+	var frame_material := _material(Color(0.13, 0.17, 0.20), 0.48)
+	var glass_material := _material(Color(0.30, 0.48, 0.56), 0.22)
+	var bench_material := _material(Color(0.34, 0.25, 0.17), 0.78)
+	var board_material := _material(Color(0.035, 0.18, 0.23), 0.54)
+	var stop_positions := [Vector3(-145.0, 0.0, -94.0), Vector3(145.0, 0.0, 94.0)]
+	for index in range(stop_positions.size()):
+		var stop_root := Node3D.new()
+		stop_root.name = "CityBusStop_%02d" % (index + 1)
+		stop_root.position = stop_positions[index]
+		if index == 1:
+			stop_root.rotation.y = PI
+		world_root.add_child(stop_root)
+		_box(stop_root, Vector3(8.2, 0.18, 2.85), Vector3(0.0, 3.10, 0.0), frame_material, false)
+		for side in [-1.0, 1.0]:
+			_box(stop_root, Vector3(0.14, 3.0, 0.14), Vector3(side * 3.90, 1.50, -1.25), frame_material, false)
+			_box(stop_root, Vector3(0.14, 2.82, 0.14), Vector3(side * 3.90, 1.41, 1.25), frame_material, false)
+			_box(stop_root, Vector3(0.10, 2.52, 1.95), Vector3(side * 3.90, 1.43, 0.0), glass_material, false)
+		_box(stop_root, Vector3(7.5, 0.10, 0.12), Vector3(0.0, 1.12, -1.20), frame_material, false)
+		_box(stop_root, Vector3(3.9, 0.30, 0.68), Vector3(0.2, 0.76, 0.40), bench_material, false)
+		for leg_x in [-1.45, 1.75]:
+			_box(stop_root, Vector3(0.12, 0.70, 0.12), Vector3(leg_x, 0.37, 0.40), frame_material, false)
+		_box(stop_root, Vector3(1.10, 1.55, 0.16), Vector3(-4.65, 1.35, 0.0), board_material, false)
+		var route_label := Label3D.new()
+		route_label.text = "BUS\nLINE 1"
+		route_label.font_size = 34
+		route_label.pixel_size = 0.009
+		route_label.modulate = Color(0.92, 0.98, 1.0)
+		route_label.position = Vector3(-4.65, 1.35, 0.10)
+		stop_root.add_child(route_label)
+		var timetable := Label3D.new()
+		timetable.text = "CENTRE  •  PARK"
+		timetable.font_size = 22
+		timetable.pixel_size = 0.007
+		timetable.modulate = Color(0.90, 0.94, 0.88)
+		timetable.position = Vector3(0.0, 2.0, -1.36)
+		stop_root.add_child(timetable)
+	# Небольшая общественная парковка рядом с торговым кварталом.
+	var parking_root := Node3D.new()
+	parking_root.name = "CityPublicParking"
+	parking_root.position = Vector3(160.0, 0.0, 121.5)
+	world_root.add_child(parking_root)
+	_box(parking_root, Vector3(108.0, 0.10, 25.0), Vector3.ZERO, _material(Color(0.09, 0.10, 0.11), 0.96), false)
+	var bay_transforms: Array[Transform3D] = []
+	for index in range(11):
+		var x: float = -49.0 + float(index) * 9.8
+		bay_transforms.append(Transform3D(Basis.IDENTITY, Vector3(x, 0.075, -0.5)))
+	_add_city_marking_multimesh(bay_transforms, Vector3(0.13, 0.035, 18.0), _material(Color(0.88, 0.90, 0.86), 0.86), "CityParkingBayLines")
+	var parking_sign := Node3D.new()
+	parking_sign.position = Vector3(-51.0, 0.0, 0.0)
+	parking_root.add_child(parking_sign)
+	_box(parking_sign, Vector3(0.16, 3.8, 0.16), Vector3(0.0, 1.9, 0.0), frame_material, false)
+	_box(parking_sign, Vector3(1.45, 1.55, 0.14), Vector3(0.0, 3.65, 0.0), board_material, false)
+	var p_label := Label3D.new()
+	p_label.text = "P"
+	p_label.font_size = 58
+	p_label.pixel_size = 0.010
+	p_label.modulate = Color(0.96, 0.98, 1.0)
+	p_label.position = Vector3(0.0, 3.65, -0.09)
+	parking_sign.add_child(p_label)
+	var charger_material := _material(Color(0.11, 0.18, 0.20), 0.5)
+	var charger_light := _material(Color(0.10, 0.78, 0.46), 0.35, true)
+	charger_light.emission_energy_multiplier = 0.7
+	for charger_x in [-35.0, 35.0]:
+		_box(parking_root, Vector3(0.68, 1.45, 0.52), Vector3(charger_x, 0.80, 8.5), charger_material, false)
+		_box(parking_root, Vector3(0.25, 0.12, 0.06), Vector3(charger_x, 1.25, 8.20), charger_light, false)
 
 func _add_city_sign() -> void:
 	var sign_root := Node3D.new()
@@ -896,6 +983,8 @@ func _apply_clock() -> void:
 	sun.rotation_degrees = Vector3(-18.0 if night else (-8.0 if sunset or dawn else -52.0), 28.0, 0.0)
 	for lamp in street_lights:
 		lamp.visible = night or sunset
+	for glow_material in street_lamp_glow_materials:
+		glow_material.emission_energy_multiplier = 1.55 if night else (0.72 if sunset or dawn else 0.08)
 	for window in window_nodes:
 		var material := window.material_override as StandardMaterial3D
 		if material != null:
