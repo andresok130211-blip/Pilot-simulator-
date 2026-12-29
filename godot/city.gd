@@ -193,6 +193,7 @@ func _build_city() -> void:
 	_add_city_transit_and_parking()
 	_add_city_bus_terminal()
 	_add_city_outdoor_fitness()
+	_add_city_plaza_furniture()
 	_add_special_building("ГОСТИНИЦА", Vector3(-44.0, 0.0, -62.0), Vector2(30.0, 23.0), 22.0, Color(0.48, 0.36, 0.25))
 	_add_special_building("КАФЕ", Vector3(47.0, 0.0, -62.0), Vector2(24.0, 20.0), 10.0, Color(0.65, 0.36, 0.19))
 	_add_special_building("МАГАЗИНЫ", Vector3(155.0, 0.0, 60.0), Vector2(34.0, 22.0), 13.0, Color(0.30, 0.46, 0.60))
@@ -374,6 +375,71 @@ func _add_building(pos: Vector3, zone: int, footprint := Vector2(24.0, 22.0), fo
 	return root
 
 
+
+
+func _add_city_plaza_furniture() -> void:
+	var plaza := Node3D.new()
+	plaza.name = "CityPlazaFurniture"
+	world_root.add_child(plaza)
+	var stone := _material(Color(0.52, 0.53, 0.50), 0.92)
+	var dark := _material(Color(0.13, 0.18, 0.20), 0.48)
+	var wood := _material(Color(0.43, 0.27, 0.16), 0.82)
+	var glass := _material(Color(0.18, 0.34, 0.40), 0.24, true)
+	var canopy := _material(Color(0.78, 0.67, 0.48), 0.78)
+	# Небольшой павильон с прилавком, витриной и козырьком.
+	var kiosk := Node3D.new()
+	kiosk.name = "PlazaKiosk"
+	kiosk.position = Vector3(-23.0, 0.0, -22.0)
+	plaza.add_child(kiosk)
+	_box(kiosk, Vector3(7.0, 3.2, 5.2), Vector3(0.0, 1.6, 0.0), stone)
+	_box(kiosk, Vector3(5.8, 1.35, 0.16), Vector3(0.0, 2.0, 2.68), glass)
+	_box(kiosk, Vector3(7.8, 0.22, 6.0), Vector3(0.0, 3.32, 0.0), dark)
+	_box(kiosk, Vector3(7.4, 0.16, 1.4), Vector3(0.0, 2.55, 3.15), canopy)
+	_box(kiosk, Vector3(5.8, 0.16, 0.45), Vector3(0.0, 1.05, 2.82), wood)
+	var kiosk_sign := Label3D.new()
+	kiosk_sign.name = "KioskSign"
+	kiosk_sign.text = "КАФЕ • НАПИТКИ"
+	kiosk_sign.font_size = 26
+	kiosk_sign.pixel_size = 0.012
+	kiosk_sign.position = Vector3(0.0, 2.95, 2.78)
+	kiosk_sign.modulate = Color(0.96, 0.93, 0.83)
+	kiosk.add_child(kiosk_sign)
+	# Пергола с опорами и ламелями над зоной отдыха.
+	var pergola := Node3D.new()
+	pergola.name = "PlazaPergola"
+	pergola.position = Vector3(22.0, 0.0, -21.0)
+	plaza.add_child(pergola)
+	for px in [-4.0, 4.0]:
+		for pz in [-2.4, 2.4]:
+			_box(pergola, Vector3(0.18, 3.0, 0.18), Vector3(px, 1.5, pz), dark)
+	_box(pergola, Vector3(8.5, 0.18, 5.4), Vector3(0.0, 3.05, 0.0), wood)
+	for slat_index in range(9):
+		var slat_x := -3.8 + float(slat_index) * 0.95
+		_box(pergola, Vector3(0.10, 0.12, 5.1), Vector3(slat_x, 3.20, 0.0), canopy)
+	# Скамейки по краям площади, не перекрывающие фонтан и главные проходы.
+	var seating := Node3D.new()
+	seating.name = "PlazaBenches"
+	plaza.add_child(seating)
+	for bench_index in range(4):
+		var bench := Node3D.new()
+		bench.name = "PlazaBench_%02d" % bench_index
+		bench.position = Vector3(-20.0 + float(bench_index % 2) * 40.0, 0.0, 22.0 + float(bench_index / 2) * 7.0)
+		seating.add_child(bench)
+		_box(bench, Vector3(3.0, 0.16, 0.72), Vector3(0.0, 0.78, 0.0), wood)
+		_box(bench, Vector3(3.0, 0.68, 0.14), Vector3(0.0, 1.12, 0.28), wood)
+		for leg_x in [-1.15, 1.15]:
+			_box(bench, Vector3(0.14, 0.72, 0.14), Vector3(leg_x, 0.38, -0.10), dark)
+	# Урны у мест отдыха.
+	var bins := Node3D.new()
+	bins.name = "PlazaBins"
+	plaza.add_child(bins)
+	for bin_index in range(2):
+		var bin := Node3D.new()
+		bin.name = "PlazaBin_%02d" % bin_index
+		bin.position = Vector3(-7.0 + float(bin_index) * 14.0, 0.0, 29.0)
+		bins.add_child(bin)
+		_box(bin, Vector3(0.62, 1.05, 0.62), Vector3(0.0, 0.55, 0.0), dark)
+		_box(bin, Vector3(0.72, 0.12, 0.72), Vector3(0.0, 1.12, 0.0), stone)
 
 func _add_city_outdoor_fitness() -> void:
 	var fitness := Node3D.new()
