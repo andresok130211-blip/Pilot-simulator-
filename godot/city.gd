@@ -47,6 +47,8 @@ var street_lamp_glow_materials: Array[StandardMaterial3D] = []
 var moving_cars: Array[Dictionary] = []
 var city_buses: Array[Dictionary] = []
 var parked_city_vehicles: Array[Dictionary] = []
+var owned_city_car_nodes: Array[Node3D] = []
+var selected_owned_car_index := -1
 var pedestrians: Array[Dictionary] = []
 var crossing_pedestrians: Array[Dictionary] = []
 var traffic_signal_heads: Array[Dictionary] = []
@@ -61,7 +63,7 @@ var traffic_violation_cooldown := 0.0
 var traffic_fines_total := 0
 var _last_clock_minute := -1
 var _base_city_hue := 0.55
-var career_data: Dictionary = {"cash": 250000, "owned_cars": [], "rental_until": 0.0, "airport_owned": false, "airport_role": "pilot"}
+var career_data: Dictionary = {"cash": 250000, "owned_cars": [], "owned_cars_by_city": {}, "rental_until": 0.0, "airport_owned": false, "airport_role": "pilot"}
 var career_panel: PanelContainer
 var career_status: Label
 var world_ref: Node
@@ -85,6 +87,7 @@ func start(airport_data: Dictionary, hub_data: Dictionary) -> void:
 	add_child(world_root)
 	_build_environment()
 	_build_city()
+	_refresh_owned_city_cars()
 	_build_hotel_room()
 	_build_player()
 	_build_ui()
@@ -228,7 +231,78 @@ func _build_city() -> void:
 	_add_city_enforcement_cameras()
 	_add_city_road_markings()
 	_add_city_curb_and_tactile_details()
+	_add_city_public_realm_details()
 	_add_traffic_and_people()
+
+
+func _add_city_public_realm_details() -> void:
+	var metal := _material(Color(0.16, 0.21, 0.24), 0.48)
+	var sign_face := _material(Color(0.035, 0.20, 0.25), 0.56)
+	var warm := _material(Color(0.91, 0.72, 0.42), 0.82)
+	var planter_stone := _material(Color(0.43, 0.46, 0.44), 0.92)
+	var wood := _material(Color(0.38, 0.26, 0.17), 0.84)
+	# Уличные указатели на перекрёстках — с опорами и отдельными табличками.
+	for cross_x in [-80.0, 80.0]:
+		for cross_z in [-80.0, 80.0]:
+			var sign_root := Node3D.new()
+			sign_root.name = "StreetNameSign_%d_%d" % [int(cross_x), int(cross_z)]
+			sign_root.position = Vector3(cross_x + 12.0, 0.0, cross_z + 12.0)
+			world_root.add_child(sign_root)
+			_box(sign_root, Vector3(0.14, 3.8, 0.14), Vector3(0.0, 1.9, 0.0), metal)
+			_box(sign_root, Vector3(2.8, 0.62, 0.12), Vector3(1.25, 3.35, 0.0), sign_face)
+			_box(sign_root, Vector3(2.8, 0.62, 0.12), Vector3(1.25, 2.62, 0.0), sign_face)
+			var avenue := Label3D.new()
+			avenue.text = "ПРОСПЕКТ"
+			avenue.font_size = 18
+			avenue.pixel_size = 0.010
+			avenue.position = Vector3(1.25, 3.25, -0.075)
+			avenue.modulate = Color(0.92, 0.96, 0.91)
+			sign_root.add_child(avenue)
+			var district := Label3D.new()
+			district.text = "ЦЕНТР"
+			district.font_size = 18
+			district.pixel_size = 0.010
+			district.position = Vector3(1.25, 2.52, -0.075)
+			district.modulate = Color(0.92, 0.96, 0.91)
+			sign_root.add_child(district)
+	# Урны и невысокие клумбы группируются у тротуаров, не сужая переходы.
+	for detail_index in range(8):
+		var angle := TAU * float(detail_index) / 8.0
+		var point := Vector3(cos(angle) * 47.0, 0.0, sin(angle) * 47.0)
+		var planter := Node3D.new()
+		planter.name = "CentralPlanter_%02d" % detail_index
+		planter.position = point
+		world_root.add_child(planter)
+		_box(planter, Vector3(2.2, 0.48, 1.8), Vector3.ZERO, planter_stone)
+		_box(planter, Vector3(1.9, 0.18, 1.5), Vector3(0.0, 0.30, 0.0), _material(Color(0.20, 0.31, 0.18), 0.98))
+		for shrub_index in range(3):
+			var shrub_mesh := SphereMesh.new()
+			shrub_mesh.radius = 0.34
+			shrub_mesh.height = 0.58
+			var shrub := MeshInstance3D.new()
+			shrub.mesh = shrub_mesh
+			shrub.material_override = _material(Color(0.19, 0.38, 0.22), 0.96)
+			shrub.position = Vector3(-0.55 + float(shrub_index) * 0.55, 0.60, 0.0)
+			planter.add_child(shrub)
+	# Защитные столбики у площади обозначают границу пешеходной зоны.
+	for bollard_index in range(12):
+		var side := -1.0 if bollard_index < 6 else 1.0
+		var local_index := bollard_index % 6
+		var bollard := Node3D.new()
+		bollard.name = "PlazaBollard_%02d" % bollard_index
+		bollard.position = Vector3(side * 39.0, 0.0, -25.0 + float(local_index) * 10.0)
+		world_root.add_child(bollard)
+		var post := CylinderMesh.new()
+		post.top_radius = 0.13
+		post.bottom_radius = 0.18
+		post.height = 0.82
+		var post_node := MeshInstance3D.new()
+		post_node.mesh = post
+		post_node.material_override = metal
+		post_node.position.y = 0.41
+		post_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bollard.add_child(post_node)
+		_box(bollard, Vector3(0.25, 0.12, 0.25), Vector3(0.0, 0.76, 0.0), warm)
 
 
 func _add_city_park() -> void:
@@ -2188,7 +2262,7 @@ func _interact() -> void:
 		"shop":
 			_show_notice("Торговый квартал %s. Магазины и сервисы будут расширяться." % city_name)
 		"dealership":
-			_open_career_panel("АВТОСАЛОН", [["Городской седан · 180 000", "buy_sedan"], ["Семейный внедорожник · 420 000", "buy_suv"], ["Электромобиль · 650 000", "buy_ev"]])
+			_open_career_panel("АВТОСАЛОН · " + city_name, [["Городской седан · 180 000 ₽", "buy_sedan"], ["Семейный внедорожник · 420 000 ₽", "buy_suv"], ["Электромобиль · 650 000 ₽", "buy_ev"], ["Мой гараж и модернизация", "open_garage"]])
 		"rental":
 			_open_career_panel("ПРОКАТ ТРАНСПОРТА", [["Арендовать автомобиль · 12 000 / сутки", "rent_car"], ["Арендовать микроавтобус · 28 000 / сутки", "rent_van"], ["Вернуть транспорт", "return_rental"]])
 		"airport_office":
@@ -2346,6 +2420,21 @@ func _career_action(action: String) -> void:
 	if action.begins_with("atc_") or action.begins_with("ground_"):
 		_airport_operation(action)
 		return
+	if action == "open_garage":
+		_open_garage_panel()
+		return
+	if action == "garage_close":
+		if career_panel != null and is_instance_valid(career_panel): career_panel.queue_free()
+		return
+	if action == "garage_back_dealership":
+		_open_career_panel("АВТОСАЛОН · " + city_name, [["Городской седан · 180 000 ₽", "buy_sedan"], ["Семейный внедорожник · 420 000 ₽", "buy_suv"], ["Электромобиль · 650 000 ₽", "buy_ev"], ["Мой гараж и модернизация", "open_garage"]])
+		return
+	if action.begins_with("garage_select_"):
+		_open_car_upgrade_panel(int(action.trim_prefix("garage_select_")))
+		return
+	if action.begins_with("upgrade_"):
+		_upgrade_selected_car(action.trim_prefix("upgrade_"))
+		return
 	if action == "airport_change_role":
 		_open_airport_management_panel()
 		return
@@ -2381,10 +2470,12 @@ func _career_action(action: String) -> void:
 			return
 		career_data.cash = cash - cost
 	if action.begins_with("buy_"):
-		var cars: Array = career_data.get("owned_cars", [])
-		cars.append(action.trim_prefix("buy_"))
-		career_data.owned_cars = cars
-		_show_notice("Покупка оформлена. Автомобиль добавлен в гараж.")
+		var model := action.trim_prefix("buy_")
+		var cars := _city_car_records()
+		cars.append({"model": model, "paint": _car_default_color(model).to_html(), "upgrades": {"engine": 0, "brakes": 0, "suspension": 0}})
+		_save_city_car_records(cars)
+		_refresh_owned_city_cars()
+		_show_notice("Покупка оформлена! %s теперь стоит в личном гараже города %s." % [_car_display_name(model), city_name])
 	elif action == "rent_car" or action == "rent_van":
 		career_data.rental_until = city_seconds + 86400.0
 		career_data.rental_type = "городской автомобиль" if action == "rent_car" else "микроавтобус"
@@ -2410,6 +2501,133 @@ func _career_action(action: String) -> void:
 	_save_career()
 	if career_status != null and is_instance_valid(career_status):
 		career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 250000)))
+
+func _city_car_records() -> Array:
+	var by_city: Dictionary = career_data.get("owned_cars_by_city", {})
+	var records: Variant = by_city.get(airport_code, [])
+	return records if records is Array else []
+
+
+func _save_city_car_records(records: Array) -> void:
+	var by_city: Dictionary = career_data.get("owned_cars_by_city", {})
+	by_city[airport_code] = records
+	career_data.owned_cars_by_city = by_city
+
+
+func _car_default_color(model: String) -> Color:
+	match model:
+		"suv": return Color(0.18, 0.28, 0.34)
+		"ev": return Color(0.18, 0.48, 0.68)
+		_: return Color(0.68, 0.72, 0.76)
+
+
+func _car_display_name(model: String) -> String:
+	match model:
+		"suv": return "Семейный внедорожник"
+		"ev": return "Электромобиль"
+		_: return "Городской седан"
+
+
+func _refresh_owned_city_cars() -> void:
+	for old_node in owned_city_car_nodes:
+		if is_instance_valid(old_node):
+			old_node.queue_free()
+	owned_city_car_nodes.clear()
+	var records := _city_car_records()
+	for index in range(mini(records.size(), 8)):
+		var record: Dictionary = records[index]
+		var model := str(record.get("model", "sedan"))
+		var paint := Color.from_string(str(record.get("paint", _car_default_color(model).to_html())), _car_default_color(model))
+		var car_data := _create_city_vehicle(700 + index, paint)
+		var car_node: Node3D = car_data.node
+		car_node.name = "OwnedCar_%s_%02d" % [airport_code, index]
+		car_node.position = Vector3(-190.0 + float(index) * 10.5, 0.0, -105.0)
+		car_node.rotation.y = 0.0
+		# В гараже двигатель и ходовая не анимируются, фары выключены до появления системы вождения.
+		for lamp in car_data.front_lamps:
+			(lamp as MeshInstance3D).visible = false
+		for lamp in car_data.rear_lamps:
+			(lamp as MeshInstance3D).visible = true
+		for lamp in car_data.brake_lamps:
+			(lamp as MeshInstance3D).visible = false
+		owned_city_car_nodes.append(car_node)
+
+
+func _open_garage_panel() -> void:
+	var records := _city_car_records()
+	var choices: Array = []
+	if records.is_empty():
+		choices.append(["В этом городе пока нет личных машин", "garage_close"])
+	else:
+		for index in range(records.size()):
+			var record: Dictionary = records[index]
+			var model := str(record.get("model", "sedan"))
+			var upgrades: Dictionary = record.get("upgrades", {})
+			var total_upgrades := int(upgrades.get("engine", 0)) + int(upgrades.get("brakes", 0)) + int(upgrades.get("suspension", 0))
+			choices.append(["%s №%d · улучшений: %d" % [_car_display_name(model), index + 1, total_upgrades], "garage_select_%d" % index])
+	choices.append(["Вернуться в автосалон", "garage_back_dealership"])
+	_open_career_panel("ЛИЧНЫЙ ГАРАЖ · " + city_name, choices)
+	if career_status != null:
+		career_status.text = "Машины закреплены за городом %s (%s). В других городах будет отдельный гараж." % [city_name, airport_code]
+
+
+func _open_car_upgrade_panel(index: int) -> void:
+	var records := _city_car_records()
+	if index < 0 or index >= records.size():
+		_show_notice("Эта машина больше не найдена в гараже.")
+		return
+	selected_owned_car_index = index
+	var record: Dictionary = records[index]
+	var upgrades: Dictionary = record.get("upgrades", {})
+	var choices := [
+		["Двигатель · уровень %d/3 · 35 000 ₽" % int(upgrades.get("engine", 0)), "upgrade_engine"],
+		["Тормоза · уровень %d/3 · 22 000 ₽" % int(upgrades.get("brakes", 0)), "upgrade_brakes"],
+		["Подвеска · уровень %d/3 · 26 000 ₽" % int(upgrades.get("suspension", 0)), "upgrade_suspension"],
+		["Покрасить кузов · 8 000 ₽", "upgrade_paint"],
+		["Назад в гараж", "open_garage"]
+	]
+	_open_career_panel(_car_display_name(str(record.get("model", "sedan"))).to_upper(), choices)
+	if career_status != null:
+		career_status.text = "Улучшения сохраняются только у этой машины в городе %s." % city_name
+
+
+func _upgrade_selected_car(upgrade: String) -> void:
+	var records := _city_car_records()
+	if selected_owned_car_index < 0 or selected_owned_car_index >= records.size():
+		_show_notice("Сначала выберите автомобиль в гараже.")
+		return
+	var record: Dictionary = records[selected_owned_car_index]
+	var upgrades: Dictionary = record.get("upgrades", {})
+	var level := int(upgrades.get(upgrade, 0))
+	if upgrade == "paint":
+		var paints := ["#D8E0E6", "#263F56", "#9C3430", "#E0B64B", "#202326", "#F2F0E8"]
+		var current := str(record.get("paint", _car_default_color(str(record.get("model", "sedan"))).to_html())).to_upper()
+		var paint_index := paints.find(current)
+		record.paint = paints[(paint_index + 1) % paints.size()]
+		records[selected_owned_car_index] = record
+		_save_city_car_records(records)
+		_save_career()
+		_refresh_owned_city_cars()
+		_show_notice("Новый цвет кузова сохранён. Машина остаётся в этом городе.")
+		_open_car_upgrade_panel(selected_owned_car_index)
+		return
+	if level >= 3:
+		_show_notice("Это улучшение уже достигло максимального уровня.")
+		return
+	var cost := 35000 if upgrade == "engine" else (22000 if upgrade == "brakes" else 26000)
+	var cash := int(career_data.get("cash", 0))
+	if cash < cost:
+		_show_notice("Недостаточно средств. Нужно %s ₽." % str(cost))
+		return
+	career_data.cash = cash - cost
+	upgrades[upgrade] = level + 1
+	record.upgrades = upgrades
+	records[selected_owned_car_index] = record
+	_save_city_car_records(records)
+	_save_career()
+	_show_notice("Модернизация выполнена: %s · уровень %d/3." % [upgrade, level + 1])
+	_open_car_upgrade_panel(selected_owned_car_index)
+
 
 func _enter_hotel() -> void:
 	saved_outside_position = player_position
