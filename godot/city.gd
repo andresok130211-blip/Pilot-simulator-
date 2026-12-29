@@ -2152,7 +2152,8 @@ func _sleep_until_morning() -> void:
 	_show_notice("Доброе утро! Вы выспались, усталость восстановлена.")
 
 func _show_notice(message: String) -> void:
-	notice_label.text = message
+	if notice_label != null and is_instance_valid(notice_label):
+		notice_label.text = message
 	notice_time = 4.0
 
 func _move_player(delta: float) -> void:
