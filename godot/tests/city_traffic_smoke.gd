@@ -87,6 +87,17 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
+	var viewpoint := world_root.get_node_or_null("CityRiversideViewpoint")
+	if viewpoint == null or viewpoint.get_node_or_null("ViewpointInformation") == null or viewpoint.get_node_or_null("ViewpointBikeRack") == null:
+		push_error("City riverside viewpoint is missing its information panel or bicycle rack.")
+		city.free()
+		quit(1)
+		return
+	if viewpoint.get_node_or_null("ViewpointBench_00") == null or viewpoint.get_node_or_null("ViewpointBench_01") == null:
+		push_error("City riverside viewpoint is missing its seating.")
+		city.free()
+		quit(1)
+		return
 	for station_name in ["PullUpStation", "ParallelBarsStation", "BalanceBeamStation", "StepPlatformStation"]:
 		var station := fitness.get_node_or_null(station_name)
 		if station == null or station.get_child_count() == 0:
