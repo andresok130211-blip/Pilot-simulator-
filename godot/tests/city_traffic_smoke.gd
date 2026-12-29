@@ -44,6 +44,14 @@ func _run_city_traffic_smoke() -> void:
 			city.free()
 			quit(1)
 			return
+	city.set("career_data", {"cash": 100000, "airport_owned": false, "airport_role": "atc", "airport_operations": {}})
+	city.call("_airport_operation", "atc_clear_departure")
+	var unowned_airport_data: Dictionary = city.get("career_data")
+	if not (unowned_airport_data.get("airport_operations", {}) as Dictionary).is_empty() or int(unowned_airport_data.get("cash", 0)) != 100000:
+		push_error("Airport operations were available before airport purchase.")
+		city.free()
+		quit(1)
+		return
 	city.set("career_data", {"cash": 100000, "airport_owned": true, "airport_role": "atc", "airport_operations": {}})
 	city.call("_airport_operation", "atc_clear_departure")
 	var career_after_atc: Dictionary = city.get("career_data")
