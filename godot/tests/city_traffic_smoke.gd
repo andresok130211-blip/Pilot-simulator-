@@ -96,6 +96,12 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
+	var crossers: Array = city.get("crossing_pedestrians")
+	if crossers.size() != 8:
+		push_error("Expected eight pedestrian crossing routes.")
+		city.free()
+		quit(1)
+		return
 	city.set("city_seconds", 0.0)
 	if int(city.call("_traffic_signal_state", "x")) != 2 or int(city.call("_traffic_signal_state", "z")) != 0:
 		push_error("East-west traffic signal phase is incorrect.")
@@ -105,6 +111,24 @@ func _run_city_traffic_smoke() -> void:
 	city.set("city_seconds", 11.0)
 	if int(city.call("_traffic_signal_state", "x")) != 0 or int(city.call("_traffic_signal_state", "z")) != 2:
 		push_error("North-south traffic signal phase is incorrect.")
+		city.free()
+		quit(1)
+		return
+	city.set("city_seconds", 12.0)
+	var x_walker: Dictionary = crossers[0]
+	var z_walker: Dictionary = crossers[1]
+	var x_walker_node := x_walker.node as Node3D
+	var z_walker_node := z_walker.node as Node3D
+	var x_walker_before := x_walker_node.position
+	var z_walker_before := z_walker_node.position
+	city.call("_update_city_pedestrian_crossings", 0.5)
+	if not bool(x_walker.active) or x_walker_node.position.is_equal_approx(x_walker_before):
+		push_error("Pedestrian did not begin crossing while its road signal was red.")
+		city.free()
+		quit(1)
+		return
+	if bool(z_walker.active) or not z_walker_node.position.is_equal_approx(z_walker_before):
+		push_error("Pedestrian crossed while its road signal was green.")
 		city.free()
 		quit(1)
 		return
