@@ -324,6 +324,9 @@ jobs:
           echo "Godot project import and script parse checks passed."
 
 
+      - name: Smoke-test city traffic and vehicle collisions
+        run: ./godot-bin --headless --path godot --script res://tests/city_traffic_smoke.gd
+
       - name: Smoke-test A320neo cockpit resource
         run: ./godot-bin --headless --path godot --script res://tests/a320neo_cockpit_smoke.gd
       - name: Smoke-test airport AI aircraft orientation
