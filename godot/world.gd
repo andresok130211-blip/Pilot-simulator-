@@ -488,6 +488,66 @@ func _player_ahead(pl: Vector3, path: Dictionary, at: float) -> bool:
 		d += 8.0
 	return false
 
+# Команды карьерных служб передаются в уже существующий цикл аэропортовых ботов.
+# Это управление диспетчерскими/наземными состояниями, не полётной физикой игрока.
+func airport_career_command(airport_id: String, action: String) -> Dictionary:
+	var candidates: Array[int] = []
+	for i in range(airport_ops.size()):
+		var op: Dictionary = airport_ops[i]
+		if str(op.get("airport_id", "")) == airport_id and is_instance_valid(op.get("n")):
+			candidates.append(i)
+	if candidates.is_empty():
+		return {"ok": false, "message": "Для этого аэропорта сейчас нет активного рейсового борта. Запустите рейс из него, чтобы открыть рабочую смену."}
+	var selected := -1
+	if action.begins_with("atc_"):
+		for idx in candidates:
+			var state := str(airport_ops[idx].get("bot_state", "parked"))
+			if action == "atc_hold_taxi" and state in ["taxi_out", "line_up", "holding"]:
+				selected = idx; break
+			if action == "atc_clear_departure" and state in ["parked", "holding", "line_up", "taxi_out"]:
+				selected = idx; break
+			if action == "atc_clear_landing" and state in ["departure_circuit", "final_approach", "holding"]:
+				selected = idx; break
+	else:
+		for idx in candidates:
+			if str(airport_ops[idx].get("bot_state", "parked")) == "parked":
+				selected = idx; break
+	if selected < 0:
+		return {"ok": false, "message": "Сейчас нет подходящего самолёта для этой операции. Попробуйте позже."}
+	var op: Dictionary = airport_ops[selected]
+	match action:
+		"atc_hold_taxi":
+			op["career_managed"] = true
+			op["career_hold_taxi"] = true
+			return {"ok": true, "message": "Борт остановлен на рулении по команде диспетчера."}
+		"atc_clear_departure":
+			op["career_managed"] = true
+			op["career_hold_taxi"] = false
+			op["career_departure_clearance"] = true
+			return {"ok": true, "message": "Разрешение на вылет передано рейсовому борту."}
+		"atc_clear_landing":
+			op["career_managed"] = true
+			op["career_landing_clearance"] = true
+			return {"ok": true, "message": "Посадка разрешена; борт может выйти из круга ожидания."}
+		"ground_baggage", "ground_refuel", "ground_boarding":
+			var orders: Dictionary = op.get("career_service_orders", {})
+			orders[action] = true
+			op["career_service_orders"] = orders
+			op["career_service_until"] = Time.get_ticks_msec() / 1000.0 + 28.0
+			return {"ok": true, "message": "Наземная бригада направлена к борту; техника выполняет обслуживание на стоянке."}
+		"ground_pushback":
+			var legs: Array = op.get("legs", [])
+			for leg_index in range(legs.size()):
+				if str(legs[leg_index].get("state", "")) == "pushback":
+					op["leg"] = leg_index
+					op["s"] = 0.0
+					op["t"] = 0.0
+					op["v"] = 0.0
+					op["career_pushback_ready"] = true
+					return {"ok": true, "message": "Буксировщик начал выталкивание самолёта со стоянки."}
+			return {"ok": false, "message": "Для этого борта не найден маршрут выталкивания."}
+	return {"ok": false, "message": "Неизвестная команда аэропортовой службы."}
+
 func _airport_ops_tick(dt: float) -> void:
 	if quality < 1: return
 	for op in airport_ops:
@@ -514,6 +574,8 @@ func _airport_ops_tick(dt: float) -> void:
 				var a := _path_pos(path, float(op.s) + 2.0) - _path_pos(path, float(op.s))
 				var b := _path_pos(path, float(op.s) + 20.0) - _path_pos(path, float(op.s) + 16.0)
 				if a.length() > 0.1 and b.length() > 0.1 and a.angle_to(b) > 0.35: target = minf(target, 4.0)
+			if on_ground and bool(op.get("career_hold_taxi", false)):
+				target = 0.0; holding = true
 			if on_ground and _player_ahead(pl, path, float(op.s)):
 				target = 0.0; holding = true
 			var rate := float(leg.acc) if target > float(op.v) else (5.0 if holding else float(leg.dec) * 1.6)
@@ -548,11 +610,11 @@ func _airport_ops_tick(dt: float) -> void:
 		if finished:
 			if not op.orbit.is_empty():
 				op.s = 0.0
-				if not _player_blocks_runway(pl, float(op.len)):
+				if not _player_blocks_runway(pl, float(op.len)) and (not bool(op.get("career_managed", false)) or bool(op.get("career_landing_clearance", false))):
 					op.orbit = {}; op.leg = (int(op.leg) + 1) % legs.size()
 			else:
 				var next: Dictionary = legs[(int(op.leg) + 1) % legs.size()]
-				if str(next.gate) == "line_up" and _player_blocks_runway(pl, float(op.len)):
+				if str(next.gate) == "line_up" and (_player_blocks_runway(pl, float(op.len)) or (bool(op.get("career_managed", false)) and not bool(op.get("career_departure_clearance", false)))):
 					op.s = leg.path.len if not leg.path.is_empty() else 0.0
 					op.v = 0.0; holding = true
 				elif state == "departure_circuit" and _player_blocks_runway(pl, float(op.len)):
@@ -572,7 +634,9 @@ func _airport_ops_tick(dt: float) -> void:
 # машины у гейта не исчезают мгновенно: отъезжают перед вылетом и подъезжают после прилёта
 func _bot_ground_crew(op: Dictionary, leg: Dictionary, dt: float) -> void:
 	var state: String = str(leg.state)
-	var serve: bool = state == "parked" and float(leg.wait) - float(op.t) > 16.0
+	var service_orders: Dictionary = op.get("career_service_orders", {})
+	var service_active := Time.get_ticks_msec() / 1000.0 < float(op.get("career_service_until", 0.0))
+	var serve: bool = state == "parked" and (float(leg.wait) - float(op.t) > 16.0 or service_active or not service_orders.is_empty())
 	for item in op.vehicles:
 		var v: Node3D = item.n
 		if not is_instance_valid(v): continue
