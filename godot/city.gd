@@ -2097,7 +2097,7 @@ func _career_action(action: String) -> void:
 			_show_notice("Недостаточно средств. Баланс: %s ₽." % str(cash))
 			return
 		career_data.cash = cash - cost
-	if action.begins_with("buy_") and action != "buy_airport":
+	if action.begins_with("buy_"):
 		var cars: Array = career_data.get("owned_cars", [])
 		cars.append(action.trim_prefix("buy_"))
 		career_data.owned_cars = cars
