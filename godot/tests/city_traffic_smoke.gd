@@ -44,6 +44,33 @@ func _run_city_traffic_smoke() -> void:
 			city.free()
 			quit(1)
 			return
+	city.set("city_seconds", 100.0)
+	city.set("player_position", Vector3.ZERO)
+	city.set("career_data", {"cash": 100000, "job_cooldown_until": 0.0})
+	city.call("_start_city_job", "courier")
+	var active_job: Dictionary = city.get("active_city_job")
+	if active_job.is_empty() or str(active_job.get("title", "")) != "Доставка посылки":
+		push_error("NPC courier did not start a delivery mission.")
+		city.free()
+		quit(1)
+		return
+	var delivery_target: Vector3 = active_job.get("target", Vector3.ZERO)
+	city.set("player_position", delivery_target)
+	city.call("_update_city_job", 0.1)
+	var job_career: Dictionary = city.get("career_data")
+	if not (city.get("active_city_job") as Dictionary).is_empty() or int(job_career.get("cash", 0)) != 104500:
+		push_error("Courier mission did not complete at its destination and award its reward.")
+		city.free()
+		quit(1)
+		return
+	city.set("player_position", Vector3.ZERO)
+	city.set("city_seconds", 120.0)
+	city.call("_start_city_job", "parkkeeper")
+	if not (city.get("active_city_job") as Dictionary).is_empty():
+		push_error("NPC job cooldown was not enforced.")
+		city.free()
+		quit(1)
+		return
 	city.set("career_data", {"cash": 100000, "airport_owned": false, "airport_role": "atc", "airport_operations": {}})
 	city.call("_airport_operation", "atc_clear_departure")
 	var unowned_airport_data: Dictionary = city.get("career_data")
