@@ -127,6 +127,26 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
+	var crowd: Array = city.get("pedestrians")
+	if crowd.size() != 6:
+		push_error("Expected six walking city pedestrians.")
+		city.free()
+		quit(1)
+		return
+	for person_data in crowd:
+		var crowd_rig: Dictionary = person_data.get("rig", {})
+		if (crowd_rig.get("arms", []) as Array).size() != 2 or (crowd_rig.get("legs", []) as Array).size() != 2:
+			push_error("A walking city pedestrian is missing articulated limbs.")
+			city.free()
+			quit(1)
+			return
+	for person_data in crossers:
+		var crossing_rig: Dictionary = person_data.get("rig", {})
+		if (crossing_rig.get("arms", []) as Array).size() != 2 or (crossing_rig.get("legs", []) as Array).size() != 2:
+			push_error("A crossing pedestrian is missing articulated limbs.")
+			city.free()
+			quit(1)
+			return
 	city.set("city_seconds", 0.0)
 	if int(city.call("_traffic_signal_state", "x")) != 2 or int(city.call("_traffic_signal_state", "z")) != 0:
 		push_error("East-west traffic signal phase is incorrect.")
@@ -149,6 +169,13 @@ func _run_city_traffic_smoke() -> void:
 	city.call("_update_city_pedestrian_crossings", 0.5)
 	if not bool(x_walker.active) or x_walker_node.position.is_equal_approx(x_walker_before):
 		push_error("Pedestrian did not begin crossing while its road signal was red.")
+		city.free()
+		quit(1)
+		return
+	var crossing_arms: Array = x_walker.rig.arms
+	var crossing_legs: Array = x_walker.rig.legs
+	if is_zero_approx((crossing_arms[0] as Node3D).rotation.x) or is_zero_approx((crossing_legs[1] as Node3D).rotation.x):
+		push_error("Pedestrian limbs did not animate while crossing.")
 		city.free()
 		quit(1)
 		return
