@@ -1364,21 +1364,36 @@ func _add_city_road_markings() -> void:
 	var crosswalk_transforms: Array[Transform3D] = []
 	var horizontal_stop_transforms: Array[Transform3D] = []
 	var vertical_stop_transforms: Array[Transform3D] = []
+	var horizontal_solid_transforms: Array[Transform3D] = []
+	var vertical_solid_transforms: Array[Transform3D] = []
 	var arrow_stems: Array[Transform3D] = []
 	var arrow_heads: Array[Transform3D] = []
-	# Пунктирная центральная разметка на всех четырёх проспектах.
-	for road_z in [-250.0, -80.0, 80.0, 250.0]:
+	# Пунктир на обычных улицах и двойная сплошная между встречными потоками
+	# на центральных проспектах.
+	for road_z in [-250.0, 250.0]:
 		for index in range(40):
 			var x := -310.0 + float(index) * 16.0
 			if absf(x - 80.0) < 14.0 or absf(x + 80.0) < 14.0:
 				continue
 			dash_transforms.append(Transform3D(Basis.IDENTITY, Vector3(x, 0.085, road_z)))
-	for road_x in [-250.0, -80.0, 80.0, 250.0]:
+	for road_x in [-250.0, 250.0]:
 		for index in range(40):
 			var z := -310.0 + float(index) * 16.0
 			if absf(z - 80.0) < 14.0 or absf(z + 80.0) < 14.0:
 				continue
 			dash_transforms.append(Transform3D(Basis.IDENTITY, Vector3(road_x, 0.085, z)))
+	for road_center in [-80.0, 80.0]:
+		for index in range(40):
+			var along_x := -310.0 + float(index) * 16.0
+			if absf(along_x - 80.0) < 14.0 or absf(along_x + 80.0) < 14.0:
+				continue
+			horizontal_solid_transforms.append(Transform3D(Basis.IDENTITY, Vector3(along_x, 0.087, road_center - 0.42)))
+			horizontal_solid_transforms.append(Transform3D(Basis.IDENTITY, Vector3(along_x, 0.087, road_center + 0.42)))
+			var along_z := -310.0 + float(index) * 16.0
+			if absf(along_z - 80.0) < 14.0 or absf(along_z + 80.0) < 14.0:
+				continue
+			vertical_solid_transforms.append(Transform3D(Basis.IDENTITY, Vector3(road_center - 0.42, 0.087, along_z)))
+			vertical_solid_transforms.append(Transform3D(Basis.IDENTITY, Vector3(road_center + 0.42, 0.087, along_z)))
 	# Пешеходные переходы и стоп-линии вокруг четырёх центральных перекрёстков.
 	for cross_x in [-80.0, 80.0]:
 		for cross_z in [-80.0, 80.0]:
@@ -1394,6 +1409,8 @@ func _add_city_road_markings() -> void:
 				horizontal_stop_transforms.append(Transform3D(Basis.IDENTITY, Vector3(cross_x + signf(approach) * 8.0, 0.09, cross_z)))
 				vertical_stop_transforms.append(Transform3D(Basis.IDENTITY, Vector3(cross_x, 0.09, cross_z + signf(approach) * 8.0)))
 	_add_city_marking_multimesh(dash_transforms, Vector3(5.2, 0.035, 0.16), yellow, "CityLaneCenterLines")
+	_add_city_marking_multimesh(horizontal_solid_transforms, Vector3(16.0, 0.035, 0.14), yellow, "CityHorizontalDoubleSolidLines")
+	_add_city_marking_multimesh(vertical_solid_transforms, Vector3(0.14, 0.035, 16.0), yellow, "CityVerticalDoubleSolidLines")
 	_add_city_marking_multimesh(crosswalk_transforms, Vector3(0.82, 0.035, 0.92), white, "CityPedestrianCrossings")
 	_add_city_marking_multimesh(horizontal_stop_transforms, Vector3(0.20, 0.035, 14.5), white, "CityHorizontalStopLines")
 	_add_city_marking_multimesh(vertical_stop_transforms, Vector3(14.5, 0.035, 0.20), white, "CityVerticalStopLines")
@@ -3209,6 +3226,22 @@ func _check_player_traffic_enforcement(previous_position: Vector3, next_position
 			var crossed_line := (old_coordinate < stop_line and new_coordinate >= stop_line) if direction > 0.0 else (old_coordinate > stop_line and new_coordinate <= stop_line)
 			if crossed_line and _traffic_signal_state(axis) == 0:
 				report_player_traffic_violation("проезд на красный свет", 2)
+				return
+	# Двойная сплошная проходит между встречными потоками на центральных
+	# проспектах. Пересечение проверяется поперёк полосы, а не по GPS-радиусу.
+	var old_lateral := previous_position.z if axis == "x" else previous_position.x
+	var new_lateral := next_position.z if axis == "x" else next_position.x
+	var along_coordinate := (old_coordinate + new_coordinate) * 0.5
+	for center_line in [-80.0, 80.0]:
+		if absf(along_coordinate - center_line) < 14.0:
+			continue
+		for offset in [-0.42, 0.42]:
+			var solid_coordinate := float(center_line) + offset
+			if absf((old_lateral + new_lateral) * 0.5 - solid_coordinate) > 4.0:
+				continue
+			var crossed_solid := (old_lateral < solid_coordinate and new_lateral >= solid_coordinate) or (old_lateral > solid_coordinate and new_lateral <= solid_coordinate)
+			if crossed_solid:
+				report_player_traffic_violation("пересечение двойной сплошной линии", 2)
 				return
 
 func _move_player(delta: float) -> void:
