@@ -1146,6 +1146,8 @@ func _add_city_road_markings() -> void:
 	var crosswalk_transforms: Array[Transform3D] = []
 	var horizontal_stop_transforms: Array[Transform3D] = []
 	var vertical_stop_transforms: Array[Transform3D] = []
+	var arrow_stems: Array[Transform3D] = []
+	var arrow_heads: Array[Transform3D] = []
 	# Пунктирная центральная разметка на всех четырёх проспектах.
 	for road_z in [-250.0, -80.0, 80.0, 250.0]:
 		for index in range(40):
@@ -1177,6 +1179,27 @@ func _add_city_road_markings() -> void:
 	_add_city_marking_multimesh(crosswalk_transforms, Vector3(0.82, 0.035, 0.92), white, "CityPedestrianCrossings")
 	_add_city_marking_multimesh(horizontal_stop_transforms, Vector3(0.20, 0.035, 14.5), white, "CityHorizontalStopLines")
 	_add_city_marking_multimesh(vertical_stop_transforms, Vector3(14.5, 0.035, 0.20), white, "CityVerticalStopLines")
+	# Направляющие стрелки перед центральными перекрёстками.
+	for cross_x in [-80.0, 80.0]:
+		for cross_z in [-80.0, 80.0]:
+			_append_city_direction_arrow(arrow_stems, arrow_heads, Vector3(cross_x - 18.0, 0.105, cross_z - 3.0), Vector2(1.0, 0.0))
+			_append_city_direction_arrow(arrow_stems, arrow_heads, Vector3(cross_x + 18.0, 0.105, cross_z + 3.0), Vector2(-1.0, 0.0))
+			_append_city_direction_arrow(arrow_stems, arrow_heads, Vector3(cross_x - 3.0, 0.105, cross_z - 18.0), Vector2(0.0, 1.0))
+			_append_city_direction_arrow(arrow_stems, arrow_heads, Vector3(cross_x + 3.0, 0.105, cross_z + 18.0), Vector2(0.0, -1.0))
+	_add_city_marking_multimesh(arrow_stems, Vector3(3.2, 0.04, 0.22), white, "CityDirectionArrowStems")
+	_add_city_marking_multimesh(arrow_heads, Vector3(1.35, 0.04, 0.22), white, "CityDirectionArrowHeads")
+
+func _append_city_direction_arrow(stems: Array[Transform3D], heads: Array[Transform3D], position: Vector3, direction: Vector2) -> void:
+	var angle := atan2(direction.y, direction.x)
+	var arrow_basis := Basis(Vector3.UP, -angle)
+	var forward := Vector3(direction.x, 0.0, direction.y)
+	var tip := position + forward * 1.55
+	stems.append(Transform3D(arrow_basis, position - forward * 0.35))
+	for side in [-1.0, 1.0]:
+		var arm_direction := (-direction).rotated(side * 0.68)
+		var arm_basis := Basis(Vector3.UP, -atan2(arm_direction.y, arm_direction.x))
+		var arm_forward := Vector3(arm_direction.x, 0.0, arm_direction.y)
+		heads.append(Transform3D(arm_basis, tip + arm_forward * 0.58))
 
 func _add_city_marking_multimesh(transforms: Array[Transform3D], size: Vector3, material: Material, node_name: String) -> void:
 	if transforms.is_empty():
