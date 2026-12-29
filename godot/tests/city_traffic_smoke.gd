@@ -128,11 +128,21 @@ func _run_city_traffic_smoke() -> void:
 		quit(1)
 		return
 	var riverside := world_root.get_node_or_null("CityRiversidePromenade")
-	if riverside == null or riverside.get_child_count() != 17:
-		push_error("City riverside promenade is missing its eight lamps, planters or cycle lane.")
+	if riverside == null or riverside.get_node_or_null("PromenadeCycleLane") == null:
+		push_error("City riverside promenade is missing its walking path or cycle lane.")
 		city.free()
 		quit(1)
 		return
+	for fixture_index in range(8):
+		var lamp_name := "PromenadeLamp_%02d" % fixture_index
+		var planter_name := "PromenadePlanter_%02d" % fixture_index
+		var lamp := riverside.get_node_or_null(lamp_name)
+		var planter := riverside.get_node_or_null(planter_name)
+		if lamp == null or lamp.get_child_count() < 2 or planter == null or planter.get_child_count() < 4:
+			push_error("Riverside promenade is missing a complete lamp or planted fixture: " + str(fixture_index))
+			city.free()
+			quit(1)
+			return
 	var cycle_lane := riverside.get_node_or_null("PromenadeCycleLane")
 	if cycle_lane == null or cycle_lane.get_child_count() != 35:
 		push_error("City riverside cycle lane is missing its surface, edge lines or dashed divider.")
