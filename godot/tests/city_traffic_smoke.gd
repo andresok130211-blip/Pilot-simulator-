@@ -175,6 +175,23 @@ func _run_city_traffic_smoke() -> void:
 		quit(1)
 		return
 
+	# The bus must slow down when a pedestrian is already crossing its lane.
+	var bus_crossing: Dictionary = crossers[0]
+	var bus_crossing_node := bus_crossing.node as Node3D
+	bus_crossing.active = true
+	bus_crossing_node.position = Vector3(136.0, 0.0, 87.0)
+	bus_data.coordinate = 130.0
+	bus_data.direction = 1.0
+	bus_data.speed = 7.6
+	bus_node.position = Vector3(130.0, 0.0, 87.0)
+	city.call("_update_city_buses", 0.5)
+	if float(bus_data.speed) >= 7.6:
+		push_error("City bus did not yield to a pedestrian on the crossing.")
+		city.free()
+		quit(1)
+		return
+	bus_crossing.active = false
+
 	# The bus must stop at the second terminal, open its doors and reverse after dwell.
 	bus_data.coordinate = 144.5
 	bus_data.direction = 1.0
