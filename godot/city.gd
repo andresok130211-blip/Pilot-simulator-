@@ -195,6 +195,7 @@ func _build_city() -> void:
 	_add_city_outdoor_fitness()
 	_add_city_plaza_furniture()
 	_add_city_riverside_prom()
+	_add_city_riverside_viewpoint()
 	_add_special_building("ГОСТИНИЦА", Vector3(-44.0, 0.0, -62.0), Vector2(30.0, 23.0), 22.0, Color(0.48, 0.36, 0.25))
 	_add_special_building("КАФЕ", Vector3(47.0, 0.0, -62.0), Vector2(24.0, 20.0), 10.0, Color(0.65, 0.36, 0.19))
 	_add_special_building("МАГАЗИНЫ", Vector3(155.0, 0.0, 60.0), Vector2(34.0, 22.0), 13.0, Color(0.30, 0.46, 0.60))
@@ -545,6 +546,62 @@ func _add_city_riverside_prom() -> void:
 			shrub.material_override = _material(Color(0.18, 0.34, 0.20), 0.96)
 			shrub.position = Vector3(shrub_x, 0.82, 0.0)
 			planter.add_child(shrub)
+
+
+func _add_city_riverside_viewpoint() -> void:
+	var viewpoint := Node3D.new()
+	viewpoint.name = "CityRiversideViewpoint"
+	viewpoint.position = Vector3(0.0, 0.0, 0.0)
+	world_root.add_child(viewpoint)
+	var deck_material := _material(Color(0.42, 0.31, 0.21), 0.82)
+	var stone := _material(Color(0.48, 0.50, 0.48), 0.92)
+	var metal := _material(Color(0.13, 0.18, 0.20), 0.44)
+	var glass := _material(Color(0.18, 0.38, 0.43), 0.22, true)
+	# Небольшая смотровая площадка примыкает к прогулочной дорожке.
+	_box(viewpoint, Vector3(26.0, 0.24, 12.0), Vector3(0.0, 0.18, 344.0), deck_material)
+	_box(viewpoint, Vector3(26.0, 0.18, 0.35), Vector3(0.0, 0.42, 338.0), stone)
+	# Перила по внешнему краю и бокам площадки.
+	for x in [-12.5, -6.25, 0.0, 6.25, 12.5]:
+		_box(viewpoint, Vector3(0.14, 1.15, 0.14), Vector3(x, 0.86, 349.5), metal)
+	_box(viewpoint, Vector3(26.0, 0.12, 0.14), Vector3(0.0, 1.38, 349.5), metal)
+	for z in [340.0, 348.0]:
+		for x in [-12.8, 12.8]:
+			_box(viewpoint, Vector3(0.14, 1.15, 0.14), Vector3(x, 0.86, z), metal)
+	# Две скамейки обращены к воде, не перекрывая вход с дорожки.
+	for bench_index in range(2):
+		var bench := Node3D.new()
+		bench.name = "ViewpointBench_%02d" % bench_index
+		bench.position = Vector3(-6.0 + float(bench_index) * 12.0, 0.0, 341.0)
+		viewpoint.add_child(bench)
+		_box(bench, Vector3(3.2, 0.16, 0.72), Vector3(0.0, 0.82, 0.0), deck_material)
+		_box(bench, Vector3(3.2, 0.72, 0.14), Vector3(0.0, 1.18, 0.28), deck_material)
+		for leg_x in [-1.25, 1.25]:
+			_box(bench, Vector3(0.14, 0.76, 0.14), Vector3(leg_x, 0.4, -0.08), metal)
+	# Информационная панель отмечает смотровую точку.
+	var information := Node3D.new()
+	information.name = "ViewpointInformation"
+	information.position = Vector3(0.0, 0.0, 338.8)
+	viewpoint.add_child(information)
+	_box(information, Vector3(3.8, 2.0, 0.16), Vector3(0.0, 2.0, 0.0), glass)
+	_box(information, Vector3(4.2, 0.16, 0.32), Vector3(0.0, 3.08, 0.0), metal)
+	var label := Label3D.new()
+	label.name = "ViewpointLabel"
+	label.text = "RIVERSIDE VIEW"
+	label.font_size = 24
+	label.pixel_size = 0.012
+	label.position = Vector3(0.0, 2.0, -0.12)
+	label.modulate = Color(0.94, 0.97, 0.94)
+	information.add_child(label)
+	# Велопарковка у входа подчёркивает связь набережной с веломаршрутом.
+	var rack := Node3D.new()
+	rack.name = "ViewpointBikeRack"
+	rack.position = Vector3(16.0, 0.0, 338.0)
+	viewpoint.add_child(rack)
+	for rack_index in range(4):
+		var rack_x := float(rack_index) * 0.85
+		_box(rack, Vector3(0.10, 0.72, 0.10), Vector3(rack_x, 0.36, 0.0), metal)
+		_box(rack, Vector3(0.10, 0.72, 0.10), Vector3(rack_x, 0.36, 0.72), metal)
+		_box(rack, Vector3(0.10, 0.10, 0.82), Vector3(rack_x, 0.72, 0.36), metal)
 
 func _add_city_bus_terminal() -> void:
 	var terminal := Node3D.new()
