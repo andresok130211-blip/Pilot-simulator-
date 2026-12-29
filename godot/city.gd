@@ -54,7 +54,7 @@ var city_collision_notice_cooldown := 0.0
 var notice_time := 0.0
 var _last_clock_minute := -1
 var _base_city_hue := 0.55
-var career_data: Dictionary = {"cash": 250000, "owned_cars": [], "rental_until": 0.0, "airport_owned": false, "airport_role": ""}
+var career_data: Dictionary = {"cash": 250000, "owned_cars": [], "rental_until": 0.0, "airport_owned": false, "airport_role": "pilot"}
 var career_panel: PanelContainer
 var career_status: Label
 var active_city_job: Dictionary = {}
@@ -1959,9 +1959,46 @@ func _open_airport_management_panel() -> void:
 			["Статистика аэропорта", "airport_stats"]
 		])
 
+func _pilot_progress() -> Dictionary:
+	var progress: Variant = Sim.g("game_hub")
+	return progress if progress is Dictionary else {}
+
+func _airport_role_access(role: String, progress: Dictionary) -> Dictionary:
+	var flights := int(progress.get("flights", 0))
+	var landings := int(progress.get("landings", 0))
+	var xp := int(progress.get("xp", 0))
+	if role == "ground":
+		return {"unlocked": flights >= 5 and xp >= 1500, "requirement": "5 завершённых рейсов и 1 500 XP (звание «Пилот»)"}
+	if role == "atc":
+		return {"unlocked": flights >= 15 and landings >= 10 and xp >= 3500, "requirement": "15 рейсов, 10 посадок и 3 500 XP (звание «Командир»)"}
+	return {"unlocked": false, "requirement": "Неизвестная должность"}
+
+func _open_airport_management_panel() -> void:
+	var progress := _pilot_progress()
+	var ground_access := _airport_role_access("ground", progress)
+	var atc_access := _airport_role_access("atc", progress)
+	var choices: Array = [
+		["Наземные службы · %s" % ("ДОСТУПНО" if bool(ground_access.unlocked) else "ЗАКРЫТО"), "role_ground"],
+		["Диспетчерская · %s" % ("ДОСТУПНО" if bool(atc_access.unlocked) else "ЗАКРЫТО"), "role_atc"],
+		["Карьера пилота", "pilot_career_stats"],
+		["Статистика аэропорта", "airport_stats"]
+	]
+	_open_career_panel("ДОПОЛНИТЕЛЬНАЯ КАРЬЕРА · " + airport_code, choices)
+	if career_status != null:
+		career_status.text = "Основная профессия: пилот · %s · %d XP\nРейсы: %d · посадки: %d\nНаземные службы: %s\nДиспетчерская: %s" % [
+			str(progress.get("rank", "Курсант")), int(progress.get("xp", 0)), int(progress.get("flights", 0)), int(progress.get("landings", 0)),
+			str(ground_access.requirement), str(atc_access.requirement)
+		]
+
 func _airport_operation(action: String) -> void:
-	if not bool(career_data.get("airport_owned", false)):
-		_show_notice("Сначала необходимо приобрести аэропорт.")
+	var progress := _pilot_progress()
+	var expected_role := "atc" if action.begins_with("atc_") else "ground"
+	var access := _airport_role_access(expected_role, progress)
+	if not bool(access.unlocked):
+		_show_notice("Должность пока закрыта. Требование: %s." % str(access.requirement))
+		return
+	if str(career_data.get("airport_role", "pilot")) != expected_role:
+		_show_notice("Сначала выберите открытую должность в администрации аэропорта.")
 		return
 	var operations: Dictionary = career_data.get("airport_operations", {})
 	var labels := {
@@ -1973,10 +2010,6 @@ func _airport_operation(action: String) -> void:
 		"ground_boarding": "Посадка пассажиров подготовлена",
 		"ground_pushback": "Самолёт подготовлен к выталкиванию"
 	}
-	var expected_role := "atc" if action.begins_with("atc_") else "ground"
-	if str(career_data.get("airport_role", "owner")) != expected_role:
-		_show_notice("Для этой операции нужна соответствующая должность.")
-		return
 	var count := int(operations.get(action, 0)) + 1
 	operations[action] = count
 	career_data.airport_operations = operations
@@ -1987,80 +2020,9 @@ func _airport_operation(action: String) -> void:
 	if career_status != null and is_instance_valid(career_status):
 		career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 0)))
 
-func _start_city_job(job: String) -> void:
-	if not active_city_job.is_empty():
-		_show_notice("Сначала завершите текущее задание.")
-		return
-	var jobs: Dictionary = {
-		"courier": {"title": "Доставка посылки", "target": Vector3(47.0, 0.0, -38.0), "place": "у кафе", "reward": 4500},
-		"parkkeeper": {"title": "Благоустройство парка", "target": Vector3(180.0, 0.0, 180.0), "place": "в городском парке", "reward": 6000},
-		"bus_worker": {"title": "Помощь пассажирам", "target": Vector3(-110.0, 0.0, 132.0), "place": "на автовокзале", "reward": 5000}
-	}
-	if not jobs.has(job):
-		_show_notice("Это задание сейчас недоступно.")
-		return
-	var next_job_time := float(career_data.get("job_cooldown_until", 0.0))
-	if city_seconds < next_job_time:
-		_show_notice("Новые городские задания будут доступны немного позже.")
-		return
-	active_city_job = jobs[job].duplicate(true)
-	active_city_job["job"] = job
-	var marker := Node3D.new()
-	marker.name = "ActiveCityJobMarker"
-	var pole := MeshInstance3D.new()
-	var pole_mesh := CylinderMesh.new()
-	pole_mesh.top_radius = 0.12
-	pole_mesh.bottom_radius = 0.12
-	pole_mesh.height = 3.2
-	pole.mesh = pole_mesh
-	pole.material_override = _material(Color(0.18, 0.78, 1.0), 0.25, true)
-	pole.position.y = 2.0
-	marker.add_child(pole)
-	var beacon := MeshInstance3D.new()
-	var beacon_mesh := SphereMesh.new()
-	beacon_mesh.radius = 0.8
-	beacon_mesh.height = 1.6
-	beacon.mesh = beacon_mesh
-	beacon.material_override = _material(Color(0.98, 0.72, 0.18), 0.2, true)
-	beacon.position.y = 4.0
-	marker.add_child(beacon)
-	marker.position = active_city_job.target
-	world_root.add_child(marker)
-	city_job_marker = marker
-	_show_notice("Задание: %s. Идите к отметке %s." % [str(active_city_job.title), str(active_city_job.place)])
-
-func _update_city_job(delta: float) -> void:
-	if active_city_job.is_empty():
-		return
-	if city_job_marker != null and is_instance_valid(city_job_marker):
-		city_job_marker.rotation.y += delta * 0.8
-	var target: Vector3 = active_city_job.target
-	var distance := Vector2(player_position.x - target.x, player_position.z - target.z).length()
-	if distance > 4.5:
-		return
-	var reward := int(active_city_job.reward)
-	career_data.cash = int(career_data.get("cash", 0)) + reward
-	career_data.job_cooldown_until = city_seconds + 180.0
-	var completed_title := str(active_city_job.title)
-	active_city_job.clear()
-	if city_job_marker != null and is_instance_valid(city_job_marker):
-		city_job_marker.queue_free()
-	city_job_marker = null
-	_save_career()
-	if career_status != null and is_instance_valid(career_status):
-		career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 0)))
-	_show_notice("%s завершено! Получено %s ₽." % [completed_title, str(reward)])
-
 func _interact_with_npc(npc: Dictionary) -> void:
 	var npc_name := str(npc.get("npc_name", "Житель"))
-	var job := str(npc.get("job", "courier"))
-	match job:
-		"courier":
-			_open_career_panel(npc_name + " · КУРЬЕР", [["Взять доставку · награда 4 500 ₽", "npc_work_courier"]])
-		"parkkeeper":
-			_open_career_panel(npc_name + " · СЛУЖБА ПАРКА", [["Помочь парку · награда 6 000 ₽", "npc_work_park"]])
-		"bus_worker":
-			_open_career_panel(npc_name + " · АВТОВОКЗАЛ", [["Помочь пассажирам · награда 5 000 ₽", "npc_work_bus"]])
+	_show_notice("%s: основная карьера здесь — пилот. Дополнительные должности аэропорта открываются по мере роста опыта и количества рейсов." % npc_name)
 
 func _save_career() -> void:
 	Sim.g("game_opt", "\"city_career\",%s" % JSON.stringify(career_data))
@@ -2108,7 +2070,16 @@ func _career_action(action: String) -> void:
 		_airport_operation(action)
 		return
 	if action == "airport_change_role":
-		_open_career_panel("УПРАВЛЕНИЕ АЭРОПОРТОМ", [["Стать диспетчером", "role_atc"], ["Руководить наземными службами", "role_ground"], ["Роль владельца", "role_owner"]])
+		_open_airport_management_panel()
+		return
+	if action == "pilot_career_stats":
+		var progress := _pilot_progress()
+		_open_career_panel("КАРЬЕРА ПИЛОТА", [
+			["Звание: %s · XP: %d" % [str(progress.get("rank", "Курсант")), int(progress.get("xp", 0))], "pilot_stats_close"],
+			["Рейсы: %d · посадки: %d" % [int(progress.get("flights", 0)), int(progress.get("landings", 0))], "pilot_stats_close"]
+		])
+		return
+	if action == "pilot_stats_close":
 		return
 	if action == "airport_stats":
 		var ops: Dictionary = career_data.get("airport_operations", {})
@@ -2121,21 +2092,12 @@ func _career_action(action: String) -> void:
 		return
 	var cash := int(career_data.get("cash", 250000))
 	var cost := 0
-	var job_reward := 0
 	match action:
-		"npc_work_courier": job_reward = 4500
-		"npc_work_park": job_reward = 6000
-		"npc_work_bus": job_reward = 5000
 		"buy_sedan": cost = 180000
 		"buy_suv": cost = 420000
 		"buy_ev": cost = 650000
 		"rent_car": cost = 12000
 		"rent_van": cost = 28000
-		"buy_airport": cost = 250000000
-	if job_reward > 0:
-		var job_id := "courier" if action == "npc_work_courier" else ("parkkeeper" if action == "npc_work_park" else "bus_worker")
-		_start_city_job(job_id)
-		return
 	if action.begins_with("buy_") or action.begins_with("rent_"):
 		if cash < cost:
 			_show_notice("Недостаточно средств. Баланс: %s ₽." % str(cash))
@@ -2156,19 +2118,15 @@ func _career_action(action: String) -> void:
 		else:
 			career_data.rental_until = 0.0
 			_show_notice("Аренда завершена.")
-	elif action == "buy_airport":
-		career_data.airport_owned = true
-		career_data.airport_role = "owner"
-		_show_notice("Аэропорт приобретён! Открыты диспетчерская и наземные службы.")
-	elif action == "role_atc":
-		career_data.airport_role = "atc"
-		_show_notice("Диспетчерская открыта. Выберите операцию в администрации аэропорта.")
-	elif action == "role_ground":
-		career_data.airport_role = "ground"
-		_show_notice("Наземные службы открыты. Выберите операцию в администрации аэропорта.")
-	elif action == "role_owner":
-		career_data.airport_role = "owner"
-		_show_notice("Вы снова управляете аэропортом.")
+	elif action == "role_atc" or action == "role_ground":
+		var progress := _pilot_progress()
+		var role := "atc" if action == "role_atc" else "ground"
+		var access := _airport_role_access(role, progress)
+		if not bool(access.unlocked):
+			_show_notice("Должность пока закрыта. Требование: %s." % str(access.requirement))
+			return
+		career_data.airport_role = role
+		_show_notice("Дополнительная должность открыта: %s." % ("диспетчер" if role == "atc" else "специалист наземных служб"))
 	_save_career()
 	if career_status != null and is_instance_valid(career_status):
 		career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 250000)))
