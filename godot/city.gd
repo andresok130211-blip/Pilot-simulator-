@@ -241,6 +241,21 @@ func _add_city_public_realm_details() -> void:
 	var warm := _material(Color(0.91, 0.72, 0.42), 0.82)
 	var planter_stone := _material(Color(0.43, 0.46, 0.44), 0.92)
 	var wood := _material(Color(0.38, 0.26, 0.17), 0.84)
+	# Отдельная личная парковка у автосалона: купленные машины физически видны в городе.
+	_box(world_root, Vector3(88.0, 0.14, 13.0), Vector3(-153.0, 0.055, -105.0), _material(Color(0.075, 0.085, 0.095), 0.96))
+	var parking_lines: Array[Transform3D] = []
+	for bay_index in range(9):
+		var line_x := -197.5 + float(bay_index) * 11.0
+		parking_lines.append(Transform3D(Basis.IDENTITY, Vector3(line_x, 0.145, -105.0)))
+	parking_lines.append(Transform3D(Basis.IDENTITY, Vector3(-153.0, 0.145, -111.0)))
+	_add_city_marking_multimesh(parking_lines, Vector3(0.12, 0.035, 11.5), _material(Color(0.88, 0.90, 0.88), 0.88), "PersonalGarageParkingLines")
+	var garage_sign := Label3D.new()
+	garage_sign.text = "ЛИЧНАЯ ПАРКОВКА"
+	garage_sign.font_size = 24
+	garage_sign.pixel_size = 0.012
+	garage_sign.position = Vector3(-153.0, 3.2, -113.0)
+	garage_sign.modulate = Color(0.96, 0.96, 0.90)
+	world_root.add_child(garage_sign)
 	# Уличные указатели на перекрёстках — с опорами и отдельными табличками.
 	for cross_x in [-80.0, 80.0]:
 		for cross_z in [-80.0, 80.0]:
@@ -2600,7 +2615,7 @@ func _upgrade_selected_car(upgrade: String) -> void:
 	var upgrades: Dictionary = record.get("upgrades", {})
 	var level := int(upgrades.get(upgrade, 0))
 	if upgrade == "paint":
-		var paints := ["#D8E0E6", "#263F56", "#9C3430", "#E0B64B", "#202326", "#F2F0E8"]
+		var paints := ["D8E0E6", "263F56", "9C3430", "E0B64B", "202326", "F2F0E8"]
 		var current := str(record.get("paint", _car_default_color(str(record.get("model", "sedan"))).to_html())).to_upper()
 		var paint_index := paints.find(current)
 		record.paint = paints[(paint_index + 1) % paints.size()]
