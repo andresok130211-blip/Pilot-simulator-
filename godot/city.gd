@@ -1935,30 +1935,6 @@ func _interact() -> void:
 				_open_career_panel("ПОКУПКА АЭРОПОРТА", [["Приобрести аэропорт · 250 000 000", "buy_airport"]])
 
 
-func _open_airport_management_panel() -> void:
-	var role := str(career_data.get("airport_role", "owner"))
-	if role == "atc":
-		_open_career_panel("ДИСПЕТЧЕРСКАЯ · " + airport_code, [
-			["Разрешить вылет следующему рейсу", "atc_clear_departure"],
-			["Удержать рейс на рулении", "atc_hold_taxi"],
-			["Разрешить посадку следующему рейсу", "atc_clear_landing"],
-			["Сменить должность", "airport_change_role"]
-		])
-	elif role == "ground":
-		_open_career_panel("НАЗЕМНЫЕ СЛУЖБЫ · " + airport_code, [
-			["Обслужить багаж следующего рейса", "ground_baggage"],
-			["Заправить самолёт", "ground_refuel"],
-			["Подготовить посадку пассажиров", "ground_boarding"],
-			["Подготовить выталкивание", "ground_pushback"],
-			["Сменить должность", "airport_change_role"]
-		])
-	else:
-		_open_career_panel("АДМИНИСТРАЦИЯ АЭРОПОРТА · " + airport_code, [
-			["Диспетчерская", "role_atc"],
-			["Наземные службы", "role_ground"],
-			["Статистика аэропорта", "airport_stats"]
-		])
-
 func _pilot_progress() -> Dictionary:
 	var progress: Variant = Sim.g("game_hub")
 	return progress if progress is Dictionary else {}
@@ -1977,13 +1953,34 @@ func _open_airport_management_panel() -> void:
 	var progress := _pilot_progress()
 	var ground_access := _airport_role_access("ground", progress)
 	var atc_access := _airport_role_access("atc", progress)
-	var choices: Array = [
-		["Наземные службы · %s" % ("ДОСТУПНО" if bool(ground_access.unlocked) else "ЗАКРЫТО"), "role_ground"],
-		["Диспетчерская · %s" % ("ДОСТУПНО" if bool(atc_access.unlocked) else "ЗАКРЫТО"), "role_atc"],
-		["Карьера пилота", "pilot_career_stats"],
-		["Статистика аэропорта", "airport_stats"]
-	]
-	_open_career_panel("ДОПОЛНИТЕЛЬНАЯ КАРЬЕРА · " + airport_code, choices)
+	var role := str(career_data.get("airport_role", "pilot"))
+	var choices: Array = []
+	var panel_title := "ДОПОЛНИТЕЛЬНАЯ КАРЬЕРА · " + airport_code
+	if role == "ground" and bool(ground_access.unlocked):
+		panel_title = "НАЗЕМНЫЕ СЛУЖБЫ · " + airport_code
+		choices = [
+			["Обслужить багаж следующего рейса", "ground_baggage"],
+			["Заправить самолёт", "ground_refuel"],
+			["Подготовить посадку пассажиров", "ground_boarding"],
+			["Подготовить выталкивание", "ground_pushback"],
+			["Сменить должность", "airport_change_role"]
+		]
+	elif role == "atc" and bool(atc_access.unlocked):
+		panel_title = "ДИСПЕТЧЕРСКАЯ · " + airport_code
+		choices = [
+			["Разрешить вылет следующему рейсу", "atc_clear_departure"],
+			["Удержать рейс на рулении", "atc_hold_taxi"],
+			["Разрешить посадку следующему рейсу", "atc_clear_landing"],
+			["Сменить должность", "airport_change_role"]
+		]
+	else:
+		choices = [
+			["Наземные службы · %s" % ("ДОСТУПНО" if bool(ground_access.unlocked) else "ЗАКРЫТО"), "role_ground"],
+			["Диспетчерская · %s" % ("ДОСТУПНО" if bool(atc_access.unlocked) else "ЗАКРЫТО"), "role_atc"],
+			["Карьера пилота", "pilot_career_stats"],
+			["Статистика аэропорта", "airport_stats"]
+		]
+	_open_career_panel(panel_title, choices)
 	if career_status != null:
 		career_status.text = "Основная профессия: пилот · %s · %d XP\nРейсы: %d · посадки: %d\nНаземные службы: %s\nДиспетчерская: %s" % [
 			str(progress.get("rank", "Курсант")), int(progress.get("xp", 0)), int(progress.get("flights", 0)), int(progress.get("landings", 0)),
