@@ -227,16 +227,40 @@ func _add_building(pos: Vector3, zone: int, footprint := Vector2(24.0, 22.0), fo
 
 func _add_special_building(label: String, pos: Vector3, footprint: Vector2, height: float, color: Color) -> void:
 	var root := _add_building(pos, 1, footprint, height)
+	root.name = "CityDistrict_" + label.replace(" ", "_")
+	var front_z := -footprint.y * 0.5 - 0.16
+	var storefront := Node3D.new()
+	storefront.name = "StorefrontDetails"
+	root.add_child(storefront)
+	var frame := _material(color.darkened(0.42), 0.48)
+	var glass := _material(Color(0.10, 0.25, 0.34), 0.16, true)
+	var warm_glass := _material(Color(0.48, 0.58, 0.55), 0.22, true)
+	# Панорамные витрины первого этажа с тонкими стойками и цоколем.
+	var pane_width := maxf(2.4, footprint.x * 0.25)
+	for index in range(3):
+		var pane_x := (float(index) - 1.0) * (pane_width + 0.34)
+		_box(storefront, Vector3(pane_width, 2.65, 0.16), Vector3(pane_x, 1.75, front_z), glass if index != 1 else warm_glass)
+		_box(storefront, Vector3(0.12, 2.95, 0.22), Vector3(pane_x - pane_width * 0.5, 1.72, front_z - 0.04), frame)
+		_box(storefront, Vector3(0.12, 2.95, 0.22), Vector3(pane_x + pane_width * 0.5, 1.72, front_z - 0.04), frame)
+		_box(storefront, Vector3(pane_width + 0.22, 0.14, 0.24), Vector3(pane_x, 0.30, front_z - 0.05), frame)
+	# Центральная входная дверь, ручка и небольшая ступень.
+	_box(storefront, Vector3(1.35, 2.55, 0.20), Vector3(0.0, 1.62, front_z - 0.16), _material(Color(0.12, 0.19, 0.23), 0.25))
+	_box(storefront, Vector3(0.055, 0.62, 0.08), Vector3(0.48, 1.55, front_z - 0.30), _material(Color(0.82, 0.72, 0.48), 0.28))
+	_box(storefront, Vector3(3.2, 0.22, 1.25), Vector3(0.0, 3.20, front_z - 0.62), _material(color, 0.62))
+	_box(storefront, Vector3(footprint.x * 0.72, 0.20, 0.34), Vector3(0.0, 3.92, front_z - 0.22), frame)
 	var sign_label := Label3D.new()
 	sign_label.text = label
 	sign_label.font_size = 48
 	sign_label.pixel_size = 0.012
 	sign_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sign_label.position = Vector3(0.0, height + 2.0, -footprint.y * 0.5 - 0.6)
+	sign_label.position = Vector3(0.0, 4.0, front_z - 0.45)
 	sign_label.modulate = Color(1.0, 0.92, 0.68)
-	root.add_child(sign_label)
-	# Контрастная входная группа рядом с фасадом.
-	_box(root, Vector3(5.0, 3.2, 0.5), Vector3(0.0, 1.6, -footprint.y * 0.5 - 0.35), _material(color, 0.35))
+	storefront.add_child(sign_label)
+	# Небольшие уличные светильники подчёркивают вход и витрины.
+	var sconce_material := _material(Color(1.0, 0.72, 0.40), 0.25, true)
+	sconce_material.emission_energy_multiplier = 0.8
+	for lamp_x in [-footprint.x * 0.34, footprint.x * 0.34]:
+		_box(storefront, Vector3(0.32, 0.42, 0.18), Vector3(lamp_x, 3.0, front_z - 0.25), sconce_material)
 	var kind := "hotel" if label == "ГОСТИНИЦА" else ("cafe" if label == "КАФЕ" else "shop")
 	interactions.append({"name": label, "kind": kind, "position": Vector3(pos.x, 0.0, pos.z - footprint.y * 0.5 - 10.0)})
 	
