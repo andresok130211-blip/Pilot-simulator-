@@ -191,6 +191,7 @@ func _build_city() -> void:
 	_add_city_park()
 	_add_street_lights()
 	_add_city_transit_and_parking()
+	_add_city_bus_terminal()
 	_add_special_building("ГОСТИНИЦА", Vector3(-44.0, 0.0, -62.0), Vector2(30.0, 23.0), 22.0, Color(0.48, 0.36, 0.25))
 	_add_special_building("КАФЕ", Vector3(47.0, 0.0, -62.0), Vector2(24.0, 20.0), 10.0, Color(0.65, 0.36, 0.19))
 	_add_special_building("МАГАЗИНЫ", Vector3(155.0, 0.0, 60.0), Vector2(34.0, 22.0), 13.0, Color(0.30, 0.46, 0.60))
@@ -370,6 +371,71 @@ func _add_building(pos: Vector3, zone: int, footprint := Vector2(24.0, 22.0), fo
 	var win := _box(root, Vector3(glass_width, glass_height, 0.15), Vector3(0.0, height * 0.57, -footprint.y * 0.5 - 0.09), glass)
 	window_nodes.append(win)
 	return root
+
+
+func _add_city_bus_terminal() -> void:
+	var terminal := Node3D.new()
+	terminal.name = "CityBusTerminal"
+	terminal.position = Vector3(-145.0, 0.0, 132.0)
+	world_root.add_child(terminal)
+	var concrete := _material(Color(0.47, 0.49, 0.48), 0.92)
+	var dark_metal := _material(Color(0.12, 0.16, 0.19), 0.46)
+	var glass := _material(Color(0.18, 0.34, 0.42), 0.18, true)
+	var roof := _material(Color(0.16, 0.25, 0.30), 0.5)
+	var warm := _material(Color(0.95, 0.68, 0.30), 0.35, true)
+	# Небольшой зал ожидания с панорамным остеклением и навесом.
+	var hall := Node3D.new()
+	hall.name = "TerminalHall"
+	terminal.add_child(hall)
+	_box(hall, Vector3(19.0, 4.8, 8.0), Vector3(0.0, 2.4, -7.0), concrete)
+	_box(hall, Vector3(17.2, 3.2, 0.16), Vector3(0.0, 2.35, -2.88), glass)
+	for x in [-8.7, -4.4, 0.0, 4.4, 8.7]:
+		_box(hall, Vector3(0.16, 3.6, 0.22), Vector3(x, 2.35, -2.78), dark_metal)
+	_box(hall, Vector3(21.0, 0.42, 9.5), Vector3(0.0, 4.9, -7.0), roof)
+	_box(hall, Vector3(5.2, 0.22, 0.28), Vector3(0.0, 3.95, -2.65), warm)
+	# Посадочная площадка, два автобусных кармана и защищённые навесы.
+	var platforms := Node3D.new()
+	platforms.name = "TerminalPlatforms"
+	terminal.add_child(platforms)
+	_box(platforms, Vector3(34.0, 0.20, 17.0), Vector3(0.0, 0.12, 7.0), concrete)
+	for bay_index in range(2):
+		var bay_x := -9.0 + float(bay_index) * 18.0
+		var bay := Node3D.new()
+		bay.name = "BusBay_%02d" % (bay_index + 1)
+		bay.position = Vector3(bay_x, 0.0, 7.0)
+		platforms.add_child(bay)
+		_box(bay, Vector3(12.5, 0.16, 5.2), Vector3(0.0, 0.24, 0.0), roof)
+		for support_x in [-5.7, 5.7]:
+			_box(bay, Vector3(0.16, 3.1, 0.16), Vector3(support_x, 1.65, -1.9), dark_metal)
+			_box(bay, Vector3(0.16, 3.1, 0.16), Vector3(support_x, 1.65, 1.9), dark_metal)
+		_box(bay, Vector3(11.0, 0.12, 0.12), Vector3(0.0, 1.2, 2.1), dark_metal)
+		_box(bay, Vector3(2.8, 1.1, 0.14), Vector3(0.0, 2.15, -2.35), glass)
+	# Посадочные номера и понятная навигация.
+	var sign_material := _material(Color(0.025, 0.16, 0.20), 0.42)
+	for sign_index in range(2):
+		var sign_root := Node3D.new()
+		sign_root.name = "BaySign_%02d" % (sign_index + 1)
+		sign_root.position = Vector3(-9.0 + float(sign_index) * 18.0, 0.0, 12.0)
+		terminal.add_child(sign_root)
+		_box(sign_root, Vector3(2.4, 1.45, 0.18), Vector3(0.0, 3.4, 0.0), sign_material)
+		var sign_label := Label3D.new()
+		sign_label.text = "АВТОБУС  %d" % (sign_index + 1)
+		sign_label.font_size = 28
+		sign_label.pixel_size = 0.012
+		sign_label.position = Vector3(0.0, 3.4, -0.12)
+		sign_label.modulate = Color(0.94, 0.97, 0.94)
+		sign_root.add_child(sign_label)
+	# Пешеходная связь с существующими остановками и стойка велопарковки.
+	_box(terminal, Vector3(4.0, 0.10, 28.0), Vector3(0.0, 0.08, -22.0), concrete)
+	var bike_rack := Node3D.new()
+	bike_rack.name = "BikeRack"
+	bike_rack.position = Vector3(13.5, 0.0, -7.0)
+	terminal.add_child(bike_rack)
+	for rack_index in range(4):
+		var rack_x := float(rack_index) * 1.25
+		_box(bike_rack, Vector3(0.08, 0.85, 0.08), Vector3(rack_x, 0.48, 0.0), dark_metal)
+		_box(bike_rack, Vector3(0.08, 0.85, 0.08), Vector3(rack_x, 0.48, 1.0), dark_metal)
+	_box(bike_rack, Vector3(4.0, 0.08, 1.0), Vector3(1.9, 0.9, 0.5), dark_metal)
 
 func _add_special_building(label: String, pos: Vector3, footprint: Vector2, height: float, color: Color) -> void:
 	var root := _add_building(pos, 1, footprint, height)
