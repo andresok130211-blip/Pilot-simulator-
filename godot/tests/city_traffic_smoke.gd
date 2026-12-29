@@ -44,30 +44,26 @@ func _run_city_traffic_smoke() -> void:
 			city.free()
 			quit(1)
 			return
-	city.set("city_seconds", 100.0)
-	city.set("player_position", Vector3.ZERO)
-	city.set("career_data", {"cash": 100000, "job_cooldown_until": 0.0})
-	city.call("_start_city_job", "courier")
-	var active_job: Dictionary = city.get("active_city_job")
-	if active_job.is_empty() or str(active_job.get("title", "")) != "Доставка посылки":
-		push_error("NPC courier did not start a delivery mission.")
+	var novice := {"flights": 0, "landings": 0, "xp": 0, "rank": "Курсант"}
+	var ground_access: Dictionary = city.call("_airport_role_access", "ground", novice)
+	var atc_access: Dictionary = city.call("_airport_role_access", "atc", novice)
+	if bool(ground_access.get("unlocked", true)) or bool(atc_access.get("unlocked", true)):
+		push_error("Airport secondary careers must be locked for a new pilot.")
 		city.free()
 		quit(1)
 		return
-	var delivery_target: Vector3 = active_job.get("target", Vector3.ZERO)
-	city.set("player_position", delivery_target)
-	city.call("_update_city_job", 0.1)
-	var job_career: Dictionary = city.get("career_data")
-	if not (city.get("active_city_job") as Dictionary).is_empty() or int(job_career.get("cash", 0)) != 104500:
-		push_error("Courier mission did not complete at its destination and award its reward.")
+	var pilot_progress := {"flights": 5, "landings": 3, "xp": 1500, "rank": "Пилот"}
+	ground_access = city.call("_airport_role_access", "ground", pilot_progress)
+	atc_access = city.call("_airport_role_access", "atc", pilot_progress)
+	if not bool(ground_access.get("unlocked", false)) or bool(atc_access.get("unlocked", true)):
+		push_error("Ground services should unlock before the dispatcher role.")
 		city.free()
 		quit(1)
 		return
-	city.set("player_position", Vector3.ZERO)
-	city.set("city_seconds", 120.0)
-	city.call("_start_city_job", "parkkeeper")
-	if not (city.get("active_city_job") as Dictionary).is_empty():
-		push_error("NPC job cooldown was not enforced.")
+	var captain_progress := {"flights": 15, "landings": 10, "xp": 3500, "rank": "Командир"}
+	atc_access = city.call("_airport_role_access", "atc", captain_progress)
+	if not bool(atc_access.get("unlocked", false)):
+		push_error("Dispatcher role should unlock at captain progression.")
 		city.free()
 		quit(1)
 		return
