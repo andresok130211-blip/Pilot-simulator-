@@ -48,7 +48,16 @@ var moving_cars: Array[Dictionary] = []
 var city_buses: Array[Dictionary] = []
 var parked_city_vehicles: Array[Dictionary] = []
 var owned_city_car_nodes: Array[Node3D] = []
+var owned_city_car_data: Array[Dictionary] = []
 var selected_owned_car_index := -1
+var driving_car_index := -1
+var driving_speed := 0.0
+var drive_gas := false
+var drive_brake := false
+var drive_gas_button: Button
+var drive_brake_button: Button
+var drive_exit_button: Button
+var drive_hint_label: Label
 var pedestrians: Array[Dictionary] = []
 var crossing_pedestrians: Array[Dictionary] = []
 var traffic_signal_heads: Array[Dictionary] = []
@@ -2228,6 +2237,24 @@ func _build_ui() -> void:
 	action_button.offset_right = -18.0
 	action_button.offset_bottom = -18.0
 	action_button.visible = false
+	drive_gas_button = _make_button(root, "ГАЗ", Vector2.ZERO, Vector2(118.0, 58.0), func(): pass)
+	drive_gas_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	drive_gas_button.offset_left = -270.0; drive_gas_button.offset_top = -166.0; drive_gas_button.offset_right = -148.0; drive_gas_button.offset_bottom = -108.0
+	drive_gas_button.button_down.connect(func(): drive_gas = true)
+	drive_gas_button.button_up.connect(func(): drive_gas = false)
+	drive_gas_button.visible = false
+	drive_brake_button = _make_button(root, "ТОРМОЗ", Vector2.ZERO, Vector2(118.0, 58.0), func(): pass)
+	drive_brake_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	drive_brake_button.offset_left = -138.0; drive_brake_button.offset_top = -166.0; drive_brake_button.offset_right = -16.0; drive_brake_button.offset_bottom = -108.0
+	drive_brake_button.button_down.connect(func(): drive_brake = true)
+	drive_brake_button.button_up.connect(func(): drive_brake = false)
+	drive_brake_button.visible = false
+	drive_exit_button = _make_button(root, "ВЫЙТИ ИЗ АВТО", Vector2.ZERO, Vector2(210.0, 54.0), _exit_owned_car)
+	drive_exit_button.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	drive_exit_button.offset_left = 18.0; drive_exit_button.offset_top = -76.0; drive_exit_button.offset_right = 228.0; drive_exit_button.offset_bottom = -18.0
+	drive_exit_button.visible = false
+	drive_hint_label = _make_label(root, "Руль — левый джойстик · газ/тормоз — справа", 16, Vector2(22.0, 142.0))
+	drive_hint_label.visible = false
 	hotel_sleep_button = _make_button(root, "ПРОСПАТЬ ДО 07:00", Vector2.ZERO, Vector2(320.0, 68.0), _sleep_until_morning)
 	hotel_sleep_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	hotel_sleep_button.offset_left = -340.0
@@ -2249,6 +2276,12 @@ func _update_camera() -> void:
 	if in_hotel:
 		camera.position = HOTEL_ROOM_POS + Vector3(0.0, 1.7, 4.0)
 		camera.rotation = Vector3(-0.08, 0.22, 0.0)
+	elif driving_car_index >= 0 and driving_car_index < owned_city_car_nodes.size():
+		var driven_car := owned_city_car_nodes[driving_car_index]
+		if is_instance_valid(driven_car):
+			var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
+			camera.position = driven_car.position - forward * 7.2 + Vector3(0.0, 3.2, 0.0)
+			camera.look_at(driven_car.position + Vector3(0.0, 1.15, 0.0), Vector3.UP)
 	else:
 		camera.position = player_position + Vector3(0.0, 1.68, 0.0)
 		camera.rotation = Vector3(pitch, yaw, 0.0)
@@ -2319,7 +2352,7 @@ func _update_interaction() -> void:
 		if distance < minf(best, interaction_range):
 			best = distance
 			current_interaction = i
-	action_button.visible = current_interaction >= 0
+	action_button.visible = current_interaction >= 0 and driving_car_index < 0
 	if current_interaction >= 0:
 		var selected: Dictionary = interactions[current_interaction]
 		action_button.text = ("ПОГОВОРИТЬ: " if str(selected.kind) == "npc" else "ВОЙТИ: ") + str(selected.name)
@@ -2508,6 +2541,10 @@ func _career_action(action: String) -> void:
 	if action.begins_with("garage_select_"):
 		_open_car_upgrade_panel(int(action.trim_prefix("garage_select_")))
 		return
+	if action.begins_with("garage_drive_"):
+		if career_panel != null and is_instance_valid(career_panel): career_panel.queue_free()
+		_enter_owned_car(int(action.trim_prefix("garage_drive_")))
+		return
 	if action.begins_with("upgrade_"):
 		_upgrade_selected_car(action.trim_prefix("upgrade_"))
 		return
@@ -2609,6 +2646,7 @@ func _refresh_owned_city_cars() -> void:
 		if is_instance_valid(old_node):
 			old_node.queue_free()
 	owned_city_car_nodes.clear()
+	owned_city_car_data.clear()
 	var records := _city_car_records()
 	for index in range(mini(records.size(), 8)):
 		var record: Dictionary = records[index]
@@ -2617,8 +2655,12 @@ func _refresh_owned_city_cars() -> void:
 		var car_data := _create_city_vehicle(700 + index, paint)
 		var car_node: Node3D = car_data.node
 		car_node.name = "OwnedCar_%s_%02d" % [airport_code, index]
-		car_node.position = Vector3(-190.0 + float(index) * 10.5, 0.0, -105.0)
-		car_node.rotation.y = 0.0
+		var saved_position: Array = record.get("position", [])
+		if saved_position.size() >= 3:
+			car_node.position = Vector3(float(saved_position[0]), 0.0, float(saved_position[2]))
+		else:
+			car_node.position = Vector3(-190.0 + float(index) * 10.5, 0.0, -105.0)
+		car_node.rotation.y = float(record.get("yaw", 0.0))
 		# В гараже двигатель и ходовая не анимируются, фары выключены до появления системы вождения.
 		for lamp in car_data.front_lamps:
 			(lamp as MeshInstance3D).visible = false
@@ -2627,6 +2669,7 @@ func _refresh_owned_city_cars() -> void:
 		for lamp in car_data.brake_lamps:
 			(lamp as MeshInstance3D).visible = false
 		owned_city_car_nodes.append(car_node)
+		owned_city_car_data.append(car_data)
 
 
 func _open_garage_panel() -> void:
@@ -2660,6 +2703,7 @@ func _open_car_upgrade_panel(index: int) -> void:
 		["Тормоза · уровень %d/3 · 22 000 ₽" % int(upgrades.get("brakes", 0)), "upgrade_brakes"],
 		["Подвеска · уровень %d/3 · 26 000 ₽" % int(upgrades.get("suspension", 0)), "upgrade_suspension"],
 		["Покрасить кузов · 8 000 ₽", "upgrade_paint"],
+		["СЕСТЬ ЗА РУЛЬ", "garage_drive_%d" % index],
 		["Назад в гараж", "open_garage"]
 	]
 	_open_career_panel(_car_display_name(str(record.get("model", "sedan"))).to_upper(), choices)
@@ -2750,7 +2794,126 @@ func _show_notice(message: String) -> void:
 		notice_label.text = message
 	notice_time = 4.0
 
+func _enter_owned_car(index: int) -> void:
+	var records := _city_car_records()
+	if index < 0 or index >= records.size() or index >= owned_city_car_nodes.size():
+		_show_notice("Автомобиль не найден в гараже этого города.")
+		return
+	var car_node := owned_city_car_nodes[index]
+	if not is_instance_valid(car_node): return
+	driving_car_index = index
+	driving_speed = 0.0
+	player_position = car_node.position
+	yaw = wrapf(float(car_node.rotation.y) - PI * 0.5, -PI, PI)
+	action_button.visible = false
+	drive_gas = false; drive_brake = false
+	drive_gas_button.visible = true; drive_brake_button.visible = true; drive_exit_button.visible = true; drive_hint_label.visible = true
+	hint_label.text = "Вы за рулём. Левый джойстик — поворот и движение, газ/тормоз — справа."
+	_show_notice("Вы сели за руль. Уступайте дорогу пешеходам и соблюдайте сигналы.")
+	_update_camera()
+
+
+func _exit_owned_car() -> void:
+	if driving_car_index < 0: return
+	var index := driving_car_index
+	if index < owned_city_car_nodes.size():
+		var car_node := owned_city_car_nodes[index]
+		if is_instance_valid(car_node):
+			var side := Vector3(cos(yaw), 0.0, -sin(yaw))
+			player_position = car_node.position + side * 3.0
+			var records := _city_car_records()
+			if index < records.size():
+				var record: Dictionary = records[index]
+				record.position = [car_node.position.x, 0.0, car_node.position.z]
+				record.yaw = car_node.rotation.y
+				records[index] = record
+				_save_city_car_records(records)
+				_save_career()
+	driving_car_index = -1
+	driving_speed = 0.0
+	drive_gas = false; drive_brake = false
+	if drive_gas_button != null: drive_gas_button.visible = false
+	if drive_brake_button != null: drive_brake_button.visible = false
+	if drive_exit_button != null: drive_exit_button.visible = false
+	if drive_hint_label != null: drive_hint_label.visible = false
+	hint_label.text = "Левая половина экрана — движение · правая — обзор"
+	_update_camera()
+	_update_interaction()
+
+
+func _update_driving(delta: float) -> void:
+	if driving_car_index < 0 or driving_car_index >= owned_city_car_nodes.size(): return
+	var car_node := owned_city_car_nodes[driving_car_index]
+	if not is_instance_valid(car_node): _exit_owned_car(); return
+	var records := _city_car_records()
+	if driving_car_index >= records.size(): _exit_owned_car(); return
+	var record: Dictionary = records[driving_car_index]
+	var upgrades: Dictionary = record.get("upgrades", {})
+	var steer_input := Input.get_action_strength("ui_right") - Input.get_action_strength("ui_left")
+	var pedal_input := Input.get_action_strength("ui_up") - Input.get_action_strength("ui_down")
+	if absf(touch_move.x) > absf(steer_input): steer_input = touch_move.x
+	if absf(touch_move.y) > absf(pedal_input): pedal_input = touch_move.y
+	var engine_level := int(upgrades.get("engine", 0))
+	var brake_level := int(upgrades.get("brakes", 0))
+	var suspension_level := int(upgrades.get("suspension", 0))
+	var model := str(record.get("model", "sedan"))
+	var max_speed := 25.0 + float(engine_level) * 4.0 + (3.0 if model == "ev" else (1.0 if model == "suv" else 0.0))
+	var acceleration := 8.0 + float(engine_level) * 1.6
+	var braking := 13.0 + float(brake_level) * 2.2
+	if drive_gas: pedal_input = maxf(pedal_input, 1.0)
+	if drive_brake: pedal_input = minf(pedal_input, -1.0)
+	if pedal_input > 0.05:
+		driving_speed = move_toward(driving_speed, max_speed * pedal_input, acceleration * delta)
+	elif pedal_input < -0.05:
+		driving_speed = move_toward(driving_speed, -max_speed * 0.22, acceleration * 0.55 * delta)
+	else:
+		driving_speed = move_toward(driving_speed, 0.0, 2.0 * delta)
+	if drive_brake:
+		driving_speed = move_toward(driving_speed, 0.0, braking * delta)
+	var speed_ratio := clampf(absf(driving_speed) / maxf(max_speed, 1.0), 0.0, 1.0)
+	var steering_rate := lerpf(1.45, 0.48, speed_ratio) * (1.0 + float(suspension_level) * 0.035)
+	if absf(driving_speed) > 0.35:
+		yaw -= steer_input * steering_rate * delta * signf(driving_speed)
+	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var next_position := car_node.position + forward * driving_speed * delta
+	next_position.x = clampf(next_position.x, -CITY_LIMIT, CITY_LIMIT)
+	next_position.z = clampf(next_position.z, -CITY_LIMIT, CITY_LIMIT)
+	var blocked := false
+	for rect in collision_rects:
+		if (rect as Rect2).grow(1.0).has_point(Vector2(next_position.x, next_position.z)):
+			blocked = true; break
+	if not blocked:
+		for traffic_data in moving_cars:
+			var traffic_node := traffic_data.node as Node3D
+			if is_instance_valid(traffic_node) and Vector2(next_position.x - traffic_node.position.x, next_position.z - traffic_node.position.z).length() < 4.0:
+				blocked = true; break
+	if not blocked:
+		for person_data in pedestrians:
+			var person_node := person_data.node as Node3D
+			if is_instance_valid(person_node) and Vector2(next_position.x - person_node.position.x, next_position.z - person_node.position.z).length() < 2.5:
+				blocked = true
+				if city_collision_notice_cooldown <= 0.0:
+					_show_notice("Пешеход рядом — остановитесь и уступите дорогу.")
+					city_collision_notice_cooldown = 2.0
+				break
+	if blocked:
+		driving_speed = move_toward(driving_speed, 0.0, braking * 1.8 * delta)
+	else:
+		car_node.position = next_position
+		player_position = next_position
+	car_node.rotation.y = yaw + PI * 0.5
+	var car_data: Dictionary = owned_city_car_data[driving_car_index]
+	for lamp in car_data.front_lamps: (lamp as MeshInstance3D).visible = true
+	for lamp in car_data.brake_lamps: (lamp as MeshInstance3D).visible = drive_brake or absf(driving_speed) < 0.25
+	for wheel in car_data.wheel_nodes:
+		(wheel as MeshInstance3D).rotation.x += driving_speed * delta / 0.42
+	_update_camera()
+
+
 func _move_player(delta: float) -> void:
+	if driving_car_index >= 0:
+		_update_driving(delta)
+		return
 	if police_arrest_timer > 0.0:
 		_update_camera()
 		return
@@ -2800,6 +2963,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed:
+			var on_drive_control := (drive_gas_button != null and drive_gas_button.visible and drive_gas_button.get_global_rect().has_point(touch.position)) or (drive_brake_button != null and drive_brake_button.visible and drive_brake_button.get_global_rect().has_point(touch.position)) or (drive_exit_button != null and drive_exit_button.visible and drive_exit_button.get_global_rect().has_point(touch.position))
+			if on_drive_control: return
 			if touch.position.x < get_viewport().get_visible_rect().size.x * 0.48 and touch_move_id < 0:
 				touch_move_id = touch.index
 				touch_origin = touch.position
@@ -2823,9 +2988,11 @@ func _input(event: InputEvent) -> void:
 			pitch = clampf(pitch - drag.relative.y * 0.0028, -0.65, 0.60)
 			_update_camera()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		exit_requested.emit()
+		if driving_car_index >= 0: _exit_owned_car()
+		else: exit_requested.emit()
 
 func persist_city_state() -> void:
+	if driving_car_index >= 0: _exit_owned_car()
 	Sim.g("game_opt", "\"city_clock\",%s" % str(clock_hours))
 	Sim.g("game_opt", "\"city_nights\",%d" % city_nights)
 	Sim.persist()
