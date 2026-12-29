@@ -241,6 +241,7 @@ func _build_city() -> void:
 	_add_special_building("МАГАЗИНЫ", Vector3(155.0, 0.0, 60.0), Vector2(34.0, 22.0), 13.0, Color(0.30, 0.46, 0.60))
 	_add_special_building("АВТОСАЛОН", Vector3(-155.0, 0.0, -62.0), Vector2(36.0, 26.0), 14.0, Color(0.16, 0.34, 0.48))
 	_add_special_building("ПРОКАТ", Vector3(155.0, 0.0, -62.0), Vector2(30.0, 22.0), 11.0, Color(0.28, 0.42, 0.34))
+	_add_special_building("АВТОСЕРВИС", Vector3(92.0, 0.0, -62.0), Vector2(28.0, 22.0), 10.0, Color(0.28, 0.36, 0.40))
 	_add_special_building("АДМИНИСТРАЦИЯ АЭРОПОРТА", Vector3(-155.0, 0.0, 62.0), Vector2(38.0, 25.0), 17.0, Color(0.32, 0.34, 0.42))
 	_add_city_sign()
 	_add_city_enforcement_cameras()
@@ -1025,6 +1026,7 @@ func _add_special_building(label: String, pos: Vector3, footprint: Vector2, heig
 	var kind := "hotel" if label == "ГОСТИНИЦА" else ("cafe" if label == "КАФЕ" else "shop")
 	if label == "АВТОСАЛОН": kind = "dealership"
 	elif label == "ПРОКАТ": kind = "rental"
+	elif label == "АВТОСЕРВИС": kind = "car_service"
 	elif label == "АДМИНИСТРАЦИЯ АЭРОПОРТА": kind = "airport_office"
 	interactions.append({"name": label, "kind": kind, "position": Vector3(pos.x, 0.0, pos.z - footprint.y * 0.5 - 10.0)})
 	
@@ -2381,6 +2383,8 @@ func _interact() -> void:
 			_open_career_panel("АВТОСАЛОН · " + city_name, [["Городской седан · 180 000 ₽", "buy_sedan"], ["Семейный внедорожник · 420 000 ₽", "buy_suv"], ["Электромобиль · 650 000 ₽", "buy_ev"], ["Мой гараж и модернизация", "open_garage"]])
 		"rental":
 			_open_rental_panel()
+		"car_service":
+			_open_car_service_panel()
 		"airport_office":
 			_open_airport_management_panel()
 
@@ -2555,6 +2559,9 @@ func _career_action(action: String) -> void:
 	if action == "rental_drive":
 		if career_panel != null and is_instance_valid(career_panel): career_panel.queue_free()
 		_enter_rental_car()
+		return
+	if action.begins_with("service_"):
+		_service_selected_car(action.trim_prefix("service_"))
 		return
 	if action.begins_with("upgrade_"):
 		_upgrade_selected_car(action.trim_prefix("upgrade_"))
@@ -2731,6 +2738,11 @@ func _refresh_owned_city_cars() -> void:
 		var paint := Color.from_string(str(record.get("paint", _car_default_color(model).to_html())), _car_default_color(model))
 		var car_data := _create_city_vehicle(700 + index, paint)
 		var car_node: Node3D = car_data.node
+		if bool(record.get("body_kit", false)):
+			var kit_material := _material(Color(0.055, 0.065, 0.075), 0.58)
+			_box(car_node, Vector3(0.46, 0.12, 1.94), Vector3(-1.78, 1.35, 0.0), kit_material)
+			_box(car_node, Vector3(3.2, 0.12, 0.08), Vector3(0.0, 0.50, 0.98), kit_material)
+			_box(car_node, Vector3(3.2, 0.12, 0.08), Vector3(0.0, 0.50, -0.98), kit_material)
 		car_node.name = "OwnedCar_%s_%02d" % [airport_code, index]
 		var saved_position: Array = record.get("position", [])
 		if saved_position.size() >= 3:
@@ -2765,6 +2777,76 @@ func _open_garage_panel() -> void:
 	_open_career_panel("ЛИЧНЫЙ ГАРАЖ · " + city_name, choices)
 	if career_status != null:
 		career_status.text = "Машины закреплены за городом %s (%s). В других городах будет отдельный гараж." % [city_name, airport_code]
+
+
+func _open_car_service_panel() -> void:
+	var records := _city_car_records()
+	var choices: Array = []
+	if records.is_empty():
+		choices.append(["Сначала приобретите автомобиль", "garage_close"])
+	else:
+		for index in range(records.size()):
+			var record: Dictionary = records[index]
+			var model := str(record.get("model", "sedan"))
+			choices.append(["%s №%d · двигатель %d%% · шины %d%%" % [_car_display_name(model), index + 1, int(record.get("engine_condition", 100)), int(record.get("tire_condition", 100))], "service_select_%d" % index])
+	_open_career_panel("АВТОСЕРВИС · " + city_name, choices)
+
+
+func _open_selected_service_panel(index: int) -> void:
+	var records := _city_car_records()
+	if index < 0 or index >= records.size():
+		_show_notice("Машина не найдена в этом городе.")
+		return
+	selected_owned_car_index = index
+	var record: Dictionary = records[index]
+	_open_career_panel("ОБСЛУЖИВАНИЕ · " + _car_display_name(str(record.get("model", "sedan"))), [
+		["Комплексный ремонт кузова · 15 000 ₽ · состояние %d%%" % int(record.get("car_condition", 100)), "service_repair"],
+		["Замена масла и диагностика · 8 000 ₽ · двигатель %d%%" % int(record.get("engine_condition", 100)), "service_engine"],
+		["Новый комплект шин · 10 000 ₽ · износ %d%%" % (100 - int(record.get("tire_condition", 100))), "service_tires"],
+		["Спортивный обвес · 35 000 ₽ · %s" % ("установлен" if bool(record.get("body_kit", false)) else "не установлен"), "service_kit"],
+		["Вернуться к списку машин", "service_back"]
+	])
+
+
+func _service_selected_car(service: String) -> void:
+	if service.begins_with("select_"):
+		if career_panel != null and is_instance_valid(career_panel): career_panel.queue_free()
+		_open_selected_service_panel(int(service.trim_prefix("select_")))
+		return
+	if service == "back":
+		_open_car_service_panel()
+		return
+	var records := _city_car_records()
+	if selected_owned_car_index < 0 or selected_owned_car_index >= records.size():
+		_show_notice("Выберите машину в списке автосервиса.")
+		return
+	var record: Dictionary = records[selected_owned_car_index]
+	var costs := {"repair": 15000, "engine": 8000, "tires": 10000, "kit": 35000}
+	var cost := int(costs.get(service, 0))
+	if cost <= 0: return
+	var cash := int(career_data.get("cash", 0))
+	if cash < cost:
+		_show_notice("Недостаточно средств. Требуется %d ₽." % cost)
+		return
+	career_data.cash = cash - cost
+	match service:
+		"repair":
+			record.car_condition = 100
+			_show_notice("Кузов и основные узлы восстановлены.")
+		"engine":
+			record.engine_condition = 100
+			_show_notice("Масло заменено, двигатель прошёл диагностику.")
+		"tires":
+			record.tire_condition = 100
+			_show_notice("Установлен новый комплект шин.")
+		"kit":
+			record.body_kit = not bool(record.get("body_kit", false))
+			_show_notice("Спортивный обвес %s." % ("установлен" if bool(record.body_kit) else "снят"))
+	records[selected_owned_car_index] = record
+	_save_city_car_records(records)
+	_save_career()
+	_refresh_owned_city_cars()
+	_open_selected_service_panel(selected_owned_car_index)
 
 
 func _open_car_upgrade_panel(index: int) -> void:
@@ -2965,8 +3047,10 @@ func _update_driving(delta: float) -> void:
 	var brake_level := int(upgrades.get("brakes", 0))
 	var suspension_level := int(upgrades.get("suspension", 0))
 	var model := str(record.get("model", "sedan"))
-	var max_speed := 25.0 + float(engine_level) * 4.0 + (3.0 if model == "ev" else (1.0 if model == "suv" else 0.0))
-	var acceleration := 8.0 + float(engine_level) * 1.6
+	var engine_condition := float(record.get("engine_condition", 100)) / 100.0
+	var tire_condition := float(record.get("tire_condition", 100)) / 100.0
+	var max_speed := (25.0 + float(engine_level) * 4.0 + (3.0 if model == "ev" else (1.0 if model == "suv" else 0.0))) * lerpf(0.78, 1.0, engine_condition)
+	var acceleration := (8.0 + float(engine_level) * 1.6) * lerpf(0.65, 1.0, engine_condition)
 	var braking := 13.0 + float(brake_level) * 2.2
 	if drive_gas: pedal_input = maxf(pedal_input, 1.0)
 	if drive_brake: pedal_input = minf(pedal_input, -1.0)
@@ -2979,11 +3063,28 @@ func _update_driving(delta: float) -> void:
 	if drive_brake:
 		driving_speed = move_toward(driving_speed, 0.0, braking * delta)
 	var speed_ratio := clampf(absf(driving_speed) / maxf(max_speed, 1.0), 0.0, 1.0)
-	var steering_rate := lerpf(1.45, 0.48, speed_ratio) * (1.0 + float(suspension_level) * 0.035)
+	var steering_rate := lerpf(1.45, 0.48, speed_ratio) * (1.0 + float(suspension_level) * 0.035) * lerpf(0.68, 1.0, tire_condition)
 	if absf(driving_speed) > 0.35:
 		yaw -= steer_input * steering_rate * delta * signf(driving_speed)
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var next_position := car_node.position + forward * driving_speed * delta
+	if not driving_rental and absf(driving_speed) > 2.0:
+		var service_distance := float(record.get("service_distance", 0.0)) + absf(driving_speed) * delta
+		var tire_wear := int(record.get("tire_wear_distance", 0)) + int(absf(driving_speed) * delta)
+		if tire_wear >= 1500:
+			record.tire_condition = maxi(35, int(record.get("tire_condition", 100)) - 1)
+			record.tire_wear_distance = 0
+		else:
+			record.tire_wear_distance = tire_wear
+		if service_distance >= 4500.0:
+			record.engine_condition = maxi(45, int(record.get("engine_condition", 100)) - 1)
+			record.service_distance = 0.0
+		else:
+			record.service_distance = service_distance
+		var updated_records := _city_car_records()
+		if driving_car_index < updated_records.size():
+			updated_records[driving_car_index] = record
+			_save_city_car_records(updated_records)
 	next_position.x = clampf(next_position.x, -CITY_LIMIT, CITY_LIMIT)
 	next_position.z = clampf(next_position.z, -CITY_LIMIT, CITY_LIMIT)
 	var blocked := false
