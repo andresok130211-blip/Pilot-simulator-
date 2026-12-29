@@ -1898,7 +1898,7 @@ func _create_city_vehicle(index: int, color: Color) -> Dictionary:
 			hub_node.position = wheel.position
 			hub_node.rotation_degrees.x = 90.0
 			car.add_child(hub_node)
-		hub_nodes.append(hub_node)
+			hub_nodes.append(hub_node)
 	var brake_lamps: Array[MeshInstance3D] = []
 	var brake_material := _material(Color(1.0, 0.055, 0.025), 0.32, true)
 	brake_material.emission_energy_multiplier = 1.15
