@@ -505,11 +505,16 @@ func airport_career_command(airport_id: String, action: String) -> Dictionary:
 			if str(check_op.get("bot_state", "")) != "parked": continue
 			var orders: Dictionary = check_op.get("career_service_orders", {})
 			for service_key in orders.keys():
+				var matching_count := 0
+				var arrived_count := 0
 				for item in check_op.get("vehicles", []):
-					if str(item.get("service", "")) == str(service_key) and float(item.get("p", 0.0)) >= 0.98:
-						completed.append(str(service_key))
-						orders.erase(service_key)
-						break
+					if str(item.get("service", "")) != str(service_key): continue
+					matching_count += 1
+					if float(item.get("p", 0.0)) >= 0.98: arrived_count += 1
+				# Для составной операции (например, автобус + трап) должны прибыть все машины.
+				if matching_count > 0 and arrived_count == matching_count:
+					completed.append(str(service_key))
+					orders.erase(service_key)
 			check_op["career_service_orders"] = orders
 			airport_ops[idx] = check_op
 		if completed.is_empty():
@@ -549,6 +554,16 @@ func airport_career_command(airport_id: String, action: String) -> Dictionary:
 		"ground_baggage", "ground_refuel", "ground_boarding":
 			var orders: Dictionary = op.get("career_service_orders", {})
 			var service_key := "refuel" if action == "ground_refuel" else ("baggage" if action == "ground_baggage" else "boarding")
+			# Заказ начинает новый цикл: техника обязана отъехать от исходной точки и подъехать заново.
+			var matched_vehicles := 0
+			for item in op.get("vehicles", []):
+				if str(item.get("service", "")) != service_key: continue
+				item["p"] = 0.0
+				var vehicle: Node3D = item.get("n")
+				if is_instance_valid(vehicle): vehicle.visible = false
+				matched_vehicles += 1
+			if matched_vehicles == 0:
+				return {"ok": false, "message": "Для этой услуги нет доступной техники на стоянке."}
 			orders[service_key] = Time.get_ticks_msec() / 1000.0 + 300.0
 			op["career_service_orders"] = orders
 			var service_messages := {
