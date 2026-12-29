@@ -1944,13 +1944,16 @@ func _add_city_traffic_signals() -> void:
 		material.emission_energy_multiplier = 0.85
 	for cross_x in [-80.0, 80.0]:
 		for cross_z in [-80.0, 80.0]:
-			_add_city_signal_head(Vector3(cross_x + 9.0, 0.0, cross_z - 9.0), "x", pole_material, housing_material, red_material, amber_material, green_material)
-			_add_city_signal_head(Vector3(cross_x - 9.0, 0.0, cross_z + 9.0), "z", pole_material, housing_material, red_material, amber_material, green_material)
+			# Четыре головки смотрят навстречу каждому из четырёх потоков.
+			_add_city_signal_head(Vector3(cross_x - 9.0, 0.0, cross_z - 9.0), "x", -PI * 0.5, pole_material, housing_material, red_material, amber_material, green_material)
+			_add_city_signal_head(Vector3(cross_x + 9.0, 0.0, cross_z + 9.0), "x", PI * 0.5, pole_material, housing_material, red_material, amber_material, green_material)
+			_add_city_signal_head(Vector3(cross_x + 9.0, 0.0, cross_z - 9.0), "z", PI, pole_material, housing_material, red_material, amber_material, green_material)
+			_add_city_signal_head(Vector3(cross_x - 9.0, 0.0, cross_z + 9.0), "z", 0.0, pole_material, housing_material, red_material, amber_material, green_material)
 
-func _add_city_signal_head(pos: Vector3, axis: String, pole_material: Material, housing_material: Material, red_material: Material, amber_material: Material, green_material: Material) -> void:
+func _add_city_signal_head(pos: Vector3, axis: String, facing_rotation: float, pole_material: Material, housing_material: Material, red_material: Material, amber_material: Material, green_material: Material) -> void:
 	var root_node := Node3D.new()
 	root_node.position = pos
-	root_node.rotation.y = PI * 0.5 if axis == "z" else 0.0
+	root_node.rotation.y = facing_rotation
 	world_root.add_child(root_node)
 	_box(root_node, Vector3(0.16, 4.2, 0.16), Vector3(0.0, 2.1, 0.0), pole_material)
 	_box(root_node, Vector3(0.62, 1.72, 0.48), Vector3(0.0, 4.45, 0.0), housing_material)
@@ -3179,32 +3182,34 @@ func _update_driving(delta: float) -> void:
 
 
 func _check_player_traffic_enforcement(previous_position: Vector3, next_position: Vector3) -> void:
-	if driving_car_index < 0 or driving_speed <= 1.0 or traffic_violation_cooldown > 0.0:
+	if driving_car_index < 0 or absf(driving_speed) <= 1.0 or traffic_violation_cooldown > 0.0:
 		return
 	var travel := Vector2(next_position.x - previous_position.x, next_position.z - previous_position.z)
 	if travel.length_squared() < 0.0001:
 		return
+	# Проверяем только уверенное движение вдоль одной из полос, чтобы поворот
+	# через перекрёсток не считался пересечением стоп-линии боком.
+	if maxf(absf(travel.x), absf(travel.y)) < minf(absf(travel.x), absf(travel.y)) * 1.25:
+		return
 	var axis := "x" if absf(travel.x) >= absf(travel.y) else "z"
 	var direction := signf(travel.x) if axis == "x" else signf(travel.y)
+	if is_zero_approx(direction):
+		return
 	var old_coordinate := previous_position.x if axis == "x" else previous_position.z
 	var new_coordinate := next_position.x if axis == "x" else next_position.z
-	var nearest_camera_distance := 9999.0
-	var crossed_red_stop_line := false
+	var lane_coordinate := (previous_position.z + next_position.z) * 0.5 if axis == "x" else (previous_position.x + next_position.x) * 0.5
 	for cross_x in [-80.0, 80.0]:
 		for cross_z in [-80.0, 80.0]:
 			var intersection_coordinate := float(cross_x) if axis == "x" else float(cross_z)
-			var perpendicular_distance := absf(next_position.z - float(cross_z)) if axis == "x" else absf(next_position.x - float(cross_x))
-			var along_distance := absf(new_coordinate - intersection_coordinate)
-			if perpendicular_distance < 13.0:
-				nearest_camera_distance = minf(nearest_camera_distance, Vector2(along_distance, perpendicular_distance).length())
-			var stop_line := intersection_coordinate - direction * 14.0
+			var intersection_lane := float(cross_z) if axis == "x" else float(cross_x)
+			if absf(lane_coordinate - intersection_lane) > 9.5:
+				continue
+			# Разметка стоп-линии расположена ровно в 8 м от центра перекрёстка.
+			var stop_line := intersection_coordinate - direction * 8.0
 			var crossed_line := (old_coordinate < stop_line and new_coordinate >= stop_line) if direction > 0.0 else (old_coordinate > stop_line and new_coordinate <= stop_line)
-			if crossed_line and perpendicular_distance < 10.0 and _traffic_signal_state(axis) == 0:
-				crossed_red_stop_line = true
-	if crossed_red_stop_line:
-		check_player_camera_violation(absf(driving_speed) * 3.6, 50.0, false, true, false)
-	elif nearest_camera_distance < 13.0:
-		check_player_camera_violation(absf(driving_speed) * 3.6, 50.0, false, false, false)
+			if crossed_line and _traffic_signal_state(axis) == 0:
+				report_player_traffic_violation("проезд на красный свет", 2)
+				return
 
 func _move_player(delta: float) -> void:
 	if driving_car_index >= 0:
