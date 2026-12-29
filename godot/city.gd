@@ -1216,7 +1216,7 @@ func _add_city_curb_and_tactile_details() -> void:
 		for cross_z in [-80.0, 80.0]:
 			for side_x in [-1.0, 1.0]:
 				for side_z in [-1.0, 1.0]:
-					var pad_center := Vector3(cross_x + side_x * 11.5, 0.105, cross_z + side_z * 9.8)
+					var pad_center := Vector3(cross_x + side_x * 11.5, 0.0825, cross_z + side_z * 9.8)
 					for rib in range(7):
 						var rib_x := -0.9 + float(rib) * 0.30
 						tactile_transforms.append(Transform3D(Basis.IDENTITY, pad_center + Vector3(rib_x, 0.0, 0.0)))
