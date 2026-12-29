@@ -206,6 +206,7 @@ func _build_city() -> void:
 	_add_street_lights()
 	_add_city_transit_and_parking()
 	_add_city_bus_terminal()
+	_add_city_bus_stop_shelters()
 	_add_city_outdoor_fitness()
 	_add_city_plaza_furniture()
 	_add_city_riverside_prom()
@@ -773,6 +774,44 @@ func _add_city_bus_terminal() -> void:
 		_box(bike_rack, Vector3(0.08, 0.85, 0.08), Vector3(rack_x, 0.48, 0.0), dark_metal)
 		_box(bike_rack, Vector3(0.08, 0.85, 0.08), Vector3(rack_x, 0.48, 1.0), dark_metal)
 	_box(bike_rack, Vector3(4.0, 0.08, 1.0), Vector3(1.9, 0.9, 0.5), dark_metal)
+
+func _add_city_bus_stop_shelters() -> void:
+	var metal := _material(Color(0.12, 0.18, 0.21), 0.42)
+	var glass := _material(Color(0.22, 0.40, 0.46), 0.22, true)
+	var roof := _material(Color(0.10, 0.22, 0.28), 0.48)
+	var bench_wood := _material(Color(0.42, 0.29, 0.18), 0.82)
+	var sign_glow := _material(Color(0.90, 0.68, 0.30), 0.38, true)
+	for stop_index in range(2):
+		var direction := -1.0 if stop_index == 0 else 1.0
+		var stop := Node3D.new()
+		stop.name = "CityBusStop_%02d" % (stop_index + 1)
+		stop.position = Vector3(direction * 145.0, 0.0, 104.0)
+		world_root.add_child(stop)
+		# Навес открыт со стороны тротуара и обращён к автобусной полосе.
+		for support_x in [-3.6, 3.6]:
+			for support_z in [-1.15, 1.15]:
+				_box(stop, Vector3(0.14, 2.65, 0.14), Vector3(support_x, 1.35, support_z), metal)
+		_box(stop, Vector3(8.0, 0.20, 3.0), Vector3(0.0, 2.78, 0.0), roof)
+		_box(stop, Vector3(7.5, 1.65, 0.10), Vector3(0.0, 1.45, 1.12), glass)
+		for frame_x in [-3.72, 0.0, 3.72]:
+			_box(stop, Vector3(0.10, 1.8, 0.16), Vector3(frame_x, 1.45, 1.10), metal)
+		# Скамья и небольшая информационная панель.
+		_box(stop, Vector3(4.2, 0.16, 0.62), Vector3(0.0, 0.72, 0.18), bench_wood)
+		_box(stop, Vector3(4.2, 0.62, 0.14), Vector3(0.0, 1.02, 0.48), bench_wood)
+		var post := Node3D.new()
+		post.name = "StopInformationPost"
+		post.position = Vector3(-4.65, 0.0, -0.75)
+		stop.add_child(post)
+		_box(post, Vector3(0.12, 3.0, 0.12), Vector3(0.0, 1.5, 0.0), metal)
+		_box(post, Vector3(1.0, 1.55, 0.16), Vector3(0.0, 2.72, 0.0), roof)
+		var route_label := Label3D.new()
+		route_label.text = "АВТОБУС\n01"
+		route_label.font_size = 24
+		route_label.pixel_size = 0.012
+		route_label.position = Vector3(0.0, 2.78, -0.11)
+		route_label.modulate = Color(0.98, 0.92, 0.72)
+		post.add_child(route_label)
+		_box(stop, Vector3(0.9, 0.06, 3.0), Vector3(0.0, 0.12, -2.35), sign_glow)
 
 func _add_special_building(label: String, pos: Vector3, footprint: Vector2, height: float, color: Color) -> void:
 	var root := _add_building(pos, 1, footprint, height)
