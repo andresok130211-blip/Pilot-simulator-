@@ -2071,7 +2071,9 @@ func _career_action(action: String) -> void:
 			["Рейсы: %d · посадки: %d" % [int(progress.get("flights", 0)), int(progress.get("landings", 0))], "pilot_stats_close"]
 		])
 		return
-	if action == "pilot_stats_close":
+	if action == "pilot_stats_close" or action == "airport_stats_close":
+		if career_panel != null and is_instance_valid(career_panel):
+			career_panel.queue_free()
 		return
 	if action == "airport_stats":
 		var ops: Dictionary = career_data.get("airport_operations", {})
@@ -2079,8 +2081,6 @@ func _career_action(action: String) -> void:
 		for value in ops.values():
 			total += int(value)
 		_open_career_panel("СТАТИСТИКА АЭРОПОРТА", [["Выполнено операций: %d" % total, "airport_stats_close"]])
-		return
-	if action == "airport_stats_close":
 		return
 	var cash := int(career_data.get("cash", 250000))
 	var cost := 0
@@ -2121,6 +2121,7 @@ func _career_action(action: String) -> void:
 		_show_notice("Дополнительная должность открыта: %s." % ("диспетчер" if role == "atc" else "специалист наземных служб"))
 		_save_career()
 		_open_airport_management_panel()
+		return
 	_save_career()
 	if career_status != null and is_instance_valid(career_status):
 		career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 250000)))
