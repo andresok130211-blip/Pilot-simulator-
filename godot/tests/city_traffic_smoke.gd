@@ -19,8 +19,26 @@ func _run_city_traffic_smoke() -> void:
 	world_root.name = "TrafficSmokeWorld"
 	city.add_child(world_root)
 	city.set("world_root", world_root)
+	city.call("_add_street_lights")
+	city.call("_add_city_transit_and_parking")
 	city.call("_add_city_road_markings")
 	city.call("_add_traffic_and_people")
+
+	if (city.get("street_lights") as Array).size() != 8 or (city.get("street_lamp_glow_materials") as Array).size() != 8:
+		push_error("City street lighting does not contain eight complete lamp posts.")
+		city.free()
+		quit(1)
+		return
+	if world_root.get_node_or_null("CityBusStop_01") == null or world_root.get_node_or_null("CityBusStop_02") == null:
+		push_error("One or more city bus shelters are missing.")
+		city.free()
+		quit(1)
+		return
+	if world_root.get_node_or_null("CityPublicParking") == null or world_root.get_node_or_null("CityParkingBayLines") == null:
+		push_error("City public parking or its marked bays are missing.")
+		city.free()
+		quit(1)
+		return
 
 	for marking_name in ["CityLaneCenterLines", "CityPedestrianCrossings", "CityHorizontalStopLines", "CityVerticalStopLines"]:
 		if world_root.get_node_or_null(marking_name) == null:
