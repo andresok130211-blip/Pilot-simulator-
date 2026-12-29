@@ -498,6 +498,23 @@ func airport_career_command(airport_id: String, action: String) -> Dictionary:
 			candidates.append(i)
 	if candidates.is_empty():
 		return {"ok": false, "message": "Для этого аэропорта сейчас нет активного рейсового борта. Запустите рейс из него, чтобы открыть рабочую смену."}
+	if action == "ground_check_service":
+		var completed: Array[String] = []
+		for idx in candidates:
+			var check_op: Dictionary = airport_ops[idx]
+			if str(check_op.get("bot_state", "")) != "parked": continue
+			var orders: Dictionary = check_op.get("career_service_orders", {})
+			for service_key in orders.keys():
+				for item in check_op.get("vehicles", []):
+					if str(item.get("service", "")) == str(service_key) and float(item.get("p", 0.0)) >= 0.98:
+						completed.append(str(service_key))
+						orders.erase(service_key)
+						break
+			check_op["career_service_orders"] = orders
+			airport_ops[idx] = check_op
+		if completed.is_empty():
+			return {"ok": false, "message": "Техника ещё в пути. Проверьте выполнение немного позже."}
+		return {"ok": true, "completed_services": completed, "message": "Техника прибыла к самолёту. Обслуживание подтверждено."}
 	var selected := -1
 	if action.begins_with("atc_"):
 		for idx in candidates:
@@ -532,7 +549,7 @@ func airport_career_command(airport_id: String, action: String) -> Dictionary:
 		"ground_baggage", "ground_refuel", "ground_boarding":
 			var orders: Dictionary = op.get("career_service_orders", {})
 			var service_key := "refuel" if action == "ground_refuel" else ("baggage" if action == "ground_baggage" else "boarding")
-			orders[service_key] = Time.get_ticks_msec() / 1000.0 + 28.0
+			orders[service_key] = Time.get_ticks_msec() / 1000.0 + 300.0
 			op["career_service_orders"] = orders
 			var service_messages := {
 				"refuel": "Топливозаправщик направлен к самолёту.",
