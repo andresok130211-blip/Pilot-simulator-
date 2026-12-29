@@ -43,6 +43,9 @@ var interactions: Array[Dictionary] = []
 var collision_rects: Array[Rect2] = []
 var window_nodes: Array[MeshInstance3D] = []
 var street_lights: Array[Light3D] = []
+var city_asset_pack: Dictionary = {}
+var city_asset_templates: Dictionary = {}
+var city_asset_pack_loaded := false
 var street_lamp_glow_materials: Array[StandardMaterial3D] = []
 var moving_cars: Array[Dictionary] = []
 var city_buses: Array[Dictionary] = []
@@ -253,7 +256,100 @@ func _build_city() -> void:
 	_add_city_public_realm_details()
 	_add_city_street_furniture()
 	_add_traffic_and_people()
+	_add_city_library_assets()
 
+
+
+func _load_city_asset_pack() -> void:
+	if city_asset_pack_loaded:
+		return
+	city_asset_pack_loaded = true
+	var pack_file := FileAccess.open("res://assets/city_library_pack.json", FileAccess.READ)
+	if pack_file == null:
+		push_warning("City GLB asset library is not available.")
+		return
+	var parsed: Variant = JSON.parse_string(pack_file.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_warning("City GLB asset library JSON is invalid.")
+		return
+	var entries: Variant = parsed.get("assets", {})
+	if typeof(entries) == TYPE_DICTIONARY:
+		city_asset_pack = entries
+
+func _get_city_asset_template(asset_id: String) -> Node3D:
+	_load_city_asset_pack()
+	if city_asset_templates.has(asset_id):
+		return city_asset_templates[asset_id] as Node3D
+	var asset_data: Dictionary = city_asset_pack.get(asset_id, {})
+	if asset_data.is_empty():
+		push_warning("City asset is missing: " + asset_id)
+		return null
+	var encoded := str(asset_data.get("glb_base64", ""))
+	if encoded.is_empty():
+		return null
+	var glb_bytes: PackedByteArray = Marshalls.base64_to_raw(encoded)
+	var gltf_document := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	var import_error: int = gltf_document.append_from_buffer(glb_bytes, "res://", gltf_state)
+	if import_error != OK:
+		push_warning("Could not decode city GLB asset: " + asset_id)
+		return null
+	var template := gltf_document.generate_scene(gltf_state)
+	if template == null:
+		push_warning("Could not create city GLB scene: " + asset_id)
+		return null
+	city_asset_templates[asset_id] = template
+	return template
+
+func _add_city_library_asset(asset_id: String, position: Vector3, scale_factor: float, yaw_degrees: float = 0.0) -> Node3D:
+	var template := _get_city_asset_template(asset_id)
+	if template == null:
+		return null
+	var instance := template.duplicate() as Node3D
+	if instance == null:
+		return null
+	instance.name = "CityAsset_" + asset_id.replace("/", "_")
+	instance.position = position
+	instance.scale = Vector3.ONE * scale_factor
+	instance.rotation.y = deg_to_rad(yaw_degrees)
+	world_root.add_child(instance)
+	return instance
+
+func _add_city_library_assets() -> void:
+	# Внешние кварталы получают отдельные модульные здания; существующая застройка сохраняется.
+	_add_city_library_asset("comercial/escritorio", Vector3(290.0, 0.0, -180.0), 8.0)
+	_add_city_library_asset("residencial/predio_alto", Vector3(-290.0, 0.0, -180.0), 8.0)
+	_add_city_library_asset("publicos/hospital", Vector3(-290.0, 0.0, 180.0), 4.0)
+	_add_city_library_asset("publicos/escola", Vector3(-290.0, 0.0, 0.0), 4.0)
+	_add_city_library_asset("industrial/galpao", Vector3(290.0, 0.0, 180.0), 8.0)
+	_add_city_library_asset("comercial/loja_esquina", Vector3(290.0, 0.0, 0.0), 8.0)
+
+	# Новая короткая сервисная улица с парковочным карманом у складского квартала.
+	for tile_index in range(4):
+		_add_city_library_asset("ruas/asfalto_reta", Vector3(285.0, 0.0, 87.0 + float(tile_index) * 14.0), 7.0)
+	_add_city_library_asset("ruas/estacionamento", Vector3(285.0, 0.0, 143.0), 7.0)
+
+	# Небольшие реальные модели у парка и набережной дополняют уже созданную мебель.
+	_add_city_library_asset("parques/parque_linear", Vector3(180.0, 0.0, 180.0), 3.0)
+	_add_city_library_asset("beira_rio/trapiche", Vector3(160.0, 0.0, 306.0), 5.0)
+	_add_city_library_asset("mobiliario/banco_praca", Vector3(158.0, 0.0, 170.0), 1.25)
+	_add_city_library_asset("mobiliario/bebedouro", Vector3(190.0, 0.0, 170.0), 1.35)
+	_add_city_library_asset("mobiliario/bicicletario", Vector3(204.0, 0.0, 175.0), 1.35)
+	_add_city_library_asset("mobiliario/lixeira", Vector3(170.0, 0.0, 198.0), 1.35)
+	_add_city_library_asset("mobiliario/poste_luz", Vector3(215.0, 0.0, 190.0), 1.8)
+	_add_city_library_asset("mobiliario/semaforo", Vector3(250.0, 0.0, 80.0), 2.0)
+	_add_city_library_asset("mobiliario/ponto_onibus", Vector3(145.0, 0.0, 112.0), 2.5)
+
+	# Деревья и холмы создают более выразительный силуэт окраины.
+	_add_city_library_asset("terreno/morro", Vector3(-300.0, 0.0, -300.0), 6.0)
+	_add_city_library_asset("terreno/morro", Vector3(300.0, 0.0, -300.0), 6.0)
+	_add_city_library_asset("vegetacao/araucaria", Vector3(135.0, 0.0, 205.0), 2.0)
+	_add_city_library_asset("vegetacao/ipe_amarelo", Vector3(220.0, 0.0, 220.0), 2.0)
+	_add_city_library_asset("vegetacao/arbustos", Vector3(200.0, 0.0, 205.0), 1.5)
+
+	# Статичный транспорт у общественных объектов не вмешивается в дорожную физику.
+	_add_city_library_asset("veiculos/taxi", Vector3(220.0, 0.0, -120.0), 2.0)
+	_add_city_library_asset("veiculos/ambulancia", Vector3(-270.0, 0.0, 205.0), 2.0)
 
 func _add_city_public_realm_details() -> void:
 	var metal := _material(Color(0.16, 0.21, 0.24), 0.48)
