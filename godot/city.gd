@@ -194,7 +194,7 @@ func _build_city() -> void:
 	_add_city_bus_terminal()
 	_add_city_outdoor_fitness()
 	_add_city_plaza_furniture()
-	_add_city_riverside_prom(
+	_add_city_riverside_prom()
 	_add_special_building("ГОСТИНИЦА", Vector3(-44.0, 0.0, -62.0), Vector2(30.0, 23.0), 22.0, Color(0.48, 0.36, 0.25))
 	_add_special_building("КАФЕ", Vector3(47.0, 0.0, -62.0), Vector2(24.0, 20.0), 10.0, Color(0.65, 0.36, 0.19))
 	_add_special_building("МАГАЗИНЫ", Vector3(155.0, 0.0, 60.0), Vector2(34.0, 22.0), 13.0, Color(0.30, 0.46, 0.60))
