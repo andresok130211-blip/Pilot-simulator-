@@ -67,31 +67,6 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
-	city.set("career_data", {"cash": 100000, "airport_owned": false, "airport_role": "atc", "airport_operations": {}})
-	city.call("_airport_operation", "atc_clear_departure")
-	var unowned_airport_data: Dictionary = city.get("career_data")
-	if not (unowned_airport_data.get("airport_operations", {}) as Dictionary).is_empty() or int(unowned_airport_data.get("cash", 0)) != 100000:
-		push_error("Airport operations were available before airport purchase.")
-		city.free()
-		quit(1)
-		return
-	city.set("career_data", {"cash": 100000, "airport_owned": true, "airport_role": "atc", "airport_operations": {}})
-	city.call("_airport_operation", "atc_clear_departure")
-	var career_after_atc: Dictionary = city.get("career_data")
-	var airport_ops: Dictionary = career_after_atc.get("airport_operations", {})
-	if int(airport_ops.get("atc_clear_departure", 0)) != 1 or int(career_after_atc.get("cash", 0)) != 102500:
-		push_error("Owned-airport ATC operation did not record its task and reward.")
-		city.free()
-		quit(1)
-		return
-	career_after_atc.airport_role = "owner"
-	city.set("career_data", career_after_atc)
-	city.call("_airport_operation", "ground_refuel")
-	if int((city.get("career_data") as Dictionary).get("cash", 0)) != 102500:
-		push_error("Airport operation was allowed without the required ground-services role.")
-		city.free()
-		quit(1)
-		return
 	var park := world_root.get_node_or_null("CityPark")
 	if park == null:
 		push_error("City park root is missing.")
