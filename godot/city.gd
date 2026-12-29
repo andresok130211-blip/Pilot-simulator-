@@ -520,6 +520,13 @@ func _update_city_buses(delta: float) -> void:
 			next_coordinate = destination_x
 			speed = 0.0
 			bus_data.stop_timer = 4.0
+			for door in bus_data.door_nodes:
+				(door as MeshInstance3D).visible = true
+			for lamp in bus_data.brake_lamps:
+				(lamp as MeshInstance3D).visible = true
+			var terminal_flash := int(city_seconds * 2.0) % 2 == 0
+			for lamp in bus_data.indicators:
+				(lamp as MeshInstance3D).visible = terminal_flash
 		for wheel in bus_data.wheel_nodes:
 			(wheel as MeshInstance3D).rotate_z(direction * speed * delta / 0.46)
 		for lamp in bus_data.brake_lamps:
