@@ -21,6 +21,22 @@ func _run_city_traffic_smoke() -> void:
 	city.set("world_root", world_root)
 
 	city.call("_build_city")
+	var pedestrian_data: Array = city.get("pedestrians")
+	if pedestrian_data.size() != 12:
+		push_error("City should contain twelve pedestrian NPCs.")
+		city.free()
+		quit(1)
+		return
+	var city_interactions: Array = city.get("interactions")
+	var interaction_kinds: Array[String] = []
+	for interaction in city_interactions:
+		interaction_kinds.append(str(interaction.get("kind", "")))
+	for required_kind in ["dealership", "rental", "airport_office"]:
+		if not interaction_kinds.has(required_kind):
+			push_error("City career interaction is missing: " + required_kind)
+			city.free()
+			quit(1)
+			return
 	var park := world_root.get_node_or_null("CityPark")
 	if park == null:
 		push_error("City park root is missing.")
