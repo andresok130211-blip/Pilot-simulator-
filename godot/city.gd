@@ -57,8 +57,6 @@ var _base_city_hue := 0.55
 var career_data: Dictionary = {"cash": 250000, "owned_cars": [], "rental_until": 0.0, "airport_owned": false, "airport_role": "pilot"}
 var career_panel: PanelContainer
 var career_status: Label
-var active_city_job: Dictionary = {}
-var city_job_marker: Node3D
 
 func start(airport_data: Dictionary, hub_data: Dictionary) -> void:
 	airport = airport_data.duplicate(true)
@@ -2253,7 +2251,6 @@ func _process(delta: float) -> void:
 	city_collision_notice_cooldown = maxf(0.0, city_collision_notice_cooldown - delta)
 	if not in_hotel:
 		_move_player(delta)
-		_update_city_job(delta)
 		_update_city_pedestrian_crossings(delta)
 		_update_city_buses(delta)
 		_update_city_traffic(delta)
