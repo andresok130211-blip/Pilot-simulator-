@@ -75,6 +75,7 @@ var police_arrest_pending := false
 var police_arrest_timer := 0.0
 var police_response_speed := 0.0
 var traffic_violation_cooldown := 0.0
+var traffic_camera_inside: Dictionary = {}
 var traffic_fines_total := 0
 var _last_clock_minute := -1
 var _base_city_hue := 0.55
@@ -1519,6 +1520,25 @@ func _add_city_enforcement_cameras() -> void:
 	_box(police_response_node, Vector3(0.62, 0.16, 0.24), Vector3(0.43, 1.86, 0.0), _material(Color(1.0, 0.12, 0.10), 0.28, true))
 	_box(police_response_node, Vector3(0.18, 0.18, 0.08), Vector3(0.0, 1.52, -1.12), _material(Color(0.92, 0.96, 1.0), 0.3, true))
 	police_response_node.position = Vector3(-250.0, 0.0, -250.0)
+
+
+func _check_driving_traffic_cameras(car_node: Node3D) -> void:
+	if not is_instance_valid(car_node):
+		return
+	# Координаты совпадают с установленными в городе комплексами фиксации.
+	var camera_spots := [
+		Vector3(91.0, 0.0, 70.0), Vector3(-91.0, 0.0, -70.0),
+		Vector3(70.0, 0.0, -91.0), Vector3(-70.0, 0.0, 91.0),
+		Vector3(241.0, 0.0, 70.0), Vector3(-241.0, 0.0, -70.0)
+	]
+	for index in range(camera_spots.size()):
+		var distance := Vector2(car_node.position.x - camera_spots[index].x, car_node.position.z - camera_spots[index].z).length()
+		var inside := bool(traffic_camera_inside.get(index, false))
+		if distance <= 7.0 and not inside:
+			traffic_camera_inside[index] = true
+			check_player_camera_violation(absf(driving_speed) * 3.6, 50.0)
+		elif distance >= 12.0 and inside:
+			traffic_camera_inside[index] = false
 
 
 func check_player_camera_violation(speed_kmh: float, speed_limit_kmh: float, crossed_solid_line := false, ran_red_light := false, ignored_stop_sign := false) -> void:
@@ -3145,6 +3165,7 @@ func _update_driving(delta: float) -> void:
 		car_node.position = next_position
 		player_position = next_position
 	car_node.rotation.y = yaw + PI * 0.5
+	_check_driving_traffic_cameras(car_node)
 	var car_data: Dictionary = rental_car_data if driving_rental else owned_city_car_data[driving_car_index]
 	for lamp in car_data.front_lamps: (lamp as MeshInstance3D).visible = true
 	for lamp in car_data.brake_lamps: (lamp as MeshInstance3D).visible = drive_brake or absf(driving_speed) < 0.25
