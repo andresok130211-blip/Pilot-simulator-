@@ -52,6 +52,7 @@ var owned_city_car_data: Array[Dictionary] = []
 var selected_owned_car_index := -1
 var driving_car_index := -1
 var driving_speed := 0.0
+var drive_camera_orbit := 0.0
 var drive_gas := false
 var drive_brake := false
 var drive_gas_button: Button
@@ -2279,8 +2280,9 @@ func _update_camera() -> void:
 	elif driving_car_index >= 0 and driving_car_index < owned_city_car_nodes.size():
 		var driven_car := owned_city_car_nodes[driving_car_index]
 		if is_instance_valid(driven_car):
-			var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
-			camera.position = driven_car.position - forward * 7.2 + Vector3(0.0, 3.2, 0.0)
+			var camera_yaw := yaw + drive_camera_orbit
+			var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
+			camera.position = driven_car.position - forward * 7.2 + Vector3(0.0, 3.2 + pitch * 1.8, 0.0)
 			camera.look_at(driven_car.position + Vector3(0.0, 1.15, 0.0), Vector3.UP)
 	else:
 		camera.position = player_position + Vector3(0.0, 1.68, 0.0)
@@ -2803,6 +2805,7 @@ func _enter_owned_car(index: int) -> void:
 	if not is_instance_valid(car_node): return
 	driving_car_index = index
 	driving_speed = 0.0
+	drive_camera_orbit = 0.0
 	player_position = car_node.position
 	yaw = wrapf(float(car_node.rotation.y) - PI * 0.5, -PI, PI)
 	action_button.visible = false
@@ -2852,7 +2855,7 @@ func _update_driving(delta: float) -> void:
 	var steer_input := Input.get_action_strength("ui_right") - Input.get_action_strength("ui_left")
 	var pedal_input := Input.get_action_strength("ui_up") - Input.get_action_strength("ui_down")
 	if absf(touch_move.x) > absf(steer_input): steer_input = touch_move.x
-	if absf(touch_move.y) > absf(pedal_input): pedal_input = touch_move.y
+	if absf(touch_move.y) > absf(pedal_input): pedal_input = -touch_move.y
 	var engine_level := int(upgrades.get("engine", 0))
 	var brake_level := int(upgrades.get("brakes", 0))
 	var suspension_level := int(upgrades.get("suspension", 0))
@@ -2888,6 +2891,12 @@ func _update_driving(delta: float) -> void:
 			if is_instance_valid(traffic_node) and Vector2(next_position.x - traffic_node.position.x, next_position.z - traffic_node.position.z).length() < 4.0:
 				blocked = true; break
 	if not blocked:
+		for parked_index in range(owned_city_car_nodes.size()):
+			if parked_index == driving_car_index: continue
+			var parked_node := owned_city_car_nodes[parked_index]
+			if is_instance_valid(parked_node) and Vector2(next_position.x - parked_node.position.x, next_position.z - parked_node.position.z).length() < 3.7:
+				blocked = true; break
+	if not blocked:
 		for person_data in pedestrians:
 			var person_node := person_data.node as Node3D
 			if is_instance_valid(person_node) and Vector2(next_position.x - person_node.position.x, next_position.z - person_node.position.z).length() < 2.5:
@@ -2907,6 +2916,8 @@ func _update_driving(delta: float) -> void:
 	for lamp in car_data.brake_lamps: (lamp as MeshInstance3D).visible = drive_brake or absf(driving_speed) < 0.25
 	for wheel in car_data.wheel_nodes:
 		(wheel as MeshInstance3D).rotation.x += driving_speed * delta / 0.42
+	if drive_hint_label != null:
+		drive_hint_label.text = "Скорость: %d км/ч · левый джойстик — руль" % int(absf(driving_speed) * 3.6)
 	_update_camera()
 
 
@@ -2984,7 +2995,10 @@ func _input(event: InputEvent) -> void:
 			if touch_move.length() > 1.0:
 				touch_move = touch_move.normalized()
 		elif drag.index == touch_look_id:
-			yaw -= drag.relative.x * 0.0032
+			if driving_car_index >= 0:
+				drive_camera_orbit -= drag.relative.x * 0.0032
+			else:
+				yaw -= drag.relative.x * 0.0032
 			pitch = clampf(pitch - drag.relative.y * 0.0028, -0.65, 0.60)
 			_update_camera()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
