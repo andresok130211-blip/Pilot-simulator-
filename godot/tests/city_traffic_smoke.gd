@@ -98,6 +98,18 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
+	var access_ramp := viewpoint.get_node_or_null("ViewpointAccessibleRamp")
+	if access_ramp == null or access_ramp.get_child_count() < 3:
+		push_error("City riverside viewpoint is missing its accessible ramp, tactile markers or handrails.")
+		city.free()
+		quit(1)
+		return
+	var ramp_surface := access_ramp.get_child(0) as MeshInstance3D
+	if ramp_surface == null or not is_equal_approx(rad_to_deg(ramp_surface.rotation.x), -1.4):
+		push_error("City riverside accessible ramp does not have its shallow approach slope.")
+		city.free()
+		quit(1)
+		return
 	for station_name in ["PullUpStation", "ParallelBarsStation", "BalanceBeamStation", "StepPlatformStation"]:
 		var station := fitness.get_node_or_null(station_name)
 		if station == null or station.get_child_count() == 0:
