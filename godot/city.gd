@@ -2005,9 +2005,9 @@ func _airport_operation(action: String) -> void:
 		"atc_clear_departure": "Разрешение на вылет выдано",
 		"atc_hold_taxi": "Рейс удержан на рулении",
 		"atc_clear_landing": "Разрешение на посадку выдано",
-		"ground_baggage": "Багажное обслуживание завершено",
-		"ground_refuel": "Заправка самолёта завершена",
-		"ground_boarding": "Посадка пассажиров подготовлена",
+		"ground_baggage": "Багажная бригада вызвана",
+		"ground_refuel": "Топливозаправщик направлен к борту",
+		"ground_boarding": "Автобус и трап направлены к самолёту",
 		"ground_pushback": "Самолёт подготовлен к выталкиванию"
 	}
 	var count := int(operations.get(action, 0)) + 1
