@@ -93,6 +93,13 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
+	for repair_name in ["PromenadeBikeRepair_00", "PromenadeBikeRepair_01"]:
+		var repair := riverside.get_node_or_null(repair_name)
+		if repair == null or repair.get_node_or_null("RepairLabel") == null or repair.get_child_count() < 5:
+			push_error("Riverside bicycle repair station is missing its stand, pump or sign: " + repair_name)
+			city.free()
+			quit(1)
+			return
 	var viewpoint := world_root.get_node_or_null("CityRiversideViewpoint")
 	if viewpoint == null or viewpoint.get_node_or_null("ViewpointInformation") == null or viewpoint.get_node_or_null("ViewpointBikeRack") == null:
 		push_error("City riverside viewpoint is missing its information panel or bicycle rack.")
