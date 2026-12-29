@@ -408,6 +408,7 @@ func _create_city_route_bus() -> void:
 	_box(bus, Vector3(8.56, 0.24, 2.44), Vector3(0.0, 1.02, 0.0), stripe_material, false)
 	_box(bus, Vector3(0.10, 0.94, 2.05), Vector3(4.43, 2.10, 0.0), glass_material, false)
 	_box(bus, Vector3(0.10, 0.82, 2.04), Vector3(-4.43, 2.12, 0.0), glass_material, false)
+	var door_nodes: Array[MeshInstance3D] = []
 	for side in [-1.0, 1.0]:
 		for window_index in range(4):
 			var window_x: float = -2.80 + float(window_index) * 1.55
@@ -415,8 +416,10 @@ func _create_city_route_bus() -> void:
 		# Двери есть с обеих сторон, чтобы автобус оставался читаемым при движении туда и обратно.
 		var door := _box(bus, Vector3(0.82, 1.54, 0.065), Vector3(2.34, 1.77, side * 1.205), lower_material, false)
 		door.visible = false
+		door_nodes.append(door)
 		var door_window := _box(bus, Vector3(0.68, 0.60, 0.075), Vector3(2.34, 2.20, side * 1.205), glass_material, false)
 		door_window.visible = false
+		door_nodes.append(door_window)
 	var wheels: Array[MeshInstance3D] = []
 	for axle_x in [-2.85, 0.0, 2.85]:
 		for side in [-1.0, 1.0]:
@@ -473,7 +476,7 @@ func _create_city_route_bus() -> void:
 		"front_lamps": front_lamps,
 		"brake_lamps": brake_lamps,
 		"indicators": indicators,
-		"door_nodes": bus.get_children().filter(func(child): return child is MeshInstance3D and (child as MeshInstance3D).visible == false)
+		"door_nodes": door_nodes
 	})
 
 func _update_city_buses(delta: float) -> void:
