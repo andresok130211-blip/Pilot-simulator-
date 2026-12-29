@@ -55,6 +55,8 @@ var driving_rental := false
 var rental_car_node: Node3D
 var rental_car_data: Dictionary = {}
 var driving_speed := 0.0
+var driving_service_distance := 0.0
+var driving_tire_wear_distance := 0.0
 var drive_camera_orbit := 0.0
 var drive_gas := false
 var drive_brake := false
@@ -2963,6 +2965,9 @@ func _enter_owned_car(index: int) -> void:
 	if not is_instance_valid(car_node): return
 	driving_car_index = index
 	driving_rental = false
+	var selected_record: Dictionary = records[index]
+	driving_service_distance = float(selected_record.get("service_distance", 0.0))
+	driving_tire_wear_distance = float(selected_record.get("tire_wear_distance", 0.0))
 	driving_speed = 0.0
 	drive_camera_orbit = 0.0
 	player_position = car_node.position
@@ -3068,19 +3073,23 @@ func _update_driving(delta: float) -> void:
 		yaw -= steer_input * steering_rate * delta * signf(driving_speed)
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var next_position := car_node.position + forward * driving_speed * delta
+	var service_changed := false
 	if not driving_rental and absf(driving_speed) > 2.0:
-		var service_distance := float(record.get("service_distance", 0.0)) + absf(driving_speed) * delta
-		var tire_wear := int(record.get("tire_wear_distance", 0)) + int(absf(driving_speed) * delta)
-		if tire_wear >= 1500:
+		var driven_distance := absf(driving_speed) * delta
+		driving_service_distance += driven_distance
+		driving_tire_wear_distance += driven_distance
+		if driving_tire_wear_distance >= 1500.0:
+			driving_tire_wear_distance = fposmod(driving_tire_wear_distance, 1500.0)
 			record.tire_condition = maxi(35, int(record.get("tire_condition", 100)) - 1)
-			record.tire_wear_distance = 0
-		else:
-			record.tire_wear_distance = tire_wear
-		if service_distance >= 4500.0:
+			service_changed = true
+		if driving_service_distance >= 4500.0:
+			driving_service_distance = fposmod(driving_service_distance, 4500.0)
 			record.engine_condition = maxi(45, int(record.get("engine_condition", 100)) - 1)
-			record.service_distance = 0.0
-		else:
-			record.service_distance = service_distance
+			record.car_condition = maxi(40, int(record.get("car_condition", 100)) - 1)
+			service_changed = true
+	if service_changed:
+		record.service_distance = driving_service_distance
+		record.tire_wear_distance = driving_tire_wear_distance
 		var updated_records := _city_car_records()
 		if driving_car_index < updated_records.size():
 			updated_records[driving_car_index] = record
