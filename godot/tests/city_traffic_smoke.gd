@@ -76,6 +76,17 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
+	if not fitness.position.is_equal_approx(Vector3(112.0, 0.0, -25.0)):
+		push_error("City outdoor fitness area overlaps the central plaza pergola.")
+		city.free()
+		quit(1)
+		return
+	var riverside := world_root.get_node_or_null("CityRiversidePromenade")
+	if riverside == null or riverside.get_child_count() != 16:
+		push_error("City riverside promenade is missing its eight lamps and planters.")
+		city.free()
+		quit(1)
+		return
 	for station_name in ["PullUpStation", "ParallelBarsStation", "BalanceBeamStation", "StepPlatformStation"]:
 		var station := fitness.get_node_or_null(station_name)
 		if station == null or station.get_child_count() == 0:
