@@ -513,6 +513,15 @@ func _update_city_buses(delta: float) -> void:
 		if distance_to_stop < 11.0:
 			var approach_speed := sqrt(2.0 * 2.6 * maxf(0.0, distance_to_stop - 1.2))
 			target_speed = minf(target_speed, approach_speed)
+		# Автобус тоже уступает пешеходам, которые уже находятся на переходе.
+		for crossing_data in crossing_pedestrians:
+			if not bool(crossing_data.active):
+				continue
+			var crossing_person: Node3D = crossing_data.node
+			var crossing_gap := Vector2(bus.position.x - crossing_person.position.x, bus.position.z - crossing_person.position.z).length()
+			if crossing_gap < 14.0:
+				var crossing_safe_speed := sqrt(2.0 * 6.0 * maxf(0.0, crossing_gap - 6.5))
+				target_speed = minf(target_speed, crossing_safe_speed)
 		var speed := move_toward(float(bus_data.speed), target_speed, (5.0 if target_speed < float(bus_data.speed) else 2.6) * delta)
 		var next_coordinate := coordinate + direction * speed * delta
 		var arrived := (direction > 0.0 and next_coordinate >= destination_x) or (direction < 0.0 and next_coordinate <= destination_x)
