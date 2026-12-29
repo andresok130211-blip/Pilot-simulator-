@@ -546,6 +546,19 @@ func _add_city_riverside_prom() -> void:
 			shrub.material_override = _material(Color(0.18, 0.34, 0.20), 0.96)
 			shrub.position = Vector3(shrub_x, 0.82, 0.0)
 			planter.add_child(shrub)
+	# Выделенная велополоса отделяет велосипедное движение от пешеходной части.
+	var cycle_lane := Node3D.new()
+	cycle_lane.name = "PromenadeCycleLane"
+	promenade.add_child(cycle_lane)
+	var lane_surface := _material(Color(0.20, 0.39, 0.38), 0.88)
+	var lane_marking := _material(Color(0.88, 0.90, 0.84), 0.72)
+	_box(cycle_lane, Vector3(640.0, 0.025, 2.0), Vector3(0.0, 0.13, 330.0), lane_surface)
+	# Непрерывные краевые линии и прерывистая осевая разметка.
+	for edge_z in [328.98, 331.02]:
+		_box(cycle_lane, Vector3(640.0, 0.035, 0.09), Vector3(0.0, 0.16, edge_z), lane_marking)
+	for dash_index in range(32):
+		var dash_x := -310.0 + float(dash_index) * 20.0
+		_box(cycle_lane, Vector3(8.0, 0.035, 0.055), Vector3(dash_x, 0.16, 330.0), lane_marking)
 
 
 func _add_city_riverside_viewpoint() -> void:
