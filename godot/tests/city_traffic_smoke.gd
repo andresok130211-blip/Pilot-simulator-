@@ -19,7 +19,15 @@ func _run_city_traffic_smoke() -> void:
 	world_root.name = "TrafficSmokeWorld"
 	city.add_child(world_root)
 	city.set("world_root", world_root)
+	city.call("_add_city_road_markings")
 	city.call("_add_traffic_and_people")
+
+	for marking_name in ["CityLaneCenterLines", "CityPedestrianCrossings", "CityHorizontalStopLines", "CityVerticalStopLines"]:
+		if world_root.get_node_or_null(marking_name) == null:
+			push_error("City road marking batch is missing: " + marking_name)
+			city.free()
+			quit(1)
+			return
 
 	var cars: Array = city.get("moving_cars")
 	if cars.size() != 8:
@@ -40,6 +48,27 @@ func _run_city_traffic_smoke() -> void:
 			city.free()
 			quit(1)
 			return
+		if (data.get("wheel_nodes", []) as Array).size() != 4 or (data.get("brake_lamps", []) as Array).size() != 2:
+			push_error("Traffic vehicle %d is missing wheel or brake lamp meshes." % index)
+			city.free()
+			quit(1)
+			return
+
+	var first_wheels: Array = cars[0].wheel_nodes
+	var first_wheel := first_wheels[0] as MeshInstance3D
+	var wheel_angle_before := first_wheel.rotation.z
+	city.set("clock_hours", 22.0)
+	city.call("_update_city_traffic", 0.1)
+	if is_equal_approx(first_wheel.rotation.z, wheel_angle_before):
+		push_error("Traffic wheels did not animate while the vehicle was moving.")
+		city.free()
+		quit(1)
+		return
+	if not (cars[0].front_lamps[0] as MeshInstance3D).visible:
+		push_error("Vehicle headlights did not switch on during night hours.")
+		city.free()
+		quit(1)
+		return
 
 	var heads: Array = city.get("traffic_signal_heads")
 	if heads.size() != 8:
