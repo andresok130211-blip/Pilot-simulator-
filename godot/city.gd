@@ -232,6 +232,7 @@ func _build_city() -> void:
 	_add_city_road_markings()
 	_add_city_curb_and_tactile_details()
 	_add_city_public_realm_details()
+	_add_city_street_furniture()
 	_add_traffic_and_people()
 
 
@@ -318,6 +319,60 @@ func _add_city_public_realm_details() -> void:
 		post_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		bollard.add_child(post_node)
 		_box(bollard, Vector3(0.25, 0.12, 0.25), Vector3(0.0, 0.76, 0.0), warm)
+
+
+func _add_city_street_furniture() -> void:
+	var metal := _material(Color(0.13, 0.18, 0.21), 0.46)
+	var wood := _material(Color(0.40, 0.27, 0.17), 0.84)
+	var stone := _material(Color(0.48, 0.49, 0.46), 0.92)
+	var accent := _material(Color(0.84, 0.62, 0.30), 0.72)
+	# Уличные скамейки на широких тротуарах около общественных зданий.
+	var bench_spots := [
+		Vector3(65.0, 0.0, -76.0),
+		Vector3(132.0, 0.0, 48.0),
+		Vector3(-132.0, 0.0, 48.0),
+		Vector3(0.0, 0.0, 338.0)
+	]
+	for index in range(bench_spots.size()):
+		var bench := Node3D.new()
+		bench.name = "StreetBench_%02d" % index
+		bench.position = bench_spots[index]
+		world_root.add_child(bench)
+		_box(bench, Vector3(2.5, 0.15, 0.68), Vector3(0.0, 0.78, 0.0), wood)
+		_box(bench, Vector3(2.5, 0.68, 0.13), Vector3(0.0, 1.12, 0.27), wood)
+		for leg_x in [-0.95, 0.95]:
+			_box(bench, Vector3(0.14, 0.72, 0.14), Vector3(leg_x, 0.38, -0.08), metal)
+	# Урны с отдельной крышкой и светлой окантовкой — возле остановок и скамеек.
+	var bin_spots := [
+		Vector3(56.0, 0.0, -77.0),
+		Vector3(143.0, 0.0, 48.0),
+		Vector3(-143.0, 0.0, 48.0),
+		Vector3(-150.0, 0.0, 100.0),
+		Vector3(150.0, 0.0, 100.0),
+		Vector3(24.0, 0.0, 338.0)
+	]
+	for index in range(bin_spots.size()):
+		var bin := Node3D.new()
+		bin.name = "StreetBin_%02d" % index
+		bin.position = bin_spots[index]
+		world_root.add_child(bin)
+		_box(bin, Vector3(0.62, 1.02, 0.62), Vector3(0.0, 0.53, 0.0), metal)
+		_box(bin, Vector3(0.76, 0.12, 0.76), Vector3(0.0, 1.10, 0.0), stone)
+		_box(bin, Vector3(0.66, 0.08, 0.66), Vector3(0.0, 1.20, 0.0), accent)
+	# Велопарковки-дуги у кафе и торгового квартала.
+	var rack_spots := [Vector3(60.0, 0.0, -83.0), Vector3(137.0, 0.0, 58.0)]
+	for rack_index in range(rack_spots.size()):
+		var rack := Node3D.new()
+		rack.name = "BicycleRack_%02d" % rack_index
+		rack.position = rack_spots[rack_index]
+		world_root.add_child(rack)
+		for arc_index in range(3):
+			var arc := Node3D.new()
+			arc.position = Vector3(float(arc_index) * 1.65 - 1.65, 0.0, 0.0)
+			rack.add_child(arc)
+			_box(arc, Vector3(0.10, 0.78, 0.10), Vector3(-0.42, 0.39, 0.0), metal)
+			_box(arc, Vector3(0.10, 0.78, 0.10), Vector3(0.42, 0.39, 0.0), metal)
+			_box(arc, Vector3(0.94, 0.10, 0.10), Vector3(0.0, 0.78, 0.0), metal)
 
 
 func _add_city_park() -> void:
@@ -928,6 +983,12 @@ func _add_special_building(label: String, pos: Vector3, footprint: Vector2, heig
 		_box(storefront, Vector3(0.12, 2.95, 0.22), Vector3(pane_x - pane_width * 0.5, 1.72, front_z - 0.04), frame)
 		_box(storefront, Vector3(0.12, 2.95, 0.22), Vector3(pane_x + pane_width * 0.5, 1.72, front_z - 0.04), frame)
 		_box(storefront, Vector3(pane_width + 0.22, 0.14, 0.24), Vector3(pane_x, 0.30, front_z - 0.05), frame)
+		# Тонкий козырёк над каждой витриной с контрастной передней кромкой.
+		var awning_color := _material(color.lightened(0.16), 0.68)
+		_box(storefront, Vector3(pane_width + 0.82, 0.16, 1.18), Vector3(pane_x, 3.18, front_z - 0.72), awning_color)
+		_box(storefront, Vector3(pane_width + 0.82, 0.30, 0.12), Vector3(pane_x, 3.02, front_z - 1.28), frame)
+		for support_x in [-1.0, 1.0]:
+			_box(storefront, Vector3(0.10, 0.52, 0.10), Vector3(pane_x + support_x * (pane_width * 0.5 + 0.24), 2.82, front_z - 1.18), frame)
 	# Центральная входная дверь, ручка и небольшая ступень.
 	_box(storefront, Vector3(1.35, 2.55, 0.20), Vector3(0.0, 1.62, front_z - 0.16), _material(Color(0.12, 0.19, 0.23), 0.25))
 	_box(storefront, Vector3(0.055, 0.62, 0.08), Vector3(0.48, 1.55, front_z - 0.30), _material(Color(0.82, 0.72, 0.48), 0.28))
