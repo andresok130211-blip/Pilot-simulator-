@@ -192,6 +192,7 @@ func _build_city() -> void:
 	_add_street_lights()
 	_add_city_transit_and_parking()
 	_add_city_bus_terminal()
+	_add_city_outdoor_fitness()
 	_add_special_building("ГОСТИНИЦА", Vector3(-44.0, 0.0, -62.0), Vector2(30.0, 23.0), 22.0, Color(0.48, 0.36, 0.25))
 	_add_special_building("КАФЕ", Vector3(47.0, 0.0, -62.0), Vector2(24.0, 20.0), 10.0, Color(0.65, 0.36, 0.19))
 	_add_special_building("МАГАЗИНЫ", Vector3(155.0, 0.0, 60.0), Vector2(34.0, 22.0), 13.0, Color(0.30, 0.46, 0.60))
@@ -372,6 +373,67 @@ func _add_building(pos: Vector3, zone: int, footprint := Vector2(24.0, 22.0), fo
 	window_nodes.append(win)
 	return root
 
+
+
+func _add_city_outdoor_fitness() -> void:
+	var fitness := Node3D.new()
+	fitness.name = "CityOutdoorFitness"
+	fitness.position = Vector3(22.0, 0.0, -22.0)
+	world_root.add_child(fitness)
+	var rubber := _material(Color(0.18, 0.25, 0.27), 0.96)
+	var rubber_edge := _material(Color(0.90, 0.64, 0.22), 0.76)
+	var steel := _material(Color(0.12, 0.16, 0.19), 0.38)
+	var grip := _material(Color(0.30, 0.38, 0.40), 0.52)
+	_box(fitness, Vector3(23.0, 0.22, 17.0), Vector3(0.0, 0.14, 0.0), rubber)
+	_box(fitness, Vector3(23.0, 0.10, 0.22), Vector3(0.0, 0.31, -8.35), rubber_edge)
+	_box(fitness, Vector3(23.0, 0.10, 0.22), Vector3(0.0, 0.31, 8.35), rubber_edge)
+	_box(fitness, Vector3(0.22, 0.10, 17.0), Vector3(-11.35, 0.31, 0.0), rubber_edge)
+	_box(fitness, Vector3(0.22, 0.10, 17.0), Vector3(11.35, 0.31, 0.0), rubber_edge)
+	# Турник с двумя перекладинами разной высоты.
+	var pull_up := Node3D.new()
+	pull_up.name = "PullUpStation"
+	pull_up.position = Vector3(-6.0, 0.0, -3.2)
+	fitness.add_child(pull_up)
+	for post_x in [-1.25, 1.25]:
+		_box(pull_up, Vector3(0.16, 2.45, 0.16), Vector3(post_x, 1.23, 0.0), steel)
+	_box(pull_up, Vector3(2.65, 0.12, 0.12), Vector3(0.0, 2.42, 0.0), grip)
+	_box(pull_up, Vector3(2.65, 0.12, 0.12), Vector3(0.0, 1.72, 0.0), grip)
+	# Параллельные брусья.
+	var bars := Node3D.new()
+	bars.name = "ParallelBarsStation"
+	bars.position = Vector3(2.2, 0.0, -3.0)
+	fitness.add_child(bars)
+	for bar_x in [-0.85, 0.85]:
+		for support_z in [-1.35, 1.35]:
+			_box(bars, Vector3(0.14, 1.05, 0.14), Vector3(bar_x, 0.53, support_z), steel)
+		_box(bars, Vector3(0.12, 0.12, 3.05), Vector3(bar_x, 1.05, 0.0), grip)
+	# Низкое балансировочное бревно с контрастными торцами.
+	var balance := Node3D.new()
+	balance.name = "BalanceBeamStation"
+	balance.position = Vector3(-5.0, 0.0, 4.7)
+	fitness.add_child(balance)
+	_box(balance, Vector3(5.2, 0.22, 0.48), Vector3(0.0, 0.72, 0.0), grip)
+	for end_x in [-2.35, 2.35]:
+		_box(balance, Vector3(0.18, 0.18, 0.62), Vector3(end_x, 0.72, 0.0), rubber_edge)
+	for support_x in [-1.8, 1.8]:
+		_box(balance, Vector3(0.18, 0.65, 0.18), Vector3(support_x, 0.34, 0.0), steel)
+	# Две ступени для простых упражнений.
+	var steps := Node3D.new()
+	steps.name = "StepPlatformStation"
+	steps.position = Vector3(4.5, 0.0, 4.4)
+	fitness.add_child(steps)
+	_box(steps, Vector3(2.6, 0.28, 1.9), Vector3(0.0, 0.28, 0.0), grip)
+	_box(steps, Vector3(2.6, 0.28, 1.9), Vector3(0.0, 0.70, -2.4), grip)
+	_box(steps, Vector3(2.8, 0.08, 2.1), Vector3(0.0, 0.46, 0.0), rubber_edge)
+	_box(steps, Vector3(2.8, 0.08, 2.1), Vector3(0.0, 0.88, -2.4), rubber_edge)
+	var info := Label3D.new()
+	info.name = "FitnessSign"
+	info.text = "OUTDOOR FITNESS"
+	info.font_size = 30
+	info.pixel_size = 0.012
+	info.position = Vector3(0.0, 3.0, -7.7)
+	info.modulate = Color(0.95, 0.96, 0.90)
+	fitness.add_child(info)
 
 func _add_city_bus_terminal() -> void:
 	var terminal := Node3D.new()
