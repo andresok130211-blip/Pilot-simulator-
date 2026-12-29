@@ -58,6 +58,18 @@ func _run_city_traffic_smoke() -> void:
 		return
 
 
+
+	var plaza := world_root.get_node_or_null("CityPlazaFurniture")
+	if plaza == null or plaza.get_node_or_null("PlazaKiosk") == null or plaza.get_node_or_null("PlazaPergola") == null:
+		push_error("City central plaza is missing its kiosk or pergola.")
+		city.free()
+		quit(1)
+		return
+	if plaza.get_node("PlazaBenches").get_child_count() != 4 or plaza.get_node("PlazaBins").get_child_count() != 2:
+		push_error("City central plaza is missing seating or public bins.")
+		city.free()
+		quit(1)
+		return
 	var fitness := world_root.get_node_or_null("CityOutdoorFitness")
 	if fitness == null:
 		push_error("City outdoor fitness area is missing.")
