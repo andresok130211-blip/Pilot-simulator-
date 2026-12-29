@@ -122,6 +122,13 @@ func _build_environment() -> void:
 	environment.ambient_light_color = Color(0.72, 0.76, 0.82)
 	environment.ambient_light_energy = 0.85
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# Лёгкое свечение ярких окон и фонарей, без тяжёлых постэффектов.
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.32
+	environment.glow_bloom = 0.06
+	environment.adjustment_enabled = true
+	environment.adjustment_contrast = 1.04
+	environment.adjustment_saturation = 1.06
 	environment.fog_enabled = true
 	environment.fog_light_color = Color(0.62, 0.70, 0.78)
 	environment.fog_density = 0.0012
