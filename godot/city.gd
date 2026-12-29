@@ -295,7 +295,8 @@ func _add_city_road_markings() -> void:
 	var white := _material(Color(0.88, 0.90, 0.88), 0.88)
 	var dash_transforms: Array[Transform3D] = []
 	var crosswalk_transforms: Array[Transform3D] = []
-	var stop_transforms: Array[Transform3D] = []
+	var horizontal_stop_transforms: Array[Transform3D] = []
+	var vertical_stop_transforms: Array[Transform3D] = []
 	# Пунктирная центральная разметка на всех четырёх проспектах.
 	for road_z in [-250.0, -80.0, 80.0, 250.0]:
 		for index in range(40):
@@ -309,7 +310,7 @@ func _add_city_road_markings() -> void:
 			if absf(z - 80.0) < 14.0 or absf(z + 80.0) < 14.0:
 				continue
 			dash_transforms.append(Transform3D(Basis.IDENTITY, Vector3(road_x, 0.085, z)))
-	# Переходы, стоп-линии и короткие направляющие штрихи на каждом перекрёстке.
+	# Пешеходные переходы и стоп-линии вокруг четырёх центральных перекрёстков.
 	for cross_x in [-80.0, 80.0]:
 		for cross_z in [-80.0, 80.0]:
 			for approach in [-11.5, 11.5]:
@@ -317,23 +318,16 @@ func _add_city_road_markings() -> void:
 				for stripe in range(7):
 					var stripe_z := cross_z - 6.0 + float(stripe) * 2.0
 					crosswalk_transforms.append(Transform3D(Basis.IDENTITY, Vector3(stripe_x, 0.09, stripe_z)))
-				var stop_basis := Basis.IDENTITY
-				stop_transforms.append(Transform3D(stop_basis, Vector3(cross_x + signf(approach) * 8.0, 0.09, cross_z)))
 				var stripe_z2 := cross_z + approach
 				for stripe2 in range(7):
 					var stripe_x2 := cross_x - 6.0 + float(stripe2) * 2.0
 					crosswalk_transforms.append(Transform3D(Basis.IDENTITY, Vector3(stripe_x2, 0.09, stripe_z2)))
-				stop_transforms.append(Transform3D(Basis.IDENTITY, Vector3(cross_x, 0.09, cross_z + signf(approach) * 8.0)))
+				horizontal_stop_transforms.append(Transform3D(Basis.IDENTITY, Vector3(cross_x + signf(approach) * 8.0, 0.09, cross_z)))
+				vertical_stop_transforms.append(Transform3D(Basis.IDENTITY, Vector3(cross_x, 0.09, cross_z + signf(approach) * 8.0)))
 	_add_city_marking_multimesh(dash_transforms, Vector3(5.2, 0.035, 0.16), yellow, "CityLaneCenterLines")
 	_add_city_marking_multimesh(crosswalk_transforms, Vector3(0.82, 0.035, 0.92), white, "CityPedestrianCrossings")
-	_add_city_marking_multimesh(stop_transforms, Vector3(0.20, 0.035, 14.5), white, "CityTrafficStopLines")
-	# Стоп-линии для поперечных улиц ориентированы вдоль X.
-	var rotated_stop_transforms: Array[Transform3D] = []
-	for transform in stop_transforms:
-		var position := transform.origin
-		if absf(position.x - roundf(position.x)) < 0.01 and absf(position.z - roundf(position.z)) < 0.01:
-			pass
-	_add_city_marking_multimesh(rotated_stop_transforms, Vector3(14.5, 0.035, 0.20), white, "CityCrossStreetStopLines")
+	_add_city_marking_multimesh(horizontal_stop_transforms, Vector3(0.20, 0.035, 14.5), white, "CityHorizontalStopLines")
+	_add_city_marking_multimesh(vertical_stop_transforms, Vector3(14.5, 0.035, 0.20), white, "CityVerticalStopLines")
 
 func _add_city_marking_multimesh(transforms: Array[Transform3D], size: Vector3, material: Material, node_name: String) -> void:
 	if transforms.is_empty():
