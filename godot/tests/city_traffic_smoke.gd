@@ -27,6 +27,13 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
+	for pedestrian_data_item in pedestrian_data:
+		var route: Array = pedestrian_data_item.get("route", [])
+		if route.size() < 4 or float(pedestrian_data_item.get("pace", 0.0)) < 0.8:
+			push_error("Pedestrian NPC is missing its sidewalk route or walking speed.")
+			city.free()
+			quit(1)
+			return
 	var city_interactions: Array = city.get("interactions")
 	var interaction_kinds: Array[String] = []
 	for interaction in city_interactions:
