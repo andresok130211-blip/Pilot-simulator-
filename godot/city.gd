@@ -561,6 +561,28 @@ func _add_city_riverside_prom() -> void:
 		_box(cycle_lane, Vector3(8.0, 0.035, 0.055), Vector3(dash_x, 0.16, 330.0), lane_marking)
 
 
+	# Небольшие сервисные стойки позволяют обслужить велосипед прямо на маршруте.
+	for repair_index in range(2):
+		var repair := Node3D.new()
+		repair.name = "PromenadeBikeRepair_%02d" % repair_index
+		repair.position = Vector3(-240.0 + float(repair_index) * 480.0, 0.0, 335.8)
+		promenade.add_child(repair)
+		var repair_metal := _material(Color(0.16, 0.23, 0.25), 0.46)
+		var repair_accent := _material(Color(0.86, 0.66, 0.28), 0.62)
+		_box(repair, Vector3(0.18, 1.65, 0.18), Vector3(0.0, 0.83, 0.0), repair_metal)
+		_box(repair, Vector3(0.82, 0.12, 0.18), Vector3(0.0, 1.62, 0.0), repair_metal)
+		_box(repair, Vector3(0.16, 0.72, 0.16), Vector3(0.62, 0.36, 0.0), repair_accent)
+		_box(repair, Vector3(0.52, 0.10, 0.30), Vector3(0.62, 0.08, 0.0), repair_metal)
+		var repair_label := Label3D.new()
+		repair_label.name = "RepairLabel"
+		repair_label.text = "BIKE\nSERVICE"
+		repair_label.font_size = 18
+		repair_label.pixel_size = 0.009
+		repair_label.position = Vector3(0.0, 2.0, 0.0)
+		repair_label.modulate = Color(0.96, 0.94, 0.82)
+		repair.add_child(repair_label)
+
+
 func _add_city_riverside_viewpoint() -> void:
 	var viewpoint := Node3D.new()
 	viewpoint.name = "CityRiversideViewpoint"
