@@ -51,6 +51,9 @@ var owned_city_car_nodes: Array[Node3D] = []
 var owned_city_car_data: Array[Dictionary] = []
 var selected_owned_car_index := -1
 var driving_car_index := -1
+var driving_rental := false
+var rental_car_node: Node3D
+var rental_car_data: Dictionary = {}
 var driving_speed := 0.0
 var drive_camera_orbit := 0.0
 var drive_gas := false
@@ -89,6 +92,7 @@ func start(airport_data: Dictionary, hub_data: Dictionary) -> void:
 	if save_data is Dictionary:
 		clock_hours = float(save_data.get("city_clock", 16.5))
 		city_nights = int(save_data.get("city_nights", 0))
+		city_seconds = float(save_data.get("city_seconds", 0.0))
 		var saved_career = save_data.get("city_career", {})
 		if saved_career is Dictionary:
 			career_data = saved_career.duplicate(true)
@@ -98,6 +102,7 @@ func start(airport_data: Dictionary, hub_data: Dictionary) -> void:
 	_build_environment()
 	_build_city()
 	_refresh_owned_city_cars()
+	_refresh_rental_vehicle()
 	_build_hotel_room()
 	_build_player()
 	_build_ui()
@@ -2277,8 +2282,8 @@ func _update_camera() -> void:
 	if in_hotel:
 		camera.position = HOTEL_ROOM_POS + Vector3(0.0, 1.7, 4.0)
 		camera.rotation = Vector3(-0.08, 0.22, 0.0)
-	elif driving_car_index >= 0 and driving_car_index < owned_city_car_nodes.size():
-		var driven_car := owned_city_car_nodes[driving_car_index]
+	elif driving_car_index >= 0:
+		var driven_car: Node3D = rental_car_node if driving_rental else (owned_city_car_nodes[driving_car_index] if driving_car_index < owned_city_car_nodes.size() else null)
 		if is_instance_valid(driven_car):
 			var camera_yaw := yaw + drive_camera_orbit
 			var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
@@ -2375,7 +2380,7 @@ func _interact() -> void:
 		"dealership":
 			_open_career_panel("АВТОСАЛОН · " + city_name, [["Городской седан · 180 000 ₽", "buy_sedan"], ["Семейный внедорожник · 420 000 ₽", "buy_suv"], ["Электромобиль · 650 000 ₽", "buy_ev"], ["Мой гараж и модернизация", "open_garage"]])
 		"rental":
-			_open_career_panel("ПРОКАТ ТРАНСПОРТА", [["Арендовать автомобиль · 12 000 / сутки", "rent_car"], ["Арендовать микроавтобус · 28 000 / сутки", "rent_van"], ["Вернуть транспорт", "return_rental"]])
+			_open_rental_panel()
 		"airport_office":
 			_open_airport_management_panel()
 
@@ -2547,6 +2552,10 @@ func _career_action(action: String) -> void:
 		if career_panel != null and is_instance_valid(career_panel): career_panel.queue_free()
 		_enter_owned_car(int(action.trim_prefix("garage_drive_")))
 		return
+	if action == "rental_drive":
+		if career_panel != null and is_instance_valid(career_panel): career_panel.queue_free()
+		_enter_rental_car()
+		return
 	if action.begins_with("upgrade_"):
 		_upgrade_selected_car(action.trim_prefix("upgrade_"))
 		return
@@ -2559,6 +2568,9 @@ func _career_action(action: String) -> void:
 			["Звание: %s · XP: %d" % [str(progress.get("rank", "Курсант")), int(progress.get("xp", 0))], "pilot_stats_close"],
 			["Рейсы: %d · посадки: %d" % [int(progress.get("flights", 0)), int(progress.get("landings", 0))], "pilot_stats_close"]
 		])
+		return
+	if action == "rental_status":
+		if career_panel != null and is_instance_valid(career_panel): career_panel.queue_free()
 		return
 	if action == "pilot_stats_close" or action == "airport_stats_close":
 		if career_panel != null and is_instance_valid(career_panel):
@@ -2579,6 +2591,9 @@ func _career_action(action: String) -> void:
 		"buy_ev": cost = 650000
 		"rent_car": cost = 12000
 		"rent_van": cost = 28000
+	if action.begins_with("rent_") and float(career_data.get("rental_until", 0.0)) > city_seconds:
+		_show_notice("У вас уже есть арендованный транспорт. Сначала верните его.")
+		return
 	if action.begins_with("buy_") or action.begins_with("rent_"):
 		if cash < cost:
 			_show_notice("Недостаточно средств. Баланс: %s ₽." % str(cash))
@@ -2594,13 +2609,19 @@ func _career_action(action: String) -> void:
 	elif action == "rent_car" or action == "rent_van":
 		career_data.rental_until = city_seconds + 86400.0
 		career_data.rental_type = "городской автомобиль" if action == "rent_car" else "микроавтобус"
-		_show_notice("Аренда оформлена на одни игровые сутки.")
+		career_data.rental_city = airport_code
+		career_data.rental_city_name = city_name
+		career_data.rental_position = []
+		career_data.rental_yaw = 0.0
+		_refresh_rental_vehicle()
+		_show_notice("Транспорт арендован на одни игровые сутки. Он ждёт вас у проката.")
 	elif action == "return_rental":
 		if float(career_data.get("rental_until", 0.0)) <= city_seconds:
 			_show_notice("Нет активной аренды.")
+		elif str(career_data.get("rental_city", airport_code)) != airport_code:
+			_show_notice("Арендованный транспорт находится в городе %s. Верните его там." % str(career_data.get("rental_city_name", "аренды")))
 		else:
-			career_data.rental_until = 0.0
-			_show_notice("Аренда завершена.")
+			_end_rental("Аренда завершена. Спасибо, что вернули транспорт.")
 	elif action == "role_atc" or action == "role_ground":
 		var progress := _pilot_progress()
 		var role := "atc" if action == "role_atc" else "ground"
@@ -2616,6 +2637,60 @@ func _career_action(action: String) -> void:
 	_save_career()
 	if career_status != null and is_instance_valid(career_status):
 		career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 250000)))
+
+func _open_rental_panel() -> void:
+	var until := float(career_data.get("rental_until", 0.0))
+	var choices: Array = []
+	if until > city_seconds:
+		var rental_city := str(career_data.get("rental_city", airport_code))
+		if rental_city == airport_code:
+			var remaining := maxi(0, int(ceil(until - city_seconds)))
+			choices.append(["Сесть за руль · %s" % str(career_data.get("rental_type", "автомобиль")), "rental_drive"])
+			choices.append(["Осталось: %d ч %d мин" % [remaining / 3600, (remaining % 3600) / 60], "rental_status"])
+			choices.append(["Вернуть транспорт", "return_rental"])
+		else:
+			choices.append(["Транспорт арендован в другом городе", "rental_status"])
+			choices.append(["Вернуть можно в городе аренды", "rental_status"])
+	else:
+		choices.append(["Арендовать автомобиль · 12 000 ₽ / сутки", "rent_car"])
+		choices.append(["Арендовать микроавтобус · 28 000 ₽ / сутки", "rent_van"])
+	_open_career_panel("ПРОКАТ ТРАНСПОРТА · " + city_name, choices)
+
+
+func _refresh_rental_vehicle() -> void:
+	if is_instance_valid(rental_car_node): rental_car_node.queue_free()
+	rental_car_node = null
+	rental_car_data.clear()
+	if float(career_data.get("rental_until", 0.0)) <= city_seconds: return
+	if str(career_data.get("rental_city", airport_code)) != airport_code: return
+	var is_van := str(career_data.get("rental_type", "городской автомобиль")) == "микроавтобус"
+	var color := Color(0.82, 0.72, 0.36) if is_van else Color(0.20, 0.55, 0.72)
+	rental_car_data = _create_city_vehicle(990, color)
+	rental_car_node = rental_car_data.node
+	rental_car_node.name = "RentalVehicle_%s" % airport_code
+	var saved_position: Array = career_data.get("rental_position", [])
+	if saved_position.size() >= 3:
+		rental_car_node.position = Vector3(float(saved_position[0]), 0.0, float(saved_position[2]))
+	else:
+		rental_car_node.position = Vector3(-172.0, 0.0, -88.0)
+	rental_car_node.rotation.y = float(career_data.get("rental_yaw", 0.0))
+	for lamp in rental_car_data.front_lamps: (lamp as MeshInstance3D).visible = false
+	for lamp in rental_car_data.brake_lamps: (lamp as MeshInstance3D).visible = false
+	if is_van:
+		_box(rental_car_node, Vector3(2.7, 0.62, 1.52), Vector3(-0.15, 2.45, 0.0), _material(color.lightened(0.10), 0.52))
+
+
+func _end_rental(message: String) -> void:
+	if driving_rental: _exit_owned_car()
+	if is_instance_valid(rental_car_node): rental_car_node.queue_free()
+	rental_car_node = null
+	rental_car_data.clear()
+	career_data.rental_until = 0.0
+	career_data.rental_city = ""
+	career_data.rental_position = []
+	_save_career()
+	_show_notice(message)
+
 
 func _city_car_records() -> Array:
 	var by_city: Dictionary = career_data.get("owned_cars_by_city", {})
@@ -2784,6 +2859,7 @@ func _sleep_until_morning() -> void:
 	Sim.g("game_opt", "\"fatigue\",0")
 	Sim.g("game_opt", "\"city_clock\",7.0")
 	Sim.g("game_opt", "\"city_nights\",%d" % city_nights)
+	Sim.g("game_opt", "\"city_seconds\",%s" % str(city_seconds))
 	Sim.persist()
 	clock_hours = 7.0
 	_apply_clock()
@@ -2804,6 +2880,7 @@ func _enter_owned_car(index: int) -> void:
 	var car_node := owned_city_car_nodes[index]
 	if not is_instance_valid(car_node): return
 	driving_car_index = index
+	driving_rental = false
 	driving_speed = 0.0
 	drive_camera_orbit = 0.0
 	player_position = car_node.position
@@ -2816,10 +2893,35 @@ func _enter_owned_car(index: int) -> void:
 	_update_camera()
 
 
+func _enter_rental_car() -> void:
+	if float(career_data.get("rental_until", 0.0)) <= city_seconds or not is_instance_valid(rental_car_node):
+		_show_notice("Аренда закончилась или транспорт недоступен.")
+		return
+	driving_car_index = 0
+	driving_rental = true
+	driving_speed = 0.0
+	drive_camera_orbit = 0.0
+	player_position = rental_car_node.position
+	yaw = wrapf(float(rental_car_node.rotation.y) - PI * 0.5, -PI, PI)
+	action_button.visible = false
+	drive_gas = false; drive_brake = false
+	drive_gas_button.visible = true; drive_brake_button.visible = true; drive_exit_button.visible = true; drive_hint_label.visible = true
+	hint_label.text = "Арендованный транспорт · левый джойстик — руль"
+	_show_notice("Вы за рулём арендованного транспорта. Возвратите его до окончания срока.")
+	_update_camera()
+
+
 func _exit_owned_car() -> void:
 	if driving_car_index < 0: return
 	var index := driving_car_index
-	if index < owned_city_car_nodes.size():
+	if driving_rental:
+		if is_instance_valid(rental_car_node):
+			var side := Vector3(cos(yaw), 0.0, -sin(yaw))
+			player_position = rental_car_node.position + side * 3.0
+			career_data.rental_position = [rental_car_node.position.x, 0.0, rental_car_node.position.z]
+			career_data.rental_yaw = rental_car_node.rotation.y
+			_save_career()
+	elif index < owned_city_car_nodes.size():
 		var car_node := owned_city_car_nodes[index]
 		if is_instance_valid(car_node):
 			var side := Vector3(cos(yaw), 0.0, -sin(yaw))
@@ -2833,6 +2935,7 @@ func _exit_owned_car() -> void:
 				_save_city_car_records(records)
 				_save_career()
 	driving_car_index = -1
+	driving_rental = false
 	driving_speed = 0.0
 	drive_gas = false; drive_brake = false
 	if drive_gas_button != null: drive_gas_button.visible = false
@@ -2845,12 +2948,14 @@ func _exit_owned_car() -> void:
 
 
 func _update_driving(delta: float) -> void:
-	if driving_car_index < 0 or driving_car_index >= owned_city_car_nodes.size(): return
-	var car_node := owned_city_car_nodes[driving_car_index]
+	if driving_car_index < 0: return
+	var car_node: Node3D = rental_car_node if driving_rental else (owned_city_car_nodes[driving_car_index] if driving_car_index < owned_city_car_nodes.size() else null)
 	if not is_instance_valid(car_node): _exit_owned_car(); return
-	var records := _city_car_records()
-	if driving_car_index >= records.size(): _exit_owned_car(); return
-	var record: Dictionary = records[driving_car_index]
+	var record: Dictionary = {"model": "suv" if str(career_data.get("rental_type", "")) == "микроавтобус" else "sedan", "upgrades": {}}
+	if not driving_rental:
+		var records := _city_car_records()
+		if driving_car_index >= records.size(): _exit_owned_car(); return
+		record = records[driving_car_index]
 	var upgrades: Dictionary = record.get("upgrades", {})
 	var steer_input := Input.get_action_strength("ui_right") - Input.get_action_strength("ui_left")
 	var pedal_input := Input.get_action_strength("ui_up") - Input.get_action_strength("ui_down")
@@ -2911,7 +3016,7 @@ func _update_driving(delta: float) -> void:
 		car_node.position = next_position
 		player_position = next_position
 	car_node.rotation.y = yaw + PI * 0.5
-	var car_data: Dictionary = owned_city_car_data[driving_car_index]
+	var car_data: Dictionary = rental_car_data if driving_rental else owned_city_car_data[driving_car_index]
 	for lamp in car_data.front_lamps: (lamp as MeshInstance3D).visible = true
 	for lamp in car_data.brake_lamps: (lamp as MeshInstance3D).visible = drive_brake or absf(driving_speed) < 0.25
 	for wheel in car_data.wheel_nodes:
@@ -3047,6 +3152,8 @@ func _process(delta: float) -> void:
 			_update_clock_label()
 			_apply_clock()
 	city_seconds += delta
+	if float(career_data.get("rental_until", 0.0)) > 0.0 and city_seconds >= float(career_data.get("rental_until", 0.0)):
+		_end_rental("Срок аренды истёк. Транспорт возвращён прокатной службе.")
 	if notice_time > 0.0:
 		notice_time -= delta
 		if notice_time <= 0.0 and notice_label != null:
