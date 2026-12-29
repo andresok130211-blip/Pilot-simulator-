@@ -1206,13 +1206,37 @@ func _add_traffic_and_people() -> void:
 		for step_index in range(route.size()):
 			ordered_route.append(route[(route_start + step_index) % route.size()])
 		person.position = ordered_route[0]
-		pedestrians.append({
+		var npc_names: Array[String] = ["Алексей", "Мария", "Даниил", "София", "Максим", "Анна", "Илья", "Ева", "Артём", "Полина", "Михаил", "Виктория"]
+		var npc_jobs: Array[String] = ["courier", "parkkeeper", "bus_worker"]
+		var npc_job := npc_jobs[i % npc_jobs.size()]
+		var npc_name := npc_names[i % npc_names.size()]
+		var npc_label := Label3D.new()
+		npc_label.name = "NpcNameLabel"
+		npc_label.text = npc_name
+		npc_label.font_size = 30
+		npc_label.pixel_size = 0.010
+		npc_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		npc_label.position = Vector3(0.0, 2.15, 0.0)
+		npc_label.modulate = Color(0.94, 0.97, 1.0)
+		person.add_child(npc_label)
+		var npc_data := {
 			"node": person,
 			"rig": rig,
 			"route": ordered_route,
 			"waypoint": 1,
 			"pace": rng.randf_range(1.0, 1.45),
-			"phase": rng.randf_range(0.0, TAU)
+			"phase": rng.randf_range(0.0, TAU),
+			"npc_name": npc_name,
+			"job": npc_job
+		}
+		pedestrians.append(npc_data)
+		interactions.append({
+			"name": npc_name,
+			"kind": "npc",
+			"node": person,
+			"position": person.position,
+			"npc_name": npc_name,
+			"job": npc_job
 		})
 
 func _add_crossing_pedestrians() -> void:
@@ -1868,19 +1892,30 @@ func _update_interaction() -> void:
 	current_interaction = -1
 	var best := 19.0
 	for i in range(interactions.size()):
-		var distance := Vector2(player_position.x - float(interactions[i].position.x), player_position.z - float(interactions[i].position.z)).length()
-		if distance < best:
+		var interaction: Dictionary = interactions[i]
+		var target_position: Vector3 = interaction.position
+		if interaction.has("node"):
+			var target_node := interaction.node as Node3D
+			if not is_instance_valid(target_node):
+				continue
+			target_position = target_node.position
+		var distance := Vector2(player_position.x - target_position.x, player_position.z - target_position.z).length()
+		var interaction_range := 7.5 if str(interaction.kind) == "npc" else 19.0
+		if distance < minf(best, interaction_range):
 			best = distance
 			current_interaction = i
 	action_button.visible = current_interaction >= 0
 	if current_interaction >= 0:
-		action_button.text = "ВОЙТИ: " + str(interactions[current_interaction].name)
+		var selected: Dictionary = interactions[current_interaction]
+		action_button.text = ("ПОГОВОРИТЬ: " if str(selected.kind) == "npc" else "ВОЙТИ: ") + str(selected.name)
 
 func _interact() -> void:
 	if current_interaction < 0 or current_interaction >= interactions.size():
 		return
 	var kind := str(interactions[current_interaction].kind)
 	match kind:
+		"npc":
+			_interact_with_npc(interactions[current_interaction])
 		"hotel":
 			_enter_hotel()
 		"cafe":
@@ -1897,6 +1932,17 @@ func _interact() -> void:
 			else:
 				_open_career_panel("ПОКУПКА АЭРОПОРТА", [["Приобрести аэропорт · 250 000 000", "buy_airport"]])
 
+
+func _interact_with_npc(npc: Dictionary) -> void:
+	var npc_name := str(npc.get("npc_name", "Житель"))
+	var job := str(npc.get("job", "courier"))
+	match job:
+		"courier":
+			_open_career_panel(npc_name + " · КУРЬЕР", [["Помочь доставить посылку · +4 500 ₽", "npc_work_courier"]])
+		"parkkeeper":
+			_open_career_panel(npc_name + " · СЛУЖБА ПАРКА", [["Помочь с благоустройством · +6 000 ₽", "npc_work_park"]])
+		"bus_worker":
+			_open_career_panel(npc_name + " · АВТОВОКЗАЛ", [["Помочь пассажирам на маршруте · +5 000 ₽", "npc_work_bus"]])
 
 func _save_career() -> void:
 	Sim.g("game_opt", "\"city_career\",%s" % JSON.stringify(career_data))
@@ -1942,13 +1988,25 @@ func _open_career_panel(title: String, choices: Array) -> void:
 func _career_action(action: String) -> void:
 	var cash := int(career_data.get("cash", 250000))
 	var cost := 0
+	var job_reward := 0
 	match action:
+		"npc_work_courier": job_reward = 4500
+		"npc_work_park": job_reward = 6000
+		"npc_work_bus": job_reward = 5000
 		"buy_sedan": cost = 180000
 		"buy_suv": cost = 420000
 		"buy_ev": cost = 650000
 		"rent_car": cost = 12000
 		"rent_van": cost = 28000
 		"buy_airport": cost = 250000000
+	if job_reward > 0:
+		var next_job_time := float(career_data.get("job_cooldown_until", 0.0))
+		if city_seconds < next_job_time:
+			_show_notice("Вы уже помогали сегодня. Новое задание будет доступно позже.")
+			return
+		career_data.cash = cash + job_reward
+		career_data.job_cooldown_until = city_seconds + 180.0
+		_show_notice("Работа выполнена! Получено %s ₽." % str(job_reward))
 	if action.begins_with("buy_") or action.begins_with("rent_"):
 		if cash < cost:
 			_show_notice("Недостаточно средств. Баланс: %s ₽." % str(cash))
