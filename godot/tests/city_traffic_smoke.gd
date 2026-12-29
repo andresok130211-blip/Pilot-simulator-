@@ -39,6 +39,31 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
+	var parked_cars: Array = city.get("parked_city_vehicles")
+	if parked_cars.size() != 4:
+		push_error("Expected four parked cars in the public parking lot.")
+		city.free()
+		quit(1)
+		return
+	var buses: Array = city.get("city_buses")
+	if buses.size() != 1 or world_root.get_node_or_null("CityRouteBus_01") == null:
+		push_error("The scheduled city route bus is missing.")
+		city.free()
+		quit(1)
+		return
+	var bus_data: Dictionary = buses[0]
+	var bus_node := bus_data.node as Node3D
+	var bus_doors: Array = bus_data.door_nodes
+	if bus_node == null or bus_doors.size() != 4:
+		push_error("City bus is missing its route body or door meshes.")
+		city.free()
+		quit(1)
+		return
+	if not is_equal_approx(bus_node.position.z, 87.0):
+		push_error("City bus is not aligned with its dedicated route lane.")
+		city.free()
+		quit(1)
+		return
 
 	for marking_name in ["CityLaneCenterLines", "CityPedestrianCrossings", "CityHorizontalStopLines", "CityVerticalStopLines"]:
 		if world_root.get_node_or_null(marking_name) == null:
@@ -146,6 +171,37 @@ func _run_city_traffic_smoke() -> void:
 	var brake_lamps: Array = red_light_car.brake_lamps
 	if not (brake_lamps[0] as MeshInstance3D).visible:
 		push_error("Brake lights did not illuminate while stopping for a red signal.")
+		city.free()
+		quit(1)
+		return
+
+	# The bus must stop at the second terminal, open its doors and reverse after dwell.
+	bus_data.coordinate = 144.5
+	bus_data.direction = 1.0
+	bus_data.speed = 7.0
+	bus_node.position = Vector3(144.5, 0.0, 87.0)
+	city.call("_update_city_buses", 0.5)
+	if not is_equal_approx(bus_node.position.x, 145.0) or float(bus_data.stop_timer) < 3.9:
+		push_error("City bus did not stop at its terminal.")
+		city.free()
+		quit(1)
+		return
+	for door in bus_doors:
+		if not (door as MeshInstance3D).visible:
+			push_error("City bus doors did not open during the scheduled stop.")
+			city.free()
+			quit(1)
+			return
+	city.call("_update_city_buses", 4.1)
+	if float(bus_data.direction) >= 0.0 or not is_equal_approx(bus_node.rotation.y, PI):
+		push_error("City bus did not reverse after its terminal dwell.")
+		city.free()
+		quit(1)
+		return
+	var terminal_x := bus_node.position.x
+	city.call("_update_city_buses", 0.5)
+	if bus_node.position.x >= terminal_x:
+		push_error("City bus did not depart towards the opposite terminal.")
 		city.free()
 		quit(1)
 		return
