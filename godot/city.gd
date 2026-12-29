@@ -188,6 +188,7 @@ func _build_city() -> void:
 		_add_tree(Vector3(180.0 + cos(angle) * rng.randf_range(24.0, 46.0), 0.0, 180.0 + sin(angle) * rng.randf_range(22.0, 38.0)))
 	_add_tree(Vector3(-35.0, 0.0, 25.0))
 	_add_tree(Vector3(35.0, 0.0, 25.0))
+	_add_city_park()
 	_add_street_lights()
 	_add_city_transit_and_parking()
 	_add_special_building("ГОСТИНИЦА", Vector3(-44.0, 0.0, -62.0), Vector2(30.0, 23.0), 22.0, Color(0.48, 0.36, 0.25))
@@ -196,6 +197,123 @@ func _build_city() -> void:
 	_add_city_sign()
 	_add_city_road_markings()
 	_add_traffic_and_people()
+
+
+func _add_city_park() -> void:
+	var park := Node3D.new()
+	park.name = "CityPark"
+	world_root.add_child(park)
+	var paths := Node3D.new()
+	paths.name = "ParkPaths"
+	park.add_child(paths)
+	var benches := Node3D.new()
+	benches.name = "ParkBenches"
+	park.add_child(benches)
+	var playground := Node3D.new()
+	playground.name = "ParkPlayground"
+	park.add_child(playground)
+	var flowerbeds := Node3D.new()
+	flowerbeds.name = "ParkFlowerbeds"
+	park.add_child(flowerbeds)
+	var lamps := Node3D.new()
+	lamps.name = "ParkLamps"
+	park.add_child(lamps)
+	var path_material := _material(Color(0.66, 0.63, 0.54), 0.94)
+	var edge_material := _material(Color(0.37, 0.39, 0.35), 0.9)
+	var wood := _material(Color(0.39, 0.23, 0.13), 0.82)
+	var metal := _material(Color(0.16, 0.20, 0.23), 0.48)
+	var flower_colors: Array[Color] = [Color(0.86, 0.34, 0.42), Color(0.94, 0.70, 0.28), Color(0.68, 0.48, 0.82)]
+	# Дорожки образуют центральную ось, поперечную связь и прогулочную петлю.
+	_box(paths, Vector3(7.0, 0.12, 72.0), Vector3(180.0, 0.13, 180.0), path_material)
+	_box(paths, Vector3(98.0, 0.12, 6.0), Vector3(180.0, 0.13, 180.0), path_material)
+	_box(paths, Vector3(6.0, 0.12, 42.0), Vector3(148.0, 0.13, 180.0), path_material)
+	_box(paths, Vector3(6.0, 0.12, 42.0), Vector3(212.0, 0.13, 180.0), path_material)
+	_box(paths, Vector3(70.0, 0.12, 5.0), Vector3(180.0, 0.13, 160.0), path_material)
+	_box(paths, Vector3(70.0, 0.12, 5.0), Vector3(180.0, 0.13, 200.0), path_material)
+	for bench_index in range(6):
+		var side := -1.0 if bench_index % 2 == 0 else 1.0
+		var row_index := float(bench_index / 2)
+		var bench_x := 157.0 + row_index * 23.0
+		var bench_z := 169.0 if side < 0.0 else 191.0
+		var bench := Node3D.new()
+		bench.name = "ParkBench_%02d" % bench_index
+		bench.position = Vector3(bench_x, 0.0, bench_z)
+		benches.add_child(bench)
+		_box(bench, Vector3(2.4, 0.16, 0.72), Vector3(0.0, 0.78, 0.0), wood)
+		_box(bench, Vector3(2.4, 0.72, 0.14), Vector3(0.0, 1.15, 0.29), wood)
+		for leg_x in [-0.88, 0.88]:
+			_box(bench, Vector3(0.14, 0.72, 0.14), Vector3(leg_x, 0.38, -0.12), metal)
+			_box(bench, Vector3(0.14, 0.72, 0.14), Vector3(leg_x, 0.38, 0.28), metal)
+	# Игровая зона: качели и горка — декоративные объекты без вмешательства в физику.
+	_box(playground, Vector3(27.0, 0.12, 20.0), Vector3(180.0, 0.16, 180.0), _material(Color(0.47, 0.48, 0.40), 0.98))
+	var swing_frame := Node3D.new()
+	swing_frame.name = "SwingSet"
+	swing_frame.position = Vector3(171.0, 0.0, 178.0)
+	playground.add_child(swing_frame)
+	for frame_x in [-3.0, 3.0]:
+		_box(swing_frame, Vector3(0.18, 3.5, 0.18), Vector3(frame_x, 1.75, 0.0), metal)
+		_box(swing_frame, Vector3(0.18, 3.5, 0.18), Vector3(frame_x, 1.75, 2.4), metal)
+	_box(swing_frame, Vector3(6.6, 0.20, 2.8), Vector3(0.0, 3.48, 1.2), metal)
+	for swing_index in range(2):
+		var swing_x := -1.25 + float(swing_index) * 2.5
+		for chain_z in [0.55, 1.85]:
+			_box(swing_frame, Vector3(0.055, 1.65, 0.055), Vector3(swing_x, 2.55, chain_z), metal)
+		_box(swing_frame, Vector3(1.05, 0.14, 0.42), Vector3(swing_x, 1.68, 1.2), wood)
+	var slide := Node3D.new()
+	slide.name = "PlaygroundSlide"
+	slide.position = Vector3(190.0, 0.0, 181.0)
+	playground.add_child(slide)
+	_box(slide, Vector3(0.18, 2.8, 0.18), Vector3(-1.0, 1.4, -1.0), metal)
+	_box(slide, Vector3(0.18, 2.8, 0.18), Vector3(1.0, 1.4, -1.0), metal)
+	_box(slide, Vector3(2.5, 0.18, 2.2), Vector3(0.0, 2.85, -1.0), wood)
+	var ramp := _box(slide, Vector3(1.5, 0.16, 4.0), Vector3(0.0, 1.25, 1.1), _material(Color(0.22, 0.48, 0.68), 0.42))
+	ramp.rotation.x = deg_to_rad(-24.0)
+	for bed_index in range(8):
+		var angle := TAU * float(bed_index) / 8.0
+		var bed := Node3D.new()
+		bed.name = "Flowerbed_%02d" % bed_index
+		bed.position = Vector3(180.0 + cos(angle) * 43.0, 0.0, 180.0 + sin(angle) * 31.0)
+		flowerbeds.add_child(bed)
+		_box(bed, Vector3(5.2, 0.34, 3.2), Vector3.ZERO, edge_material)
+		_box(bed, Vector3(4.7, 0.20, 2.7), Vector3(0.0, 0.24, 0.0), _material(Color(0.20, 0.28, 0.16)))
+		for flower_index in range(5):
+			var flower_mesh := SphereMesh.new()
+			flower_mesh.radius = 0.28
+			flower_mesh.height = 0.48
+			var flower_node := MeshInstance3D.new()
+			flower_node.mesh = flower_mesh
+			flower_node.material_override = _material(flower_colors[(bed_index + flower_index) % flower_colors.size()], 0.72)
+			flower_node.position = Vector3(-1.5 + float(flower_index) * 0.72, 0.58, 0.0 if flower_index % 2 == 0 else 0.55)
+			bed.add_child(flower_node)
+	var lamp_glow := _material(Color(1.0, 0.78, 0.48), 0.32, true)
+	lamp_glow.emission_energy_multiplier = 1.3
+	for lamp_index in range(6):
+		var lamp_angle := TAU * float(lamp_index) / 6.0
+		var lamp := Node3D.new()
+		lamp.name = "ParkLamp_%02d" % lamp_index
+		lamp.position = Vector3(180.0 + cos(lamp_angle) * 34.0, 0.0, 180.0 + sin(lamp_angle) * 27.0)
+		lamps.add_child(lamp)
+		var post_mesh := CylinderMesh.new()
+		post_mesh.top_radius = 0.07
+		post_mesh.bottom_radius = 0.11
+		post_mesh.height = 2.7
+		var post := MeshInstance3D.new()
+		post.mesh = post_mesh
+		post.material_override = metal
+		post.position.y = 1.35
+		lamp.add_child(post)
+		_box(lamp, Vector3(0.48, 0.20, 0.48), Vector3(0.0, 2.78, 0.0), lamp_glow)
+	var shrub_material := _material(Color(0.18, 0.34, 0.20), 0.94)
+	for shrub_index in range(10):
+		var shrub_angle := TAU * float(shrub_index) / 10.0
+		var shrub_mesh := SphereMesh.new()
+		shrub_mesh.radius = 1.15
+		shrub_mesh.height = 1.5
+		var shrub := MeshInstance3D.new()
+		shrub.mesh = shrub_mesh
+		shrub.material_override = shrub_material
+		shrub.position = Vector3(180.0 + cos(shrub_angle) * 49.0, 0.72, 180.0 + sin(shrub_angle) * 34.0)
+		park.add_child(shrub)
 
 func _add_building(pos: Vector3, zone: int, footprint := Vector2(24.0, 22.0), forced_height := -1.0) -> Node3D:
 	var root := Node3D.new()
