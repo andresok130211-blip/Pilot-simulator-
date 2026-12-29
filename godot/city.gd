@@ -45,6 +45,8 @@ var window_nodes: Array[MeshInstance3D] = []
 var street_lights: Array[Light3D] = []
 var moving_cars: Array[Dictionary] = []
 var pedestrians: Array[Dictionary] = []
+var traffic_signal_heads: Array[Dictionary] = []
+var city_collision_notice_cooldown := 0.0
 var notice_time := 0.0
 var _last_clock_minute := -1
 var _base_city_hue := 0.55
@@ -288,13 +290,44 @@ func _add_city_sign() -> void:
 	sign_root.add_child(label)
 
 func _add_traffic_and_people() -> void:
-	var car_colors := [Color(0.72, 0.16, 0.13), Color(0.15, 0.28, 0.64), Color(0.76, 0.72, 0.60), Color(0.15, 0.42, 0.30)]
-	for i in range(4):
-		var car := Node3D.new()
-		world_root.add_child(car)
-		_box(car, Vector3(4.2, 1.35, 2.0), Vector3(0.0, 1.05, 0.0), _material(car_colors[i]))
-		_box(car, Vector3(2.1, 0.85, 1.7), Vector3(-0.2, 2.0, 0.0), _material(Color(0.17, 0.27, 0.34), 0.22))
-		moving_cars.append({"node": car, "phase": float(i) * 155.0, "direction": 1.0 if i % 2 == 0 else -1.0})
+	# Восемь полос на двух перекрёстных проспектах. Модели собраны из простых
+	# мешей и не зависят от сторонних автомобильных ассетов или их лицензий.
+	var car_colors := [
+		Color(0.72, 0.16, 0.13), Color(0.15, 0.28, 0.64),
+		Color(0.76, 0.72, 0.60), Color(0.15, 0.42, 0.30),
+		Color(0.58, 0.61, 0.64), Color(0.68, 0.34, 0.12),
+		Color(0.18, 0.24, 0.28), Color(0.42, 0.22, 0.52)
+	]
+	var lanes := [
+		{"axis": "x", "lane": 77.0, "direction": 1.0, "start": -255.0},
+		{"axis": "x", "lane": 83.0, "direction": -1.0, "start": 255.0},
+		{"axis": "x", "lane": -83.0, "direction": 1.0, "start": -145.0},
+		{"axis": "x", "lane": -77.0, "direction": -1.0, "start": 145.0},
+		{"axis": "z", "lane": 77.0, "direction": 1.0, "start": -255.0},
+		{"axis": "z", "lane": 83.0, "direction": -1.0, "start": 255.0},
+		{"axis": "z", "lane": -83.0, "direction": 1.0, "start": -145.0},
+		{"axis": "z", "lane": -77.0, "direction": -1.0, "start": 145.0}
+	]
+	for i in range(lanes.size()):
+		var spec: Dictionary = lanes[i]
+		var axis := str(spec.axis)
+		var direction := float(spec.direction)
+		var car_data := _create_city_vehicle(i, car_colors[i])
+		var car: Node3D = car_data.node
+		car_data.axis = axis
+		car_data.lane = float(spec.lane)
+		car_data.direction = direction
+		car_data.coordinate = float(spec.start)
+		car_data.base_speed = rng.randf_range(8.5, 11.5)
+		car_data.speed = car_data.base_speed
+		if axis == "x":
+			car.position = Vector3(car_data.coordinate, 0.0, car_data.lane)
+			car.rotation.y = 0.0 if direction > 0.0 else PI
+		else:
+			car.position = Vector3(car_data.lane, 0.0, car_data.coordinate)
+			car.rotation.y = -PI * 0.5 if direction > 0.0 else PI * 0.5
+		moving_cars.append(car_data)
+	_add_city_traffic_signals()
 	for i in range(6):
 		var person := Node3D.new()
 		world_root.add_child(person)
@@ -307,6 +340,290 @@ func _add_traffic_and_people() -> void:
 		figure.position.y = 0.95
 		person.add_child(figure)
 		pedestrians.append({"node": person, "phase": float(i) * TAU / 6.0, "radius": rng.randf_range(16.0, 30.0)})
+
+func _create_city_vehicle(index: int, color: Color) -> Dictionary:
+	var car := Node3D.new()
+	car.name = "CityTrafficVehicle_%02d" % index
+	world_root.add_child(car)
+	var body_material := _material(color, 0.42)
+	var roof_material := _material(color.lightened(0.12), 0.48)
+	var glass_material := _material(Color(0.10, 0.18, 0.24), 0.20)
+	var rubber_material := _material(Color(0.025, 0.03, 0.035), 0.94)
+	var bumper_material := _material(Color(0.075, 0.085, 0.095), 0.78)
+	var white_lamp := _material(Color(0.86, 0.91, 1.0), 0.3, true)
+	var red_lamp := _material(Color(0.72, 0.035, 0.025), 0.35, true)
+	var amber_lamp := _material(Color(1.0, 0.42, 0.06), 0.35, true)
+	white_lamp.emission_energy_multiplier = 0.55
+	red_lamp.emission_energy_multiplier = 0.65
+	amber_lamp.emission_energy_multiplier = 0.5
+	_box(car, Vector3(4.45, 0.86, 1.92), Vector3(0.0, 0.88, 0.0), body_material)
+	_box(car, Vector3(2.22, 0.82, 1.62), Vector3(-0.16, 1.63, 0.0), glass_material)
+	_box(car, Vector3(2.28, 0.16, 1.72), Vector3(-0.16, 2.10, 0.0), roof_material)
+	_box(car, Vector3(1.25, 0.18, 1.84), Vector3(1.48, 1.34, 0.0), roof_material)
+	var front_bumper := _box(car, Vector3(0.20, 0.24, 1.86), Vector3(2.27, 0.55, 0.0), bumper_material)
+	var rear_bumper := _box(car, Vector3(0.20, 0.24, 1.86), Vector3(-2.27, 0.55, 0.0), bumper_material)
+	var front_lamps: Array[MeshInstance3D] = []
+	var rear_lamps: Array[MeshInstance3D] = []
+	var hazard_lamps: Array[MeshInstance3D] = []
+	for side in [-1.0, 1.0]:
+		front_lamps.append(_box(car, Vector3(0.13, 0.22, 0.36), Vector3(2.22, 1.02, side * 0.62), white_lamp))
+		rear_lamps.append(_box(car, Vector3(0.13, 0.24, 0.36), Vector3(-2.22, 1.02, side * 0.62), red_lamp))
+		hazard_lamps.append(_box(car, Vector3(0.12, 0.15, 0.18), Vector3(2.20, 0.95, side * 0.88), amber_lamp))
+		hazard_lamps.append(_box(car, Vector3(0.12, 0.15, 0.18), Vector3(-2.20, 0.95, side * 0.88), amber_lamp))
+	for x_side in [-1.0, 1.0]:
+		for z_side in [-1.0, 1.0]:
+			var wheel_mesh := CylinderMesh.new()
+			wheel_mesh.top_radius = 0.40
+			wheel_mesh.bottom_radius = 0.40
+			wheel_mesh.height = 0.28
+			wheel_mesh.radial_segments = 12
+			var wheel := MeshInstance3D.new()
+			wheel.mesh = wheel_mesh
+			wheel.material_override = rubber_material
+			wheel.position = Vector3(x_side * 1.34, 0.43, z_side * 0.96)
+			wheel.rotation_degrees.x = 90.0
+			car.add_child(wheel)
+	var front_damage := _box(car, Vector3(0.20, 0.32, 1.42), Vector3(2.18, 1.00, 0.0), bumper_material)
+	var rear_damage := _box(car, Vector3(0.20, 0.32, 1.42), Vector3(-2.18, 1.00, 0.0), bumper_material)
+	front_damage.visible = false
+	rear_damage.visible = false
+	return {
+		"node": car,
+		"body_material": body_material,
+		"front_bumper": front_bumper,
+		"rear_bumper": rear_bumper,
+		"front_damage": front_damage,
+		"rear_damage": rear_damage,
+		"front_lamps": front_lamps,
+		"rear_lamps": rear_lamps,
+		"hazard_lamps": hazard_lamps,
+		"health": 100.0,
+		"damage_level": 0,
+		"wrecked": false,
+		"smoke": null,
+		"impact_cooldown": 0.0,
+		"speed": 0.0,
+		"base_speed": 0.0
+	}
+
+func _add_city_traffic_signals() -> void:
+	traffic_signal_heads.clear()
+	var pole_material := _material(Color(0.12, 0.15, 0.18), 0.5)
+	var housing_material := _material(Color(0.025, 0.03, 0.035), 0.7)
+	var red_material := _material(Color(0.66, 0.025, 0.018), 0.35, true)
+	var amber_material := _material(Color(0.8, 0.28, 0.025), 0.35, true)
+	var green_material := _material(Color(0.025, 0.48, 0.12), 0.35, true)
+	for material in [red_material, amber_material, green_material]:
+		material.emission_energy_multiplier = 0.85
+	for cross_x in [-80.0, 80.0]:
+		for cross_z in [-80.0, 80.0]:
+			_add_city_signal_head(Vector3(cross_x + 9.0, 0.0, cross_z - 9.0), "x", pole_material, housing_material, red_material, amber_material, green_material)
+			_add_city_signal_head(Vector3(cross_x - 9.0, 0.0, cross_z + 9.0), "z", pole_material, housing_material, red_material, amber_material, green_material)
+
+func _add_city_signal_head(pos: Vector3, axis: String, pole_material: Material, housing_material: Material, red_material: Material, amber_material: Material, green_material: Material) -> void:
+	var root_node := Node3D.new()
+	root_node.position = pos
+	root_node.rotation.y = PI * 0.5 if axis == "z" else 0.0
+	world_root.add_child(root_node)
+	_box(root_node, Vector3(0.16, 4.2, 0.16), Vector3(0.0, 2.1, 0.0), pole_material)
+	_box(root_node, Vector3(0.62, 1.72, 0.48), Vector3(0.0, 4.45, 0.0), housing_material)
+	var red := MeshInstance3D.new()
+	var amber := MeshInstance3D.new()
+	var green := MeshInstance3D.new()
+	for pair in [[red, red_material, 4.93], [amber, amber_material, 4.45], [green, green_material, 3.97]]:
+		var bulb := pair[0] as MeshInstance3D
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.16
+		sphere.height = 0.32
+		bulb.mesh = sphere
+		bulb.material_override = pair[1] as Material
+		bulb.position = Vector3(0.0, float(pair[2]), -0.26)
+		root_node.add_child(bulb)
+	traffic_signal_heads.append({"axis": axis, "red": red, "amber": amber, "green": green})
+
+func _traffic_signal_state(axis: String) -> int:
+	# 20-секундный безопасный цикл: сначала восток-запад, затем север-юг.
+	var phase := fposmod(city_seconds, 20.0)
+	if axis == "x":
+		if phase < 8.5: return 2
+		if phase < 10.0: return 1
+		return 0
+	if phase >= 10.0 and phase < 18.5: return 2
+	if phase >= 18.5: return 1
+	return 0
+
+func _update_city_signal_visuals() -> void:
+	for head in traffic_signal_heads:
+		var state := _traffic_signal_state(str(head.axis))
+		(head.red as MeshInstance3D).visible = state == 0
+		(head.amber as MeshInstance3D).visible = state == 1
+		(head.green as MeshInstance3D).visible = state == 2
+
+func _distance_to_next_intersection(axis: String, coordinate: float, direction: float) -> float:
+	var nearest := 650.0
+	for crossing in [-80.0, 80.0]:
+		var gap := fposmod((float(crossing) - coordinate) * direction, 650.0)
+		if gap < 0.01:
+			gap = 650.0
+		nearest = minf(nearest, gap)
+	return nearest
+
+func _update_city_traffic(delta: float) -> void:
+	_update_city_signal_visuals()
+	for car_data in moving_cars:
+		car_data.impact_cooldown = maxf(0.0, float(car_data.impact_cooldown) - delta)
+		var car: Node3D = car_data.node
+		if not is_instance_valid(car) or bool(car_data.wrecked):
+			car_data.speed = 0.0
+			continue
+		var axis := str(car_data.axis)
+		var lane := float(car_data.lane)
+		var direction := float(car_data.direction)
+		var coordinate := float(car_data.coordinate)
+		var target_speed := float(car_data.base_speed)
+		var intersection_distance := _distance_to_next_intersection(axis, coordinate, direction)
+		var signal_state := _traffic_signal_state(axis)
+		if signal_state == 0 or (signal_state == 1 and intersection_distance > 7.0):
+			var safe_speed := sqrt(2.0 * 8.0 * maxf(0.0, intersection_distance - 5.5))
+			target_speed = minf(target_speed, safe_speed)
+		# Дистанция до машины впереди рассчитывается по замкнутому участку дороги.
+		for other in moving_cars:
+			if other == car_data or str(other.axis) != axis:
+				continue
+			if absf(float(other.lane) - lane) > 0.25 or float(other.direction) != direction:
+				continue
+			var other_coordinate := float(other.coordinate)
+			var gap := fposmod((other_coordinate - coordinate) * direction, 650.0)
+			if gap > 0.1 and gap < 20.0:
+				var following_speed := sqrt(2.0 * 6.0 * maxf(0.0, gap - 5.0))
+				target_speed = minf(target_speed, following_speed)
+		# Машины уступают пешеходу, если игрок подошёл вплотную к проезжей части.
+		if not in_hotel:
+			var player_gap := Vector2(car.position.x - player_position.x, car.position.z - player_position.z).length()
+			if player_gap < 11.0:
+				var pedestrian_safe_speed := sqrt(2.0 * 7.0 * maxf(0.0, player_gap - 4.0))
+				target_speed = minf(target_speed, pedestrian_safe_speed)
+		var current_speed := float(car_data.speed)
+		var response := 15.0 if target_speed < current_speed else 4.0
+		current_speed = move_toward(current_speed, target_speed, response * delta)
+		car_data.speed = current_speed
+		coordinate = fposmod(coordinate + direction * current_speed * delta + CITY_LIMIT, CITY_LIMIT * 2.0) - CITY_LIMIT
+		car_data.coordinate = coordinate
+		if axis == "x":
+			car.position = Vector3(coordinate, 0.0, lane)
+		else:
+			car.position = Vector3(lane, 0.0, coordinate)
+		var hazard_lamps: Array = car_data.hazard_lamps
+		var hazards_on := int(city_seconds * 3.0) % 2 == 0 and int(car_data.damage_level) >= 2
+		for lamp in hazard_lamps:
+			(lamp as MeshInstance3D).visible = hazards_on
+	_resolve_city_vehicle_collisions()
+
+func _resolve_city_vehicle_collisions() -> void:
+	for i in range(moving_cars.size()):
+		var first: Dictionary = moving_cars[i]
+		var first_node: Node3D = first.node
+		if not is_instance_valid(first_node):
+			continue
+		for j in range(i + 1, moving_cars.size()):
+			var second: Dictionary = moving_cars[j]
+			var second_node: Node3D = second.node
+			if not is_instance_valid(second_node):
+				continue
+			var offset := Vector2(second_node.position.x - first_node.position.x, second_node.position.z - first_node.position.z)
+			var distance := offset.length()
+			if distance > 4.0 or float(first.impact_cooldown) > 0.0 or float(second.impact_cooldown) > 0.0:
+				continue
+			var first_velocity := Vector2.ZERO
+			var second_velocity := Vector2.ZERO
+			if str(first.axis) == "x":
+				first_velocity.x = float(first.direction) * float(first.speed)
+			else:
+				first_velocity.y = float(first.direction) * float(first.speed)
+			if str(second.axis) == "x":
+				second_velocity.x = float(second.direction) * float(second.speed)
+			else:
+				second_velocity.y = float(second.direction) * float(second.speed)
+			var impact_speed := (first_velocity - second_velocity).length()
+			if impact_speed < 2.0:
+				continue
+			var first_local := first_node.global_transform.basis.inverse() * (second_node.global_position - first_node.global_position)
+			var second_local := second_node.global_transform.basis.inverse() * (first_node.global_position - second_node.global_position)
+			_damage_city_vehicle(first, clampf(impact_speed * 2.7, 8.0, 42.0), "front" if first_local.x >= 0.0 else "rear")
+			_damage_city_vehicle(second, clampf(impact_speed * 2.7, 8.0, 42.0), "front" if second_local.x >= 0.0 else "rear")
+			first.impact_cooldown = 2.0
+			second.impact_cooldown = 2.0
+			first.speed = minf(float(first.speed), 1.5)
+			second.speed = minf(float(second.speed), 1.5)
+			if distance > 0.01:
+				var correction := offset.normalized() * ((4.1 - distance) * 0.5)
+				first_node.position.x -= correction.x
+				first_node.position.z -= correction.y
+				second_node.position.x += correction.x
+				second_node.position.z += correction.y
+			if city_collision_notice_cooldown <= 0.0:
+				if notice_label != null:
+					_show_notice("Столкновение городских автомобилей: машины получили повреждения.")
+				city_collision_notice_cooldown = 3.0
+
+func _damage_city_vehicle(car_data: Dictionary, amount: float, impact_side: String) -> void:
+	if bool(car_data.wrecked):
+		return
+	var health := maxf(0.0, float(car_data.health) - amount)
+	car_data.health = health
+	var level := 3 if health <= 0.0 else (2 if health <= 35.0 else (1 if health <= 75.0 else 0))
+	if level <= int(car_data.damage_level):
+		return
+	car_data.damage_level = level
+	var is_front := impact_side == "front"
+	var bumper := car_data.front_bumper as MeshInstance3D if is_front else car_data.rear_bumper as MeshInstance3D
+	var damage_mark := car_data.front_damage as MeshInstance3D if is_front else car_data.rear_damage as MeshInstance3D
+	bumper.scale.x = 0.72 if level == 1 else (0.50 if level == 2 else 0.30)
+	bumper.position.x += -0.10 if is_front else 0.10
+	damage_mark.visible = level >= 2
+	var body_material := car_data.body_material as StandardMaterial3D
+	body_material.albedo_color = body_material.albedo_color.darkened(0.10 if level == 1 else 0.25)
+	if level >= 2:
+		var lamps: Array = car_data.front_lamps if is_front else car_data.rear_lamps
+		if not lamps.is_empty():
+			(lamps[0] as MeshInstance3D).visible = false
+	if health <= 0.0:
+		car_data.wrecked = true
+		car_data.speed = 0.0
+		_spawn_city_vehicle_smoke(car_data)
+
+func _spawn_city_vehicle_smoke(car_data: Dictionary) -> void:
+	if car_data.smoke != null:
+		return
+	var car: Node3D = car_data.node
+	var smoke := GPUParticles3D.new()
+	smoke.name = "VehicleDamageSmoke"
+	smoke.amount = 7
+	smoke.lifetime = 1.6
+	smoke.emitting = true
+	smoke.position = Vector3(0.0, 2.35, 0.0)
+	var process := ParticleProcessMaterial.new()
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	process.emission_box_extents = Vector3(0.32, 0.12, 0.32)
+	process.direction = Vector3(0.0, 1.0, 0.0)
+	process.spread = 20.0
+	process.initial_velocity_min = 0.12
+	process.initial_velocity_max = 0.42
+	process.gravity = Vector3(0.0, -0.04, 0.0)
+	process.scale_min = 0.12
+	process.scale_max = 0.25
+	smoke.process_material = process
+	var puff := SphereMesh.new()
+	puff.radius = 0.12
+	puff.height = 0.24
+	var smoke_material := StandardMaterial3D.new()
+	smoke_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smoke_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smoke_material.albedo_color = Color(0.22, 0.24, 0.25, 0.42)
+	smoke.draw_pass_1 = puff
+	smoke.material_override = smoke_material
+	car.add_child(smoke)
+	car_data.smoke = smoke
 
 func _build_hotel_room() -> void:
 	interior_root = Node3D.new()
@@ -572,6 +889,19 @@ func _move_player(delta: float) -> void:
 				blocked = true
 				break
 		if not blocked:
+			for car_data in moving_cars:
+				var traffic_car: Node3D = car_data.node
+				if not is_instance_valid(traffic_car):
+					continue
+				var car_gap := Vector2(next_position.x - traffic_car.position.x, next_position.z - traffic_car.position.z).length()
+				if car_gap < 3.6:
+					blocked = true
+					if city_collision_notice_cooldown <= 0.0:
+						if notice_label != null:
+							_show_notice("Автомобиль остановился рядом. Не выходите на проезжую часть.")
+						city_collision_notice_cooldown = 2.5
+					break
+		if not blocked:
 			player_position = next_position
 	_update_camera()
 
@@ -614,13 +944,10 @@ func persist_city_state() -> void:
 	Sim.persist()
 
 func _process(delta: float) -> void:
+	city_collision_notice_cooldown = maxf(0.0, city_collision_notice_cooldown - delta)
 	if not in_hotel:
 		_move_player(delta)
-		for car_data in moving_cars:
-			var car: Node3D = car_data.node
-			var direction := float(car_data.direction)
-			var x := fposmod(float(car_data.phase) + city_seconds * 6.0 * direction + 325.0, 650.0) - 325.0
-			car.position = Vector3(x, 0.0, 80.0 if direction > 0.0 else -80.0)
+		_update_city_traffic(delta)
 		for person_data in pedestrians:
 			var person: Node3D = person_data.node
 			var angle := city_seconds * 0.22 + float(person_data.phase)
