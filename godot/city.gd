@@ -218,6 +218,34 @@ func _add_building(pos: Vector3, zone: int, footprint := Vector2(24.0, 22.0), fo
 	var body := _box(root, Vector3(footprint.x, height, footprint.y), Vector3(0.0, height * 0.5, 0.0), _material(facade), true)
 	var roof_color := facade.darkened(0.28)
 	_box(root, Vector3(footprint.x + 1.0, 0.65, footprint.y + 1.0), Vector3(0.0, height + 0.30, 0.0), _material(roof_color))
+	var architecture := Node3D.new()
+	architecture.name = "ArchitectureDetails"
+	root.add_child(architecture)
+	var trim := _material(facade.darkened(0.34), 0.62)
+	# Низкий парапет и угловые вертикальные акценты формируют силуэт крыши.
+	_box(architecture, Vector3(footprint.x + 0.5, 0.48, 0.24), Vector3(0.0, height + 0.86, -footprint.y * 0.5), trim)
+	_box(architecture, Vector3(footprint.x + 0.5, 0.48, 0.24), Vector3(0.0, height + 0.86, footprint.y * 0.5), trim)
+	for edge_x in [-1.0, 1.0]:
+		_box(architecture, Vector3(0.24, 0.48, footprint.y + 0.5), Vector3(edge_x * (footprint.x * 0.5), height + 0.86, 0.0), trim)
+	# На жилых домах — небольшие балконы с плитой и ограждением.
+	if zone == 2 and height > 10.0:
+		var balcony_count := 2 if height < 16.0 else 3
+		for balcony_index in range(balcony_count):
+			var balcony_y := 5.2 + float(balcony_index) * 4.1
+			if balcony_y > height - 2.0:
+				continue
+			var balcony_x := -footprint.x * 0.18 if balcony_index % 2 == 0 else footprint.x * 0.18
+			_box(architecture, Vector3(footprint.x * 0.38, 0.16, 1.15), Vector3(balcony_x, balcony_y, -footprint.y * 0.5 - 0.62), trim)
+			_box(architecture, Vector3(footprint.x * 0.38, 0.10, 0.10), Vector3(balcony_x, balcony_y + 0.88, -footprint.y * 0.5 - 1.12), _material(Color(0.72, 0.76, 0.78), 0.32))
+			for rail_x in [-1.0, 1.0]:
+				_box(architecture, Vector3(0.09, 0.88, 0.10), Vector3(balcony_x + rail_x * footprint.x * 0.19, balcony_y + 0.44, -footprint.y * 0.5 - 1.12), trim)
+	# Крышные вентиляционные блоки добавляют узнаваемые технические детали.
+	if zone <= 2:
+		var unit_material := _material(Color(0.34, 0.38, 0.40), 0.72)
+		for unit_index in range(2):
+			var unit_x := -footprint.x * 0.24 + float(unit_index) * footprint.x * 0.48
+			_box(architecture, Vector3(2.4, 1.05, 1.8), Vector3(unit_x, height + 1.12, footprint.y * 0.16), unit_material)
+			_box(architecture, Vector3(1.7, 0.12, 0.16), Vector3(unit_x, height + 1.72, footprint.y * 0.16), trim)
 	var glass := _material(Color(0.15, 0.28, 0.38), 0.22, true)
 	var glass_height := clampf(height * 0.52, 2.2, 14.0)
 	var glass_width := footprint.x * 0.70
