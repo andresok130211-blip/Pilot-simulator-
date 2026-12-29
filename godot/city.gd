@@ -3236,10 +3236,10 @@ func _check_player_traffic_enforcement(previous_position: Vector3, next_position
 		if absf(along_coordinate - center_line) < 14.0:
 			continue
 		for offset in [-0.42, 0.42]:
-			var solid_coordinate := float(center_line) + offset
+			var solid_coordinate: float = float(center_line) + float(offset)
 			if absf((old_lateral + new_lateral) * 0.5 - solid_coordinate) > 4.0:
 				continue
-			var crossed_solid := (old_lateral < solid_coordinate and new_lateral >= solid_coordinate) or (old_lateral > solid_coordinate and new_lateral <= solid_coordinate)
+			var crossed_solid: bool = (old_lateral < solid_coordinate and new_lateral >= solid_coordinate) or (old_lateral > solid_coordinate and new_lateral <= solid_coordinate)
 			if crossed_solid:
 				report_player_traffic_violation("пересечение двойной сплошной линии", 2)
 				return
