@@ -189,6 +189,7 @@ func _build_city() -> void:
 	_add_special_building("КАФЕ", Vector3(47.0, 0.0, -62.0), Vector2(24.0, 20.0), 10.0, Color(0.65, 0.36, 0.19))
 	_add_special_building("МАГАЗИНЫ", Vector3(155.0, 0.0, 60.0), Vector2(34.0, 22.0), 13.0, Color(0.30, 0.46, 0.60))
 	_add_city_sign()
+	_add_city_road_markings()
 	_add_traffic_and_people()
 
 func _add_building(pos: Vector3, zone: int, footprint := Vector2(24.0, 22.0), forced_height := -1.0) -> Node3D:
@@ -289,6 +290,69 @@ func _add_city_sign() -> void:
 	label.modulate = Color(0.92, 0.96, 0.91)
 	sign_root.add_child(label)
 
+func _add_city_road_markings() -> void:
+	var yellow := _material(Color(0.92, 0.72, 0.20), 0.82)
+	var white := _material(Color(0.88, 0.90, 0.88), 0.88)
+	var dash_transforms: Array[Transform3D] = []
+	var crosswalk_transforms: Array[Transform3D] = []
+	var stop_transforms: Array[Transform3D] = []
+	# Пунктирная центральная разметка на всех четырёх проспектах.
+	for road_z in [-250.0, -80.0, 80.0, 250.0]:
+		for index in range(40):
+			var x := -310.0 + float(index) * 16.0
+			if absf(x - 80.0) < 14.0 or absf(x + 80.0) < 14.0:
+				continue
+			dash_transforms.append(Transform3D(Basis.IDENTITY, Vector3(x, 0.085, road_z)))
+	for road_x in [-250.0, -80.0, 80.0, 250.0]:
+		for index in range(40):
+			var z := -310.0 + float(index) * 16.0
+			if absf(z - 80.0) < 14.0 or absf(z + 80.0) < 14.0:
+				continue
+			dash_transforms.append(Transform3D(Basis.IDENTITY, Vector3(road_x, 0.085, z)))
+	# Переходы, стоп-линии и короткие направляющие штрихи на каждом перекрёстке.
+	for cross_x in [-80.0, 80.0]:
+		for cross_z in [-80.0, 80.0]:
+			for approach in [-11.5, 11.5]:
+				var stripe_x := cross_x + approach
+				for stripe in range(7):
+					var stripe_z := cross_z - 6.0 + float(stripe) * 2.0
+					crosswalk_transforms.append(Transform3D(Basis.IDENTITY, Vector3(stripe_x, 0.09, stripe_z)))
+				var stop_basis := Basis.IDENTITY
+				stop_transforms.append(Transform3D(stop_basis, Vector3(cross_x + signf(approach) * 8.0, 0.09, cross_z)))
+				var stripe_z2 := cross_z + approach
+				for stripe2 in range(7):
+					var stripe_x2 := cross_x - 6.0 + float(stripe2) * 2.0
+					crosswalk_transforms.append(Transform3D(Basis.IDENTITY, Vector3(stripe_x2, 0.09, stripe_z2)))
+				stop_transforms.append(Transform3D(Basis.IDENTITY, Vector3(cross_x, 0.09, cross_z + signf(approach) * 8.0)))
+	_add_city_marking_multimesh(dash_transforms, Vector3(5.2, 0.035, 0.16), yellow, "CityLaneCenterLines")
+	_add_city_marking_multimesh(crosswalk_transforms, Vector3(0.82, 0.035, 0.92), white, "CityPedestrianCrossings")
+	_add_city_marking_multimesh(stop_transforms, Vector3(0.20, 0.035, 14.5), white, "CityTrafficStopLines")
+	# Стоп-линии для поперечных улиц ориентированы вдоль X.
+	var rotated_stop_transforms: Array[Transform3D] = []
+	for transform in stop_transforms:
+		var position := transform.origin
+		if absf(position.x - roundf(position.x)) < 0.01 and absf(position.z - roundf(position.z)) < 0.01:
+			pass
+	_add_city_marking_multimesh(rotated_stop_transforms, Vector3(14.5, 0.035, 0.20), white, "CityCrossStreetStopLines")
+
+func _add_city_marking_multimesh(transforms: Array[Transform3D], size: Vector3, material: Material, node_name: String) -> void:
+	if transforms.is_empty():
+		return
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = transforms.size()
+	for index in range(transforms.size()):
+		multi.set_instance_transform(index, transforms[index])
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = multi
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world_root.add_child(instance)
+
 func _add_traffic_and_people() -> void:
 	# Восемь полос на двух перекрёстных проспектах. Модели собраны из простых
 	# мешей и не зависят от сторонних автомобильных ассетов или их лицензий.
@@ -360,6 +424,20 @@ func _create_city_vehicle(index: int, color: Color) -> Dictionary:
 	_box(car, Vector3(2.22, 0.82, 1.62), Vector3(-0.16, 1.63, 0.0), glass_material)
 	_box(car, Vector3(2.28, 0.16, 1.72), Vector3(-0.16, 2.10, 0.0), roof_material)
 	_box(car, Vector3(1.25, 0.18, 1.84), Vector3(1.48, 1.34, 0.0), roof_material)
+	# Переднее и заднее стекло, боковые окна, зеркала и дверные швы делают кузов читаемее.
+	_box(car, Vector3(0.07, 0.52, 1.42), Vector3(0.96, 1.66, 0.0), glass_material)
+	_box(car, Vector3(0.07, 0.44, 1.34), Vector3(-1.27, 1.66, 0.0), glass_material)
+	var side_trim := _material(Color(0.12, 0.14, 0.16), 0.68)
+	var mirror_material := _material(Color(0.46, 0.52, 0.56), 0.25)
+	var plate_material := _material(Color(0.82, 0.85, 0.82), 0.54)
+	var grille_material := _material(Color(0.035, 0.042, 0.05), 0.72)
+	for side in [-1.0, 1.0]:
+		_box(car, Vector3(1.22, 0.43, 0.045), Vector3(-0.18, 1.67, side * 0.835), glass_material)
+		_box(car, Vector3(0.28, 0.16, 0.24), Vector3(0.72, 1.48, side * 1.04), mirror_material)
+		_box(car, Vector3(0.055, 0.66, 0.035), Vector3(0.72, 1.05, side * 0.985), side_trim)
+		_box(car, Vector3(0.055, 0.66, 0.035), Vector3(-0.78, 1.05, side * 0.985), side_trim)
+	_box(car, Vector3(0.07, 0.22, 0.82), Vector3(2.245, 0.82, 0.0), grille_material)
+	_box(car, Vector3(0.07, 0.18, 0.74), Vector3(-2.245, 0.78, 0.0), plate_material)
 	var front_bumper := _box(car, Vector3(0.20, 0.24, 1.86), Vector3(2.27, 0.55, 0.0), bumper_material)
 	var rear_bumper := _box(car, Vector3(0.20, 0.24, 1.86), Vector3(-2.27, 0.55, 0.0), bumper_material)
 	var front_lamps: Array[MeshInstance3D] = []
@@ -370,6 +448,8 @@ func _create_city_vehicle(index: int, color: Color) -> Dictionary:
 		rear_lamps.append(_box(car, Vector3(0.13, 0.24, 0.36), Vector3(-2.22, 1.02, side * 0.62), red_lamp))
 		hazard_lamps.append(_box(car, Vector3(0.12, 0.15, 0.18), Vector3(2.20, 0.95, side * 0.88), amber_lamp))
 		hazard_lamps.append(_box(car, Vector3(0.12, 0.15, 0.18), Vector3(-2.20, 0.95, side * 0.88), amber_lamp))
+	var wheel_nodes: Array[MeshInstance3D] = []
+	var hub_material := _material(Color(0.48, 0.52, 0.56), 0.32)
 	for x_side in [-1.0, 1.0]:
 		for z_side in [-1.0, 1.0]:
 			var wheel_mesh := CylinderMesh.new()
@@ -383,6 +463,25 @@ func _create_city_vehicle(index: int, color: Color) -> Dictionary:
 			wheel.position = Vector3(x_side * 1.34, 0.43, z_side * 0.96)
 			wheel.rotation_degrees.x = 90.0
 			car.add_child(wheel)
+			wheel_nodes.append(wheel)
+			var hub_mesh := CylinderMesh.new()
+			hub_mesh.top_radius = 0.17
+			hub_mesh.bottom_radius = 0.17
+			hub_mesh.height = 0.30
+			hub_mesh.radial_segments = 12
+			var hub_node := MeshInstance3D.new()
+			hub_node.mesh = hub_mesh
+			hub_node.material_override = hub_material
+			hub_node.position = wheel.position
+			hub_node.rotation_degrees.x = 90.0
+			car.add_child(hub_node)
+	var brake_lamps: Array[MeshInstance3D] = []
+	var brake_material := _material(Color(1.0, 0.055, 0.025), 0.32, true)
+	brake_material.emission_energy_multiplier = 1.15
+	for side in [-1.0, 1.0]:
+		var brake_lamp := _box(car, Vector3(0.14, 0.20, 0.27), Vector3(-2.23, 1.04, side * 0.62), brake_material)
+		brake_lamp.visible = false
+		brake_lamps.append(brake_lamp)
 	var front_damage := _box(car, Vector3(0.20, 0.32, 1.42), Vector3(2.18, 1.00, 0.0), bumper_material)
 	var rear_damage := _box(car, Vector3(0.20, 0.32, 1.42), Vector3(-2.18, 1.00, 0.0), bumper_material)
 	front_damage.visible = false
@@ -396,7 +495,9 @@ func _create_city_vehicle(index: int, color: Color) -> Dictionary:
 		"rear_damage": rear_damage,
 		"front_lamps": front_lamps,
 		"rear_lamps": rear_lamps,
+		"brake_lamps": brake_lamps,
 		"hazard_lamps": hazard_lamps,
+		"wheel_nodes": wheel_nodes,
 		"health": 100.0,
 		"damage_level": 0,
 		"wrecked": false,
@@ -513,6 +614,17 @@ func _update_city_traffic(delta: float) -> void:
 			car.position = Vector3(coordinate, 0.0, lane)
 		else:
 			car.position = Vector3(lane, 0.0, coordinate)
+		var wheel_nodes: Array = car_data.wheel_nodes
+		for wheel in wheel_nodes:
+			(wheel as MeshInstance3D).rotate_z(direction * current_speed * delta / 0.40)
+		var brake_lamps: Array = car_data.brake_lamps
+		var braking := target_speed + 0.7 < current_speed or current_speed < 0.7
+		for lamp in brake_lamps:
+			(lamp as MeshInstance3D).visible = braking
+		var front_lamps: Array = car_data.front_lamps
+		var headlights_on := clock_hours < 6.5 or clock_hours > 19.0
+		for lamp in front_lamps:
+			(lamp as MeshInstance3D).visible = headlights_on
 		var hazard_lamps: Array = car_data.hazard_lamps
 		var hazards_on := int(city_seconds * 3.0) % 2 == 0 and int(car_data.damage_level) >= 2
 		for lamp in hazard_lamps:
