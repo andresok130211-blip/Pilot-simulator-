@@ -663,16 +663,16 @@ func _add_traffic_and_people() -> void:
 	_add_crossing_pedestrians()
 	for i in range(6):
 		var person := Node3D.new()
+		person.name = "CityPedestrian_%02d" % i
 		world_root.add_child(person)
-		var capsule := CapsuleMesh.new()
-		capsule.radius = 0.42
-		capsule.height = 1.75
-		var figure := MeshInstance3D.new()
-		figure.mesh = capsule
-		figure.material_override = _material(Color.from_hsv(rng.randf_range(0.0, 1.0), 0.48, 0.82))
-		figure.position.y = 0.95
-		person.add_child(figure)
-		pedestrians.append({"node": person, "phase": float(i) * TAU / 6.0, "radius": rng.randf_range(16.0, 30.0)})
+		var clothing_color := Color.from_hsv(rng.randf_range(0.0, 1.0), 0.48, 0.82)
+		var rig := _add_city_pedestrian_rig(person, clothing_color)
+		pedestrians.append({
+			"node": person,
+			"rig": rig,
+			"phase": float(i) * TAU / 6.0,
+			"radius": rng.randf_range(16.0, 30.0)
+		})
 
 func _add_crossing_pedestrians() -> void:
 	crossing_pedestrians.clear()
@@ -692,33 +692,92 @@ func _add_crossing_pedestrians() -> void:
 			_create_crossing_pedestrian(along_z_start, along_z_end, "z", clothing_colors[index % clothing_colors.size()])
 			index += 1
 
-func _create_crossing_pedestrian(start_position: Vector3, finish_position: Vector3, signal_axis: String, clothing_color: Color) -> void:
-	var person := Node3D.new()
-	person.name = "CityCrossingPedestrian_%02d" % crossing_pedestrians.size()
-	person.position = start_position
-	world_root.add_child(person)
-	var body_mesh := CapsuleMesh.new()
-	body_mesh.radius = 0.32
-	body_mesh.height = 1.42
-	var body := MeshInstance3D.new()
-	body.mesh = body_mesh
-	body.material_override = _material(clothing_color, 0.82)
-	body.position.y = 0.76
-	person.add_child(body)
+func _add_city_pedestrian_rig(person: Node3D, clothing_color: Color) -> Dictionary:
+	# Низкополигональная фигура с четырьмя подвижными конечностями.
+	var clothing := _material(clothing_color, 0.84)
+	var skin := _material(Color(0.70, 0.53, 0.40), 0.92)
+	var torso_mesh := CapsuleMesh.new()
+	torso_mesh.radius = 0.29
+	torso_mesh.height = 1.02
+	var torso := MeshInstance3D.new()
+	torso.mesh = torso_mesh
+	torso.material_override = clothing
+	torso.position.y = 0.98
+	person.add_child(torso)
 	var head_mesh := SphereMesh.new()
 	head_mesh.radius = 0.22
 	head_mesh.height = 0.44
 	var head := MeshInstance3D.new()
 	head.mesh = head_mesh
-	head.material_override = _material(Color(0.70, 0.53, 0.40), 0.92)
-	head.position.y = 1.62
+	head.material_override = skin
+	head.position.y = 1.70
 	person.add_child(head)
+	var arms: Array[Node3D] = []
+	var legs: Array[Node3D] = []
+	var shoe_material := _material(Color(0.055, 0.06, 0.07), 0.94)
+	for side in [-1.0, 1.0]:
+		var arm_pivot := Node3D.new()
+		arm_pivot.name = "PedArmLeft" if side < 0.0 else "PedArmRight"
+		arm_pivot.position = Vector3(side * 0.35, 1.30, 0.0)
+		person.add_child(arm_pivot)
+		var arm_mesh := CapsuleMesh.new()
+		arm_mesh.radius = 0.13
+		arm_mesh.height = 0.76
+		var arm := MeshInstance3D.new()
+		arm.mesh = arm_mesh
+		arm.material_override = clothing
+		arm.position.y = -0.34
+		arm_pivot.add_child(arm)
+		arms.append(arm_pivot)
+		var leg_pivot := Node3D.new()
+		leg_pivot.name = "PedLegLeft" if side < 0.0 else "PedLegRight"
+		leg_pivot.position = Vector3(side * 0.16, 0.58, 0.0)
+		person.add_child(leg_pivot)
+		var leg_mesh := CapsuleMesh.new()
+		leg_mesh.radius = 0.15
+		leg_mesh.height = 0.78
+		var leg := MeshInstance3D.new()
+		leg.mesh = leg_mesh
+		leg.material_override = clothing.darkened(0.18)
+		leg.position.y = -0.34
+		leg_pivot.add_child(leg)
+		var shoe_mesh := BoxMesh.new()
+		shoe_mesh.size = Vector3(0.22, 0.12, 0.38)
+		var shoe := MeshInstance3D.new()
+		shoe.mesh = shoe_mesh
+		shoe.material_override = shoe_material
+		shoe.position = Vector3(0.0, -0.70, 0.10)
+		leg_pivot.add_child(shoe)
+		legs.append(leg_pivot)
+	return {"arms": arms, "legs": legs}
+
+func _animate_city_pedestrian(rig: Dictionary, phase: float) -> void:
+	var swing := sin(phase) * 0.48
+	var arms: Array = rig.get("arms", [])
+	var legs: Array = rig.get("legs", [])
+	for index in range(mini(arms.size(), legs.size())):
+		var side := -1.0 if index == 0 else 1.0
+		var arm := arms[index] as Node3D
+		var leg := legs[index] as Node3D
+		if is_instance_valid(arm):
+			arm.rotation.x = swing * side
+		if is_instance_valid(leg):
+			leg.rotation.x = -swing * side
+
+func _create_crossing_pedestrian(start_position: Vector3, finish_position: Vector3, signal_axis: String, clothing_color: Color) -> void:
+	var person := Node3D.new()
+	person.name = "CityCrossingPedestrian_%02d" % crossing_pedestrians.size()
+	person.position = start_position
+	world_root.add_child(person)
+	var rig := _add_city_pedestrian_rig(person, clothing_color)
 	crossing_pedestrians.append({
 		"node": person,
+		"rig": rig,
 		"axis": signal_axis,
 		"start": start_position,
 		"finish": finish_position,
 		"active": false,
+		"phase": float(crossing_pedestrians.size()) * 0.73,
 		"speed": 1.55
 	})
 
@@ -730,6 +789,7 @@ func _update_city_pedestrian_crossings(delta: float) -> void:
 		if not bool(pedestrian_data.active) and _traffic_signal_state(str(pedestrian_data.axis)) == 0:
 			pedestrian_data.active = true
 		if not bool(pedestrian_data.active):
+			_animate_city_pedestrian(pedestrian_data.rig, 0.0)
 			continue
 		var target: Vector3 = pedestrian_data.finish
 		var current := person.position
@@ -741,10 +801,12 @@ func _update_city_pedestrian_crossings(delta: float) -> void:
 			pedestrian_data.start = target
 			pedestrian_data.finish = previous_start
 			pedestrian_data.active = false
+			_animate_city_pedestrian(pedestrian_data.rig, 0.0)
 		else:
 			var direction := Vector3(target.x - current.x, 0.0, target.z - current.z).normalized()
 			person.position += direction * step
 			person.rotation.y = atan2(direction.x, direction.z)
+			_animate_city_pedestrian(pedestrian_data.rig, city_seconds * 8.0 + float(pedestrian_data.phase))
 
 func _create_city_vehicle(index: int, color: Color) -> Dictionary:
 	var car := Node3D.new()
@@ -1418,6 +1480,9 @@ func _process(delta: float) -> void:
 			var angle := city_seconds * 0.22 + float(person_data.phase)
 			var radius := float(person_data.radius)
 			person.position = Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+			var tangent := Vector3(-sin(angle), 0.0, cos(angle))
+			person.rotation.y = atan2(tangent.x, tangent.z)
+			_animate_city_pedestrian(person_data.rig, city_seconds * 7.0 + float(person_data.phase))
 		var nearby_before := current_interaction
 		_update_interaction()
 		if nearby_before != current_interaction:
