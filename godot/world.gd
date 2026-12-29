@@ -531,10 +531,15 @@ func airport_career_command(airport_id: String, action: String) -> Dictionary:
 			return {"ok": true, "message": "Посадка разрешена; борт может выйти из круга ожидания."}
 		"ground_baggage", "ground_refuel", "ground_boarding":
 			var orders: Dictionary = op.get("career_service_orders", {})
-			orders[action] = true
+			var service_key := "refuel" if action == "ground_refuel" else ("baggage" if action == "ground_baggage" else "boarding")
+			orders[service_key] = Time.get_ticks_msec() / 1000.0 + 28.0
 			op["career_service_orders"] = orders
-			op["career_service_until"] = Time.get_ticks_msec() / 1000.0 + 28.0
-			return {"ok": true, "message": "Наземная бригада направлена к борту; техника выполняет обслуживание на стоянке."}
+			var service_messages := {
+				"refuel": "Топливозаправщик направлен к самолёту.",
+				"baggage": "Багажная бригада направлена к самолёту.",
+				"boarding": "Автобус и пассажирский трап направлены к борту."
+			}
+			return {"ok": true, "message": str(service_messages[service_key])}
 		"ground_pushback":
 			var legs: Array = op.get("legs", [])
 			for leg_index in range(legs.size()):
@@ -635,12 +640,15 @@ func _airport_ops_tick(dt: float) -> void:
 func _bot_ground_crew(op: Dictionary, leg: Dictionary, dt: float) -> void:
 	var state: String = str(leg.state)
 	var service_orders: Dictionary = op.get("career_service_orders", {})
-	var service_active := Time.get_ticks_msec() / 1000.0 < float(op.get("career_service_until", 0.0))
-	var serve: bool = state == "parked" and (float(leg.wait) - float(op.t) > 16.0 or service_active)
+	var now_seconds := Time.get_ticks_msec() / 1000.0
+	var routine_serve: bool = state == "parked" and float(leg.wait) - float(op.t) > 16.0
 	for item in op.vehicles:
 		var v: Node3D = item.n
 		if not is_instance_valid(v): continue
-		var target := 1.0 if serve else 0.0
+		var service_key := str(item.get("service", ""))
+		var requested_until := float(service_orders.get(service_key, 0.0))
+		var service_active := not service_key.is_empty() and now_seconds < requested_until
+		var target := 1.0 if routine_serve or service_active else 0.0
 		var p := float(item.p)
 		if is_equal_approx(p, target): continue
 		p = move_toward(p, target, dt * 5.0 / maxf(float(item.path.len), 1.0))
@@ -4707,15 +4715,15 @@ func _gate_crew(parent: Node3D, gx: float, sz: float, L: float, road_z: float, s
 	var cx := fus + 7.3
 	var bx := maxf(32.0, L * 0.5 + 8.0)
 	var specs: Array = [
-		["aviation-fuel-tanker-truck-37ed29", 8.0, [at.call(fx + 22.0, road), at.call(fx, road), at.call(fx, -2.0)]],
-		["catering-truck-496150", 6.0, [at.call(-(cx + 14.0), road), at.call(-(cx + 14.0), -L * 0.28), at.call(-cx, -L * 0.28)]],
-		["baggage-tug-fb69f7", 3.2, [at.call(fus + 28.0, road), at.call(fus + 28.0, -L * 0.2), at.call(fus + 10.0, -L * 0.2)]],
-		["apron-passenger-bus-c46aef", 11.0, [at.call(-bx, road), at.call(-bx, 4.0)]],
+		["aviation-fuel-tanker-truck-37ed29", 8.0, [at.call(fx + 22.0, road), at.call(fx, road), at.call(fx, -2.0)], "refuel"],
+		["catering-truck-496150", 6.0, [at.call(-(cx + 14.0), road), at.call(-(cx + 14.0), -L * 0.28), at.call(-cx, -L * 0.28)], "boarding"],
+		["baggage-tug-fb69f7", 3.2, [at.call(fus + 28.0, road), at.call(fus + 28.0, -L * 0.2), at.call(fus + 10.0, -L * 0.2)], "baggage"],
+		["apron-passenger-bus-c46aef", 11.0, [at.call(-bx, road), at.call(-bx, 4.0)], "boarding"],
 	]
-	if stairs: specs.append(["airstairs-truck-de0f4b", 5.2, [at.call(fus + 15.3, road), at.call(fus + 15.3, L * 0.3), at.call(fus + 3.3, L * 0.3)]])
+	if stairs: specs.append(["airstairs-truck-de0f4b", 5.2, [at.call(fus + 15.3, road), at.call(fus + 15.3, L * 0.3), at.call(fus + 3.3, L * 0.3)], "boarding"])
 	if full:
-		specs.append(["belt-loader-3d84fd", 6.0, [at.call(fus + 16.0, road), at.call(fus + 16.0, -L * 0.2), at.call(fus + 3.8, -L * 0.2)]])
-		specs.append(["ground-power-unit-326361", 2.5, [at.call(-(fus + 13.5), road), at.call(-(fus + 13.5), L * 0.3), at.call(-(fus + 3.5), L * 0.3)]])
+		specs.append(["belt-loader-3d84fd", 6.0, [at.call(fus + 16.0, road), at.call(fus + 16.0, -L * 0.2), at.call(fus + 3.8, -L * 0.2)], "baggage"])
+		specs.append(["ground-power-unit-326361", 2.5, [at.call(-(fus + 13.5), road), at.call(-(fus + 13.5), L * 0.3), at.call(-(fus + 3.5), L * 0.3)], "power"])
 	var out: Array = []
 	for spec in specs:
 		var holder := _gate_vehicle(parent, str(spec[0]), float(spec[1]))
@@ -4723,7 +4731,7 @@ func _gate_crew(parent: Node3D, gx: float, sz: float, L: float, road_z: float, s
 		if str(spec[0]).begins_with("baggage"): _ground_baggage_carts(holder.get_child(0) as Node3D, 2)
 		var path := _make_path(spec[2], 5.0)
 		_drive_path(holder, path, 1.0, 0.016)
-		out.append({"n": holder, "path": path, "p": 1.0})
+		out.append({"n": holder, "path": path, "p": 1.0, "service": str(spec[3])})
 	return out
 
 # Указатели терминала и зон обслуживания: единый стиль, минимум отдельных узлов.
