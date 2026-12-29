@@ -186,6 +186,7 @@ func _enter_city() -> void:
 	city_mode.name = "AirportCity"
 	add_child(city_mode)
 	city_mode.connect("exit_requested", _exit_city)
+	city_mode.set("world_ref", world)
 	city_mode.start(airport, hub)
 
 func _exit_city() -> void:
