@@ -3111,6 +3111,7 @@ func _update_driving(delta: float) -> void:
 	if absf(driving_speed) > 0.35:
 		yaw -= steer_input * steering_rate * delta * signf(driving_speed)
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var previous_position := car_node.position
 	var next_position := car_node.position + forward * driving_speed * delta
 	var service_changed := false
 	if not driving_rental and absf(driving_speed) > 2.0:
@@ -3164,6 +3165,7 @@ func _update_driving(delta: float) -> void:
 	else:
 		car_node.position = next_position
 		player_position = next_position
+		_check_player_traffic_enforcement(previous_position, next_position)
 	car_node.rotation.y = yaw + PI * 0.5
 	_check_driving_traffic_cameras(car_node)
 	var car_data: Dictionary = rental_car_data if driving_rental else owned_city_car_data[driving_car_index]
@@ -3174,6 +3176,34 @@ func _update_driving(delta: float) -> void:
 	if drive_hint_label != null:
 		drive_hint_label.text = "Скорость: %d км/ч · левый джойстик — руль" % int(absf(driving_speed) * 3.6)
 	_update_camera()
+
+
+func _check_player_traffic_enforcement(previous_position: Vector3, next_position: Vector3) -> void:
+	if driving_car_index < 0 or driving_speed <= 1.0 or traffic_violation_cooldown > 0.0:
+		return
+	var travel := Vector2(next_position.x - previous_position.x, next_position.z - previous_position.z)
+	if travel.length_squared() < 0.0001:
+		return
+	var axis := "x" if absf(travel.x) >= absf(travel.y) else "z"
+	var direction := signf(travel.x) if axis == "x" else signf(travel.y)
+	var old_coordinate := previous_position.x if axis == "x" else previous_position.z
+	var new_coordinate := next_position.x if axis == "x" else next_position.z
+	var nearest_camera_distance := 9999.0
+	var crossed_red_stop_line := false
+	for cross in [-80.0, 80.0]:
+		var intersection := float(cross)
+		var perpendicular := absf((next_position.z if axis == "x" else next_position.x) - intersection)
+		var distance_to_intersection := absf(new_coordinate - intersection)
+		if perpendicular < 13.0:
+			nearest_camera_distance = minf(nearest_camera_distance, Vector2(next_position.x - (intersection if axis == "x" else next_position.x), next_position.z - (intersection if axis == "z" else next_position.z)).length())
+		var stop_line := intersection - direction * 14.0
+		var crossed_line := (old_coordinate < stop_line and new_coordinate >= stop_line) if direction > 0.0 else (old_coordinate > stop_line and new_coordinate <= stop_line)
+		if crossed_line and perpendicular < 10.0 and _traffic_signal_state(axis) == 0:
+			crossed_red_stop_line = true
+	if crossed_red_stop_line:
+		check_player_camera_violation(absf(driving_speed) * 3.6, 50.0, false, true, false)
+	elif nearest_camera_distance < 13.0:
+		check_player_camera_violation(absf(driving_speed) * 3.6, 50.0, false, false, false)
 
 
 func _move_player(delta: float) -> void:
