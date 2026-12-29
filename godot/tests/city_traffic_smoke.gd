@@ -20,7 +20,7 @@ func _run_city_traffic_smoke() -> void:
 	city.add_child(world_root)
 	city.set("world_root", world_root)
 
-	city.call("_add_city_park")
+	city.call("_build_city")
 	var park := world_root.get_node_or_null("CityPark")
 	if park == null:
 		push_error("City park root is missing.")
@@ -45,10 +45,6 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
-	city.call("_add_street_lights")
-	city.call("_add_city_transit_and_parking")
-	city.call("_add_city_road_markings")
-	city.call("_add_traffic_and_people")
 
 	if (city.get("street_lights") as Array).size() != 8 or (city.get("street_lamp_glow_materials") as Array).size() != 8:
 		push_error("City street lighting does not contain eight complete lamp posts.")
