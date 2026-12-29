@@ -559,6 +559,7 @@ func _add_city_riverside_viewpoint() -> void:
 	var glass := _material(Color(0.18, 0.38, 0.43), 0.22, true)
 	# Небольшая смотровая площадка примыкает к прогулочной дорожке.
 	_box(viewpoint, Vector3(26.0, 0.24, 12.0), Vector3(0.0, 0.18, 344.0), deck_material)
+	_box(viewpoint, Vector3(4.0, 0.14, 3.6), Vector3(0.0, 0.10, 336.2), stone)
 	_box(viewpoint, Vector3(26.0, 0.18, 0.35), Vector3(0.0, 0.42, 338.0), stone)
 	# Перила по внешнему краю и бокам площадки.
 	for x in [-12.5, -6.25, 0.0, 6.25, 12.5]:
