@@ -323,6 +323,7 @@ func _add_city_transit_and_parking() -> void:
 		var route_label := Label3D.new()
 		route_label.text = "BUS\nLINE 1"
 		route_label.font_size = 34
+		route_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		route_label.pixel_size = 0.009
 		route_label.modulate = Color(0.92, 0.98, 1.0)
 		route_label.position = Vector3(-4.65, 1.35, 0.10)
@@ -330,6 +331,7 @@ func _add_city_transit_and_parking() -> void:
 		var timetable := Label3D.new()
 		timetable.text = "CENTRE  •  PARK"
 		timetable.font_size = 22
+		timetable.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		timetable.pixel_size = 0.007
 		timetable.modulate = Color(0.90, 0.94, 0.88)
 		timetable.position = Vector3(0.0, 2.0, -1.36)
@@ -353,6 +355,7 @@ func _add_city_transit_and_parking() -> void:
 	var p_label := Label3D.new()
 	p_label.text = "P"
 	p_label.font_size = 58
+	p_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	p_label.pixel_size = 0.010
 	p_label.modulate = Color(0.96, 0.98, 1.0)
 	p_label.position = Vector3(0.0, 3.65, -0.09)
