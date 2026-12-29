@@ -39,6 +39,18 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
+	for district_name in ["CityDistrict_ГОСТИНИЦА", "CityDistrict_КАФЕ", "CityDistrict_МАГАЗИНЫ"]:
+		var district := world_root.get_node_or_null(district_name)
+		if district == null or district.get_node_or_null("StorefrontDetails") == null:
+			push_error("A city district is missing its detailed storefront: " + district_name)
+			city.free()
+			quit(1)
+			return
+		if district.get_node("StorefrontDetails").get_child_count() < 12:
+			push_error("A city storefront is missing glass, framing, entrance or signage details.")
+			city.free()
+			quit(1)
+			return
 	var parked_cars: Array = city.get("parked_city_vehicles")
 	if parked_cars.size() != 4:
 		push_error("Expected four parked cars in the public parking lot.")
