@@ -560,7 +560,20 @@ func _add_city_riverside_viewpoint() -> void:
 	# Небольшая смотровая площадка примыкает к прогулочной дорожке.
 	_box(viewpoint, Vector3(26.0, 0.24, 12.0), Vector3(0.0, 0.18, 344.0), deck_material)
 	_box(viewpoint, Vector3(4.0, 0.14, 3.6), Vector3(0.0, 0.10, 336.2), stone)
-	# Вход с дорожки остаётся открытым, без поперечного бордюра.
+	# Пологий доступный въезд соединяет прогулочную дорожку со смотровой площадкой.
+	var access_ramp := Node3D.new()
+	access_ramp.name = "ViewpointAccessibleRamp"
+	viewpoint.add_child(access_ramp)
+	var ramp_surface := _box(access_ramp, Vector3(4.0, 0.12, 4.0), Vector3(0.0, 0.16, 337.8), stone)
+	ramp_surface.rotation.x = deg_to_rad(-1.4)
+	var tactile := _material(Color(0.82, 0.68, 0.40), 0.88)
+	for tactile_index in range(5):
+		_box(access_ramp, Vector3(0.12, 0.025, 0.48), Vector3(-0.48 + float(tactile_index) * 0.24, 0.245, 335.65), tactile)
+	var handrail := _material(Color(0.20, 0.25, 0.27), 0.48)
+	for rail_x in [-2.15, 2.15]:
+		for support_z in [336.3, 339.2]:
+			_box(access_ramp, Vector3(0.10, 0.82, 0.10), Vector3(rail_x, 0.56, support_z), handrail)
+		_box(access_ramp, Vector3(0.10, 0.10, 3.2), Vector3(rail_x, 0.98, 337.8), handrail)
 	# Перила по внешнему краю и бокам площадки.
 	for x in [-12.5, -6.25, 0.0, 6.25, 12.5]:
 		_box(viewpoint, Vector3(0.14, 1.15, 0.14), Vector3(x, 0.86, 349.5), metal)
