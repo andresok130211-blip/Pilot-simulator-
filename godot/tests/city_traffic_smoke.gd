@@ -48,7 +48,9 @@ func _run_city_traffic_smoke() -> void:
 			city.free()
 			quit(1)
 			return
-		if (data.get("wheel_nodes", []) as Array).size() != 4 or (data.get("brake_lamps", []) as Array).size() != 2:
+		var vehicle_wheels: Array = data.get("wheel_nodes", [])
+		var vehicle_brakes: Array = data.get("brake_lamps", [])
+		if vehicle_wheels.size() != 4 or vehicle_brakes.size() != 2:
 			push_error("Traffic vehicle %d is missing wheel or brake lamp meshes." % index)
 			city.free()
 			quit(1)
