@@ -1958,6 +1958,7 @@ func _open_airport_management_panel() -> void:
 			["Обслужить багаж следующего рейса", "ground_baggage"],
 			["Заправить самолёт", "ground_refuel"],
 			["Подготовить посадку пассажиров", "ground_boarding"],
+			["Проверить прибытие техники и получить оплату", "ground_check_service"],
 			["Подготовить выталкивание", "ground_pushback"],
 			["Сменить должность", "airport_change_role"]
 		]
@@ -2001,21 +2002,33 @@ func _airport_operation(action: String) -> void:
 		_show_notice(str(live_result.get("message", "Операция сейчас недоступна.")))
 		return
 	var operations: Dictionary = career_data.get("airport_operations", {})
-	var labels := {
-		"atc_clear_departure": "Разрешение на вылет выдано",
-		"atc_hold_taxi": "Рейс удержан на рулении",
-		"atc_clear_landing": "Разрешение на посадку выдано",
-		"ground_baggage": "Багажная бригада вызвана",
-		"ground_refuel": "Топливозаправщик направлен к борту",
-		"ground_boarding": "Автобус и трап направлены к самолёту",
-		"ground_pushback": "Самолёт подготовлен к выталкиванию"
-	}
-	var count := int(operations.get(action, 0)) + 1
-	operations[action] = count
+	if action in ["ground_baggage", "ground_refuel", "ground_boarding"]:
+		var dispatches: Dictionary = career_data.get("airport_dispatches", {})
+		dispatches[action] = int(dispatches.get(action, 0)) + 1
+		career_data.airport_dispatches = dispatches
+		_show_notice("%s Оплата начислится после прибытия техники." % str(live_result.get("message", "Заказ передан.")))
+		_save_career()
+		return
+	var reward := 0
+	var completion_message := str(live_result.get("message", "Операция завершена."))
+	if action == "ground_check_service":
+		var completed: Array = live_result.get("completed_services", [])
+		var service_actions := {"refuel": "ground_refuel", "baggage": "ground_baggage", "boarding": "ground_boarding"}
+		for service_key in completed:
+			var completed_action := str(service_actions.get(str(service_key), ""))
+			if completed_action.is_empty(): continue
+			operations[completed_action] = int(operations.get(completed_action, 0)) + 1
+			reward += 2000
+		completion_message = "Подтверждено операций: %d." % completed.size()
+	elif action.begins_with("atc_") or action == "ground_pushback":
+		operations[action] = int(operations.get(action, 0)) + 1
+		reward = 2500 if expected_role == "atc" else 3500
 	career_data.airport_operations = operations
-	var reward := 2500 if expected_role == "atc" else 3500
-	career_data.cash = int(career_data.get("cash", 0)) + reward
-	_show_notice("%s · +%s ₽ · выполнено: %d" % [str(live_result.get("message", labels.get(action, "Операция завершена"))), str(reward), count])
+	if reward > 0:
+		career_data.cash = int(career_data.get("cash", 0)) + reward
+		_show_notice("%s · +%s ₽" % [completion_message, str(reward)])
+	else:
+		_show_notice(completion_message)
 	_save_career()
 	if career_status != null and is_instance_valid(career_status):
 		career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 0)))
