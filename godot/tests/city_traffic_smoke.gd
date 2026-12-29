@@ -19,6 +19,32 @@ func _run_city_traffic_smoke() -> void:
 	world_root.name = "TrafficSmokeWorld"
 	city.add_child(world_root)
 	city.set("world_root", world_root)
+
+	city.call("_add_city_park")
+	var park := world_root.get_node_or_null("CityPark")
+	if park == null:
+		push_error("City park root is missing.")
+		city.free()
+		quit(1)
+		return
+	for component_name in ["ParkPaths", "ParkBenches", "ParkPlayground", "ParkFlowerbeds", "ParkLamps"]:
+		var component := park.get_node_or_null(component_name)
+		if component == null or component.get_child_count() == 0:
+			push_error("City park component is missing or empty: " + component_name)
+			city.free()
+			quit(1)
+			return
+	if park.get_node("ParkBenches").get_child_count() != 6 or park.get_node("ParkFlowerbeds").get_child_count() != 8 or park.get_node("ParkLamps").get_child_count() != 6:
+		push_error("City park is missing benches, flowerbeds or lamps.")
+		city.free()
+		quit(1)
+		return
+	var playground := park.get_node("ParkPlayground")
+	if playground.get_node_or_null("SwingSet") == null or playground.get_node_or_null("PlaygroundSlide") == null:
+		push_error("City playground is missing its swing set or slide.")
+		city.free()
+		quit(1)
+		return
 	city.call("_add_street_lights")
 	city.call("_add_city_transit_and_parking")
 	city.call("_add_city_road_markings")
