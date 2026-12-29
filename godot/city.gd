@@ -351,6 +351,31 @@ func _add_city_library_assets() -> void:
 	_add_city_library_asset("veiculos/taxi", Vector3(220.0, 0.0, -120.0), 2.0)
 	_add_city_library_asset("veiculos/ambulancia", Vector3(-270.0, 0.0, 205.0), 2.0)
 
+	# Второй комплект окружения: переправа через реку, тоннель и загородные окраины.
+	_add_city_library_asset("nature/concrete_bridge", Vector3(-250.0, 0.0, 306.0), 1.0)
+	_add_city_library_asset("nature/wooden_bridge", Vector3(250.0, 0.0, 306.0), 1.0)
+	_add_city_library_asset("nature/tunnel_portal", Vector3(250.0, 0.0, -300.0), 1.0)
+	_add_city_library_asset("nature/stone_arch_bridge", Vector3(-300.0, 0.0, -300.0), 1.0)
+	_add_city_library_asset("nature/stone_retaining_wall", Vector3(-300.0, 0.0, -270.0), 1.0, 90.0)
+	_add_city_library_asset("nature/sandstone_formation", Vector3(-325.0, 0.0, -320.0), 0.72)
+	_add_city_library_asset("nature/pond_with_pier", Vector3(310.0, 0.0, 310.0), 0.72)
+	_add_city_library_asset("nature/waterfall", Vector3(315.0, 0.0, -315.0), 0.65)
+
+	# Промышленная и сельская окраина с башнями, складами и деревянными постройками.
+	_add_city_library_asset("nature/grain_silo", Vector3(310.0, 0.0, 145.0), 0.72)
+	_add_city_library_asset("nature/wooden_water_tower", Vector3(-310.0, 0.0, 145.0), 0.72)
+	_add_city_library_asset("nature/small_farmhouse", Vector3(-315.0, 0.0, 95.0), 0.82)
+	_add_city_library_asset("nature/barn", Vector3(315.0, 0.0, 95.0), 0.72)
+	_add_city_library_asset("nature/wire_fence", Vector3(-315.0, 0.0, 45.0), 1.0)
+	_add_city_library_asset("nature/railway_track_wooden_sleepers", Vector3(300.0, 0.0, -145.0), 1.0)
+	_add_city_library_asset("nature/level_crossing_signal", Vector3(296.0, 0.0, -145.0), 0.9)
+
+	# Разные кроны, сухие деревья, камни и прибрежные растения для естественного силуэта.
+	_add_city_library_asset("nature/pine_tree_tall", Vector3(-325.0, 0.0, 250.0), 0.72)
+	_add_city_library_asset("nature/broadleaf_tree", Vector3(-315.0, 0.0, 220.0), 0.9)
+	_add_city_library_asset("nature/dead_tree", Vector3(325.0, 0.0, -240.0), 0.9)
+	_add_city_library_asset("nature/reeds", Vector3(325.0, 0.0, 290.0), 1.0)
+
 func _add_city_public_realm_details() -> void:
 	var metal := _material(Color(0.16, 0.21, 0.24), 0.48)
 	var sign_face := _material(Color(0.035, 0.20, 0.25), 0.56)
