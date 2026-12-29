@@ -57,6 +57,25 @@ func _run_city_traffic_smoke() -> void:
 		quit(1)
 		return
 
+
+	var fitness := world_root.get_node_or_null("CityOutdoorFitness")
+	if fitness == null:
+		push_error("City outdoor fitness area is missing.")
+		city.free()
+		quit(1)
+		return
+	for station_name in ["PullUpStation", "ParallelBarsStation", "BalanceBeamStation", "StepPlatformStation"]:
+		var station := fitness.get_node_or_null(station_name)
+		if station == null or station.get_child_count() == 0:
+			push_error("City outdoor fitness station is missing: " + station_name)
+			city.free()
+			quit(1)
+			return
+	if fitness.get_node_or_null("FitnessSign") == null:
+		push_error("City outdoor fitness area is missing its sign.")
+		city.free()
+		quit(1)
+		return
 	var terminal := world_root.get_node_or_null("CityBusTerminal")
 	if terminal == null or terminal.get_node_or_null("TerminalHall") == null or terminal.get_node_or_null("TerminalPlatforms") == null:
 		push_error("City bus terminal is missing its hall or platforms.")
