@@ -355,6 +355,17 @@ func _add_building(pos: Vector3, zone: int, footprint := Vector2(24.0, 22.0), fo
 	architecture.name = "ArchitectureDetails"
 	root.add_child(architecture)
 	var trim := _material(facade.darkened(0.34), 0.62)
+	# Вертикальные пилястры и межэтажные пояса разбивают большие пустые фасады.
+	if zone != 3 and height > 9.0:
+		for edge_x in [-1.0, 1.0]:
+			_box(architecture, Vector3(0.34, height, 0.34), Vector3(edge_x * (footprint.x * 0.5 - 0.28), height * 0.5, -footprint.y * 0.5 - 0.16), trim)
+			_box(architecture, Vector3(0.34, height, 0.34), Vector3(edge_x * (footprint.x * 0.5 - 0.28), height * 0.5, footprint.y * 0.5 + 0.16), trim)
+		for floor_y in range(1, int(floor(height / 4.0))):
+			var band_y := float(floor_y) * 4.0
+			_box(architecture, Vector3(footprint.x + 0.28, 0.16, 0.22), Vector3(0.0, band_y, -footprint.y * 0.5 - 0.14), trim)
+			_box(architecture, Vector3(footprint.x + 0.28, 0.16, 0.22), Vector3(0.0, band_y, footprint.y * 0.5 + 0.14), trim)
+			_box(architecture, Vector3(0.22, 0.16, footprint.y + 0.28), Vector3(footprint.x * 0.5 + 0.14, band_y, 0.0), trim)
+			_box(architecture, Vector3(0.22, 0.16, footprint.y + 0.28), Vector3(-footprint.x * 0.5 - 0.14, band_y, 0.0), trim)
 	# Низкий парапет и угловые вертикальные акценты формируют силуэт крыши.
 	_box(architecture, Vector3(footprint.x + 0.5, 0.48, 0.24), Vector3(0.0, height + 0.86, -footprint.y * 0.5), trim)
 	_box(architecture, Vector3(footprint.x + 0.5, 0.48, 0.24), Vector3(0.0, height + 0.86, footprint.y * 0.5), trim)
