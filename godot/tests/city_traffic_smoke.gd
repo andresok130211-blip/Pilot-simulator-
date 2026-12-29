@@ -1,0 +1,96 @@
+extends SceneTree
+
+func _initialize() -> void:
+	call_deferred("_run_city_traffic_smoke")
+
+func _run_city_traffic_smoke() -> void:
+	var city_script := load("res://city.gd") as Script
+	if city_script == null:
+		push_error("City script could not be loaded.")
+		quit(1)
+		return
+	var city := city_script.new() as Node3D
+	if city == null:
+		push_error("City script did not create a Node3D instance.")
+		quit(1)
+		return
+	root.add_child(city)
+	var world_root := Node3D.new()
+	world_root.name = "TrafficSmokeWorld"
+	city.add_child(world_root)
+	city.set("world_root", world_root)
+	city.call("_add_traffic_and_people")
+
+	var cars: Array = city.get("moving_cars")
+	if cars.size() != 8:
+		push_error("Expected eight traffic vehicles, got %d." % cars.size())
+		city.free()
+		quit(1)
+		return
+	for index in range(cars.size()):
+		var data: Dictionary = cars[index]
+		var vehicle := data.get("node") as Node3D
+		if vehicle == null or data.get("body_material") == null or data.get("front_bumper") == null:
+			push_error("Traffic vehicle %d is missing a visual or damage component." % index)
+			city.free()
+			quit(1)
+			return
+		if str(data.get("axis", "")) not in ["x", "z"]:
+			push_error("Traffic vehicle %d has an invalid route axis." % index)
+			city.free()
+			quit(1)
+			return
+
+	var heads: Array = city.get("traffic_signal_heads")
+	if heads.size() != 8:
+		push_error("Expected two traffic signal heads at each of four intersections.")
+		city.free()
+		quit(1)
+		return
+	city.set("city_seconds", 0.0)
+	if int(city.call("_traffic_signal_state", "x")) != 2 or int(city.call("_traffic_signal_state", "z")) != 0:
+		push_error("East-west traffic signal phase is incorrect.")
+		city.free()
+		quit(1)
+		return
+	city.set("city_seconds", 11.0)
+	if int(city.call("_traffic_signal_state", "x")) != 0 or int(city.call("_traffic_signal_state", "z")) != 2:
+		push_error("North-south traffic signal phase is incorrect.")
+		city.free()
+		quit(1)
+		return
+
+	# Force a controlled test collision between two traffic vehicles.
+	var first: Dictionary = cars[0]
+	var second: Dictionary = cars[4]
+	var first_node := first.node as Node3D
+	var second_node := second.node as Node3D
+	first_node.position = Vector3(12.0, 0.0, 12.0)
+	second_node.position = Vector3(13.0, 0.0, 12.0)
+	first.speed = 10.0
+	second.speed = 0.0
+	city.call("_resolve_city_vehicle_collisions")
+	if int(first.damage_level) < 1 or int(second.damage_level) < 1:
+		push_error("Vehicle collision did not apply visible damage to both cars.")
+		city.free()
+		quit(1)
+		return
+	var first_health_after_hit := float(first.health)
+	city.call("_resolve_city_vehicle_collisions")
+	if absf(float(first.health) - first_health_after_hit) > 0.001:
+		push_error("Collision cooldown did not prevent repeated damage.")
+		city.free()
+		quit(1)
+		return
+
+	city.call("_damage_city_vehicle", first, 45.0, "front")
+	city.call("_damage_city_vehicle", first, 60.0, "front")
+	if not bool(first.wrecked) or first.smoke == null:
+		push_error("A destroyed city vehicle did not stop and create a smoke effect.")
+		city.free()
+		quit(1)
+		return
+
+	city.free()
+	print("CITY TRAFFIC SMOKE: eight vehicles, signal phases, collision damage, cooldown and wreck smoke passed.")
+	quit(0)
