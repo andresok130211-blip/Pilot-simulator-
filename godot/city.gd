@@ -738,7 +738,7 @@ func _add_city_pedestrian_rig(person: Node3D, clothing_color: Color) -> Dictiona
 		leg_mesh.height = 0.78
 		var leg := MeshInstance3D.new()
 		leg.mesh = leg_mesh
-		leg.material_override = clothing.darkened(0.18)
+		leg.material_override = _material(clothing_color.darkened(0.18), 0.84)
 		leg.position.y = -0.34
 		leg_pivot.add_child(leg)
 		var shoe_mesh := BoxMesh.new()
@@ -746,7 +746,7 @@ func _add_city_pedestrian_rig(person: Node3D, clothing_color: Color) -> Dictiona
 		var shoe := MeshInstance3D.new()
 		shoe.mesh = shoe_mesh
 		shoe.material_override = shoe_material
-		shoe.position = Vector3(0.0, -0.70, 0.10)
+		shoe.position = Vector3(0.0, -0.52, 0.10)
 		leg_pivot.add_child(shoe)
 		legs.append(leg_pivot)
 	return {"arms": arms, "legs": legs}
