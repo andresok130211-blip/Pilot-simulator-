@@ -56,6 +56,24 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
+
+	var terminal := world_root.get_node_or_null("CityBusTerminal")
+	if terminal == null or terminal.get_node_or_null("TerminalHall") == null or terminal.get_node_or_null("TerminalPlatforms") == null:
+		push_error("City bus terminal is missing its hall or platforms.")
+		city.free()
+		quit(1)
+		return
+	var terminal_platforms := terminal.get_node("TerminalPlatforms")
+	if terminal_platforms.get_child_count() != 2 or terminal.get_node_or_null("BaySign_01") == null or terminal.get_node_or_null("BaySign_02") == null:
+		push_error("City bus terminal is missing its two signed boarding bays.")
+		city.free()
+		quit(1)
+		return
+	if terminal.get_node_or_null("BikeRack") == null:
+		push_error("City bus terminal is missing its bicycle parking.")
+		city.free()
+		quit(1)
+		return
 	if world_root.get_node_or_null("CityPublicParking") == null or world_root.get_node_or_null("CityParkingBayLines") == null:
 		push_error("City public parking or its marked bays are missing.")
 		city.free()
