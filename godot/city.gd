@@ -218,6 +218,7 @@ func _build_city() -> void:
 	_add_special_building("АДМИНИСТРАЦИЯ АЭРОПОРТА", Vector3(-155.0, 0.0, 62.0), Vector2(38.0, 25.0), 17.0, Color(0.32, 0.34, 0.42))
 	_add_city_sign()
 	_add_city_road_markings()
+	_add_city_curb_and_tactile_details()
 	_add_traffic_and_people()
 
 
@@ -1188,6 +1189,38 @@ func _add_city_road_markings() -> void:
 			_append_city_direction_arrow(arrow_stems, arrow_heads, Vector3(cross_x + 3.0, 0.105, cross_z + 18.0), Vector2(0.0, -1.0))
 	_add_city_marking_multimesh(arrow_stems, Vector3(3.2, 0.04, 0.22), white, "CityDirectionArrowStems")
 	_add_city_marking_multimesh(arrow_heads, Vector3(1.35, 0.04, 0.22), white, "CityDirectionArrowHeads")
+
+func _add_city_curb_and_tactile_details() -> void:
+	var curb_material := _material(Color(0.68, 0.70, 0.68), 0.92)
+	var tactile_material := _material(Color(0.88, 0.68, 0.30), 0.86)
+	var curb_transforms: Array[Transform3D] = []
+	var tactile_transforms: Array[Transform3D] = []
+	# Светлые кромки визуально отделяют проезжую часть от тротуаров.
+	for road_x in [-250.0, -80.0, 80.0, 250.0]:
+		for side in [-1.0, 1.0]:
+			for segment in range(32):
+				var z := -310.0 + float(segment) * 20.0
+				if absf(z - 80.0) < 22.0 or absf(z + 80.0) < 22.0:
+					continue
+				curb_transforms.append(Transform3D(Basis.IDENTITY, Vector3(road_x + side * 9.05, 0.105, z)))
+	for road_z in [-250.0, -80.0, 80.0, 250.0]:
+		for side in [-1.0, 1.0]:
+			for segment in range(32):
+				var x := -310.0 + float(segment) * 20.0
+				if absf(x - 80.0) < 22.0 or absf(x + 80.0) < 22.0:
+					continue
+				curb_transforms.append(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x, 0.105, road_z + side * 9.05)))
+	_add_city_marking_multimesh(curb_transforms, Vector3(0.22, 0.07, 17.0), curb_material, "CityRoadEdgeCurbs")
+	# Тактильные полосы обозначают подход к переходам на четырёх перекрёстках.
+	for cross_x in [-80.0, 80.0]:
+		for cross_z in [-80.0, 80.0]:
+			for side_x in [-1.0, 1.0]:
+				for side_z in [-1.0, 1.0]:
+					var pad_center := Vector3(cross_x + side_x * 11.5, 0.105, cross_z + side_z * 9.8)
+					for rib in range(7):
+						var rib_x := -0.9 + float(rib) * 0.30
+						tactile_transforms.append(Transform3D(Basis.IDENTITY, pad_center + Vector3(rib_x, 0.0, 0.0)))
+	_add_city_marking_multimesh(tactile_transforms, Vector3(0.12, 0.045, 1.65), tactile_material, "CityTactileCrossingPads")
 
 func _append_city_direction_arrow(stems: Array[Transform3D], heads: Array[Transform3D], position: Vector3, direction: Vector2) -> void:
 	var angle := atan2(direction.y, direction.x)
