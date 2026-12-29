@@ -194,6 +194,7 @@ func _build_city() -> void:
 	_add_city_bus_terminal()
 	_add_city_outdoor_fitness()
 	_add_city_plaza_furniture()
+	_add_city_riverside_prom(
 	_add_special_building("ГОСТИНИЦА", Vector3(-44.0, 0.0, -62.0), Vector2(30.0, 23.0), 22.0, Color(0.48, 0.36, 0.25))
 	_add_special_building("КАФЕ", Vector3(47.0, 0.0, -62.0), Vector2(24.0, 20.0), 10.0, Color(0.65, 0.36, 0.19))
 	_add_special_building("МАГАЗИНЫ", Vector3(155.0, 0.0, 60.0), Vector2(34.0, 22.0), 13.0, Color(0.30, 0.46, 0.60))
@@ -444,7 +445,7 @@ func _add_city_plaza_furniture() -> void:
 func _add_city_outdoor_fitness() -> void:
 	var fitness := Node3D.new()
 	fitness.name = "CityOutdoorFitness"
-	fitness.position = Vector3(22.0, 0.0, -22.0)
+	fitness.position = Vector3(112.0, 0.0, -25.0)
 	world_root.add_child(fitness)
 	var rubber := _material(Color(0.18, 0.25, 0.27), 0.96)
 	var rubber_edge := _material(Color(0.90, 0.64, 0.22), 0.76)
@@ -500,6 +501,50 @@ func _add_city_outdoor_fitness() -> void:
 	info.position = Vector3(0.0, 3.0, -7.7)
 	info.modulate = Color(0.95, 0.96, 0.90)
 	fitness.add_child(info)
+
+
+func _add_city_riverside_prom() -> void:
+	var promenade := Node3D.new()
+	promenade.name = "CityRiversidePromenade"
+	promenade.position = Vector3(0.0, 0.0, 0.0)
+	world_root.add_child(promenade)
+	var paving := _material(Color(0.62, 0.60, 0.53), 0.94)
+	var edge := _material(Color(0.30, 0.34, 0.34), 0.78)
+	var metal := _material(Color(0.12, 0.17, 0.19), 0.42)
+	var wood := _material(Color(0.38, 0.27, 0.18), 0.84)
+	# Непрерывная прогулочная дорожка вдоль северного берега.
+	_box(promenade, Vector3(640.0, 0.18, 7.0), Vector3(0.0, 0.02, 331.0), paving)
+	_box(promenade, Vector3(640.0, 0.12, 0.28), Vector3(0.0, 0.14, 327.35), edge)
+	_box(promenade, Vector3(640.0, 0.12, 0.28), Vector3(0.0, 0.14, 334.65), edge)
+	# Низкие секции ограждения защищают край у воды, оставляя проходы.
+	for section in range(16):
+		var section_x := -300.0 + float(section) * 40.0
+		for post_x in [section_x, section_x + 38.0]:
+			_box(promenade, Vector3(0.16, 1.0, 0.16), Vector3(post_x, 0.62, 324.0), metal)
+		_box(promenade, Vector3(38.0, 0.10, 0.12), Vector3(section_x + 19.0, 1.02, 324.0), wood)
+	# Ритм фонарей и озеленения делает набережную читаемой ночью.
+	for fixture_index in range(8):
+		var fixture_x := -280.0 + float(fixture_index) * 80.0
+		var lamp := Node3D.new()
+		lamp.name = "PromenadeLamp_%02d" % fixture_index
+		lamp.position = Vector3(fixture_x, 0.0, 336.0)
+		promenade.add_child(lamp)
+		_box(lamp, Vector3(0.22, 3.2, 0.22), Vector3(0.0, 1.6, 0.0), metal)
+		_box(lamp, Vector3(1.0, 0.12, 0.42), Vector3(0.36, 3.12, -0.02), edge)
+		var planter := Node3D.new()
+		planter.name = "PromenadePlanter_%02d" % fixture_index
+		planter.position = Vector3(fixture_x + 22.0, 0.0, 336.0)
+		promenade.add_child(planter)
+		_box(planter, Vector3(3.2, 0.48, 2.4), Vector3(0.0, 0.24, 0.0), wood)
+		for shrub_x in [-0.85, 0.0, 0.85]:
+			var shrub := MeshInstance3D.new()
+			var shrub_mesh := SphereMesh.new()
+			shrub_mesh.radius = 0.62
+			shrub_mesh.height = 1.0
+			shrub.mesh = shrub_mesh
+			shrub.material_override = _material(Color(0.18, 0.34, 0.20), 0.96)
+			shrub.position = Vector3(shrub_x, 0.82, 0.0)
+			planter.add_child(shrub)
 
 func _add_city_bus_terminal() -> void:
 	var terminal := Node3D.new()
