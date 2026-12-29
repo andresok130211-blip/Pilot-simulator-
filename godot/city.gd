@@ -3190,21 +3190,21 @@ func _check_player_traffic_enforcement(previous_position: Vector3, next_position
 	var new_coordinate := next_position.x if axis == "x" else next_position.z
 	var nearest_camera_distance := 9999.0
 	var crossed_red_stop_line := false
-	for cross in [-80.0, 80.0]:
-		var intersection := float(cross)
-		var perpendicular := absf((next_position.z if axis == "x" else next_position.x) - intersection)
-		var distance_to_intersection := absf(new_coordinate - intersection)
-		if perpendicular < 13.0:
-			nearest_camera_distance = minf(nearest_camera_distance, Vector2(next_position.x - (intersection if axis == "x" else next_position.x), next_position.z - (intersection if axis == "z" else next_position.z)).length())
-		var stop_line := intersection - direction * 14.0
-		var crossed_line := (old_coordinate < stop_line and new_coordinate >= stop_line) if direction > 0.0 else (old_coordinate > stop_line and new_coordinate <= stop_line)
-		if crossed_line and perpendicular < 10.0 and _traffic_signal_state(axis) == 0:
-			crossed_red_stop_line = true
+	for cross_x in [-80.0, 80.0]:
+		for cross_z in [-80.0, 80.0]:
+			var intersection_coordinate := float(cross_x) if axis == "x" else float(cross_z)
+			var perpendicular_distance := absf(next_position.z - float(cross_z)) if axis == "x" else absf(next_position.x - float(cross_x))
+			var along_distance := absf(new_coordinate - intersection_coordinate)
+			if perpendicular_distance < 13.0:
+				nearest_camera_distance = minf(nearest_camera_distance, Vector2(along_distance, perpendicular_distance).length())
+			var stop_line := intersection_coordinate - direction * 14.0
+			var crossed_line := (old_coordinate < stop_line and new_coordinate >= stop_line) if direction > 0.0 else (old_coordinate > stop_line and new_coordinate <= stop_line)
+			if crossed_line and perpendicular_distance < 10.0 and _traffic_signal_state(axis) == 0:
+				crossed_red_stop_line = true
 	if crossed_red_stop_line:
 		check_player_camera_violation(absf(driving_speed) * 3.6, 50.0, false, true, false)
 	elif nearest_camera_distance < 13.0:
 		check_player_camera_violation(absf(driving_speed) * 3.6, 50.0, false, false, false)
-
 
 func _move_player(delta: float) -> void:
 	if driving_car_index >= 0:
