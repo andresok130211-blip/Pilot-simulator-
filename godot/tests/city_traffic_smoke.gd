@@ -290,12 +290,26 @@ func _run_city_traffic_smoke() -> void:
 		quit(1)
 		return
 	var crowd: Array = city.get("pedestrians")
-	if crowd.size() != 6:
-		push_error("Expected six walking city pedestrians.")
+	if crowd.size() != 12:
+		push_error("Expected twelve walking city pedestrians.")
+		city.free()
+		quit(1)
+		return
+	var npc_interaction_count := 0
+	for interaction in city_interactions:
+		if str(interaction.get("kind", "")) == "npc" and interaction.get("node") is Node3D:
+			npc_interaction_count += 1
+	if npc_interaction_count != 12:
+		push_error("Each city NPC should have a live dialogue interaction.")
 		city.free()
 		quit(1)
 		return
 	for person_data in crowd:
+		if str(person_data.get("npc_name", "")).is_empty() or str(person_data.get("job", "")).is_empty():
+			push_error("A city NPC is missing its name or occupation.")
+			city.free()
+			quit(1)
+			return
 		var crowd_rig: Dictionary = person_data.get("rig", {})
 		if (crowd_rig.get("arms", []) as Array).size() != 2 or (crowd_rig.get("legs", []) as Array).size() != 2:
 			push_error("A walking city pedestrian is missing articulated limbs.")
