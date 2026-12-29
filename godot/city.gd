@@ -1929,10 +1929,7 @@ func _interact() -> void:
 		"rental":
 			_open_career_panel("ПРОКАТ ТРАНСПОРТА", [["Арендовать автомобиль · 12 000 / сутки", "rent_car"], ["Арендовать микроавтобус · 28 000 / сутки", "rent_van"], ["Вернуть транспорт", "return_rental"]])
 		"airport_office":
-			if bool(career_data.get("airport_owned", false)):
-				_open_airport_management_panel()
-			else:
-				_open_career_panel("ПОКУПКА АЭРОПОРТА", [["Приобрести аэропорт · 250 000 000", "buy_airport"]])
+			_open_airport_management_panel()
 
 
 func _pilot_progress() -> Dictionary:
@@ -2124,6 +2121,8 @@ func _career_action(action: String) -> void:
 			return
 		career_data.airport_role = role
 		_show_notice("Дополнительная должность открыта: %s." % ("диспетчер" if role == "atc" else "специалист наземных служб"))
+		_save_career()
+		_open_airport_management_panel()
 	_save_career()
 	if career_status != null and is_instance_valid(career_status):
 		career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 250000)))
