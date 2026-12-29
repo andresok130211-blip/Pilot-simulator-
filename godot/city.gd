@@ -52,6 +52,13 @@ var crossing_pedestrians: Array[Dictionary] = []
 var traffic_signal_heads: Array[Dictionary] = []
 var city_collision_notice_cooldown := 0.0
 var notice_time := 0.0
+var police_response_node: Node3D
+var police_response_active := false
+var police_arrest_pending := false
+var police_arrest_timer := 0.0
+var police_response_speed := 0.0
+var traffic_violation_cooldown := 0.0
+var traffic_fines_total := 0
 var _last_clock_minute := -1
 var _base_city_hue := 0.55
 var career_data: Dictionary = {"cash": 250000, "owned_cars": [], "rental_until": 0.0, "airport_owned": false, "airport_role": "pilot"}
@@ -218,6 +225,7 @@ func _build_city() -> void:
 	_add_special_building("ПРОКАТ", Vector3(155.0, 0.0, -62.0), Vector2(30.0, 22.0), 11.0, Color(0.28, 0.42, 0.34))
 	_add_special_building("АДМИНИСТРАЦИЯ АЭРОПОРТА", Vector3(-155.0, 0.0, 62.0), Vector2(38.0, 25.0), 17.0, Color(0.32, 0.34, 0.42))
 	_add_city_sign()
+	_add_city_enforcement_cameras()
 	_add_city_road_markings()
 	_add_city_curb_and_tactile_details()
 	_add_traffic_and_people()
@@ -1291,6 +1299,120 @@ func _add_city_marking_multimesh(transforms: Array[Transform3D], size: Vector3, 
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world_root.add_child(instance)
 
+func _add_city_enforcement_cameras() -> void:
+	# Камеры — визуальные дорожные комплексы: корпус, объектив, табличка и опора.
+	var camera_body := _material(Color(0.16, 0.20, 0.24), 0.38)
+	var camera_lens := _material(Color(0.10, 0.34, 0.48), 0.22, true)
+	var pole_material := _material(Color(0.28, 0.31, 0.33), 0.55)
+	var sign_material := _material(Color(0.92, 0.92, 0.86), 0.78)
+	var camera_spots := [
+		Vector3(91.0, 0.0, 70.0), Vector3(-91.0, 0.0, -70.0),
+		Vector3(70.0, 0.0, -91.0), Vector3(-70.0, 0.0, 91.0),
+		Vector3(241.0, 0.0, 70.0), Vector3(-241.0, 0.0, -70.0)
+	]
+	for index in range(camera_spots.size()):
+		var spot: Vector3 = camera_spots[index]
+		var rig := Node3D.new()
+		rig.name = "TrafficEnforcementCamera_%02d" % index
+		rig.position = spot
+		world_root.add_child(rig)
+		var pole := CylinderMesh.new()
+		pole.top_radius = 0.10
+		pole.bottom_radius = 0.15
+		pole.height = 5.2
+		var pole_node := MeshInstance3D.new()
+		pole_node.mesh = pole
+		pole_node.material_override = pole_material
+		pole_node.position.y = 2.6
+		pole_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rig.add_child(pole_node)
+		_box(rig, Vector3(0.78, 0.42, 0.48), Vector3(0.0, 5.15, 0.0), camera_body)
+		_box(rig, Vector3(0.20, 0.16, 0.08), Vector3(0.0, 5.15, -0.27), camera_lens)
+		_box(rig, Vector3(0.95, 0.62, 0.08), Vector3(0.0, 4.25, 0.0), sign_material)
+		var label := Label3D.new()
+		label.text = "КАМЕРА\nКОНТРОЛЬ"
+		label.font_size = 24
+		label.pixel_size = 0.012
+		label.position = Vector3(0.0, 4.20, -0.055)
+		label.modulate = Color(0.08, 0.12, 0.16)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		rig.add_child(label)
+		rig.rotation.y = float(index % 4) * PI * 0.5
+	# Полицейская машина появляется только после зарегистрированного нарушения.
+	police_response_node = Node3D.new()
+	police_response_node.name = "CityPoliceResponse"
+	police_response_node.visible = false
+	world_root.add_child(police_response_node)
+	_box(police_response_node, Vector3(2.0, 0.72, 4.1), Vector3(0.0, 0.72, 0.0), _material(Color(0.88, 0.90, 0.92), 0.42))
+	_box(police_response_node, Vector3(1.82, 0.68, 2.15), Vector3(0.0, 1.35, -0.05), _material(Color(0.10, 0.17, 0.24), 0.35))
+	_box(police_response_node, Vector3(2.02, 0.12, 1.45), Vector3(0.0, 1.78, 0.0), _material(Color(0.12, 0.16, 0.20), 0.3))
+	_box(police_response_node, Vector3(0.62, 0.16, 0.24), Vector3(-0.43, 1.86, 0.0), _material(Color(0.12, 0.34, 1.0), 0.28, true))
+	_box(police_response_node, Vector3(0.62, 0.16, 0.24), Vector3(0.43, 1.86, 0.0), _material(Color(1.0, 0.12, 0.10), 0.28, true))
+	_box(police_response_node, Vector3(0.18, 0.18, 0.08), Vector3(0.0, 1.52, -1.12), _material(Color(0.92, 0.96, 1.0), 0.3, true))
+	police_response_node.position = Vector3(-250.0, 0.0, -250.0)
+
+
+func check_player_camera_violation(speed_kmh: float, speed_limit_kmh: float, crossed_solid_line := false, ran_red_light := false, ignored_stop_sign := false) -> void:
+	# Точка интеграции для городского контроллера автомобиля: вызывается при проезде камеры.
+	if traffic_violation_cooldown > 0.0:
+		return
+	if speed_kmh > speed_limit_kmh + 5.0:
+		report_player_traffic_violation("превышение скорости", 1)
+	elif crossed_solid_line:
+		report_player_traffic_violation("пересечение сплошной линии", 1)
+	elif ran_red_light:
+		report_player_traffic_violation("проезд на красный свет", 2)
+	elif ignored_stop_sign:
+		report_player_traffic_violation("игнорирование знака STOP", 1)
+
+
+func report_player_traffic_violation(violation: String, severity := 1) -> void:
+	# Этот публичный метод вызывается контроллером транспорта при фиксации нарушения.
+	if traffic_violation_cooldown > 0.0 or police_arrest_timer > 0.0:
+		return
+	var serious := severity >= 3
+	var fine := 2500 if severity >= 2 else 900
+	career_data.cash = maxi(0, int(career_data.get("cash", 250000)) - fine)
+	traffic_fines_total += fine
+	_save_career()
+	traffic_violation_cooldown = 18.0
+	police_arrest_pending = serious
+	police_response_active = true
+	if police_response_node != null and is_instance_valid(police_response_node):
+		police_response_node.visible = true
+		police_response_node.position = Vector3(-250.0, 0.0, -250.0)
+	_show_notice("Камера/патруль: %s. Штраф %s ₽. Полиция направлена к вам." % [violation, str(fine)])
+
+
+func _update_city_police(delta: float) -> void:
+	traffic_violation_cooldown = maxf(0.0, traffic_violation_cooldown - delta)
+	if police_arrest_timer > 0.0:
+		police_arrest_timer = maxf(0.0, police_arrest_timer - delta)
+		if police_arrest_timer <= 0.0:
+			_show_notice("Проверка завершена. Вы можете продолжить движение.")
+	if not police_response_active or police_response_node == null or not is_instance_valid(police_response_node):
+		return
+	if in_hotel:
+		return
+	var target := player_position
+	var offset := target - police_response_node.position
+	offset.y = 0.0
+	var distance := offset.length()
+	if distance > 5.5:
+		var direction := offset / maxf(distance, 0.001)
+		police_response_node.position += direction * minf(distance - 5.5, 15.0 * delta)
+		police_response_node.rotation.y = atan2(direction.x, direction.z)
+	else:
+		police_response_active = false
+		police_response_node.visible = false
+		if police_arrest_pending:
+			police_arrest_pending = false
+			police_arrest_timer = 12.0
+			_show_notice("Полиция остановила вас для оформления серьёзного нарушения. Задержание: 12 игровых секунд.")
+		else:
+			_show_notice("Полиция проверила документы. Штраф оформлен, можете ехать дальше.")
+
+
 func _add_traffic_and_people() -> void:
 	# Восемь полос на двух перекрёстных проспектах. Модели собраны из простых
 	# мешей и не зависят от сторонних автомобильных ассетов или их лицензий.
@@ -2335,6 +2457,9 @@ func _show_notice(message: String) -> void:
 	notice_time = 4.0
 
 func _move_player(delta: float) -> void:
+	if police_arrest_timer > 0.0:
+		_update_camera()
+		return
 	var input_vector := Vector2(
 		Input.get_action_strength("ui_right") - Input.get_action_strength("ui_left"),
 		Input.get_action_strength("ui_up") - Input.get_action_strength("ui_down")
@@ -2413,6 +2538,7 @@ func persist_city_state() -> void:
 
 func _process(delta: float) -> void:
 	city_collision_notice_cooldown = maxf(0.0, city_collision_notice_cooldown - delta)
+	_update_city_police(delta)
 	if not in_hotel:
 		_move_player(delta)
 		_update_city_pedestrian_crossings(delta)
