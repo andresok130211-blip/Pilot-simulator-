@@ -342,7 +342,7 @@ func _add_city_transit_and_parking() -> void:
 	var bay_transforms: Array[Transform3D] = []
 	for index in range(11):
 		var x: float = -49.0 + float(index) * 9.8
-		bay_transforms.append(Transform3D(Basis.IDENTITY, Vector3(x, 0.075, -0.5)))
+		bay_transforms.append(Transform3D(Basis.IDENTITY, Vector3(160.0 + x, 0.075, 121.0)))
 	_add_city_marking_multimesh(bay_transforms, Vector3(0.13, 0.035, 18.0), _material(Color(0.88, 0.90, 0.86), 0.86), "CityParkingBayLines")
 	var parking_sign := Node3D.new()
 	parking_sign.position = Vector3(-51.0, 0.0, 0.0)
