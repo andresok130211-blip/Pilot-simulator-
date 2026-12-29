@@ -91,6 +91,23 @@ func _run_city_traffic_smoke() -> void:
 		quit(1)
 		return
 
+	# A car approaching a red signal must stop at the painted stop-line distance
+	# and switch on its brake lights.
+	var red_light_car: Dictionary = cars[0]
+	var red_light_node := red_light_car.node as Node3D
+	red_light_car.coordinate = -90.0
+	red_light_car.speed = 8.0
+	red_light_car.base_speed = 8.0
+	red_light_node.position = Vector3(-90.0, 0.0, float(red_light_car.lane))
+	city.set("city_seconds", 12.0)
+	city.call("_update_city_traffic", 0.1)
+	var brake_lamps: Array = red_light_car.brake_lamps
+	if not (brake_lamps[0] as MeshInstance3D).visible:
+		push_error("Brake lights did not illuminate while stopping for a red signal.")
+		city.free()
+		quit(1)
+		return
+
 	# Force a controlled test collision between two traffic vehicles.
 	var first: Dictionary = cars[0]
 	var second: Dictionary = cars[4]
