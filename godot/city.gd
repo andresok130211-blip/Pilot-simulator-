@@ -579,7 +579,7 @@ func _update_city_traffic(delta: float) -> void:
 		var intersection_distance := _distance_to_next_intersection(axis, coordinate, direction)
 		var signal_state := _traffic_signal_state(axis)
 		if signal_state == 0 or (signal_state == 1 and intersection_distance > 7.0):
-			var safe_speed := sqrt(2.0 * 8.0 * maxf(0.0, intersection_distance - 5.5))
+			var safe_speed := sqrt(2.0 * 8.0 * maxf(0.0, intersection_distance - 8.0))
 			target_speed = minf(target_speed, safe_speed)
 		# Дистанция до машины впереди рассчитывается по замкнутому участку дороги.
 		for other in moving_cars:
