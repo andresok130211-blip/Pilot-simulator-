@@ -57,6 +57,8 @@ var _base_city_hue := 0.55
 var career_data: Dictionary = {"cash": 250000, "owned_cars": [], "rental_until": 0.0, "airport_owned": false, "airport_role": ""}
 var career_panel: PanelContainer
 var career_status: Label
+var active_city_job: Dictionary = {}
+var city_job_marker: Node3D
 
 func start(airport_data: Dictionary, hub_data: Dictionary) -> void:
 	airport = airport_data.duplicate(true)
@@ -1985,16 +1987,80 @@ func _airport_operation(action: String) -> void:
 	if career_status != null and is_instance_valid(career_status):
 		career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 0)))
 
+func _start_city_job(job: String) -> void:
+	if not active_city_job.is_empty():
+		_show_notice("Сначала завершите текущее задание.")
+		return
+	var jobs: Dictionary = {
+		"courier": {"title": "Доставка посылки", "target": Vector3(47.0, 0.0, -38.0), "place": "у кафе", "reward": 4500},
+		"parkkeeper": {"title": "Благоустройство парка", "target": Vector3(180.0, 0.0, 180.0), "place": "в городском парке", "reward": 6000},
+		"bus_worker": {"title": "Помощь пассажирам", "target": Vector3(-110.0, 0.0, 132.0), "place": "на автовокзале", "reward": 5000}
+	}
+	if not jobs.has(job):
+		_show_notice("Это задание сейчас недоступно.")
+		return
+	var next_job_time := float(career_data.get("job_cooldown_until", 0.0))
+	if city_seconds < next_job_time:
+		_show_notice("Новые городские задания будут доступны немного позже.")
+		return
+	active_city_job = jobs[job].duplicate(true)
+	active_city_job["job"] = job
+	var marker := Node3D.new()
+	marker.name = "ActiveCityJobMarker"
+	var pole := MeshInstance3D.new()
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = 0.12
+	pole_mesh.bottom_radius = 0.12
+	pole_mesh.height = 3.2
+	pole.mesh = pole_mesh
+	pole.material_override = _material(Color(0.18, 0.78, 1.0), 0.25, true)
+	pole.position.y = 2.0
+	marker.add_child(pole)
+	var beacon := MeshInstance3D.new()
+	var beacon_mesh := SphereMesh.new()
+	beacon_mesh.radius = 0.8
+	beacon_mesh.height = 1.6
+	beacon.mesh = beacon_mesh
+	beacon.material_override = _material(Color(0.98, 0.72, 0.18), 0.2, true)
+	beacon.position.y = 4.0
+	marker.add_child(beacon)
+	marker.position = active_city_job.target
+	world_root.add_child(marker)
+	city_job_marker = marker
+	_show_notice("Задание: %s. Идите к отметке %s." % [str(active_city_job.title), str(active_city_job.place)])
+
+func _update_city_job(delta: float) -> void:
+	if active_city_job.is_empty():
+		return
+	if city_job_marker != null and is_instance_valid(city_job_marker):
+		city_job_marker.rotation.y += delta * 0.8
+	var target: Vector3 = active_city_job.target
+	var distance := Vector2(player_position.x - target.x, player_position.z - target.z).length()
+	if distance > 4.5:
+		return
+	var reward := int(active_city_job.reward)
+	career_data.cash = int(career_data.get("cash", 0)) + reward
+	career_data.job_cooldown_until = city_seconds + 180.0
+	var completed_title := str(active_city_job.title)
+	active_city_job.clear()
+	if city_job_marker != null and is_instance_valid(city_job_marker):
+		city_job_marker.queue_free()
+	city_job_marker = null
+	_save_career()
+	if career_status != null and is_instance_valid(career_status):
+		career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 0)))
+	_show_notice("%s завершено! Получено %s ₽." % [completed_title, str(reward)])
+
 func _interact_with_npc(npc: Dictionary) -> void:
 	var npc_name := str(npc.get("npc_name", "Житель"))
 	var job := str(npc.get("job", "courier"))
 	match job:
 		"courier":
-			_open_career_panel(npc_name + " · КУРЬЕР", [["Помочь доставить посылку · +4 500 ₽", "npc_work_courier"]])
+			_open_career_panel(npc_name + " · КУРЬЕР", [["Взять доставку · награда 4 500 ₽", "npc_work_courier"]])
 		"parkkeeper":
-			_open_career_panel(npc_name + " · СЛУЖБА ПАРКА", [["Помочь с благоустройством · +6 000 ₽", "npc_work_park"]])
+			_open_career_panel(npc_name + " · СЛУЖБА ПАРКА", [["Помочь парку · награда 6 000 ₽", "npc_work_park"]])
 		"bus_worker":
-			_open_career_panel(npc_name + " · АВТОВОКЗАЛ", [["Помочь пассажирам на маршруте · +5 000 ₽", "npc_work_bus"]])
+			_open_career_panel(npc_name + " · АВТОВОКЗАЛ", [["Помочь пассажирам · награда 5 000 ₽", "npc_work_bus"]])
 
 func _save_career() -> void:
 	Sim.g("game_opt", "\"city_career\",%s" % JSON.stringify(career_data))
@@ -2067,13 +2133,9 @@ func _career_action(action: String) -> void:
 		"rent_van": cost = 28000
 		"buy_airport": cost = 250000000
 	if job_reward > 0:
-		var next_job_time := float(career_data.get("job_cooldown_until", 0.0))
-		if city_seconds < next_job_time:
-			_show_notice("Вы уже помогали сегодня. Новое задание будет доступно позже.")
-			return
-		career_data.cash = cash + job_reward
-		career_data.job_cooldown_until = city_seconds + 180.0
-		_show_notice("Работа выполнена! Получено %s ₽." % str(job_reward))
+		var job_id := "courier" if action == "npc_work_courier" else ("parkkeeper" if action == "npc_work_park" else "bus_worker")
+		_start_city_job(job_id)
+		return
 	if action.begins_with("buy_") or action.begins_with("rent_"):
 		if cash < cost:
 			_show_notice("Недостаточно средств. Баланс: %s ₽." % str(cash))
@@ -2237,6 +2299,7 @@ func _process(delta: float) -> void:
 	city_collision_notice_cooldown = maxf(0.0, city_collision_notice_cooldown - delta)
 	if not in_hotel:
 		_move_player(delta)
+		_update_city_job(delta)
 		_update_city_pedestrian_crossings(delta)
 		_update_city_buses(delta)
 		_update_city_traffic(delta)
