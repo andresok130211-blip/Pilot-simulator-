@@ -1188,18 +1188,31 @@ func _add_traffic_and_people() -> void:
 		moving_cars.append(car_data)
 	_add_city_traffic_signals()
 	_add_crossing_pedestrians()
+	var pedestrian_routes: Array = [
+		[Vector3(-66.0, 0.0, -66.0), Vector3(66.0, 0.0, -66.0), Vector3(66.0, 0.0, 66.0), Vector3(-66.0, 0.0, 66.0)],
+		[Vector3(-94.0, 0.0, -94.0), Vector3(-94.0, 0.0, 94.0), Vector3(94.0, 0.0, 94.0), Vector3(94.0, 0.0, -94.0)],
+		[Vector3(132.0, 0.0, 132.0), Vector3(228.0, 0.0, 132.0), Vector3(228.0, 0.0, 228.0), Vector3(132.0, 0.0, 228.0)],
+		[Vector3(-172.0, 0.0, 112.0), Vector3(-118.0, 0.0, 112.0), Vector3(-118.0, 0.0, 152.0), Vector3(-172.0, 0.0, 152.0)]
+	]
 	for i in range(12):
 		var person := Node3D.new()
 		person.name = "CityPedestrian_%02d" % i
 		world_root.add_child(person)
 		var clothing_color := Color.from_hsv(rng.randf_range(0.0, 1.0), 0.48, 0.82)
 		var rig := _add_city_pedestrian_rig(person, clothing_color)
+		var route: Array = pedestrian_routes[i % pedestrian_routes.size()].duplicate()
+		var route_start := (i / pedestrian_routes.size()) % route.size()
+		var ordered_route: Array[Vector3] = []
+		for step_index in range(route.size()):
+			ordered_route.append(route[(route_start + step_index) % route.size()])
+		person.position = ordered_route[0]
 		pedestrians.append({
 			"node": person,
 			"rig": rig,
-			"phase": float(i) * TAU / 12.0,
-			"radius": rng.randf_range(16.0, 30.0),
-			"pace": rng.randf_range(0.16, 0.30)
+			"route": ordered_route,
+			"waypoint": 1,
+			"pace": rng.randf_range(1.0, 1.45),
+			"phase": rng.randf_range(0.0, TAU)
 		})
 
 func _add_crossing_pedestrians() -> void:
@@ -2103,11 +2116,20 @@ func _process(delta: float) -> void:
 		_update_city_traffic(delta)
 		for person_data in pedestrians:
 			var person: Node3D = person_data.node
-			var angle := city_seconds * float(person_data.get("pace", 0.22)) + float(person_data.phase)
-			var radius := float(person_data.radius)
-			person.position = Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
-			var tangent := Vector3(-sin(angle), 0.0, cos(angle))
-			person.rotation.y = atan2(tangent.x, tangent.z)
+			var route: Array = person_data.route
+			var waypoint_index := int(person_data.waypoint) % route.size()
+			var target: Vector3 = route[waypoint_index]
+			var offset := target - person.position
+			offset.y = 0.0
+			var distance := offset.length()
+			var travel := float(person_data.pace) * delta
+			if distance <= travel + 0.04:
+				person.position = target
+				person_data.waypoint = (waypoint_index + 1) % route.size()
+			else:
+				var direction := offset / maxf(distance, 0.001)
+				person.position += direction * travel
+				person.rotation.y = atan2(direction.x, direction.z)
 			_animate_city_pedestrian(person_data.rig, city_seconds * 7.0 + float(person_data.phase))
 		var nearby_before := current_interaction
 		_update_interaction()
