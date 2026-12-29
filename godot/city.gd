@@ -384,6 +384,35 @@ func _add_building(pos: Vector3, zone: int, footprint := Vector2(24.0, 22.0), fo
 	var glass_width := footprint.x * 0.70
 	var win := _box(root, Vector3(glass_width, glass_height, 0.15), Vector3(0.0, height * 0.57, -footprint.y * 0.5 - 0.09), glass)
 	window_nodes.append(win)
+	# Повторяющиеся оконные блоки на четырёх фасадах: один MultiMesh вместо
+	# сотен отдельных узлов, чтобы добавить глубину здания без лишних draw calls.
+	var window_mesh := BoxMesh.new()
+	window_mesh.size = Vector3(1.65, 1.35, 0.12)
+	var window_multi := MultiMesh.new()
+	window_multi.transform_format = MultiMesh.TRANSFORM_3D
+	window_multi.mesh = window_mesh
+	var window_transforms: Array[Transform3D] = []
+	var columns := maxi(2, int(floor(footprint.x / 5.0)))
+	var floors := clampi(int(floor(height / 3.8)), 1, 18)
+	for floor_index in range(floors):
+		var window_y := 2.0 + float(floor_index) * 3.65
+		if window_y > height - 1.1: continue
+		for column_index in range(columns):
+			var window_x := -footprint.x * 0.5 + 2.5 + float(column_index) * (footprint.x - 5.0) / float(maxi(columns - 1, 1))
+			window_transforms.append(Transform3D(Basis.IDENTITY, Vector3(window_x, window_y, -footprint.y * 0.5 - 0.13)))
+			window_transforms.append(Transform3D(Basis(Vector3.UP, PI), Vector3(window_x, window_y, footprint.y * 0.5 + 0.13)))
+			window_transforms.append(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(footprint.x * 0.5 + 0.13, window_y, -footprint.y * 0.5 + 2.5 + float(column_index) * maxf(0.0, footprint.y - 5.0) / float(maxi(columns - 1, 1)))))
+			window_transforms.append(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-footprint.x * 0.5 - 0.13, window_y, -footprint.y * 0.5 + 2.5 + float(column_index) * maxf(0.0, footprint.y - 5.0) / float(maxi(columns - 1, 1)))))
+	window_multi.instance_count = window_transforms.size()
+	for window_index in range(window_transforms.size()):
+		window_multi.set_instance_transform(window_index, window_transforms[window_index])
+	var facade_windows := MultiMeshInstance3D.new()
+	facade_windows.name = "FacadeWindowGrid"
+	facade_windows.multimesh = window_multi
+	facade_windows.material_override = glass
+	facade_windows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(facade_windows)
+	window_nodes.append(facade_windows)
 	return root
 
 
