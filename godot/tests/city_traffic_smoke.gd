@@ -39,6 +39,15 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
+	var architecture_detail_count := 0
+	for building in world_root.get_children():
+		if building is Node3D and building.get_node_or_null("ArchitectureDetails") != null:
+			architecture_detail_count += building.get_node("ArchitectureDetails").get_child_count()
+	if architecture_detail_count < 60:
+		push_error("City buildings are missing roof, balcony and HVAC architectural details.")
+		city.free()
+		quit(1)
+		return
 	for district_name in ["CityDistrict_ГОСТИНИЦА", "CityDistrict_КАФЕ", "CityDistrict_МАГАЗИНЫ"]:
 		var district := world_root.get_node_or_null(district_name)
 		if district == null or district.get_node_or_null("StorefrontDetails") == null:
