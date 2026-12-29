@@ -2607,7 +2607,7 @@ func _career_action(action: String) -> void:
 		_refresh_owned_city_cars()
 		_show_notice("Покупка оформлена! %s теперь стоит в личном гараже города %s." % [_car_display_name(model), city_name])
 	elif action == "rent_car" or action == "rent_van":
-		career_data.rental_until = city_seconds + 86400.0
+		career_data.rental_until = city_seconds + 1440.0
 		career_data.rental_type = "городской автомобиль" if action == "rent_car" else "микроавтобус"
 		career_data.rental_city = airport_code
 		career_data.rental_city_name = city_name
@@ -2646,7 +2646,7 @@ func _open_rental_panel() -> void:
 		if rental_city == airport_code:
 			var remaining := maxi(0, int(ceil(until - city_seconds)))
 			choices.append(["Сесть за руль · %s" % str(career_data.get("rental_type", "автомобиль")), "rental_drive"])
-			choices.append(["Осталось: %d ч %d мин" % [remaining / 3600, (remaining % 3600) / 60], "rental_status"])
+			choices.append(["Осталось: %d ч %d мин" % [remaining / 60, remaining % 60], "rental_status"])
 			choices.append(["Вернуть транспорт", "return_rental"])
 		else:
 			choices.append(["Транспорт арендован в другом городе", "rental_status"])
@@ -2997,7 +2997,7 @@ func _update_driving(delta: float) -> void:
 				blocked = true; break
 	if not blocked:
 		for parked_index in range(owned_city_car_nodes.size()):
-			if parked_index == driving_car_index: continue
+			if not driving_rental and parked_index == driving_car_index: continue
 			var parked_node := owned_city_car_nodes[parked_index]
 			if is_instance_valid(parked_node) and Vector2(next_position.x - parked_node.position.x, next_position.z - parked_node.position.z).length() < 3.7:
 				blocked = true; break
@@ -3114,6 +3114,7 @@ func persist_city_state() -> void:
 	if driving_car_index >= 0: _exit_owned_car()
 	Sim.g("game_opt", "\"city_clock\",%s" % str(clock_hours))
 	Sim.g("game_opt", "\"city_nights\",%d" % city_nights)
+	Sim.g("game_opt", "\"city_seconds\",%s" % str(city_seconds))
 	Sim.persist()
 
 func _process(delta: float) -> void:
