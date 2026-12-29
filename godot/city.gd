@@ -3199,7 +3199,7 @@ func _update_driving(delta: float) -> void:
 
 
 func _check_player_traffic_enforcement(previous_position: Vector3, next_position: Vector3) -> void:
-	if driving_car_index < 0 or absf(driving_speed) <= 1.0 or traffic_violation_cooldown > 0.0:
+	if (driving_car_index < 0 and not driving_rental) or absf(driving_speed) <= 1.0 or traffic_violation_cooldown > 0.0:
 		return
 	var travel := Vector2(next_position.x - previous_position.x, next_position.z - previous_position.z)
 	if travel.length_squared() < 0.0001:
