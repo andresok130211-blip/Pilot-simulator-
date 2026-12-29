@@ -617,7 +617,7 @@ func _airport_ops_tick(dt: float) -> void:
 				if str(next.gate) == "line_up" and (_player_blocks_runway(pl, float(op.len)) or (bool(op.get("career_managed", false)) and not bool(op.get("career_departure_clearance", false)))):
 					op.s = leg.path.len if not leg.path.is_empty() else 0.0
 					op.v = 0.0; holding = true
-				elif state == "departure_circuit" and _player_blocks_runway(pl, float(op.len)):
+				elif state == "departure_circuit" and (_player_blocks_runway(pl, float(op.len)) or (bool(op.get("career_managed", false)) and not bool(op.get("career_landing_clearance", false)))):
 					op.orbit = _orbit_leg(y0); op.s = 0.0
 				else:
 					op.leg = (int(op.leg) + 1) % legs.size()
@@ -636,7 +636,7 @@ func _bot_ground_crew(op: Dictionary, leg: Dictionary, dt: float) -> void:
 	var state: String = str(leg.state)
 	var service_orders: Dictionary = op.get("career_service_orders", {})
 	var service_active := Time.get_ticks_msec() / 1000.0 < float(op.get("career_service_until", 0.0))
-	var serve: bool = state == "parked" and (float(leg.wait) - float(op.t) > 16.0 or service_active or not service_orders.is_empty())
+	var serve: bool = state == "parked" and (float(leg.wait) - float(op.t) > 16.0 or service_active)
 	for item in op.vehicles:
 		var v: Node3D = item.n
 		if not is_instance_valid(v): continue
