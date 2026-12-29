@@ -57,6 +57,7 @@ var _base_city_hue := 0.55
 var career_data: Dictionary = {"cash": 250000, "owned_cars": [], "rental_until": 0.0, "airport_owned": false, "airport_role": "pilot"}
 var career_panel: PanelContainer
 var career_status: Label
+var world_ref: Node
 
 func start(airport_data: Dictionary, hub_data: Dictionary) -> void:
 	airport = airport_data.duplicate(true)
@@ -1992,6 +1993,13 @@ func _airport_operation(action: String) -> void:
 	if str(career_data.get("airport_role", "pilot")) != expected_role:
 		_show_notice("Сначала выберите открытую должность в администрации аэропорта.")
 		return
+	if world_ref == null or not is_instance_valid(world_ref) or not world_ref.has_method("airport_career_command"):
+		_show_notice("Связь с диспетчерской пока недоступна. Вернитесь в аэропорт и повторите операцию.")
+		return
+	var live_result: Dictionary = world_ref.call("airport_career_command", airport_code, action)
+	if not bool(live_result.get("ok", false)):
+		_show_notice(str(live_result.get("message", "Операция сейчас недоступна.")))
+		return
 	var operations: Dictionary = career_data.get("airport_operations", {})
 	var labels := {
 		"atc_clear_departure": "Разрешение на вылет выдано",
@@ -2007,7 +2015,7 @@ func _airport_operation(action: String) -> void:
 	career_data.airport_operations = operations
 	var reward := 2500 if expected_role == "atc" else 3500
 	career_data.cash = int(career_data.get("cash", 0)) + reward
-	_show_notice("%s · +%s ₽ · выполнено: %d" % [str(labels.get(action, "Операция завершена")), str(reward), count])
+	_show_notice("%s · +%s ₽ · выполнено: %d" % [str(live_result.get("message", labels.get(action, "Операция завершена"))), str(reward), count])
 	_save_career()
 	if career_status != null and is_instance_valid(career_status):
 		career_status.text = "Баланс: %s ₽" % str(int(career_data.get("cash", 0)))
