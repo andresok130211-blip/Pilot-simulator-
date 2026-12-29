@@ -1201,7 +1201,7 @@ func _add_traffic_and_people() -> void:
 		var clothing_color := Color.from_hsv(rng.randf_range(0.0, 1.0), 0.48, 0.82)
 		var rig := _add_city_pedestrian_rig(person, clothing_color)
 		var route: Array = pedestrian_routes[i % pedestrian_routes.size()].duplicate()
-		var route_start := (i / pedestrian_routes.size()) % route.size()
+		var route_start := int(floor(float(i) / float(pedestrian_routes.size()))) % route.size()
 		var ordered_route: Array[Vector3] = []
 		for step_index in range(route.size()):
 			ordered_route.append(route[(route_start + step_index) % route.size()])
