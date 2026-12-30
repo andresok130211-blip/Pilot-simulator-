@@ -22,6 +22,8 @@ There are 183 unique GLB models in five bundles:
 
 Coverage includes modular roads and intersections, sidewalk and pavement tiles, rural roads, bridges, rail crossings and tracks, terrain and water edges, commercial and residential buildings, industrial buildings, civic facilities, utilities, park furniture, vegetation, waterfront props, taxis, buses, ambulances, service trucks, and transit terminals.
 
+The procedural street layer also adds 64 instanced storm-drain grates with 448 grate bars and 16 instanced manhole covers. Drainage details use shared meshes and MultiMesh rather than creating hundreds of separate scene nodes.
+
 ## Runtime loading
 
 `city.gd` reads all five bundles from `res://assets/`. Each model is decoded from its embedded base64 GLB data through Godot's `GLTFDocument` only when first requested. Imported Node3D templates are cached for the current city session; placed instances reuse their mesh resources.
