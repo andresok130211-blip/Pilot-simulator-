@@ -12,16 +12,17 @@ The game keeps the original source name and URL in each bundle. No third-party l
 
 ## Bundled models
 
-There are 89 GLB models in two bundles:
+There are 121 GLB models in three bundles:
 
 - `city_library_pack.json`: 57 models.
 - `city_library_pack_urban.json`: 32 additional models.
+- `city_library_pack_services.json`: 32 additional public service, construction, utilities, park, industrial and residential models.
 
 Coverage includes modular roads and intersections, sidewalk and pavement tiles, rural roads, bridges, rail crossings and tracks, terrain and water edges, commercial and residential buildings, industrial buildings, civic facilities, utilities, park furniture, vegetation, waterfront props, taxis, buses, ambulances, service trucks, and transit terminals.
 
 ## Runtime loading
 
-`city.gd` reads both bundles from `res://assets/`. Each model is decoded from its embedded base64 GLB data through Godot's `GLTFDocument` only when first requested. Imported Node3D templates are cached for the current city session; placed instances reuse their mesh resources.
+`city.gd` reads all three bundles from `res://assets/`. Each model is decoded from its embedded base64 GLB data through Godot's `GLTFDocument` only when first requested. Imported Node3D templates are cached for the current city session; placed instances reuse their mesh resources.
 
 The model set is modular. Not every bundled model is placed in the city yet; unused models remain available for future districts and infrastructure. The Android build is not part of routine validation until explicitly requested.
 
