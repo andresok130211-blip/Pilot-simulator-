@@ -264,7 +264,7 @@ func _load_city_asset_pack() -> void:
 	if city_asset_pack_loaded:
 		return
 	city_asset_pack_loaded = true
-	for pack_path in ["res://assets/city_library_pack.json", "res://assets/city_library_pack_urban.json", "res://assets/city_library_pack_services.json"]:
+	for pack_path in ["res://assets/city_library_pack.json", "res://assets/city_library_pack_urban.json", "res://assets/city_library_pack_services.json", "res://assets/city_library_pack_environment.json"]:
 		var pack_file := FileAccess.open(pack_path, FileAccess.READ)
 		if pack_file == null:
 			push_warning("City GLB asset library is not available: " + pack_path)
@@ -401,6 +401,13 @@ func _add_city_library_assets() -> void:
 	_add_city_library_asset("mobiliario/cerca_madeira", Vector3(-205.0, 0.0, 300.0), 1.3)
 	_add_city_library_asset("veiculos/caminhao_pipa", Vector3(-270.0, 0.0, 220.0), 1.8)
 	_add_city_library_asset("beira_rio/garca", Vector3(155.0, 0.0, 302.0), 1.2)
+
+	# Четвёртый пакет: дополнительные городские и природные детали в свободных зонах.
+	_add_city_library_asset("ruas/ciclovia", Vector3(-335.0, 0.0, -80.0), 5.5)
+	_add_city_library_asset("mobiliario/parquinho", Vector3(100.0, 0.0, 240.0), 1.0)
+	_add_city_library_asset("mobiliario/orelhao", Vector3(260.0, 0.0, 115.0), 1.5)
+	_add_city_library_asset("energia/torre_transmissao", Vector3(335.0, 0.0, -240.0), 1.3)
+	_add_city_library_asset("agua/reservatorio", Vector3(335.0, 0.0, 240.0), 1.4)
 
 	# Второй комплект окружения: переправа через реку, тоннель и загородные окраины.
 	_add_city_library_asset("nature/concrete_bridge", Vector3(-250.0, 0.0, 306.0), 1.0)
