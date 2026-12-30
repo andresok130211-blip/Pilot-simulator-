@@ -329,8 +329,8 @@ func _run_city_traffic_smoke() -> void:
 		return
 
 	var heads: Array = city.get("traffic_signal_heads")
-	if heads.size() != 8:
-		push_error("Expected two traffic signal heads at each of four intersections.")
+	if heads.size() != 16:
+		push_error("Expected four traffic signal heads at each of four intersections.")
 		city.free()
 		quit(1)
 		return
