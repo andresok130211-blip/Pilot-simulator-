@@ -35,3 +35,6 @@ The model set is modular. The current city generator places 97 unique models fro
 ## Scale and validation notes
 
 The source kit is stylized low-poly content. It is used as modular supplemental city dressing, not as a replacement for the more detailed procedural airport/city assets already in the project. Visual scale and placement still require in-game review on device.
+
+
+Android preview release authorized by the user on 2026-12-30; package the current Godot 4.3 project for ARMv7 and ARM64.
