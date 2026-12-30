@@ -22,6 +22,8 @@ There are 183 unique GLB models in five bundles:
 
 Coverage includes modular roads and intersections, sidewalk and pavement tiles, rural roads, bridges, rail crossings and tracks, terrain and water edges, commercial and residential buildings, industrial buildings, civic facilities, utilities, park furniture, vegetation, waterfront props, taxis, buses, ambulances, service trucks, and transit terminals.
 
+Sixteen visible STOP signs protect the eight outer junctions. The driving controller detects crossing their stop lines without slowing to a near-stop and applies the normal traffic fine; smoke tests cover both travel directions and out-of-lane false positives.
+
 The procedural street layer also adds 64 instanced storm-drain grates with 448 grate bars and 16 instanced manhole covers. Drainage details use shared meshes and MultiMesh rather than creating hundreds of separate scene nodes.
 
 ## Runtime loading

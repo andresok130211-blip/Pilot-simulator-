@@ -22,6 +22,31 @@ func _run_city_traffic_smoke() -> void:
 
 	city.call("_build_city")
 
+	var stop_sign_count := 0
+	for city_child in world_root.get_children():
+		if city_child.name.begins_with("CityStopSign_"):
+			stop_sign_count += 1
+	if stop_sign_count != 16:
+		push_error("City should have sixteen visible STOP signs at outer intersections.")
+		city.free()
+		quit(1)
+		return
+	if not bool(city.call("_city_stop_sign_line_crossed", 241.0, 243.0, 80.0, 1.0)):
+		push_error("City STOP enforcement did not detect a forward stop-line crossing.")
+		city.free()
+		quit(1)
+		return
+	if not bool(city.call("_city_stop_sign_line_crossed", 259.0, 257.0, -80.0, -1.0)):
+		push_error("City STOP enforcement did not detect a reverse stop-line crossing.")
+		city.free()
+		quit(1)
+		return
+	if bool(city.call("_city_stop_sign_line_crossed", 241.0, 243.0, 112.0, 1.0)):
+		push_error("City STOP enforcement incorrectly triggered outside the marked lanes.")
+		city.free()
+		quit(1)
+		return
+
 	var drain_frames := world_root.get_node_or_null("CityStormDrainFrames") as MultiMeshInstance3D
 	var drain_bars := world_root.get_node_or_null("CityStormDrainBars") as MultiMeshInstance3D
 	var manhole_covers := world_root.get_node_or_null("CityManholeCovers") as MultiMeshInstance3D
