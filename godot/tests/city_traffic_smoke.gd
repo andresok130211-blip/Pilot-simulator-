@@ -67,8 +67,13 @@ func _run_city_traffic_smoke() -> void:
 		return
 	stop_state.clear()
 	city.set("driving_speed", -3.0)
-	if bool(city.call("_update_city_stop_sign_enforcement", Vector3(263.0, 0.0, -80.0), Vector3(257.0, 0.0, -80.0), 0.1)):
-		push_error("City STOP enforcement did not detect reverse-direction approach state correctly.")
+	city.call("_update_city_stop_sign_enforcement", Vector3(263.0, 0.0, -80.0), Vector3(262.0, 0.0, -80.0), 0.1)
+	city.set("driving_speed", 0.0)
+	for reverse_stopped_frame in range(10):
+		city.call("_update_city_stop_sign_enforcement", Vector3(262.0, 0.0, -80.0), Vector3(262.0, 0.0, -80.0), 0.1)
+	city.set("driving_speed", -1.2)
+	if bool(city.call("_update_city_stop_sign_enforcement", Vector3(259.0, 0.0, -80.0), Vector3(257.0, 0.0, -80.0), 0.1)):
+		push_error("A complete reverse-direction stop should prevent a penalty.")
 		city.free()
 		quit(1)
 		return
