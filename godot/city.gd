@@ -264,17 +264,19 @@ func _load_city_asset_pack() -> void:
 	if city_asset_pack_loaded:
 		return
 	city_asset_pack_loaded = true
-	var pack_file := FileAccess.open("res://assets/city_library_pack.json", FileAccess.READ)
-	if pack_file == null:
-		push_warning("City GLB asset library is not available.")
-		return
-	var parsed: Variant = JSON.parse_string(pack_file.get_as_text())
-	if typeof(parsed) != TYPE_DICTIONARY:
-		push_warning("City GLB asset library JSON is invalid.")
-		return
-	var entries: Variant = parsed.get("assets", {})
-	if typeof(entries) == TYPE_DICTIONARY:
-		city_asset_pack = entries
+	for pack_path in ["res://assets/city_library_pack.json", "res://assets/city_library_pack_urban.json"]:
+		var pack_file := FileAccess.open(pack_path, FileAccess.READ)
+		if pack_file == null:
+			push_warning("City GLB asset library is not available: " + pack_path)
+			continue
+		var parsed: Variant = JSON.parse_string(pack_file.get_as_text())
+		if typeof(parsed) != TYPE_DICTIONARY:
+			push_warning("City GLB asset library JSON is invalid: " + pack_path)
+			continue
+		var entries: Variant = parsed.get("assets", {})
+		if typeof(entries) == TYPE_DICTIONARY:
+			for asset_key in entries:
+				city_asset_pack[str(asset_key)] = entries[asset_key]
 
 func _get_city_asset_template(asset_id: String) -> Node3D:
 	_load_city_asset_pack()
@@ -350,6 +352,26 @@ func _add_city_library_assets() -> void:
 	# Статичный транспорт у общественных объектов не вмешивается в дорожную физику.
 	_add_city_library_asset("veiculos/taxi", Vector3(220.0, 0.0, -120.0), 2.0)
 	_add_city_library_asset("veiculos/ambulancia", Vector3(-270.0, 0.0, 205.0), 2.0)
+
+	# Новые квартальные модели и общественный транспорт из второй CC0-библиотеки.
+	_add_city_library_asset("comercial/banco", Vector3(320.0, 0.0, -175.0), 8.0)
+	_add_city_library_asset("comercial/hotel", Vector3(-320.0, 0.0, -175.0), 7.0)
+	_add_city_library_asset("comercial/mercado", Vector3(320.0, 0.0, 8.0), 8.0)
+	_add_city_library_asset("comercial/posto_combustivel", Vector3(-320.0, 0.0, 8.0), 8.0)
+	_add_city_library_asset("comercial/restaurante", Vector3(320.0, 0.0, 185.0), 7.0)
+	_add_city_library_asset("comercial/shopping", Vector3(-320.0, 0.0, 185.0), 7.0)
+	_add_city_library_asset("residencial/casas_geminadas", Vector3(175.0, 0.0, -275.0), 4.0)
+	_add_city_library_asset("residencial/predio_apartamentos", Vector3(320.0, 0.0, -275.0), 7.0)
+	_add_city_library_asset("residencial/predio_economico", Vector3(-320.0, 0.0, -275.0), 7.0)
+	_add_city_library_asset("agua/caixa_dagua", Vector3(325.0, 0.0, 260.0), 4.0)
+	_add_city_library_asset("energia/torre_celular", Vector3(-325.0, 0.0, 260.0), 4.0)
+	_add_city_library_asset("energia/subestacao", Vector3(270.0, 0.0, 275.0), 4.0)
+	_add_city_library_asset("veiculos/caminhao", Vector3(300.0, 0.0, 215.0), 2.0)
+	_add_city_library_asset("veiculos/caminhao_bombeiros", Vector3(-300.0, 0.0, 215.0), 2.0)
+	_add_city_library_asset("veiculos/caminhao_lixo", Vector3(260.0, 0.0, 215.0), 2.0)
+	_add_city_library_asset("veiculos/bicicleta", Vector3(225.0, 0.0, 175.0), 1.5)
+	_add_city_library_asset("transporte/rodoviaria", Vector3(160.0, 0.0, -285.0), 5.0)
+	_add_city_library_asset("transporte/estacao_trem", Vector3(-160.0, 0.0, -285.0), 5.0)
 
 	# Второй комплект окружения: переправа через реку, тоннель и загородные окраины.
 	_add_city_library_asset("nature/concrete_bridge", Vector3(-250.0, 0.0, 306.0), 1.0)
