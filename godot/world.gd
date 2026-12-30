@@ -129,7 +129,7 @@ func set_tod(tod: int):
 	for lm in light_mats: lm.albedo_color = Color(1, 1, 1, light_k)
 	for pl in pools: if is_instance_valid(pl): (pl as Node3D).visible = light_k > 0.5
 	for rl in get_tree().get_nodes_in_group("airport_runway_lights"): (rl as Node3D).visible = light_k > 0.5
-	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as SpotLight3D).visible = light_k > 0.5 and quality >= 2
+	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as Light3D).visible = light_k > 0.5 and quality >= 2
 	for beacon in get_tree().get_nodes_in_group("airport_tower_beacons"): (beacon as Node3D).visible = light_k > 0.5 and _tower_beacon_on
 	for strip in get_tree().get_nodes_in_group("airport_shelter_lights"): (strip as Node3D).visible = light_k > 0.5
 	for strip in get_tree().get_nodes_in_group("airport_jetway_lights"): (strip as Node3D).visible = light_k > 0.5
@@ -725,7 +725,7 @@ func set_quality(q: int) -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_4X if q >= 3 else (Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED)
 	sun.directional_shadow_max_distance = 420.0 if q >= 3 else (280.0 if q >= 2 else 180.0)
 	RenderingServer.directional_shadow_atlas_set_size(4096 if q >= 3 else (2048 if q >= 2 else 1024), true)
-	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as SpotLight3D).visible = q >= 2 and light_k > 0.5
+	for al in get_tree().get_nodes_in_group("airport_apron_lights"): (al as Light3D).visible = q >= 2 and light_k > 0.5
 	# 60 кадров в секунду: выше телефон только греется и начинает сбрасывать частоты.
 	Engine.max_fps = 60
 	mat.set_shader_parameter("lite", 1.0 if q == 0 else 0.0)
@@ -829,6 +829,7 @@ const MODELS := {"ssj": "CRJ200", "crj2": "CRJ200", "e190": "A320", "e175": "CRJ
 const AP := preload("res://airport_profiles.gd")
 const AR := preload("res://airport_layout_data.gd")
 const AM := preload("res://airport_marking_profiles.gd")
+const Nav := preload("res://airport_nav.gd")
 var _airport_osm_cache: Dictionary = {}
 const MODEL_LEN := {"A320": 37.7, "B737": 37.9, "B787": 56.6, "A350": 67.4,
 	"A321": 44.51, "TU204": 46.14, "CRJ200": 26.77, "A330": 63.69, "B767": 54.94, "B77W": 73.86, "B748": 76.3, "A388": 72.72, "A3ST": 56.16}
@@ -4380,6 +4381,7 @@ func _taxiway_signs(parent: Node3D, len: float) -> void:
 func set_airports(aps: Array, route_brg: float, progress_cb: Callable = Callable()) -> void:
 	for a in airports: a.node.queue_free()
 	light_mats.clear(); pools.clear()
+	_nav_cache.clear(); _route_mesh = null
 	airports.clear(); traffic.clear(); airport_ops.clear(); movers.clear(); _ai_clock = 0.0; _movers_last_time = -1.0; brg = route_brg
 	_airport_data_dirty = true
 	var seen_airport_ids: Dictionary = {}
@@ -6567,6 +6569,130 @@ func _airport_osm_apron_lighting(parent: Node3D, min_bound: Vector2, max_bound: 
 		apron_light.add_to_group("airport_apron_lights")
 		parent.add_child(apron_light)
 
+# всё, что стоит на одной стоянке, — в одном узле: его можно спрятать, когда туда встаёт игрок
+func _stand_group(detail: Node3D, first_child: int, stand: Vector2) -> void:
+	var group := Node3D.new()
+	var items: Array = []
+	for i in range(first_child, detail.get_child_count()): items.append(detail.get_child(i))
+	detail.add_child(group)
+	for c in items:
+		detail.remove_child(c); group.add_child(c)
+	group.set_meta("stand_pos", stand)
+	group.add_to_group("osm_stand")
+
+# ---------- настоящая схема в симуляторе ----------
+var _nav_cache: Dictionary = {}
+var _route_mesh: MeshInstance3D = null
+
+# данные о стоянке, маршрутах, асфальте и зданиях для симулятора; landing_hd — курс рабочей полосы
+func ground_data(airport_id: String, landing_hd: float, role: String) -> Dictionary:
+	var entry: Dictionary = {}
+	for a in airports:
+		if str(a.id) == airport_id: entry = a
+	if entry.is_empty() or not _airport_osm_has(airport_id): return {}
+	var hd := float(entry.hd)
+	var flip := absf(wrapf(landing_hd - hd, -180.0, 180.0)) > 90.0
+	var key := airport_id + ("~" if flip else "")
+	var data: Dictionary = _nav_cache.get(key, {})
+	var len_m := float(entry.len)
+	if data.is_empty():
+		data = Nav.build(_airport_osm_data(airport_id), AR.DATA.get(airport_id, []), float(entry.lat), float(entry.lon), hd, len_m, flip)
+		if data.is_empty(): return {}
+		data["id"] = airport_id
+		data["flip"] = flip
+		_nav_cache[key] = data
+		_draw_extra_taxiways(entry.node, data.get("extra", []), flip, len_m)
+	var part: Dictionary = data.get(role, {})
+	if part.is_empty(): return {}
+	_clear_stand(entry.node, Vector2(part.stand.x, part.stand.z), flip, len_m)
+	var out := data.duplicate()
+	out.erase("extra")
+	out.erase("arr" if role == "dep" else "dep")
+	out["role"] = role
+	return out
+
+func _draw_extra_taxiways(node: Node3D, extra: Array, flip: bool, len_m: float) -> void:
+	if extra.is_empty(): return
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for e in extra:
+		var a := Vector2(e[0], e[1]); var b := Vector2(e[2], e[3])
+		if flip: a = Vector2(len_m - a.x, -a.y); b = Vector2(len_m - b.x, -b.y)
+		var dir := (b - a).normalized()
+		_line_strip(st, [a - dir * 9.0, b + dir * 9.0], 26.0, 0.29, Color(0.60, 0.62, 0.64))
+		_line_strip(st, [a, b], 0.42, 0.367, Color(0.98, 0.78, 0.16))
+	var mesh := st.commit()
+	var mi := MeshInstance3D.new(); mi.mesh = mesh
+	var gm := ShaderMaterial.new()
+	gm.shader = load("res://shaders/airport_ground.gdshader")
+	gm.set_shader_parameter("detail", load("res://assets/tex/asphalt.jpg"))
+	gm.set_shader_parameter("concrete_detail", load("res://assets/tex/concrete.jpg"))
+	mesh.surface_set_material(0, gm)
+	ground_mats.append(gm)
+	node.add_child(mi)
+
+# убираем чужой борт, трап и технику с места, куда ставим игрока
+func _clear_stand(node: Node3D, stand: Vector2, flip: bool, len_m: float) -> void:
+	var local := Vector2(len_m - stand.x, -stand.y) if flip else stand
+	var detail = node.get_meta("airport_detail_root", null)
+	if detail == null: return
+	for c in detail.get_children():
+		if c.is_in_group("osm_stand") and (c.get_meta("stand_pos") as Vector2).distance_to(local) < 62.0:
+			c.visible = false
+
+# зелёная линия на асфальте: куда рулить
+func show_taxi_route(info: Dictionary) -> void:
+	var pts: Array = info.get("pts", [])
+	var node: Node3D = null
+	for a in airports:
+		if str(a.id) == str(info.get("id", "")): node = a.node
+	if node == null or pts.size() < 2:
+		if is_instance_valid(_route_mesh): _route_mesh.visible = false
+		return
+	if not is_instance_valid(_route_mesh) or _route_mesh.get_parent() != node:
+		if is_instance_valid(_route_mesh): _route_mesh.queue_free()
+		_route_mesh = MeshInstance3D.new()
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(0.15, 1.0, 0.35)
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_route_mesh.material_override = mat
+		_route_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(_route_mesh)
+	var flip := bool(info.get("flip", false))
+	var len_m := float(info.get("len", 0.0))
+	var line: Array[Vector2] = []
+	for p in pts:
+		line.append(Vector2(len_m - float(p[0]), -float(p[1])) if flip else Vector2(float(p[0]), float(p[1])))
+	# штрихи по 4 м через 4 м, не дальше 700 м вперёд
+	var verts := PackedVector3Array()
+	var run := 0.0
+	for i in range(line.size() - 1):
+		var a := line[i]; var b := line[i + 1]
+		var seg := a.distance_to(b)
+		if seg < 0.05: continue
+		var dir := (b - a) / seg
+		var side := Vector2(-dir.y, dir.x) * 0.55
+		var at := 0.0
+		while at < seg and run < 700.0:
+			var phase := fmod(run, 8.0)
+			var step := minf(seg - at, (4.0 - phase) if phase < 4.0 else (8.0 - phase))
+			step = maxf(step, 0.05)
+			if phase < 4.0 and run > 6.0:
+				var p0 := a + dir * at; var p1 := a + dir * (at + step)
+				for q in [p0 + side, p0 - side, p1 - side, p0 + side, p1 - side, p1 + side]:
+					verts.append(Vector3(q.x, 0.47, q.y))
+			at += step; run += step
+	if verts.is_empty():
+		_route_mesh.visible = false
+		return
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_route_mesh.mesh = mesh
+	_route_mesh.visible = true
+
 func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float, origin_lon: float, airport_hd: float) -> void:
 	var layout: Dictionary = _airport_osm_data(airport_id)
 	var detail := Node3D.new()
@@ -6657,6 +6783,7 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 		var stand_side := Vector2(-direction.y, direction.x)
 		var stand_mark_position := stand + stand_side * 36.0
 		var model_id := plane_types[posmod(abs(hash(airport_id)) + i * 3, plane_types.size())]
+		var first_child := detail.get_child_count()
 		parked_plane(detail, model_id, Vector3(stand.x, 0.0, stand.y), yaw, APRON_Y)
 		if i < 2:
 			var nearest_gate := Vector2.ZERO
@@ -6693,6 +6820,7 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 			painted_stand.rotation_degrees = Vector3(-90.0, yaw, 0.0)
 			painted_stand.position = Vector3(stand_mark_position.x, APRON_Y + 0.035, stand_mark_position.y)
 			detail.add_child(painted_stand)
+		_stand_group(detail, first_child, stand)
 	# Маркеры настоящих выходов на посадку, с ограничением для мобильной производительности.
 	var gates: Array = layout.get("gates", [])
 	var jetbridge_count := 0
@@ -6730,7 +6858,9 @@ func _airport_osm_details(parent: Node3D, airport_id: String, origin_lat: float,
 					nearest_stand_distance = candidate_distance
 					nearest_stand = candidate_stand
 			if nearest_stand_distance >= 18.0 and nearest_stand_distance <= 125.0:
+				var bridge_first := detail.get_child_count()
 				_airport_osm_jetbridge(detail, gp, nearest_stand)
+				_stand_group(detail, bridge_first, nearest_stand)
 				jetbridge_count += 1
 	# Real taxiway references become compact blue/yellow edge signs, limited to unique IDs.
 	var signed_refs: Dictionary = {}

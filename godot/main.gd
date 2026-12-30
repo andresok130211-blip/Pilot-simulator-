@@ -438,7 +438,16 @@ func _start(to := "", drill := ""):
 	)
 	_flight_load_show("Настраиваем стоянку и маршрут руления…", 53.0)
 	await get_tree().process_frame
-	var departure_stand: Dictionary = world.departure_spawn_data()
+	# настоящая схема: стоянка, маршрут руления, асфальт и здания уходят в симулятор
+	var real_ground := false
+	_arr_ground_key = ""
+	_route_t = 0.0
+	if r.aps.size() >= 2:
+		var dep_data: Dictionary = world.ground_data(str(r.aps[0].id), float(r.aps[0].hd), "dep")
+		if not dep_data.is_empty():
+			real_ground = Sim.g("sim_set_ground", JSON.stringify(dep_data)) == true
+		_send_arrival_ground(str(r.aps[1].id), float(r.aps[1].hd))
+	var departure_stand: Dictionary = {} if real_ground else world.departure_spawn_data()
 	_flight_load_show("Настраиваем освещение аэропорта…", 54.0)
 	await get_tree().process_frame
 	if not departure_stand.is_empty():
@@ -723,6 +732,13 @@ func _process(delta: float) -> void:
 	var dep_rwy: Dictionary = s.get("rw0", {})
 	var arr_rwy: Dictionary = s.get("rw1", {})
 	Sim.g("sim_bot_runway", JSON.stringify(world.runway_ai_state(str(dep_rwy.get("id", "")), str(arr_rwy.get("id", "")))))
+	# уход на запасной или смена направления полосы — пересчитываем схему прилёта
+	if arr_rwy.has("hd"): _send_arrival_ground(str(arr_rwy.get("id", "")), float(arr_rwy.hd))
+	_route_t -= dt
+	if _route_t <= 0.0:
+		_route_t = 0.35
+		var route_info = Sim.g("sim_route")
+		if route_info is Dictionary: world.show_taxi_route(route_info)
 	if is_instance_valid(ultra):
 		ultra.visible = bool(_flight_opts.get("ultra", true)) and hud.visible
 		var hh := float(s.get("hdg", 0.0)); var dh := wrapf(hh - _uh, -180.0, 180.0); _uh = hh
@@ -764,3 +780,12 @@ func _apply_poi(fetch: bool) -> void:
 # [build] Build after removing aircraft inspection
 
 # [build] APK release requested by user after fixing the obsolete validation gate.
+
+var _arr_ground_key := ""
+var _route_t := 0.0
+func _send_arrival_ground(id: String, hd: float) -> void:
+	var key := id + "|" + str(roundi(hd / 90.0) % 4)
+	if key == _arr_ground_key: return
+	_arr_ground_key = key
+	var data: Dictionary = world.ground_data(id, hd, "arr")
+	if not data.is_empty(): Sim.g("sim_set_ground", JSON.stringify(data))

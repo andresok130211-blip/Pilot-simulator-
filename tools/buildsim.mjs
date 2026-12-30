@@ -6,7 +6,7 @@ var __m = {};
 if (typeof atob === 'undefined') { var atob = function (s) { var T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', o = '', b = 0, n = 0; for (var i = 0; i < s.length; i++) { var k = T.indexOf(s[i]); if (k < 0) continue; b = (b << 6) | k; n += 6; if (n >= 8) { n -= 8; o += String.fromCharCode((b >> n) & 255); } } return o; }; }
 `;
 const exp = [];
-for (const m of ['data', 'rwydata', 'rwy', 'icao', 'geodata', 'inflate', 'geodem', 'geobiome', 'geo', 'events', 'damage', 'terrain', 'sim', 'story', 'api']) {
+for (const m of ['data', 'rwydata', 'rwy', 'icao', 'geodata', 'inflate', 'geodem', 'geobiome', 'geo', 'events', 'damage', 'terrain', 'ground', 'sim', 'story', 'api']) {
   let s = R(`js/${m}.js`);
   const names = [];
   s = s.replace(/^import\s*\{([^}]*)\}\s*from\s*'\.\/(\w+)\.js';?$/gm, (_, list, mod) => `const {${list}} = __m.${mod};`);

@@ -25,6 +25,13 @@ export function sim_routes(planeId, fromId, seed) {
   return contractsFor(PL_BY[planeId], fromId, seed || 1);
 }
 // Переставить самолёт на реальную стоянку аэропорта до начала руления (стоянку выбирает сцена Godot).
+export function sim_set_ground(o) {
+  if (typeof o === 'string') {
+    try { o = JSON.parse(o); } catch (_) { return false; }
+  }
+  return !!(F && F.setGround(o));
+}
+export function sim_route() { return F ? F.routeInfo() : { ver: 0, id: '', pts: [] }; }
 export function sim_set_airport_spawn(o) {
   if (typeof o === 'string') {
     try { o = JSON.parse(o); } catch (_) { return false; }
@@ -312,7 +319,11 @@ export function sim_state() {
   const f = F; if (!f) return null;
   const c = f.c, g = f.world.geo, p = llOf(f, f.x, f.yPos);
   toWorld(f.tf, f.x, f.yPos, _w); const ref = f.world.ref(_w.x);
-  const rw0 = llOf(f, 0, 0), rw1 = llOf(f, f.D, 0);
+  const rw0 = llOf(f, 0, 0);
+  // порог назначения: пока ось не перестроена на настоящую ВПП, берём его прямо из мира
+  const dest = f.world.find(w => w.ap === f.toAp) || f.world[1];
+  const rw1 = f.arrDone || !f.real ? llOf(f, f.D, 0) : (() => { const q = g.ll(dest.wx, dest.wz, { lat: 0, lon: 0 }); return [q.lat, q.lon]; })();
+  const hd1 = Math.round(((f.arrDone ? f.brg + f.tf.a / DEG : dest.hd) % 360 + 360) % 360 * 10) / 10;
   const ev = f.evView();
   return {
     dmg: damageList(f), wreck: f.wreck, t: f.time, done: f.done, res: f.result, td: f.td ? { sink: f.td.sink, onDest: !!f.td.onDest } : null,
@@ -334,7 +345,7 @@ export function sim_state() {
       cloud: f.wxNow.cloud, storm: f.wxNow.storm, fog: f.wxNow.fog, snow: f.wxNow.snow,
       snowG: !!f.wx.snowG, season: f.wx.season == null ? (f.wx.winter ? 2 : 0) : f.wx.season },
     ils: (() => { const dd = f.D + AIM_OFFSET - f.x; const tuned = Math.abs(Number(c.nav1Freq || 110.30) - Number(f.ilsFreq || 110.30)) < 0.026; const inRange = !!(!f.onGround && f.dist > 450 && f.dist < 46000 && dd > 0 && f.h < 3200); const active = !!(c.appr && tuned && inRange); const locDevM = active ? Number(f.yPos || 0) : 0; const gsDevM = active ? Number(f.h - glideH(dd)) : 0; const locCaptured = active && Math.abs(locDevM) < 100 && Math.abs(f.psi) < 10 * DEG; const gsCaptured = active && !!f.apprCap; return { available: active, inRange, tuned, source: 'SIMULATED_RUNWAY_GUIDANCE', nav1Freq: Number(c.nav1Freq || 110.30), stationFreq: Number(f.ilsFreq || 110.30), locDevM, gsDevM, locCaptured, gsCaptured, captured: locCaptured && gsCaptured, rangeKm: inRange ? Number(f.dist) / 1000 : null, runwayCourse: inRange ? Number(f.brg + f.tf.a / DEG) : null, signal: !inRange ? 'NO_SIGNAL' : (tuned ? (f.dist < 18000 ? 'STRONG' : 'USABLE') : 'WRONG_FREQUENCY') }; })(),
-    rw0: { lat: rw0[0], lon: rw0[1], len: f.fromAp.rwy, id: f.fromAp.id }, rw1: { lat: rw1[0], lon: rw1[1], len: f.toAp.rwy, id: f.toAp.id },
+    rw0: { lat: rw0[0], lon: rw0[1], len: f.fromAp.rwy, id: f.fromAp.id }, rw1: { lat: rw1[0], lon: rw1[1], len: f.toAp.rwy, id: f.toAp.id, hd: hd1 }, rv: f.routeVer,
     tod: f.tod, cs: f.cs, plane: f.p.id, fade: f.fade, fadeText: f.fadeText,
     ground: { gx: f.fr0.gx, taxiZ: f.fr0.tz }, // схема аэродрома для отрисовки
     alts: f.onGround ? [] : f.altList().slice(0, 6).map(o => [Math.round(o.lx), Math.round(o.lz), o.w.gen ? 'ЗАП' : o.w.id, o.ok ? 1 : 0]),
@@ -712,7 +723,7 @@ export function game_begin(to, drill, kind, id, pf) {
     }
     pend = null;
   }
-  const to2o = AP_BY[c.to], rf = (!drill && kind !== 'lesson' && kind !== 'daily') ? realFlight(from, to2o, wx.dir) : null;
+  const to2o = AP_BY[c.to], rf = realFlight(from, to2o, wx.dir);   // настоящие курсы полос во всех режимах: иначе схема аэропорта лежит поперёк
   const to2 = rf ? rf.to : to2o, from2 = rf ? rf.from : from, brg = rf ? rf.bearing : bearing(from, to2o);
   const tod = o.tod != null ? o.tod : save.tod === 'rnd' ? [0, 0, 0, 1, 2][Math.floor(Math.random() * 5)] : +save.tod;
   const emerg = (drill || tut || storyCur) ? 0 : (save.emerg && (wearOf(p.id) >= 60 || (save.fatigue || 0) >= 60) ? Math.min(3, save.emerg + 1) : save.emerg);

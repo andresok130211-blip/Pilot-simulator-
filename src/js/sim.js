@@ -4,6 +4,7 @@ import { PAX_KG, FUEL_PRICE } from './data.js';
 import { EVENT_DEFS, planEvents, evWhen, needEvac, startEvac } from './events.js';
 import { initDamage, updateDamage, touchdownDamage, gearCollapse, damageList, smash, crash, roughGround, airStrike, groundHit, touchdownWreck } from './damage.js';
 import { buildWorld, terrainAt, toWorld, toLocal } from './terrain.js';
+import { prepGround, groundPaved, groundInWall } from './ground.js';
 
 export const DEG = Math.PI / 180;
 export const G = 9.80665;
@@ -125,6 +126,7 @@ export class Flight {
     this.stats = { maxG: 1, stallT: 0, overT: 0, gpws: 0, tail: false };
     this.autoDescDone = false; this.autoEngaged = false; this.vecLeg = 0;
     this.cfgTimer = 0; this.flapMsgT = 0; this.maxV = 0;
+    this.gnd = { dep: null, arr: null }; this.routeVer = 0; this.routeRole = 'dep';
     this.lined = false; this.parked = false; this.guide = null; this.route = null; this.ri = 0; this.routePoly = null; this.autoSteer = 0; this.autoV = 0; this._inEngaged = false; this._routeT = 0; this.inXc = undefined;
     this._cooldown = {};
     // аварийные ситуации
@@ -195,7 +197,40 @@ export class Flight {
   }
 
   // ---------- руление ----------
-  setRoute(poly) { this.routePoly = poly; this.route = chamfer(poly, 16); this.ri = 0; }
+  setRoute(poly) { this.routePoly = poly; this.route = chamfer(poly, 16); this.ri = 0; this.routeVer++; }
+  // настоящая схема аэродрома: role 'dep' — ставит самолёт на стоянку, 'arr' — запоминает для прилёта
+  setGround(o) {
+    if (!o || !o.id || !(o.len > 0)) return false;
+    if (o.role === 'dep') {
+      if (!this.taxiOps || this.airborneOnce || this.time > 0 || o.id !== this.fromAp.id || !o.dep || !o.dep.stand) return false;
+      const g = this.gnd.dep = prepGround(o), d = g.dep, f = this.fr0;
+      f.gx = d.stand.x; f.gz = d.stand.z;
+      const tail = d.push[d.push.length - 1], next = d.route[1] || d.route[0];
+      const out = Math.atan2(next[1] - tail[1], next[0] - tail[0]);
+      if (this.cold) { this.x = d.stand.x; this.yPos = d.stand.z; this.psi = d.stand.psi; }
+      else { this.x = tail[0]; this.yPos = tail[1]; this.psi = out; this.pushbackDone = true; }
+      this.osmStartStand = null;
+      this.routeRole = 'dep';
+      this.setRoute(this.buildOutRoute());
+      return true;
+    }
+    if (!o.arr || !o.arr.stand) return false;
+    this.gnd.arr = prepGround(o); this.inXc = undefined;
+    return true;
+  }
+  groundOf(f) {
+    const g = this.gnd; if (!g) return null;
+    if (f === this.fr1) return g.arr && g.arr.id === this.toAp.id ? g.arr : null;
+    return !this.rebased && g.dep && g.dep.id === this.fromAp.id ? g.dep : null;
+  }
+  // оставшаяся часть маршрута в координатах своего аэродрома — для зелёной линии на асфальте
+  routeInfo() {
+    const R = this.route, f = this.routeRole === 'arr' ? this.fr1 : this.fr0, g = this.groundOf(f);
+    if (!R || !g || !this.onGround || !this.taxiOps || this.parked) return { ver: this.routeVer, id: '', pts: [] };
+    const pts = [[Math.round((this.x - f.x0) * 10) / 10, Math.round(this.yPos * 10) / 10]];
+    for (let i = this.ri; i < R.length; i++) pts.push([Math.round((R[i].x - f.x0) * 10) / 10, Math.round(R[i].z * 10) / 10]);
+    return { ver: this.routeVer, id: g.id, flip: g.flip, len: g.len, pts };
+  }
   setAirportSpawn(o) {
     if (!o || !this.taxiOps || this.airborneOnce || this.time > 0) return false;
     const x = Number(o.x), z = Number(o.z), taxiZ = Number(o.taxi_z);
@@ -226,11 +261,27 @@ export class Flight {
     return true;
   }
   buildOutRoute() {
+    this.routeRole = 'dep';
+    const g = this.groundOf(this.fr0);
+    if (g && g.dep) {
+      const d = g.dep, pt = w => ({ x: w[0], z: w[1], label: w[2] });
+      const head = [{ x: this.x, z: this.yPos }];
+      if (this.pushbackDone || !this.cold) return head.concat(d.route.slice(1).map(pt));
+      return head.concat(d.push.slice(1, -1).map(w => ({ x: w[0], z: w[1], label: 'Буксировка' })), d.route.map(pt));
+    }
     const f = this.fr0, cx = f.departureConn ?? f.conn[0];
     if (f.big) { const xl = f.departureLink ?? f.links[0]; return [{ x: this.x, z: this.yPos }, { x: f.gx, z: f.tz2, label: 'Рулёжная Браво' }, { x: xl, z: f.tz2, label: 'Рулёжная Браво' }, { x: xl, z: f.tz, label: 'Рулёжная Альфа' }, { x: cx, z: f.tz, label: 'Поворот к полосе' }, { x: cx, z: 0, label: 'Выезд на ВПП' }, { x: cx + 110, z: 0, label: 'Взлётная позиция' }]; }
     return [{ x: this.x, z: this.yPos }, { x: f.gx, z: f.tz, label: 'Рулёжная дорожка' }, { x: cx, z: f.tz, label: 'Поворот к полосе' }, { x: cx, z: 0, label: 'Выезд на ВПП' }, { x: cx + 110, z: 0, label: 'Взлётная позиция' }];
   }
   buildInRoute() {
+    this.routeRole = 'arr';
+    const g = this.groundOf(this.fr1);
+    if (g && g.arr) {
+      const x0 = this.fr1.x0, ex = g.arr.exits, need = this.v > 10 ? 130 : 40;
+      let e = this.inXc === undefined ? undefined : ex.find(q => x0 + q.x === this.inXc);
+      if (!e || x0 + e.x - this.x < -30) { e = ex.find(q => x0 + q.x - this.x > need) || ex[ex.length - 1]; this.inXc = x0 + e.x; }
+      return [{ x: this.x, z: this.yPos }].concat(e.route.map(w => ({ x: x0 + w[0], z: w[1], label: w[2] })));
+    }
     const f = this.fr1, dir = Math.cos(this.psi) >= 0 ? 1 : -1, need = this.v > 10 ? 130 : 40;
     const cs = f.conn.slice(); if (dir < 0) cs.reverse();
     let Xc = this.inXc;
@@ -248,6 +299,8 @@ export class Flight {
   onPaved(x = this.x, y = this.yPos) {
     for (const f of [this.fr0, this.fr1]) {
       const ax = x - f.x0;
+      const g = this.groundOf(f);
+      if (g) { if (groundPaved(g, ax, y)) return true; continue; }
       if (f.xia) {
         for (const r of XIA_RECTS) if (ax >= r[0] && ax <= r[1] && y >= r[2] && y <= r[3]) return true;
         for (const e of XIA_EXITS) if (segDist(ax, y, e[0], e[1], e[2], e[3]) <= 22) return true;
@@ -282,16 +335,36 @@ export class Flight {
       // пока на полосе — подбираем ближайший съезд
       this._routeT -= dt;
       if (this._routeT <= 0 && this.ri === 0 && this.onRunway(this.x, this.yPos) && this.v < 30) { this._routeT = 0.5; const ri = this.ri, old = this.inXc; this.setRoute(this.buildInRoute()); if (old === this.inXc) this.ri = ri; }
-      if (!this.parked && Math.abs(this.x - this.fr1.gx) < 12 && Math.abs(this.yPos - this.fr1.gz) < 12 && this.v < 0.4 && Math.abs(wrapPi(this.psi - Math.PI / 2)) < 0.45) {
+      const ga = this.groundOf(this.fr1), st = ga && ga.arr ? ga.arr.stand : null;
+      const px = st ? this.fr1.x0 + st.x : this.fr1.gx, pz = st ? st.z : this.fr1.gz, ph = st ? st.psi : Math.PI / 2;
+      if (!this.parked && Math.abs(this.x - px) < 14 && Math.abs(this.yPos - pz) < 14 && this.v < 0.4 && Math.abs(wrapPi(this.psi - ph)) < 0.7) {
         this.parked = true; this.msg('Самолёт на гейте'); this.finish('ok', ''); return;
       }
     }
     const R = this.route; if (!R) { this.guide = null; return; }
     const last = R.length - 1;
-    while (this.ri < last && Math.hypot(R[this.ri].x - this.x, R[this.ri].z - this.yPos) < 14) this.ri++;
+    while (this.ri < last) {
+      const a = R[this.ri], b = R[this.ri + 1];
+      if (Math.hypot(a.x - this.x, a.z - this.yPos) < 14) { this.ri++; continue; }
+      // срезал угол: точка уже позади, а самолёт идёт по следующему отрезку
+      const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1, t = ((this.x - a.x) * dx + (this.yPos - a.z) * dz) / l2;
+      const off = Math.hypot(this.x - a.x - t * dx, this.yPos - a.z - t * dz);
+      if (t > 0 && t <= 1 && off < 25) { this.ri++; continue; }
+      // обошёл поворот широкой дугой: если уже едем по одному из следующих участков — берём его
+      let jump = 0;
+      if (off > 30) for (let k = this.ri + 1; k < Math.min(last, this.ri + 9); k++) {
+        const p = R[k], q = R[k + 1], ex = q.x - p.x, ez = q.z - p.z, m2 = ex * ex + ez * ez || 1, u = Math.max(0, Math.min(1, ((this.x - p.x) * ex + (this.yPos - p.z) * ez) / m2));
+        if (Math.hypot(this.x - p.x - u * ex, this.yPos - p.z - u * ez) < 12 && ex * Math.cos(this.psi) + ez * Math.sin(this.psi) > 0) { jump = k + 1; break; }
+      }
+      if (!jump) break;
+      this.ri = jump;
+    }
     const w = R[this.ri], dist = Math.hypot(w.x - this.x, w.z - this.yPos);
     const kp = this.routePoly[w.key];
-    this.guide = { x: kp.x, z: kp.z, label: kp.label || '', dist: Math.hypot(kp.x - this.x, kp.z - this.yPos) };
+    // расстояние до конца участка с тем же названием (до следующего поворота на другую рулёжку)
+    let k = w.key, gd = Math.hypot(kp.x - this.x, kp.z - this.yPos);
+    while (k + 1 < this.routePoly.length && this.routePoly[k + 1].label === kp.label) { gd += Math.hypot(this.routePoly[k + 1].x - this.routePoly[k].x, this.routePoly[k + 1].z - this.routePoly[k].z); k++; }
+    this.guide = { x: this.routePoly[k].x, z: this.routePoly[k].z, label: kp.label || '', dist: gd };
     if (!c.taxiAuto || (this.td && !this.td.onDest)) return;
     const e = wrapPi(Math.atan2(w.z - this.yPos, w.x - this.x) - this.psi);
     this.autoSteer = clamp(e * 2.2, -1, 1);
@@ -667,9 +740,28 @@ export class Flight {
       if (this.eng[1] > 0.5) this.elec.engineGen2 = true;
     }
     // пушбэк: спецмашина толкает самолёт хвостом вперёд с гейта на рулёжку и разворачивает вдоль неё
+    if (this.taxiOps && this.pushbackRequested && !this.pushbackDone && !this.push && this.groundOf(this.fr0)) {
+      const d = this.groundOf(this.fr0).dep, next = d.route[1] || d.route[0], tail = d.push[d.push.length - 1];
+      const path = chamfer(d.push.map(p => ({ x: p[0], z: p[1] })), 22);
+      this.push = { path, i: 0, done: false, hf: Math.atan2(next[1] - tail[1], next[0] - tail[0]) };
+      this.msg('Буксировщик начал pushback — самолёт толкают назад.');
+    }
     if (this.taxiOps && this.pushbackRequested && !this.pushbackDone && !this.push) { const f = this.fr0; const departureConn = f.departureConn ?? f.conn[0]; this.push = { y1: f.big ? f.tz2 : f.tz, rot: 0, done: false, hf: departureConn < this.x ? Math.PI : 0, startPsi: this.psi }; this.msg('Буксировщик начал pushback — самолёт толкают назад.'); }
     const pb = this.push;
-    if (pb && !pb.done) {
+    if (pb && !pb.done && pb.path) {
+      // хвостом вперёд вдоль траектории: нос смотрит против движения
+      let step = Math.min(3, 0.6 + t * 0.5) * dt;
+      while (step > 0 && pb.i < pb.path.length) {
+        const q = pb.path[pb.i], dx = q.x - this.x, dz = q.z - this.yPos, d = Math.hypot(dx, dz);
+        if (d <= step) { this.x = q.x; this.yPos = q.z; step -= d; pb.i++; }
+        else { this.x += dx / d * step; this.yPos += dz / d * step; step = 0; }
+      }
+      const q = pb.path[Math.min(pb.i, pb.path.length - 1)];
+      const want = pb.i < pb.path.length && Math.hypot(q.x - this.x, q.z - this.yPos) > 0.5 ? Math.atan2(this.yPos - q.z, this.x - q.x) : pb.hf;
+      const turn = wrapPi(want - this.psi), max = 0.35 * dt;
+      this.psi = wrapPi(this.psi + clamp(turn, -max, max));
+      if (pb.i >= pb.path.length && Math.abs(wrapPi(pb.hf - this.psi)) < 0.01) { pb.done = true; this.psi = pb.hf; }
+    } else if (pb && !pb.done) {
       const remaining = pb.y1 - this.yPos;
       if (Math.abs(remaining) > 0.01) this.yPos += Math.sign(remaining) * Math.min(Math.abs(remaining), Math.min(3, 0.6 + t * 0.5) * dt);
       else { pb.rot += dt / 6; const k = Math.min(1, pb.rot), e = k * k * (3 - 2 * k); this.psi = wrapPi(pb.startPsi + wrapPi(pb.hf - pb.startPsi) * e); if (k >= 1) { pb.done = true; this.psi = pb.hf; } }
@@ -1524,6 +1616,7 @@ export class Flight {
     if (this.v > 20 && (this.wl.x || this.wl.z)) this.psi -= this.wl.z * 0.0015 * clamp((this.v - 20) / 20, 0, 1) * (this.assist.auto ? 0.3 : 1) * dt;
     this.psi = wrapPi(this.psi);
     if (this.fx.slide && this.v > 0) this.v = Math.max(0, this.v - this.fx.slide * (2.2 + this.v * 0.035) * dt);
+    const prevX = this.x, prevY = this.yPos;
     this.x += (this.v * Math.cos(this.psi) + (this.v > 20 ? this.wl.x * clamp((this.v - 20) / 15, 0, 1) : 0)) * dt;
     this.yPos += this.v * Math.sin(this.psi) * dt;
     this.gamma = 0; this.h = 0;
@@ -1532,6 +1625,11 @@ export class Flight {
       if (paved && !onRwy && this.v > 20) this.incident('taxispeed', 'Превышение скорости руления', 2, 30);
       for (const f of [this.fr0, this.fr1]) {
         const ax = this.x - f.x0;
+        const g = this.groundOf(f);
+        if (g) {   // настоящие терминалы и ангары
+          if (this.v > 1 && groundInWall(g, ax, this.yPos)) { groundHit(this, 'здание'); this.x = prevX; this.yPos = prevY; return; }
+          continue;
+        }
         if (f.xia) { if (this.yPos > f.term.z && ax > f.term.ax0 && ax < f.term.ax1 && this.yPos < 520 && this.v > 1) { groundHit(this, 'терминал'); this.yPos = f.term.z - 1; return; } continue; }
         if (this.yPos > (f.big ? 348 : 238) && ax > f.len * (f.big ? 0.2 : 0.28) && ax < f.len * (f.big ? 0.7 : 0.65) && this.v > 1) { groundHit(this, 'терминал'); this.yPos = (f.big ? 348 : 238) - 1; return; }
       }
