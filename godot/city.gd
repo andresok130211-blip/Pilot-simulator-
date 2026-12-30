@@ -535,9 +535,10 @@ func _add_city_central_district_assets() -> void:
 	]
 	for index in range(placements.size()):
 		var spec: Dictionary = placements[index]
+		var asset_position: Vector3 = spec.get("position", Vector3.ZERO)
 		var node := _add_city_library_asset(
 			str(spec.get("asset", "")),
-			spec.get("position", Vector3.ZERO) as Vector3,
+			asset_position,
 			float(spec.get("scale", 1.0)),
 			float(spec.get("yaw", 0.0))
 		)
