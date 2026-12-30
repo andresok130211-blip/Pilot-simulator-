@@ -22,8 +22,8 @@ func _run_city_traffic_smoke() -> void:
 
 	city.call("_build_city")
 	var bundled_city_assets: Dictionary = city.get("city_asset_pack")
-	if bundled_city_assets.size() < 150:
-		push_error("City GLB asset library did not load all four CC0 bundles.")
+	if bundled_city_assets.size() < 180:
+		push_error("City GLB asset library did not load all five CC0 bundles.")
 		city.free()
 		quit(1)
 		return
@@ -33,7 +33,7 @@ func _run_city_traffic_smoke() -> void:
 		city.free()
 		quit(1)
 		return
-	for required_asset in ["ruas/asfalto_reta", "publicos/policia", "mobiliario/hidrante", "veiculos/caminhao_pipa", "ruas/ciclovia", "mobiliario/parquinho", "mobiliario/orelhao", "energia/torre_transmissao", "agua/reservatorio"]:
+	for required_asset in ["ruas/asfalto_reta", "publicos/policia", "mobiliario/hidrante", "veiculos/caminhao_pipa", "ruas/ciclovia", "mobiliario/parquinho", "mobiliario/orelhao", "energia/torre_transmissao", "agua/reservatorio", "beira_rio/barco_pesca", "beira_rio/capivara", "comercial/posto_recarga"]:
 		if not loaded_city_templates.has(required_asset):
 			push_error("City GLB library failed to load required model: " + required_asset)
 			city.free()
