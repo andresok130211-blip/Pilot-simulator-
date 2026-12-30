@@ -42,3 +42,6 @@ Android preview release authorized by the user on 2026-12-30; package the curren
 ## Visual improvement pass (2026-12-30)
 
 The three central outer blocks now use six CC0 GLB instances in place of six generic procedural box buildings. Main road, pavement, plaza, ground and facade materials use small cached tileable procedural albedo/normal textures. The updater release pipeline publishes the universal APK using both legacy filenames so older installed updater configurations do not fetch a stale release asset.
+
+
+Android preview release authorized by the user on 2026-12-30; build current city and updater fixes for ARMv7 and ARM64.
