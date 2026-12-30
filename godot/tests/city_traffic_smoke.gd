@@ -21,6 +21,30 @@ func _run_city_traffic_smoke() -> void:
 	city.set("world_root", world_root)
 
 	city.call("_build_city")
+
+	var drain_frames := world_root.get_node_or_null("CityStormDrainFrames") as MultiMeshInstance3D
+	var drain_bars := world_root.get_node_or_null("CityStormDrainBars") as MultiMeshInstance3D
+	var manhole_covers := world_root.get_node_or_null("CityManholeCovers") as MultiMeshInstance3D
+	if drain_frames == null or drain_bars == null or manhole_covers == null:
+		push_error("City streets are missing storm drains or manhole covers.")
+		city.free()
+		quit(1)
+		return
+	if drain_frames.multimesh == null or drain_frames.multimesh.instance_count != 64:
+		push_error("City storm drain grates are incomplete.")
+		city.free()
+		quit(1)
+		return
+	if drain_bars.multimesh == null or drain_bars.multimesh.instance_count != 448:
+		push_error("City storm drain grate bars are incomplete.")
+		city.free()
+		quit(1)
+		return
+	if manhole_covers.multimesh == null or manhole_covers.multimesh.instance_count != 16:
+		push_error("City manhole covers are incomplete.")
+		city.free()
+		quit(1)
+		return
 	var bundled_city_assets: Dictionary = city.get("city_asset_pack")
 	if bundled_city_assets.size() < 180:
 		push_error("City GLB asset library did not load all five CC0 bundles.")
