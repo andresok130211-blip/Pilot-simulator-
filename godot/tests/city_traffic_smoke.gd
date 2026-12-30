@@ -409,6 +409,13 @@ func _run_city_traffic_smoke() -> void:
 		quit(1)
 		return
 
+	var crossing_batch := world_root.get_node_or_null("CityPedestrianCrossings") as MultiMeshInstance3D
+	if crossing_batch == null or crossing_batch.multimesh == null or crossing_batch.multimesh.instance_count != 336:
+		push_error("Pedestrian crossings must cover the central and eight outer STOP junctions.")
+		city.free()
+		quit(1)
+		return
+
 	for marking_name in ["CityLaneCenterLines", "CityPedestrianCrossings", "CityHorizontalStopLines", "CityVerticalStopLines"]:
 		if world_root.get_node_or_null(marking_name) == null:
 			push_error("City road marking batch is missing: " + marking_name)
