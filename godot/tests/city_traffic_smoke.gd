@@ -21,6 +21,24 @@ func _run_city_traffic_smoke() -> void:
 	city.set("world_root", world_root)
 
 	city.call("_build_city")
+	var bundled_city_assets: Dictionary = city.get("city_asset_pack")
+	if bundled_city_assets.size() < 120:
+		push_error("City GLB asset library did not load all three CC0 bundles.")
+		city.free()
+		quit(1)
+		return
+	var loaded_city_templates: Dictionary = city.get("city_asset_templates")
+	if loaded_city_templates.size() < 25:
+		push_error("City GLB loader did not instantiate enough valid model templates.")
+		city.free()
+		quit(1)
+		return
+	for required_asset in ["ruas/asfalto_reta", "publicos/policia", "mobiliario/hidrante", "veiculos/caminhao_pipa"]:
+		if not loaded_city_templates.has(required_asset):
+			push_error("City GLB library failed to load required model: " + required_asset)
+			city.free()
+			quit(1)
+			return
 	var pedestrian_data: Array = city.get("pedestrians")
 	if pedestrian_data.size() != 12:
 		push_error("City should contain twelve pedestrian NPCs.")
