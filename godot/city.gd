@@ -1701,6 +1701,30 @@ func _add_city_road_markings() -> void:
 					crosswalk_transforms.append(Transform3D(Basis.IDENTITY, Vector3(stripe_x2, 0.09, stripe_z2)))
 				horizontal_stop_transforms.append(Transform3D(Basis.IDENTITY, Vector3(cross_x + signf(approach) * 8.0, 0.09, cross_z)))
 				vertical_stop_transforms.append(Transform3D(Basis.IDENTITY, Vector3(cross_x, 0.09, cross_z + signf(approach) * 8.0)))
+	# Дополняем пешеходные переходы на восьми внешних перекрёстках,
+	# где уже установлены знаки STOP и дорожные камеры.
+	for intersection_x in [-250.0, 250.0]:
+		for lane_z in [-80.0, 80.0]:
+			for approach in [-11.5, 11.5]:
+				var stripe_x: float = float(intersection_x) + float(approach)
+				for stripe in range(7):
+					var stripe_z: float = float(lane_z) - 6.0 + float(stripe) * 2.0
+					crosswalk_transforms.append(Transform3D(Basis.IDENTITY, Vector3(stripe_x, 0.09, stripe_z)))
+				var stripe_z2: float = float(lane_z) + float(approach)
+				for stripe2 in range(7):
+					var stripe_x2: float = float(intersection_x) - 6.0 + float(stripe2) * 2.0
+					crosswalk_transforms.append(Transform3D(Basis.IDENTITY, Vector3(stripe_x2, 0.09, stripe_z2)))
+	for intersection_z in [-250.0, 250.0]:
+		for lane_x in [-80.0, 80.0]:
+			for approach in [-11.5, 11.5]:
+				var stripe_x: float = float(lane_x) + float(approach)
+				for stripe in range(7):
+					var stripe_z: float = float(intersection_z) - 6.0 + float(stripe) * 2.0
+					crosswalk_transforms.append(Transform3D(Basis.IDENTITY, Vector3(stripe_x, 0.09, stripe_z)))
+				var stripe_z2: float = float(intersection_z) + float(approach)
+				for stripe2 in range(7):
+					var stripe_x2: float = float(lane_x) - 6.0 + float(stripe2) * 2.0
+					crosswalk_transforms.append(Transform3D(Basis.IDENTITY, Vector3(stripe_x2, 0.09, stripe_z2)))
 	_add_city_marking_multimesh(dash_transforms, Vector3(5.2, 0.035, 0.16), yellow, "CityLaneCenterLines")
 	_add_city_marking_multimesh(horizontal_solid_transforms, Vector3(16.0, 0.035, 0.14), yellow, "CityHorizontalDoubleSolidLines")
 	_add_city_marking_multimesh(vertical_solid_transforms, Vector3(0.14, 0.035, 16.0), yellow, "CityVerticalDoubleSolidLines")
