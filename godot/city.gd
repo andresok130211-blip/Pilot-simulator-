@@ -264,7 +264,7 @@ func _load_city_asset_pack() -> void:
 	if city_asset_pack_loaded:
 		return
 	city_asset_pack_loaded = true
-	for pack_path in ["res://assets/city_library_pack.json", "res://assets/city_library_pack_urban.json"]:
+	for pack_path in ["res://assets/city_library_pack.json", "res://assets/city_library_pack_urban.json", "res://assets/city_library_pack_services.json"]:
 		var pack_file := FileAccess.open(pack_path, FileAccess.READ)
 		if pack_file == null:
 			push_warning("City GLB asset library is not available: " + pack_path)
@@ -372,6 +372,35 @@ func _add_city_library_assets() -> void:
 	_add_city_library_asset("veiculos/bicicleta", Vector3(225.0, 0.0, 175.0), 1.5)
 	_add_city_library_asset("transporte/rodoviaria", Vector3(160.0, 0.0, -285.0), 5.0)
 	_add_city_library_asset("transporte/estacao_trem", Vector3(-160.0, 0.0, -285.0), 5.0)
+
+	# Новые квартальные общественные и промышленные объекты третьего пакета.
+	_add_city_library_asset("publicos/policia", Vector3(320.0, 0.0, 100.0), 7.0)
+	_add_city_library_asset("publicos/biblioteca", Vector3(-320.0, 0.0, 100.0), 7.0)
+	_add_city_library_asset("publicos/posto_saude", Vector3(225.0, 0.0, 305.0), 5.0)
+	_add_city_library_asset("publicos/monumento", Vector3(0.0, 0.0, 325.0), 5.0)
+	_add_city_library_asset("publicos/museu", Vector3(100.0, 0.0, 325.0), 3.0)
+	_add_city_library_asset("industrial/fabrica", Vector3(-160.0, 0.0, 325.0), 4.0)
+	_add_city_library_asset("industrial/canteiro_obras_grande", Vector3(-300.0, 0.0, 305.0), 3.5)
+	_add_city_library_asset("industrial/oficina", Vector3(160.0, 0.0, -325.0), 5.0)
+	_add_city_library_asset("parques/parque", Vector3(0.0, 0.0, -315.0), 2.0)
+	_add_city_library_asset("parques/parede_verde", Vector3(-225.0, 0.0, -315.0), 5.0)
+	_add_city_library_asset("parques/telhado_verde", Vector3(225.0, 0.0, -315.0), 5.0)
+	_add_city_library_asset("residencial/casa_alto_padrao", Vector3(180.0, 0.0, 325.0), 4.0)
+	_add_city_library_asset("residencial/casa_economica", Vector3(255.0, 0.0, 325.0), 4.0)
+	_add_city_library_asset("residencial/casa_simples", Vector3(-225.0, 0.0, 325.0), 4.0)
+	_add_city_library_asset("residencial/casa_sobrado", Vector3(-255.0, 0.0, 245.0), 4.0)
+
+	# Уличные коммунальные элементы, знаки и озеленение.
+	_add_city_library_asset("mobiliario/hidrante", Vector3(288.0, 0.0, 105.0), 1.5)
+	_add_city_library_asset("mobiliario/lixeira_seletiva", Vector3(-288.0, 0.0, 105.0), 1.5)
+	_add_city_library_asset("mobiliario/placa_pare", Vector3(245.0, 0.0, 95.0), 1.5)
+	_add_city_library_asset("mobiliario/semaforo_pedestre", Vector3(-245.0, 0.0, 95.0), 1.5)
+	_add_city_library_asset("mobiliario/poste_energia", Vector3(-280.0, 0.0, 255.0), 1.4)
+	_add_city_library_asset("mobiliario/quiosque", Vector3(190.0, 0.0, 205.0), 1.6)
+	_add_city_library_asset("mobiliario/vaso_planta", Vector3(205.0, 0.0, 185.0), 1.3)
+	_add_city_library_asset("mobiliario/cerca_madeira", Vector3(-205.0, 0.0, 300.0), 1.3)
+	_add_city_library_asset("veiculos/caminhao_pipa", Vector3(-270.0, 0.0, 220.0), 1.8)
+	_add_city_library_asset("beira_rio/garca", Vector3(155.0, 0.0, 302.0), 1.2)
 
 	# Второй комплект окружения: переправа через реку, тоннель и загородные окраины.
 	_add_city_library_asset("nature/concrete_bridge", Vector3(-250.0, 0.0, 306.0), 1.0)
