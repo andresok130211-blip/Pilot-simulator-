@@ -22,6 +22,31 @@ func _run_city_traffic_smoke() -> void:
 
 	city.call("_build_city")
 
+	# Проверяем, что новые здания действительно появились в центральных кварталах.
+	var central_building_count := 0
+	for city_child in world_root.get_children():
+		if city_child.name.begins_with("CityCoreBuilding_"):
+			central_building_count += 1
+	if central_building_count != 6:
+		push_error("Expected six real GLB buildings in the central city blocks.")
+		city.free()
+		quit(1)
+		return
+	var surface_cache: Dictionary = city.get("city_surface_texture_cache")
+	for surface_name in ["asphalt", "concrete", "paving", "grass", "facade"]:
+		var texture_pair: Dictionary = surface_cache.get(surface_name, {})
+		if texture_pair.get("albedo") == null or texture_pair.get("normal") == null:
+			push_error("City PBR surface is missing its albedo or normal texture: " + surface_name)
+			city.free()
+			quit(1)
+			return
+	var asphalt_material := city.call("_city_surface_material", Color.WHITE, "asphalt", 0.96, 4.0) as StandardMaterial3D
+	if asphalt_material == null or asphalt_material.albedo_texture == null or not asphalt_material.normal_enabled:
+		push_error("City asphalt material is not using its generated PBR maps.")
+		city.free()
+		quit(1)
+		return
+
 	for sign_index in range(6):
 		var speed_sign := world_root.get_node_or_null("CitySpeedLimitSign_%02d" % sign_index)
 		if speed_sign == null or speed_sign.get_child_count() < 4:

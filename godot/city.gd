@@ -46,6 +46,7 @@ var street_lights: Array[Light3D] = []
 var city_asset_pack: Dictionary = {}
 var city_asset_templates: Dictionary = {}
 var city_asset_pack_loaded := false
+var city_surface_texture_cache: Dictionary = {}
 var street_lamp_glow_materials: Array[StandardMaterial3D] = []
 var moving_cars: Array[Dictionary] = []
 var city_buses: Array[Dictionary] = []
@@ -130,6 +131,73 @@ func _material(color: Color, roughness := 0.85, emission := false) -> StandardMa
 		material.emission_energy_multiplier = 0.15
 	return material
 
+
+func _city_surface_material(color: Color, surface: String, roughness: float = 0.85, uv_repeat: float = 1.0) -> StandardMaterial3D:
+	var textures: Dictionary = city_surface_texture_cache.get(surface, {})
+	if textures.is_empty():
+		textures = _build_city_surface_texture_pair(surface)
+		city_surface_texture_cache[surface] = textures
+	var material := _material(color, roughness)
+	material.albedo_texture = textures.get("albedo") as Texture2D
+	material.normal_enabled = true
+	material.normal_texture = textures.get("normal") as Texture2D
+	material.normal_scale = 0.22
+	material.uv1_scale = Vector3(uv_repeat, uv_repeat, 1.0)
+	return material
+
+
+func _build_city_surface_texture_pair(surface: String) -> Dictionary:
+	const IMAGE_SIZE := 128
+	var albedo_image := Image.create(IMAGE_SIZE, IMAGE_SIZE, false, Image.FORMAT_RGBA8)
+	var normal_image := Image.create(IMAGE_SIZE, IMAGE_SIZE, false, Image.FORMAT_RGBA8)
+	var heights := PackedFloat32Array()
+	heights.resize(IMAGE_SIZE * IMAGE_SIZE)
+	for y in range(IMAGE_SIZE):
+		for x in range(IMAGE_SIZE):
+			var wave := sin(float(x) * 0.19 + float(y) * 0.07) * 0.5 + cos(float(y) * 0.17 - float(x) * 0.11) * 0.5
+			var grain := sin(float(x) * 1.73 + float(y) * 2.19) * 0.5 + cos(float(y) * 1.31 - float(x) * 0.83) * 0.5
+			var joint := false
+			match surface:
+				"concrete":
+					joint = x % 32 <= 1 or y % 32 <= 1
+				"paving":
+					var paving_row := int(y / 24)
+					var paving_x := (x + (paving_row % 2) * 12) % 24
+					joint = paving_x <= 1 or y % 24 <= 1
+				"facade":
+					var facade_row := int(y / 16)
+					var facade_x := (x + (facade_row % 2) * 16) % 32
+					joint = facade_x <= 1 or y % 16 <= 1
+			var shade := 0.94 + wave * 0.035 + grain * 0.025
+			if surface == "grass":
+				shade = 0.94 + wave * 0.07 + grain * 0.055
+			elif surface == "asphalt":
+				shade = 0.92 + wave * 0.028 + grain * 0.045
+			elif surface == "paving" or surface == "concrete":
+				shade = 0.95 + wave * 0.025 + grain * 0.02
+			if joint:
+				shade = 0.56
+			shade = clampf(shade, 0.48, 1.08)
+			albedo_image.set_pixel(x, y, Color(shade, shade, shade, 1.0))
+			var height_value := wave * 0.012 + grain * 0.006
+			if joint:
+				height_value -= 0.035
+			heights[y * IMAGE_SIZE + x] = height_value
+	for y in range(IMAGE_SIZE):
+		for x in range(IMAGE_SIZE):
+			var left := heights[y * IMAGE_SIZE + (x + IMAGE_SIZE - 1) % IMAGE_SIZE]
+			var right := heights[y * IMAGE_SIZE + (x + 1) % IMAGE_SIZE]
+			var up := heights[((y + IMAGE_SIZE - 1) % IMAGE_SIZE) * IMAGE_SIZE + x]
+			var down := heights[((y + 1) % IMAGE_SIZE) * IMAGE_SIZE + x]
+			var normal := Vector3(-(right - left) * 18.0, -(down - up) * 18.0, 1.0).normalized()
+			normal_image.set_pixel(x, y, Color(normal.x * 0.5 + 0.5, normal.y * 0.5 + 0.5, normal.z * 0.5 + 0.5, 1.0))
+	albedo_image.generate_mipmaps()
+	normal_image.generate_mipmaps()
+	return {
+		"albedo": ImageTexture.create_from_image(albedo_image),
+		"normal": ImageTexture.create_from_image(normal_image)
+	}
+
 func _box(parent: Node3D, size: Vector3, pos: Vector3, material: Material, collision := false) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
@@ -174,10 +242,10 @@ func _build_environment() -> void:
 	add_child(sun)
 
 func _build_city() -> void:
-	var ground := _material(Color(0.22, 0.30, 0.24))
-	var asphalt := _material(Color(0.075, 0.085, 0.10), 0.96)
-	var sidewalk := _material(Color(0.48, 0.49, 0.47), 0.92)
-	var plaza_mat := _material(Color(0.57, 0.56, 0.50))
+	var ground := _city_surface_material(Color(0.42, 0.50, 0.38), "grass", 0.98, 44.0)
+	var asphalt := _city_surface_material(Color(0.34, 0.36, 0.38), "asphalt", 0.97, 64.0)
+	var sidewalk := _city_surface_material(Color(0.70, 0.70, 0.67), "concrete", 0.94, 56.0)
+	var plaza_mat := _city_surface_material(Color(0.78, 0.75, 0.67), "paving", 0.92, 28.0)
 	var water := _material(Color(0.07, 0.31, 0.43), 0.22)
 	_box(world_root, Vector3(700.0, 0.6, 700.0), Vector3(0.0, -0.42, 0.0), ground)
 	# Главные проспекты и поперечные улицы формируют понятный каркас города.
@@ -203,6 +271,12 @@ func _build_city() -> void:
 				if Vector2(px - 180.0, pz - 180.0).length() < 65.0:
 					continue
 				if Vector2(px + 45.0, pz + 60.0).length() < 42.0:
+					continue
+				# Три центральных квартала освобождаем от однотипных коробок:
+				# здесь будут отдельные жилые, смешанные и общественные GLB-здания.
+				var central_asset_block := absf(px) > 130.0 and absf(px) < 220.0 and absf(pz) > 140.0 and absf(pz) < 220.0
+				var selected_asset_quadrant := (px < 0.0 and pz < 0.0) or (px > 0.0 and pz < 0.0) or (px < 0.0 and pz > 0.0)
+				if central_asset_block and selected_asset_quadrant:
 					continue
 				var zone := 0
 				if px < -70.0: zone = 1
@@ -262,6 +336,7 @@ func _build_city() -> void:
 	_add_city_street_furniture()
 	_add_traffic_and_people()
 	_add_city_library_assets()
+	_add_city_central_district_assets()
 
 
 
@@ -447,6 +522,28 @@ func _add_city_library_assets() -> void:
 	_add_city_library_asset("nature/old_general_store", Vector3(-315.0, 0.0, -95.0), 0.9)
 	_add_city_library_asset("nature/old_wooden_house", Vector3(-315.0, 0.0, -155.0), 0.9)
 	_add_city_library_asset("nature/palm_tree", Vector3(320.0, 0.0, 260.0), 0.85)
+
+func _add_city_central_district_assets() -> void:
+	# Модели ставятся в центральных кварталах рядом с улицами, а не только на дальней окраине.
+	var placements: Array[Dictionary] = [
+		{"asset": "residencial/predio_apartamentos", "position": Vector3(-165.0, 0.0, -165.0), "scale": 7.0, "yaw": 90.0},
+		{"asset": "residencial/casa_medio_alta", "position": Vector3(-205.0, 0.0, -205.0), "scale": 4.8, "yaw": 0.0},
+		{"asset": "comercial/predio_misto", "position": Vector3(165.0, 0.0, -165.0), "scale": 7.0, "yaw": 180.0},
+		{"asset": "comercial/loja_simples", "position": Vector3(205.0, 0.0, -205.0), "scale": 5.0, "yaw": 180.0},
+		{"asset": "publicos/universidade", "position": Vector3(-165.0, 0.0, 165.0), "scale": 4.5, "yaw": 90.0},
+		{"asset": "residencial/casa_sotao", "position": Vector3(-205.0, 0.0, 205.0), "scale": 4.0, "yaw": 90.0}
+	]
+	for index in range(placements.size()):
+		var spec: Dictionary = placements[index]
+		var node := _add_city_library_asset(
+			str(spec.get("asset", "")),
+			spec.get("position", Vector3.ZERO) as Vector3,
+			float(spec.get("scale", 1.0)),
+			float(spec.get("yaw", 0.0))
+		)
+		if node != null:
+			node.name = "CityCoreBuilding_%02d" % index
+
 
 func _add_city_public_realm_details() -> void:
 	var metal := _material(Color(0.16, 0.21, 0.24), 0.48)
@@ -721,9 +818,9 @@ func _add_building(pos: Vector3, zone: int, footprint := Vector2(24.0, 22.0), fo
 	if zone == 2: saturation = rng.randf_range(0.04, 0.20)
 	var facade := Color.from_hsv(fposmod(hue, 1.0), saturation, value)
 	if zone == 3: facade = Color(0.30, 0.38, 0.48)
-	var body := _box(root, Vector3(footprint.x, height, footprint.y), Vector3(0.0, height * 0.5, 0.0), _material(facade), true)
+	var body := _box(root, Vector3(footprint.x, height, footprint.y), Vector3(0.0, height * 0.5, 0.0), _city_surface_material(facade, "facade", 0.86, 6.0), true)
 	var roof_color := facade.darkened(0.28)
-	_box(root, Vector3(footprint.x + 1.0, 0.65, footprint.y + 1.0), Vector3(0.0, height + 0.30, 0.0), _material(roof_color))
+	_box(root, Vector3(footprint.x + 1.0, 0.65, footprint.y + 1.0), Vector3(0.0, height + 0.30, 0.0), _city_surface_material(roof_color, "concrete", 0.92, 4.0))
 	var architecture := Node3D.new()
 	architecture.name = "ArchitectureDetails"
 	root.add_child(architecture)
@@ -932,7 +1029,7 @@ func _add_city_riverside_prom() -> void:
 	promenade.name = "CityRiversidePromenade"
 	promenade.position = Vector3(0.0, 0.0, 0.0)
 	world_root.add_child(promenade)
-	var paving := _material(Color(0.62, 0.60, 0.53), 0.94)
+	var paving := _city_surface_material(Color(0.72, 0.69, 0.60), "paving", 0.94, 24.0)
 	var edge := _material(Color(0.30, 0.34, 0.34), 0.78)
 	var metal := _material(Color(0.12, 0.17, 0.19), 0.42)
 	var wood := _material(Color(0.38, 0.27, 0.18), 0.84)

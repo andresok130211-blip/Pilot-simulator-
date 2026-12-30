@@ -104,15 +104,19 @@ jobs:
           # Один универсальный APK содержит ARMv7 и ARM64.
           grep -q '^architectures/armeabi-v7a=true$' godot/export_presets.cfg
           grep -q '^architectures/arm64-v8a=true$' godot/export_presets.cfg
-          printf 'apk="pilot-sim-universal.apk"\n' >> godot/build.cfg
-          ./godot-bin --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/pilot-sim-universal.apk"
-          test -s "$GITHUB_WORKSPACE/pilot-sim-universal.apk"
-          echo "Universal APK (armeabi-v7a + arm64-v8a) exported successfully."
+          printf 'apk="pilot-sim-3d.apk"\n' >> godot/build.cfg
+          ./godot-bin --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/pilot-sim-3d.apk"
+          test -s "$GITHUB_WORKSPACE/pilot-sim-3d.apk"
+          # Keep both historical updater filenames valid; each points to the same dual-ABI APK.
+          cp "$GITHUB_WORKSPACE/pilot-sim-3d.apk" "$GITHUB_WORKSPACE/pilot-sim-3d-arm32.apk"
+          echo "Universal APK (armeabi-v7a + arm64-v8a) exported successfully under legacy-compatible names."
 
       - uses: actions/upload-artifact@v4
         with:
-          name: pilot-sim-universal-apk
-          path: pilot-sim-universal.apk
+          name: pilot-sim-android-apks
+          path: |
+            pilot-sim-3d.apk
+            pilot-sim-3d-arm32.apk
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -121,8 +125,10 @@ jobs:
           prerelease: ${{ github.ref_name != 'main' }}
           name: ${{ github.ref_name == 'main' && 'Pilot Sim 3D (Godot, предпросмотр)' || format('Тест {0}', github.ref_name) }}
           body: "build ${{ github.run_number }}"
+          overwrite_files: true
           files: |
-            pilot-sim-universal.apk
+            pilot-sim-3d.apk
+            pilot-sim-3d-arm32.apk
 
 # Manual release build requested by user on 2026-12-24; CI benchmark/QA gate adjusted without changing simulation code.
 # [build] explicit user authorization received on 2026-12-27.

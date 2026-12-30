@@ -30,7 +30,7 @@ The procedural street layer also adds 64 instanced storm-drain grates with 448 g
 
 `city.gd` reads all five bundles from `res://assets/`. Each model is decoded from its embedded base64 GLB data through Godot's `GLTFDocument` only when first requested. Imported Node3D templates are cached for the current city session; placed instances reuse their mesh resources.
 
-The model set is modular. The current city generator places 97 unique models from the library; the remaining models stay available for future districts and infrastructure. This is a placement inventory, not a claim that all 223 requested categories have been completed. The Android build is not part of routine validation until explicitly requested.
+The model set is modular. The city generator places 102 unique models from the library; five additional types now occupy central residential, mixed-use and civic blocks instead of leaving nearly all library buildings at the outskirts. The remaining models stay available for future districts and infrastructure. This is a placement inventory, not a claim that all 223 requested categories have been completed. Road, sidewalk, plaza, grass and building surfaces also use shared generated albedo and normal maps, cached once per city session. The Android build is not part of routine validation until explicitly requested.
 
 ## Scale and validation notes
 
@@ -38,3 +38,7 @@ The source kit is stylized low-poly content. It is used as modular supplemental 
 
 
 Android preview release authorized by the user on 2026-12-30; package the current Godot 4.3 project for ARMv7 and ARM64.
+
+## Visual improvement pass (2026-12-30)
+
+The three central outer blocks now use six CC0 GLB instances in place of six generic procedural box buildings. Main road, pavement, plaza, ground and facade materials use small cached tileable procedural albedo/normal textures. The updater release pipeline publishes the universal APK using both legacy filenames so older installed updater configurations do not fetch a stale release asset.
