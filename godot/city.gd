@@ -70,6 +70,7 @@ var drive_hint_label: Label
 var pedestrians: Array[Dictionary] = []
 var crossing_pedestrians: Array[Dictionary] = []
 var traffic_signal_heads: Array[Dictionary] = []
+var pedestrian_signal_heads: Array[Dictionary] = []
 var city_collision_notice_cooldown := 0.0
 var notice_time := 0.0
 var police_response_node: Node3D
@@ -2203,7 +2204,7 @@ func _update_city_pedestrian_crossings(delta: float) -> void:
 		var person: Node3D = pedestrian_data.node
 		if not is_instance_valid(person):
 			continue
-		if not bool(pedestrian_data.active) and _traffic_signal_state(str(pedestrian_data.axis)) == 0:
+		if not bool(pedestrian_data.active) and _pedestrian_signal_state(str(pedestrian_data.axis)) == 2:
 			pedestrian_data.active = true
 		if not bool(pedestrian_data.active):
 			_animate_city_pedestrian(pedestrian_data.rig, 0.0)
@@ -2347,6 +2348,81 @@ func _add_city_traffic_signals() -> void:
 			_add_city_signal_head(Vector3(cross_x + 9.0, 0.0, cross_z + 9.0), "x", PI * 0.5, pole_material, housing_material, red_material, amber_material, green_material)
 			_add_city_signal_head(Vector3(cross_x + 9.0, 0.0, cross_z - 9.0), "z", PI, pole_material, housing_material, red_material, amber_material, green_material)
 			_add_city_signal_head(Vector3(cross_x - 9.0, 0.0, cross_z + 9.0), "z", 0.0, pole_material, housing_material, red_material, amber_material, green_material)
+	_add_city_pedestrian_signals()
+
+func _add_city_pedestrian_signals() -> void:
+	pedestrian_signal_heads.clear()
+	var pole_material := _material(Color(0.20, 0.23, 0.25), 0.58)
+	var housing_material := _material(Color(0.025, 0.03, 0.035), 0.68)
+	var red_material := _material(Color(0.76, 0.025, 0.02), 0.32, true)
+	var green_material := _material(Color(0.02, 0.72, 0.16), 0.32, true)
+	red_material.emission_energy_multiplier = 0.95
+	green_material.emission_energy_multiplier = 0.95
+	var signal_specs: Array[Dictionary] = [
+		{"offset": Vector3(-12.0, 0.0, -12.0), "axis": "x", "rotation": -PI * 0.5},
+		{"offset": Vector3(12.0, 0.0, 12.0), "axis": "x", "rotation": PI * 0.5},
+		{"offset": Vector3(12.0, 0.0, -12.0), "axis": "z", "rotation": PI},
+		{"offset": Vector3(-12.0, 0.0, 12.0), "axis": "z", "rotation": 0.0}
+	]
+	var signal_index := 0
+	for cross_x in [-80.0, 80.0]:
+		for cross_z in [-80.0, 80.0]:
+			for spec in signal_specs:
+				var root_node := Node3D.new()
+				root_node.name = "CityPedestrianSignal_%02d" % signal_index
+				root_node.position = Vector3(float(cross_x), 0.0, float(cross_z)) + (spec.offset as Vector3)
+				root_node.rotation.y = float(spec.rotation)
+				world_root.add_child(root_node)
+				var pole_mesh := CylinderMesh.new()
+				pole_mesh.top_radius = 0.075
+				pole_mesh.bottom_radius = 0.11
+				pole_mesh.height = 2.55
+				var pole := MeshInstance3D.new()
+				pole.mesh = pole_mesh
+				pole.material_override = pole_material
+				pole.position.y = 1.275
+				pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root_node.add_child(pole)
+				var housing := _box(root_node, Vector3(0.58, 1.05, 0.28), Vector3(0.0, 2.35, 0.0), housing_material)
+				housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var red_mesh := SphereMesh.new()
+				red_mesh.radius = 0.14
+				red_mesh.height = 0.28
+				var red := MeshInstance3D.new()
+				red.mesh = red_mesh
+				red.material_override = red_material
+				red.position = Vector3(0.0, 2.68, -0.18)
+				red.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root_node.add_child(red)
+				var green_parts: Array[MeshInstance3D] = []
+				var green_head_mesh := SphereMesh.new()
+				green_head_mesh.radius = 0.075
+				green_head_mesh.height = 0.15
+				var green_head := MeshInstance3D.new()
+				green_head.mesh = green_head_mesh
+				green_head.material_override = green_material
+				green_head.position = Vector3(0.0, 2.38, -0.19)
+				green_head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root_node.add_child(green_head)
+				green_parts.append(green_head)
+				var torso := _box(root_node, Vector3(0.075, 0.25, 0.055), Vector3(0.0, 2.19, -0.19), green_material)
+				torso.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				green_parts.append(torso)
+				var left_arm := _box(root_node, Vector3(0.24, 0.055, 0.055), Vector3(-0.02, 2.22, -0.19), green_material)
+				left_arm.rotation.z = -0.30
+				left_arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				green_parts.append(left_arm)
+				var left_leg := _box(root_node, Vector3(0.065, 0.22, 0.055), Vector3(-0.065, 2.02, -0.19), green_material)
+				left_leg.rotation.z = -0.30
+				left_leg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				green_parts.append(left_leg)
+				var right_leg := _box(root_node, Vector3(0.065, 0.22, 0.055), Vector3(0.065, 2.02, -0.19), green_material)
+				right_leg.rotation.z = 0.30
+				right_leg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				green_parts.append(right_leg)
+				pedestrian_signal_heads.append({"axis": str(spec.axis), "red": red, "green_parts": green_parts})
+				signal_index += 1
+
 
 func _add_city_signal_head(pos: Vector3, axis: String, facing_rotation: float, pole_material: Material, housing_material: Material, red_material: Material, amber_material: Material, green_material: Material) -> void:
 	var root_node := Node3D.new()
@@ -2380,12 +2456,33 @@ func _traffic_signal_state(axis: String) -> int:
 	if phase >= 18.5: return 1
 	return 0
 
+func _pedestrian_signal_state(axis: String) -> int:
+	# 2 = можно идти, 1 = завершить переход, 0 = стой.
+	var phase := fposmod(city_seconds, 20.0)
+	if axis == "x":
+		if phase >= 10.0 and phase < 18.5:
+			return 2
+		if phase >= 18.5:
+			return 1
+		return 0
+	if phase < 8.5:
+		return 2
+	if phase < 10.0:
+		return 1
+	return 0
+
+
 func _update_city_signal_visuals() -> void:
 	for head in traffic_signal_heads:
 		var state := _traffic_signal_state(str(head.axis))
 		(head.red as MeshInstance3D).visible = state == 0
 		(head.amber as MeshInstance3D).visible = state == 1
 		(head.green as MeshInstance3D).visible = state == 2
+	for head in pedestrian_signal_heads:
+		var can_walk := _pedestrian_signal_state(str(head.axis)) == 2
+		(head.red as MeshInstance3D).visible = not can_walk
+		for green_part in head.green_parts:
+			(green_part as MeshInstance3D).visible = can_walk
 
 func _distance_to_next_intersection(axis: String, coordinate: float, direction: float) -> float:
 	var nearest := 650.0

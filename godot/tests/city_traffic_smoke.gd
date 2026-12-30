@@ -434,6 +434,37 @@ func _run_city_traffic_smoke() -> void:
 		quit(1)
 		return
 
+	var pedestrian_heads: Array = city.get("pedestrian_signal_heads")
+	if pedestrian_heads.size() != 16:
+		push_error("Expected sixteen pedestrian signal heads across four intersections.")
+		city.free()
+		quit(1)
+		return
+	city.set("city_seconds", 0.0)
+	if int(city.call("_pedestrian_signal_state", "z")) != 2 or int(city.call("_pedestrian_signal_state", "x")) != 0:
+		push_error("Pedestrian green phase does not match the red vehicle phase.")
+		city.free()
+		quit(1)
+		return
+	city.set("city_seconds", 9.0)
+	if int(city.call("_pedestrian_signal_state", "z")) != 1:
+		push_error("Pedestrian signal is missing the crossing-clearance phase.")
+		city.free()
+		quit(1)
+		return
+	city.set("city_seconds", 12.0)
+	if int(city.call("_pedestrian_signal_state", "x")) != 2 or int(city.call("_pedestrian_signal_state", "z")) != 0:
+		push_error("Pedestrian signals do not swap phases with the perpendicular traffic flow.")
+		city.free()
+		quit(1)
+		return
+	city.call("_update_city_signal_visuals")
+	var x_signal := pedestrian_heads[0]
+	if (x_signal.red as MeshInstance3D).visible or not (x_signal.green_parts[0] as MeshInstance3D).visible:
+		push_error("Pedestrian green icon did not switch on during its walk phase.")
+		city.free()
+		quit(1)
+		return
 	var heads: Array = city.get("traffic_signal_heads")
 	if heads.size() != 16:
 		push_error("Expected four traffic signal heads at each of four intersections.")
