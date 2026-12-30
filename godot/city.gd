@@ -2370,7 +2370,8 @@ func _add_city_pedestrian_signals() -> void:
 			for spec in signal_specs:
 				var root_node := Node3D.new()
 				root_node.name = "CityPedestrianSignal_%02d" % signal_index
-				root_node.position = Vector3(float(cross_x), 0.0, float(cross_z)) + (spec.offset as Vector3)
+				var signal_offset: Vector3 = spec.get("offset", Vector3.ZERO)
+				root_node.position = Vector3(float(cross_x), 0.0, float(cross_z)) + signal_offset
 				root_node.rotation.y = float(spec.rotation)
 				world_root.add_child(root_node)
 				var pole_mesh := CylinderMesh.new()
