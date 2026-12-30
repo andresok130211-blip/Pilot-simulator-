@@ -409,6 +409,12 @@ func _run_city_traffic_smoke() -> void:
 		quit(1)
 		return
 
+	var tactile_batch := world_root.get_node_or_null("CityTactileCrossingPads") as MultiMeshInstance3D
+	if tactile_batch == null or tactile_batch.multimesh == null or tactile_batch.multimesh.instance_count != 336:
+		push_error("Tactile crossing pads must cover central and outer pedestrian crossings.")
+		city.free()
+		quit(1)
+		return
 	var crossing_batch := world_root.get_node_or_null("CityPedestrianCrossings") as MultiMeshInstance3D
 	if crossing_batch == null or crossing_batch.multimesh == null or crossing_batch.multimesh.instance_count != 336:
 		push_error("Pedestrian crossings must cover the central and eight outer STOP junctions.")
