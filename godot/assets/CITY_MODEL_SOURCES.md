@@ -12,13 +12,13 @@ The game keeps the original source name and URL in each bundle. No third-party l
 
 ## Bundled models
 
-There are 185 GLB models in five bundles:
+There are 183 unique GLB models in five bundles:
 
 - `city_library_pack.json`: 57 models.
 - `city_library_pack_urban.json`: 32 additional models.
 - `city_library_pack_services.json`: 32 additional public service, construction, utilities, park, industrial and residential models.
 - `city_library_pack_environment.json`: 32 additional road, terrain, recreation, public utility, residential and civic models.
-- `city_library_pack_waterways.json`: 32 additional water management, waterfront, street, commercial, leisure, recycling and residential models.
+- `city_library_pack_waterways.json`: 30 additional water management, waterfront, commercial, leisure, recycling and residential models.
 
 Coverage includes modular roads and intersections, sidewalk and pavement tiles, rural roads, bridges, rail crossings and tracks, terrain and water edges, commercial and residential buildings, industrial buildings, civic facilities, utilities, park furniture, vegetation, waterfront props, taxis, buses, ambulances, service trucks, and transit terminals.
 
