@@ -1052,10 +1052,9 @@ func _add_city_bus_terminal() -> void:
 	var platforms := Node3D.new()
 	platforms.name = "TerminalPlatforms"
 	terminal.add_child(platforms)
-	var platform_surface := Node3D.new()
-	platform_surface.name = "PlatformSurface"
-	platforms.add_child(platform_surface)
-	_box(platform_surface, Vector3(34.0, 0.20, 17.0), Vector3(0.0, 0.12, 7.0), concrete)
+	# Общая бетонная площадка принадлежит терминалу, чтобы контейнер платформ
+	# содержал ровно два посадочных кармана, используемых маршрутным автобусом.
+	_box(terminal, Vector3(34.0, 0.20, 17.0), Vector3(0.0, 0.12, 7.0), concrete)
 	for bay_index in range(2):
 		var bay_x := -9.0 + float(bay_index) * 18.0
 		var bay := Node3D.new()
