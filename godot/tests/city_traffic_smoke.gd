@@ -459,7 +459,7 @@ func _run_city_traffic_smoke() -> void:
 		quit(1)
 		return
 	city.call("_update_city_signal_visuals")
-	var x_signal := pedestrian_heads[0]
+	var x_signal: Dictionary = pedestrian_heads[0]
 	if (x_signal.red as MeshInstance3D).visible or not (x_signal.green_parts[0] as MeshInstance3D).visible:
 		push_error("Pedestrian green icon did not switch on during its walk phase.")
 		city.free()
