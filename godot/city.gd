@@ -79,6 +79,7 @@ var police_arrest_timer := 0.0
 var police_response_speed := 0.0
 var traffic_violation_cooldown := 0.0
 var traffic_camera_inside: Dictionary = {}
+var city_stop_sign_stopped_seconds: Dictionary = {}
 var traffic_fines_total := 0
 var _last_clock_minute := -1
 var _base_city_hue := 0.55
@@ -251,6 +252,7 @@ func _build_city() -> void:
 	_add_special_building("АДМИНИСТРАЦИЯ АЭРОПОРТА", Vector3(-155.0, 0.0, 62.0), Vector2(38.0, 25.0), 17.0, Color(0.32, 0.34, 0.42))
 	_add_city_sign()
 	_add_city_enforcement_cameras()
+	_add_city_speed_limit_signs()
 	_add_city_stop_signs()
 	_add_city_road_markings()
 	_add_city_curb_and_tactile_details()
@@ -1854,6 +1856,70 @@ func _city_stop_sign_line_crossed(old_coordinate: float, new_coordinate: float, 
 	return false
 
 
+func _city_camera_speed_limit(camera_index: int) -> float:
+	# Центральные улицы — 30 км/ч, крайние проспекты — 50 км/ч.
+	return 30.0 if camera_index >= 0 and camera_index < 4 else 50.0
+
+
+func _add_city_speed_limit_signs() -> void:
+	var pole_material := _material(Color(0.22, 0.25, 0.27), 0.58)
+	var red_material := _material(Color(0.80, 0.07, 0.06), 0.50)
+	var white_material := _material(Color(0.96, 0.96, 0.92), 0.78)
+	var sign_positions: Array[Vector3] = [
+		Vector3(98.0, 0.0, 70.0), Vector3(-98.0, 0.0, -70.0),
+		Vector3(70.0, 0.0, -98.0), Vector3(-70.0, 0.0, 98.0),
+		Vector3(264.0, 0.0, 70.0), Vector3(-264.0, 0.0, -70.0)
+	]
+	for index in range(sign_positions.size()):
+		var limit := int(_city_camera_speed_limit(index))
+		var sign_root := Node3D.new()
+		sign_root.name = "CitySpeedLimitSign_%02d" % index
+		sign_root.position = sign_positions[index]
+		world_root.add_child(sign_root)
+		var post := CylinderMesh.new()
+		post.top_radius = 0.09
+		post.bottom_radius = 0.12
+		post.height = 3.4
+		var post_node := MeshInstance3D.new()
+		post_node.mesh = post
+		post_node.material_override = pole_material
+		post_node.position.y = 1.7
+		post_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sign_root.add_child(post_node)
+		var rim_mesh := CylinderMesh.new()
+		rim_mesh.top_radius = 0.78
+		rim_mesh.bottom_radius = 0.78
+		rim_mesh.height = 0.14
+		rim_mesh.radial_segments = 24
+		var rim := MeshInstance3D.new()
+		rim.mesh = rim_mesh
+		rim.material_override = red_material
+		rim.position = Vector3(0.0, 3.25, 0.0)
+		rim.rotation.x = PI * 0.5
+		rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sign_root.add_child(rim)
+		var face_mesh := CylinderMesh.new()
+		face_mesh.top_radius = 0.65
+		face_mesh.bottom_radius = 0.65
+		face_mesh.height = 0.15
+		face_mesh.radial_segments = 24
+		var face := MeshInstance3D.new()
+		face.mesh = face_mesh
+		face.material_override = white_material
+		face.position = Vector3(0.0, 3.25, -0.04)
+		face.rotation.x = PI * 0.5
+		face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sign_root.add_child(face)
+		var label := Label3D.new()
+		label.text = str(limit)
+		label.font_size = 44
+		label.pixel_size = 0.014
+		label.position = Vector3(0.0, 3.25, -0.14)
+		label.modulate = Color(0.08, 0.09, 0.10)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sign_root.add_child(label)
+
+
 func _check_driving_traffic_cameras(car_node: Node3D) -> void:
 	if not is_instance_valid(car_node):
 		return
@@ -1868,7 +1934,7 @@ func _check_driving_traffic_cameras(car_node: Node3D) -> void:
 		var inside := bool(traffic_camera_inside.get(index, false))
 		if distance <= 7.0 and not inside:
 			traffic_camera_inside[index] = true
-			check_player_camera_violation(absf(driving_speed) * 3.6, 50.0)
+			check_player_camera_violation(absf(driving_speed) * 3.6, _city_camera_speed_limit(index))
 		elif distance >= 12.0 and inside:
 			traffic_camera_inside[index] = false
 
@@ -3500,8 +3566,8 @@ func _update_driving(delta: float) -> void:
 	else:
 		car_node.position = next_position
 		player_position = next_position
-		_check_player_traffic_enforcement(previous_position, next_position)
 	car_node.rotation.y = yaw + PI * 0.5
+	_check_player_traffic_enforcement(previous_position, car_node.position, delta)
 	_check_driving_traffic_cameras(car_node)
 	var car_data: Dictionary = rental_car_data if driving_rental else owned_city_car_data[driving_car_index]
 	for lamp in car_data.front_lamps: (lamp as MeshInstance3D).visible = true
@@ -3513,8 +3579,12 @@ func _update_driving(delta: float) -> void:
 	_update_camera()
 
 
-func _check_player_traffic_enforcement(previous_position: Vector3, next_position: Vector3) -> void:
+func _check_player_traffic_enforcement(previous_position: Vector3, next_position: Vector3, delta: float) -> void:
 	if (driving_car_index < 0 and not driving_rental) or traffic_violation_cooldown > 0.0:
+		return
+	# STOP требует реальной короткой остановки; стояние в зоне накапливает время даже без движения.
+	if _update_city_stop_sign_enforcement(previous_position, next_position, delta):
+		report_player_traffic_violation("проезд без полной остановки перед знаком STOP", 1)
 		return
 	var travel := Vector2(next_position.x - previous_position.x, next_position.z - previous_position.z)
 	if travel.length_squared() < 0.0001:
@@ -3542,10 +3612,6 @@ func _check_player_traffic_enforcement(previous_position: Vector3, next_position
 			if crossed_line and _traffic_signal_state(axis) == 0:
 				report_player_traffic_violation("проезд на красный свет", 2)
 				return
-	# На внешних перекрёстках установлены STOP: пересечение без почти полной остановки штрафуется.
-	if _city_stop_sign_line_crossed(old_coordinate, new_coordinate, lane_coordinate, direction) and absf(driving_speed) > 2.0:
-		report_player_traffic_violation("проезд без остановки перед знаком STOP", 1)
-		return
 	# Двойная сплошная проходит между встречными потоками на центральных
 	# проспектах. Пересечение проверяется поперёк полосы, а не по GPS-радиусу.
 	var old_lateral := previous_position.z if axis == "x" else previous_position.x
@@ -3562,6 +3628,46 @@ func _check_player_traffic_enforcement(previous_position: Vector3, next_position
 			if crossed_solid:
 				report_player_traffic_violation("пересечение двойной сплошной линии", 2)
 				return
+
+
+func _update_city_stop_sign_enforcement(previous_position: Vector3, next_position: Vector3, delta: float) -> bool:
+	var travel := Vector2(next_position.x - previous_position.x, next_position.z - previous_position.z)
+	var aligned_motion := travel.length_squared() > 0.0001 and maxf(absf(travel.x), absf(travel.y)) >= minf(absf(travel.x), absf(travel.y)) * 1.25
+	var travel_axis := "x" if absf(travel.x) >= absf(travel.y) else "z"
+	var travel_direction := signf(travel.x) if travel_axis == "x" else signf(travel.y)
+	for axis_value in ["x", "z"]:
+		var axis := str(axis_value)
+		for intersection_coordinate in [-250.0, 250.0]:
+			for lane_value in [-80.0, 80.0]:
+				for direction_value in [-1.0, 1.0]:
+					var direction := float(direction_value)
+					var key := "%s:%d:%d:%d" % [axis, int(intersection_coordinate), int(lane_value), int(direction)]
+					var lane_coordinate := next_position.z if axis == "x" else next_position.x
+					if absf(lane_coordinate - float(lane_value)) > 9.5:
+						city_stop_sign_stopped_seconds.erase(key)
+						continue
+					var old_coordinate := previous_position.x if axis == "x" else previous_position.z
+					var new_coordinate := next_position.x if axis == "x" else next_position.z
+					var stop_line := float(intersection_coordinate) - direction * 8.0
+					var distance_before := (stop_line - old_coordinate) * direction
+					var distance_after := (stop_line - new_coordinate) * direction
+					var crossed_line := distance_before > 0.0 and distance_after <= 0.0
+					var has_progress := city_stop_sign_stopped_seconds.has(key)
+					var stopped_seconds := float(city_stop_sign_stopped_seconds.get(key, 0.0))
+					if crossed_line:
+						city_stop_sign_stopped_seconds.erase(key)
+						if stopped_seconds < 0.8:
+							return true
+						continue
+					if has_progress:
+						if distance_after >= 0.0 and distance_after <= 6.0:
+							if absf(driving_speed) <= 0.8:
+								city_stop_sign_stopped_seconds[key] = minf(stopped_seconds + delta, 5.0)
+						elif distance_after > 6.5 or distance_after < -1.0:
+							city_stop_sign_stopped_seconds.erase(key)
+					elif aligned_motion and travel_axis == axis and travel_direction == direction and distance_after >= 0.0 and distance_after <= 6.0:
+						city_stop_sign_stopped_seconds[key] = delta if absf(driving_speed) <= 0.8 else 0.0
+	return false
 
 func _move_player(delta: float) -> void:
 	if driving_car_index >= 0:

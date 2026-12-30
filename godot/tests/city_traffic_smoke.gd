@@ -22,6 +22,58 @@ func _run_city_traffic_smoke() -> void:
 
 	city.call("_build_city")
 
+	for sign_index in range(6):
+		var speed_sign := world_root.get_node_or_null("CitySpeedLimitSign_%02d" % sign_index)
+		if speed_sign == null or speed_sign.get_child_count() < 4:
+			push_error("City is missing a complete speed-limit sign: " + str(sign_index))
+			city.free()
+			quit(1)
+			return
+	if not is_equal_approx(float(city.call("_city_camera_speed_limit", 0)), 30.0) or not is_equal_approx(float(city.call("_city_camera_speed_limit", 5)), 50.0):
+		push_error("Speed camera limits do not match central and outer road signs.")
+		city.free()
+		quit(1)
+		return
+
+	var stop_state: Dictionary = city.get("city_stop_sign_stopped_seconds")
+	stop_state.clear()
+	city.set("driving_speed", 3.0)
+	if bool(city.call("_update_city_stop_sign_enforcement", Vector3(237.0, 0.0, 80.0), Vector3(238.0, 0.0, 80.0), 0.1)):
+		push_error("City STOP enforcement reported a violation before the stop line.")
+		city.free()
+		quit(1)
+		return
+	city.set("driving_speed", 0.0)
+	for stopped_frame in range(10):
+		city.call("_update_city_stop_sign_enforcement", Vector3(238.0, 0.0, 80.0), Vector3(238.0, 0.0, 80.0), 0.1)
+	city.set("driving_speed", 1.2)
+	if bool(city.call("_update_city_stop_sign_enforcement", Vector3(241.0, 0.0, 80.0), Vector3(243.0, 0.0, 80.0), 0.1)):
+		push_error("A complete stop at STOP should prevent a penalty.")
+		city.free()
+		quit(1)
+		return
+	stop_state.clear()
+	city.set("driving_speed", 3.0)
+	if not bool(city.call("_update_city_stop_sign_enforcement", Vector3(237.0, 0.0, 80.0), Vector3(243.0, 0.0, 80.0), 0.1)):
+		push_error("City STOP enforcement missed a stop-line crossing without stopping.")
+		city.free()
+		quit(1)
+		return
+	stop_state.clear()
+	if bool(city.call("_update_city_stop_sign_enforcement", Vector3(237.0, 0.0, 110.0), Vector3(243.0, 0.0, 110.0), 0.1)):
+		push_error("City STOP enforcement triggered outside the approach lane.")
+		city.free()
+		quit(1)
+		return
+	stop_state.clear()
+	city.set("driving_speed", -3.0)
+	if bool(city.call("_update_city_stop_sign_enforcement", Vector3(263.0, 0.0, -80.0), Vector3(257.0, 0.0, -80.0), 0.1)):
+		push_error("City STOP enforcement did not detect reverse-direction approach state correctly.")
+		city.free()
+		quit(1)
+		return
+	stop_state.clear()
+
 	var stop_sign_count := 0
 	for city_child in world_root.get_children():
 		if city_child.name.begins_with("CityStopSign_"):
