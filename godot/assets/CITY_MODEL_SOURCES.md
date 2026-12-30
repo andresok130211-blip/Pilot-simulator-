@@ -26,7 +26,7 @@ Coverage includes modular roads and intersections, sidewalk and pavement tiles, 
 
 `city.gd` reads all five bundles from `res://assets/`. Each model is decoded from its embedded base64 GLB data through Godot's `GLTFDocument` only when first requested. Imported Node3D templates are cached for the current city session; placed instances reuse their mesh resources.
 
-The model set is modular. Not every bundled model is placed in the city yet; unused models remain available for future districts and infrastructure. The Android build is not part of routine validation until explicitly requested.
+The model set is modular. The current city generator places 97 unique models from the library; the remaining models stay available for future districts and infrastructure. This is a placement inventory, not a claim that all 223 requested categories have been completed. The Android build is not part of routine validation until explicitly requested.
 
 ## Scale and validation notes
 
