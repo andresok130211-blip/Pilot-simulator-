@@ -253,6 +253,7 @@ func _build_city() -> void:
 	_add_city_enforcement_cameras()
 	_add_city_road_markings()
 	_add_city_curb_and_tactile_details()
+	_add_city_drainage_details()
 	_add_city_public_realm_details()
 	_add_city_street_furniture()
 	_add_traffic_and_people()
@@ -1645,6 +1646,58 @@ func _add_city_curb_and_tactile_details() -> void:
 						var rib_x := -0.9 + float(rib) * 0.30
 						tactile_transforms.append(Transform3D(Basis.IDENTITY, pad_center + Vector3(rib_x, 0.0, 0.0)))
 	_add_city_marking_multimesh(tactile_transforms, Vector3(0.12, 0.045, 1.65), tactile_material, "CityTactileCrossingPads")
+
+func _add_city_drainage_details() -> void:
+	var grate_frame_material := _material(Color(0.16, 0.19, 0.20), 0.72)
+	var grate_bar_material := _material(Color(0.35, 0.39, 0.40), 0.58)
+	var grate_frames: Array[Transform3D] = []
+	var grate_bars: Array[Transform3D] = []
+	# Ливневые решётки повторяются вдоль бордюров, но не попадают на переходы.
+	for road_x in [-250.0, -80.0, 80.0, 250.0]:
+		for side in [-1.0, 1.0]:
+			for road_z in [-270.0, -135.0, 135.0, 270.0]:
+				var center := Vector3(road_x + side * 6.7, 0.112, road_z)
+				grate_frames.append(Transform3D(Basis.IDENTITY, center))
+				for bar_index in range(7):
+					var bar_z := -0.39 + float(bar_index) * 0.13
+					grate_bars.append(Transform3D(Basis.IDENTITY, center + Vector3(0.0, 0.027, bar_z)))
+	for road_z in [-250.0, -80.0, 80.0, 250.0]:
+		for side in [-1.0, 1.0]:
+			for road_x in [-270.0, -135.0, 135.0, 270.0]:
+				var center := Vector3(road_x, 0.112, road_z + side * 6.7)
+				var rotated := Basis(Vector3.UP, PI * 0.5)
+				grate_frames.append(Transform3D(rotated, center))
+				for bar_index in range(7):
+					var bar_x := -0.39 + float(bar_index) * 0.13
+					grate_bars.append(Transform3D(rotated, center + Vector3(bar_x, 0.027, 0.0)))
+	_add_city_marking_multimesh(grate_frames, Vector3(0.52, 0.045, 1.05), grate_frame_material, "CityStormDrainFrames")
+	_add_city_marking_multimesh(grate_bars, Vector3(0.48, 0.025, 0.045), grate_bar_material, "CityStormDrainBars")
+
+	# Люки вынесены в отдельный instanced mesh: один общий ресурс вместо множества узлов.
+	var cover_mesh := CylinderMesh.new()
+	cover_mesh.top_radius = 0.52
+	cover_mesh.bottom_radius = 0.52
+	cover_mesh.height = 0.065
+	cover_mesh.radial_segments = 16
+	var cover_transforms: Array[Transform3D] = []
+	for road_x in [-250.0, -80.0, 80.0, 250.0]:
+		for road_z in [-165.0, 165.0]:
+			cover_transforms.append(Transform3D(Basis.IDENTITY, Vector3(road_x + 4.3, 0.115, road_z)))
+	for road_z in [-250.0, -80.0, 80.0, 250.0]:
+		for road_x in [-165.0, 165.0]:
+			cover_transforms.append(Transform3D(Basis.IDENTITY, Vector3(road_x, 0.115, road_z + 4.3)))
+	var covers := MultiMesh.new()
+	covers.transform_format = MultiMesh.TRANSFORM_3D
+	covers.mesh = cover_mesh
+	covers.instance_count = cover_transforms.size()
+	for index in range(cover_transforms.size()):
+		covers.set_instance_transform(index, cover_transforms[index])
+	var cover_instance := MultiMeshInstance3D.new()
+	cover_instance.name = "CityManholeCovers"
+	cover_instance.multimesh = covers
+	cover_instance.material_override = _material(Color(0.30, 0.33, 0.34), 0.78)
+	cover_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world_root.add_child(cover_instance)
 
 func _append_city_direction_arrow(stems: Array[Transform3D], heads: Array[Transform3D], position: Vector3, direction: Vector2) -> void:
 	var angle := atan2(direction.y, direction.x)
