@@ -1771,6 +1771,23 @@ func _add_city_curb_and_tactile_details() -> void:
 					for rib in range(7):
 						var rib_x := -0.9 + float(rib) * 0.30
 						tactile_transforms.append(Transform3D(Basis.IDENTITY, pad_center + Vector3(rib_x, 0.0, 0.0)))
+	# Тактильные полосы также ведут к переходам на внешних STOP-перекрёстках.
+	for intersection_x in [-250.0, 250.0]:
+		for lane_z in [-80.0, 80.0]:
+			for side_x in [-1.0, 1.0]:
+				for side_z in [-1.0, 1.0]:
+					var pad_center := Vector3(intersection_x + side_x * 11.5, 0.0825, lane_z + side_z * 9.8)
+					for rib in range(7):
+						var rib_x := -0.9 + float(rib) * 0.30
+						tactile_transforms.append(Transform3D(Basis.IDENTITY, pad_center + Vector3(rib_x, 0.0, 0.0)))
+	for intersection_z in [-250.0, 250.0]:
+		for lane_x in [-80.0, 80.0]:
+			for side_x in [-1.0, 1.0]:
+				for side_z in [-1.0, 1.0]:
+					var pad_center := Vector3(lane_x + side_x * 11.5, 0.0825, intersection_z + side_z * 9.8)
+					for rib in range(7):
+						var rib_x := -0.9 + float(rib) * 0.30
+						tactile_transforms.append(Transform3D(Basis.IDENTITY, pad_center + Vector3(rib_x, 0.0, 0.0)))
 	_add_city_marking_multimesh(tactile_transforms, Vector3(0.12, 0.045, 1.65), tactile_material, "CityTactileCrossingPads")
 
 func _add_city_drainage_details() -> void:
