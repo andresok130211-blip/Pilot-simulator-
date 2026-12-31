@@ -6601,18 +6601,19 @@ func ground_data(airport_id: String, landing_hd: float, role: String) -> Diction
 		data["id"] = airport_id
 		data["flip"] = flip
 		_nav_cache[key] = data
-		_draw_extra_taxiways(entry.node, data.get("extra", []), flip, len_m)
+		_draw_extra_taxiways(entry.node, data.get("extra", []), data.get("fillets", []), flip, len_m)
 	var part: Dictionary = data.get(role, {})
 	if part.is_empty(): return {}
 	_clear_stand(entry.node, Vector2(part.stand.x, part.stand.z), flip, len_m)
 	var out := data.duplicate()
 	out.erase("extra")
+	out.erase("fillets")
 	out.erase("arr" if role == "dep" else "dep")
 	out["role"] = role
 	return out
 
-func _draw_extra_taxiways(node: Node3D, extra: Array, flip: bool, len_m: float) -> void:
-	if extra.is_empty(): return
+func _draw_extra_taxiways(node: Node3D, extra: Array, fillets: Array, flip: bool, len_m: float) -> void:
+	if extra.is_empty() and fillets.is_empty(): return
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for e in extra:
 		var a := Vector2(e[0], e[1]); var b := Vector2(e[2], e[3])
@@ -6620,6 +6621,11 @@ func _draw_extra_taxiways(node: Node3D, extra: Array, flip: bool, len_m: float) 
 		var dir := (b - a).normalized()
 		_line_strip(st, [a - dir * 9.0, b + dir * 9.0], 26.0, 0.29, Color(0.60, 0.62, 0.64))
 		_line_strip(st, [a, b], 0.42, 0.367, Color(0.98, 0.78, 0.16))
+	for e in fillets:   # скругления поворотов — только асфальт, без разметки
+		var a := Vector2(e[0], e[1]); var b := Vector2(e[2], e[3])
+		if flip: a = Vector2(len_m - a.x, -a.y); b = Vector2(len_m - b.x, -b.y)
+		var dir := (b - a).normalized()
+		_line_strip(st, [a - dir * 4.0, b + dir * 4.0], 24.0, 0.286, Color(0.60, 0.62, 0.64))
 	var mesh := st.commit()
 	var mi := MeshInstance3D.new(); mi.mesh = mesh
 	var gm := ShaderMaterial.new()

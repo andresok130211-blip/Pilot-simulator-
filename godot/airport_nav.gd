@@ -480,6 +480,14 @@ func _simplify(points: Array) -> Array:
 	var out: Array = []
 	for i in range(points.size()):
 		if keep[i] == 1 or (i + 1 < points.size() and points[i].label != points[i + 1].label): out.append(points[i])
+	# короткие «зубцы» туда-обратно в стыках рулёжек самолёт проехать не может — срезаем
+	var i := 1
+	while i < out.size() - 1:
+		var v1: Vector2 = out[i].p - out[i - 1].p; var v2: Vector2 = out[i + 1].p - out[i].p
+		if minf(v1.length(), v2.length()) < 22.0 and absf(v1.angle_to(v2)) > 2.2:
+			out.remove_at(i); i = maxi(1, i - 1)
+		else:
+			i += 1
 	return out
 
 func _wp(p: Vector2, label: String) -> Dictionary:
@@ -519,6 +527,64 @@ func _add_parallel() -> bool:
 		_synth(j, na); _synth(na, nb); _synth(nb, nc)
 		return true
 	return false
+
+# асфальт под самой траекторией: где маршрут идёт не по рулёжке и не по перрону, достраиваем полосу
+func _pave_gaps(path: Array, segs: Array, aprons: Array, seen: Dictionary) -> void:
+	for i in range(path.size() - 1):
+		var a := Vector2(path[i][0], path[i][1]); var b := Vector2(path[i + 1][0], path[i + 1][1])
+		var key := Rect2i(roundi(a.x), roundi(a.y), roundi(b.x), roundi(b.y))
+		if a.distance_to(b) < 1.0 or seen.has(key): continue
+		seen[key] = true
+		var box := Rect2(a.min(b), (b - a).abs()).grow(40.0)
+		var near: Array = []
+		for k in range(0, segs.size(), 5):
+			var u := Vector2(segs[k], segs[k + 1]); var v := Vector2(segs[k + 2], segs[k + 3])
+			if box.intersects(Rect2(u.min(v), (v - u).abs()).grow(0.1)):
+				near.append([u, v, minf(16.0, float(segs[k + 4]))])
+		var steps := maxi(1, ceili(a.distance_to(b) / 4.0))
+		for k in range(steps + 1):
+			if not _covered(a.lerp(b, float(k) / steps), near, aprons):
+				_extra.append([snappedf(a.x, 0.1), snappedf(a.y, 0.1), snappedf(b.x, 0.1), snappedf(b.y, 0.1)])
+				segs.append_array([a.x, a.y, b.x, b.y, 16.0])
+				break
+
+func _covered(p: Vector2, near: Array, aprons: Array) -> bool:
+	if absf(p.y) <= 40.0 and p.x >= -60.0 and p.x <= _len + 60.0: return true
+	for s in near:
+		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, s[0], s[1])) <= float(s[2]): return true
+	return _inside(p, aprons)
+
+func _along(path: Array, run: PackedFloat32Array, d: float) -> Vector2:
+	var i := 0
+	while i < run.size() - 2 and run[i + 1] < d: i += 1
+	var t := clampf((d - run[i]) / maxf(0.01, run[i + 1] - run[i]), 0.0, 1.0)
+	return Vector2(path[i][0], path[i][1]).lerp(Vector2(path[i + 1][0], path[i + 1][1]), t)
+
+# скругление крутых поворотов, как на настоящем перроне: самолёт срезает внутренний угол
+func _fillet(path: Array, segs: Array, fillets: Array, seen: Dictionary) -> void:
+	if path.size() < 3: return
+	var run := PackedFloat32Array([0.0])
+	for i in range(1, path.size()):
+		run.append(run[i - 1] + Vector2(path[i - 1][0], path[i - 1][1]).distance_to(Vector2(path[i][0], path[i][1])))
+	var total := run[run.size() - 1]
+	var best := -1.0; var best_angle := 0.0
+	var d := 8.0
+	while d <= total - 4.0:
+		var here := _along(path, run, d)
+		var angle := 0.0
+		if d < total - 8.0:
+			angle = absf((here - _along(path, run, d - 24.0)).angle_to(_along(path, run, d + 24.0) - here))
+		if angle > 0.7:
+			if angle > best_angle: best_angle = angle; best = d
+		elif best >= 0.0:
+			var a := _along(path, run, best - 32.0); var b := _along(path, run, best + 32.0)
+			var key := Rect2i(roundi(a.x), roundi(a.y), roundi(b.x), roundi(b.y))
+			if a.distance_to(b) > 10.0 and (absf(a.y) > 40.0 or absf(b.y) > 40.0) and not seen.has(key):
+				seen[key] = true
+				segs.append_array([a.x, a.y, b.x, b.y, 14.0])
+				fillets.append([snappedf(a.x, 0.1), snappedf(a.y, 0.1), snappedf(b.x, 0.1), snappedf(b.y, 0.1)])
+			best = -1.0; best_angle = 0.0
+		d += 4.0
 
 # ---------- вылет ----------
 func _departure(stands: Array) -> Dictionary:
@@ -741,6 +807,12 @@ func _build(layout: Dictionary, runway_rows: Array, origin_lat: float, origin_lo
 	for row in runway_rows:
 		var a := _loc(float(row[5]), float(row[4])); var b := _loc(float(row[8]), float(row[7]))
 		segs.append_array([a.x, a.y, b.x, b.y, maxf(float(row[2]), 20.0) * 0.5 + 8.0])
+	var fillets: Array = []
+	var seen := {}
+	var turned := {}
+	for path in paths:
+		_pave_gaps(path, segs, aprons, seen)
+		_fillet(path, segs, fillets, turned)
 	for part in [dep, arr]:
 		if part.is_empty(): continue
 		var st: Dictionary = part.stand
@@ -756,4 +828,4 @@ func _build(layout: Dictionary, runway_rows: Array, origin_lat: float, origin_lo
 			for p in poly: flat.append(snappedf(p.x, 0.1)); flat.append(snappedf(p.y, 0.1))
 			out.append(flat)
 		return out
-	return {"len": _len, "dep": dep, "arr": arr, "extra": _extra, "segs": segs, "aprons": pack_polys.call(aprons), "walls": pack_polys.call(buildings)}
+	return {"len": _len, "dep": dep, "arr": arr, "extra": _extra, "fillets": fillets, "segs": segs, "aprons": pack_polys.call(aprons), "walls": pack_polys.call(buildings)}
