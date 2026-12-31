@@ -3,6 +3,9 @@ extends Node3D
 signal exit_requested
 
 const CITY_LIMIT := 325.0
+const CityLook := preload("res://city_look.gd")
+const CityPlayer := preload("res://city_player.gd")
+const JOY_RADIUS := 74.0
 const WALK_SPEED := 5.2
 const HOTEL_ROOM_POS := Vector3(1000.0, 0.0, 1000.0)
 
@@ -27,7 +30,7 @@ var hotel_exit_button: Button
 var notice_label: Label
 var player_position := Vector3(0.0, 0.0, 142.0)
 var yaw := 0.0
-var pitch := -0.04
+var pitch := -0.14
 var touch_move_id := -1
 var touch_look_id := -1
 var touch_origin := Vector2.ZERO
@@ -89,6 +92,18 @@ var career_data: Dictionary = {"cash": 250000, "owned_cars": [], "owned_cars_by_
 var career_panel: PanelContainer
 var career_status: Label
 var world_ref: Node
+var look: Node3D = null
+var avatar: Node3D = null
+var third_person := true
+var player_heading := PI
+var walk_velocity := Vector3.ZERO
+var _camera_distance := 4.6
+var joy_base: Panel
+var joy_knob: Panel
+var view_button: Button
+var _hint_seconds := 12.0
+var building_specs: Array = []
+var tree_points: Array[Vector3] = []
 
 func start(airport_data: Dictionary, hub_data: Dictionary) -> void:
 	airport = airport_data.duplicate(true)
@@ -112,6 +127,10 @@ func start(airport_data: Dictionary, hub_data: Dictionary) -> void:
 	_build_city()
 	_refresh_owned_city_cars()
 	_refresh_rental_vehicle()
+	look = CityLook.new()
+	look.name = "CityLook"
+	add_child(look)
+	look.build(self)
 	_build_hotel_room()
 	_build_player()
 	_build_ui()
@@ -217,6 +236,20 @@ func _build_environment() -> void:
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	sky_material = ProceduralSkyMaterial.new()
+	var cloud_noise := FastNoiseLite.new()
+	cloud_noise.seed = int(rng.seed % 100000)
+	cloud_noise.frequency = 0.012
+	cloud_noise.fractal_octaves = 4
+	var clouds := NoiseTexture2D.new()
+	clouds.width = 1024
+	clouds.height = 512
+	clouds.seamless = true
+	clouds.noise = cloud_noise
+	var ramp := Gradient.new()
+	ramp.set_offset(0, 0.48); ramp.set_color(0, Color(0, 0, 0, 0))
+	ramp.set_offset(1, 0.82); ramp.set_color(1, Color(1, 1, 1, 1))
+	clouds.color_ramp = ramp
+	sky_material.sky_cover = clouds
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -232,31 +265,35 @@ func _build_environment() -> void:
 	environment.adjustment_saturation = 1.06
 	environment.fog_enabled = true
 	environment.fog_light_color = Color(0.62, 0.70, 0.78)
-	environment.fog_density = 0.0012
+	environment.fog_density = 0.00045
+	environment.fog_sky_affect = 0.15
 	world_environment.environment = environment
 	add_child(world_environment)
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48.0, 28.0, 0.0)
 	sun.light_energy = 1.0
 	sun.shadow_enabled = true
+	# одна карта теней вблизи: четыре каскада по умолчанию — вчетверо больше отрисовок на телефоне
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 80.0
 	add_child(sun)
 
 func _build_city() -> void:
-	var ground := _city_surface_material(Color(0.42, 0.50, 0.38), "grass", 0.98, 44.0)
-	var asphalt := _city_surface_material(Color(0.34, 0.36, 0.38), "asphalt", 0.97, 64.0)
-	var sidewalk := _city_surface_material(Color(0.70, 0.70, 0.67), "concrete", 0.94, 56.0)
-	var plaza_mat := _city_surface_material(Color(0.78, 0.75, 0.67), "paving", 0.92, 28.0)
+	var ground := _city_surface_material(Color(0.28, 0.38, 0.21), "grass", 0.98, 44.0)
+	var asphalt := _city_surface_material(Color(0.20, 0.21, 0.23), "asphalt", 0.97, 64.0)
+	var sidewalk := _city_surface_material(Color(0.46, 0.45, 0.43), "concrete", 0.94, 56.0)
+	var plaza_mat := _city_surface_material(Color(0.52, 0.45, 0.37), "paving", 0.92, 28.0)
 	var water := _material(Color(0.07, 0.31, 0.43), 0.22)
 	_box(world_root, Vector3(700.0, 0.6, 700.0), Vector3(0.0, -0.42, 0.0), ground)
 	# Главные проспекты и поперечные улицы формируют понятный каркас города.
 	for x in [-250.0, -80.0, 80.0, 250.0]:
 		_box(world_root, Vector3(18.0, 0.12, 650.0), Vector3(x, 0.0, 0.0), asphalt)
-		_box(world_root, Vector3(28.0, 0.16, 650.0), Vector3(x - 14.0, -0.02, 0.0), sidewalk)
-		_box(world_root, Vector3(28.0, 0.16, 650.0), Vector3(x + 14.0, -0.02, 0.0), sidewalk)
+		_box(world_root, Vector3(19.0, 0.16, 650.0), Vector3(x - 18.5, -0.035, 0.0), sidewalk)
+		_box(world_root, Vector3(19.0, 0.16, 650.0), Vector3(x + 18.5, -0.035, 0.0), sidewalk)
 	for z in [-250.0, -80.0, 80.0, 250.0]:
 		_box(world_root, Vector3(650.0, 0.12, 18.0), Vector3(0.0, 0.0, z), asphalt)
-		_box(world_root, Vector3(650.0, 0.16, 28.0), Vector3(0.0, -0.02, z - 14.0), sidewalk)
-		_box(world_root, Vector3(650.0, 0.16, 28.0), Vector3(0.0, -0.02, z + 14.0), sidewalk)
+		_box(world_root, Vector3(650.0, 0.16, 19.0), Vector3(0.0, -0.035, z - 18.5), sidewalk)
+		_box(world_root, Vector3(650.0, 0.16, 19.0), Vector3(0.0, -0.035, z + 18.5), sidewalk)
 	# Площадь, парк, набережная и мост — разные ориентиры в планировке.
 	_box(world_root, Vector3(78.0, 0.18, 78.0), Vector3(0.0, 0.02, 0.0), plaza_mat)
 	_box(world_root, Vector3(110.0, 0.20, 84.0), Vector3(180.0, -0.02, 180.0), _material(Color(0.17, 0.34, 0.20)))
@@ -895,6 +932,7 @@ func _add_building(pos: Vector3, zone: int, footprint := Vector2(24.0, 22.0), fo
 	facade_windows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(facade_windows)
 	window_nodes.append(facade_windows)
+	building_specs.append({"root": root, "size": footprint, "height": height, "zone": zone})
 	return root
 
 
@@ -1327,23 +1365,7 @@ func _add_special_building(label: String, pos: Vector3, footprint: Vector2, heig
 	interactions.append({"name": label, "kind": kind, "position": Vector3(pos.x, 0.0, pos.z - footprint.y * 0.5 - 10.0)})
 	
 func _add_tree(pos: Vector3) -> void:
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.35
-	trunk.bottom_radius = 0.48
-	trunk.height = 3.0
-	var trunk_node := MeshInstance3D.new()
-	trunk_node.mesh = trunk
-	trunk_node.material_override = _material(Color(0.28, 0.18, 0.11))
-	trunk_node.position = pos + Vector3(0.0, 1.5, 0.0)
-	world_root.add_child(trunk_node)
-	var crown := SphereMesh.new()
-	crown.radius = rng.randf_range(2.0, 3.2)
-	crown.height = crown.radius * 2.0
-	var crown_node := MeshInstance3D.new()
-	crown_node.mesh = crown
-	crown_node.material_override = _material(Color.from_hsv(rng.randf_range(0.23, 0.36), 0.46, rng.randf_range(0.35, 0.56)))
-	crown_node.position = pos + Vector3(0.0, 4.1, 0.0)
-	world_root.add_child(crown_node)
+	tree_points.append(pos)   # сами деревья рисует city_look.gd
 
 func _add_street_lights() -> void:
 	var pole_material := _material(Color(0.18, 0.20, 0.23), 0.45)
@@ -2380,19 +2402,12 @@ func _create_city_vehicle(index: int, color: Color) -> Dictionary:
 	white_lamp.emission_energy_multiplier = 0.55
 	red_lamp.emission_energy_multiplier = 0.65
 	amber_lamp.emission_energy_multiplier = 0.5
-	_box(car, Vector3(4.45, 0.86, 1.92), Vector3(0.0, 0.88, 0.0), body_material)
-	_box(car, Vector3(2.22, 0.82, 1.62), Vector3(-0.16, 1.63, 0.0), glass_material)
-	_box(car, Vector3(2.28, 0.16, 1.72), Vector3(-0.16, 2.10, 0.0), roof_material)
-	_box(car, Vector3(1.25, 0.18, 1.84), Vector3(1.48, 1.34, 0.0), roof_material)
-	# Переднее и заднее стекло, боковые окна, зеркала и дверные швы делают кузов читаемее.
-	_box(car, Vector3(0.07, 0.52, 1.42), Vector3(0.96, 1.66, 0.0), glass_material)
-	_box(car, Vector3(0.07, 0.44, 1.34), Vector3(-1.27, 1.66, 0.0), glass_material)
+	CityLook.car_shell(car, body_material, roof_material, glass_material)
 	var side_trim := _material(Color(0.12, 0.14, 0.16), 0.68)
 	var mirror_material := _material(Color(0.46, 0.52, 0.56), 0.25)
 	var plate_material := _material(Color(0.82, 0.85, 0.82), 0.54)
 	var grille_material := _material(Color(0.035, 0.042, 0.05), 0.72)
 	for side in [-1.0, 1.0]:
-		_box(car, Vector3(1.22, 0.43, 0.045), Vector3(-0.18, 1.67, side * 0.835), glass_material)
 		_box(car, Vector3(0.28, 0.16, 0.24), Vector3(0.72, 1.48, side * 1.04), mirror_material)
 		_box(car, Vector3(0.055, 0.66, 0.035), Vector3(0.72, 1.05, side * 0.985), side_trim)
 		_box(car, Vector3(0.055, 0.66, 0.035), Vector3(-0.78, 1.05, side * 0.985), side_trim)
@@ -2839,8 +2854,16 @@ func _build_player() -> void:
 	camera = Camera3D.new()
 	camera.fov = 76.0
 	camera.near = 0.08
+	camera.far = 3200.0
+	# без этого действуют небо и свет аэропорта из основной сцены, а не городские
+	camera.environment = environment
 	add_child(camera)
 	camera.make_current()
+	avatar = CityPlayer.new()
+	avatar.name = "CityPlayerAvatar"
+	add_child(avatar)
+	avatar.position = player_position
+	avatar.rotation.y = player_heading
 	_update_camera()
 
 func _make_label(parent: Control, text: String, size: int, pos: Vector2) -> Label:
@@ -2899,7 +2922,13 @@ func _build_ui() -> void:
 	exit.offset_top = 18.0
 	exit.offset_right = -18.0
 	exit.offset_bottom = 72.0
-	hint_label = _make_label(root, "Левая половина экрана — движение · правая — обзор", 17, Vector2(22.0, 104.0))
+	hint_label = _make_label(root, "Джойстик — идти, до упора — бежать · справа — смотреть", 17, Vector2(22.0, 104.0))
+	joy_base = _make_circle(root, JOY_RADIUS * 2.0, Color(0.05, 0.08, 0.14, 0.35), Color(1.0, 1.0, 1.0, 0.55))
+	joy_knob = _make_circle(root, 66.0, Color(0.92, 0.95, 1.0, 0.82), Color(0.35, 0.55, 0.85, 0.9))
+	view_button = _make_button(root, "ВИД", Vector2.ZERO, Vector2(160.0, 48.0), _toggle_view)
+	view_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	view_button.offset_left = -178.0; view_button.offset_top = 84.0; view_button.offset_right = -18.0; view_button.offset_bottom = 132.0
+	_rest_joystick()
 	notice_label = _make_label(root, "", 21, Vector2(250.0, 110.0))
 	notice_label.custom_minimum_size = Vector2(780.0, 70.0)
 	action_button = _make_button(root, "ВЗАИМОДЕЙСТВОВАТЬ", Vector2.ZERO, Vector2(300.0, 68.0), _interact)
@@ -2942,9 +2971,35 @@ func _build_ui() -> void:
 	hotel_exit_button.offset_bottom = -18.0
 	hotel_exit_button.visible = false
 
+func _make_circle(parent: Control, diameter: float, fill: Color, border: Color) -> Panel:
+	var panel := Panel.new()
+	panel.size = Vector2(diameter, diameter)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(int(diameter * 0.5))
+	style.anti_aliasing_size = 1.4
+	panel.add_theme_stylebox_override("panel", style)
+	parent.add_child(panel)
+	return panel
+
+func _place_joystick(center: Vector2, tilt: Vector2) -> void:
+	if joy_base == null: return
+	joy_base.position = center - joy_base.size * 0.5
+	joy_knob.position = center + tilt * JOY_RADIUS - joy_knob.size * 0.5
+
+func _rest_joystick() -> void:
+	if joy_base == null or not is_inside_tree(): return
+	var view := get_viewport().get_visible_rect().size
+	_place_joystick(Vector2(148.0, view.y - (196.0 if driving_car_index >= 0 else 136.0)), Vector2.ZERO)
+
 func _update_camera() -> void:
 	if not is_instance_valid(camera):
 		return
+	if avatar != null:
+		avatar.visible = third_person and not in_hotel and driving_car_index < 0
 	if in_hotel:
 		camera.position = HOTEL_ROOM_POS + Vector3(0.0, 1.7, 4.0)
 		camera.rotation = Vector3(-0.08, 0.22, 0.0)
@@ -2955,9 +3010,44 @@ func _update_camera() -> void:
 			var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
 			camera.position = driven_car.position - forward * 7.2 + Vector3(0.0, 3.2 + pitch * 1.8, 0.0)
 			camera.look_at(driven_car.position + Vector3(0.0, 1.15, 0.0), Vector3.UP)
-	else:
+	elif not third_person:
 		camera.position = player_position + Vector3(0.0, 1.68, 0.0)
 		camera.rotation = Vector3(pitch, yaw, 0.0)
+	else:
+		# камера за спиной; в стену не заезжает
+		var pivot := player_position + Vector3(0.0, 1.62, 0.0)
+		var back := Basis.from_euler(Vector3(pitch, yaw, 0.0)) * Vector3.BACK
+		var reach := 4.6
+		for step in range(1, 13):
+			var distance := 4.6 * float(step) / 12.0
+			if _camera_blocked(pivot + back * distance):
+				reach = maxf(0.7, 4.6 * float(step - 1) / 12.0)
+				break
+		_camera_distance = reach if reach < _camera_distance else move_toward(_camera_distance, reach, 0.12)
+		var at := pivot + back * _camera_distance + Vector3(0.0, 0.35, 0.0)
+		at.y = maxf(at.y, 0.35)
+		camera.position = at
+		camera.rotation = Vector3(pitch, yaw, 0.0)
+
+func _camera_blocked(point: Vector3) -> bool:
+	var flat := Vector2(point.x, point.z)
+	for rect in collision_rects:
+		if rect.size.x > 6.0 and rect.size.y > 6.0 and rect.grow(-0.5).has_point(flat):
+			return true
+	return false
+
+func _toggle_view() -> void:
+	third_person = not third_person
+	pitch = -0.14 if third_person else -0.04
+	_update_camera()
+
+func _walk_blocked(point: Vector3) -> bool:
+	var flat := Vector2(point.x, point.z)
+	for rect in collision_rects:
+		if rect.has_point(flat) and not rect.has_point(Vector2(player_position.x, player_position.z)):
+			return true
+	return false
+
 
 func _format_clock() -> String:
 	var hour := int(floor(clock_hours)) % 24
@@ -2972,31 +3062,48 @@ func _apply_clock() -> void:
 	var night := clock_hours >= 20.0 or clock_hours < 6.0
 	var dawn := clock_hours >= 6.0 and clock_hours < 8.0
 	var sunset := clock_hours >= 17.0 and clock_hours < 20.0
-	var top := Color(0.08, 0.14, 0.27)
-	var horizon := Color(0.45, 0.54, 0.66)
-	var energy := 1.0
+	var top := Color(0.20, 0.42, 0.72)
+	var horizon := Color(0.66, 0.76, 0.86)
+	var ambient := Color(0.60, 0.68, 0.82)
+	var ambient_energy := 0.50
+	var sun_color := Color(1.0, 0.95, 0.85)
+	var energy := 0.88
+	var elevation := -44.0
 	if sunset:
-		top = Color(0.19, 0.16, 0.30)
-		horizon = Color(0.88, 0.43, 0.25)
-		energy = 0.55
+		top = Color(0.22, 0.24, 0.47)
+		horizon = Color(0.96, 0.58, 0.36)
+		ambient = Color(0.66, 0.54, 0.60)
+		ambient_energy = 0.55
+		sun_color = Color(1.0, 0.64, 0.38)
+		energy = 0.85
+		elevation = -16.0
 	elif night:
-		top = Color(0.015, 0.025, 0.075)
-		horizon = Color(0.07, 0.11, 0.20)
-		energy = 0.12
+		top = Color(0.012, 0.022, 0.065)
+		horizon = Color(0.10, 0.13, 0.23)
+		ambient = Color(0.34, 0.42, 0.66)
+		ambient_energy = 0.34
+		sun_color = Color(0.55, 0.66, 0.95)
+		energy = 0.14
+		elevation = -30.0
 	elif dawn:
-		top = Color(0.28, 0.34, 0.50)
-		horizon = Color(0.82, 0.57, 0.39)
-		energy = 0.72
+		top = Color(0.30, 0.40, 0.62)
+		horizon = Color(0.94, 0.68, 0.50)
+		ambient = Color(0.64, 0.60, 0.68)
+		ambient_energy = 0.55
+		sun_color = Color(1.0, 0.76, 0.56)
+		energy = 0.75
+		elevation = -14.0
 	sky_material.sky_top_color = top
 	sky_material.sky_horizon_color = horizon
 	sky_material.ground_horizon_color = horizon
 	sky_material.ground_bottom_color = horizon.darkened(0.12)
+	sky_material.sky_cover_modulate = Color(horizon.r, horizon.g, horizon.b, 0.10 if night else 0.40).lightened(0.35)
 	environment.fog_light_color = horizon
-	environment.ambient_light_color = horizon.lightened(0.2)
-	environment.ambient_light_energy = 0.65 if night else 0.95
+	environment.ambient_light_color = ambient
+	environment.ambient_light_energy = ambient_energy
 	sun.light_energy = energy
-	sun.light_color = Color(0.52, 0.62, 0.92) if night else (Color(1.0, 0.72, 0.52) if sunset or dawn else Color(1.0, 0.96, 0.84))
-	sun.rotation_degrees = Vector3(-18.0 if night else (-8.0 if sunset or dawn else -52.0), 28.0, 0.0)
+	sun.light_color = sun_color
+	sun.rotation_degrees = Vector3(elevation, 38.0, 0.0)
 	for lamp in street_lights:
 		lamp.visible = night or sunset
 	for glow_material in street_lamp_glow_materials:
@@ -3005,6 +3112,8 @@ func _apply_clock() -> void:
 		var material := window.material_override as StandardMaterial3D
 		if material != null:
 			material.emission_energy_multiplier = 1.1 if night or sunset else 0.15
+	if look != null:
+		look.set_night(1.0 if night else (0.55 if sunset and clock_hours >= 18.5 else (0.2 if sunset or dawn else 0.0)))
 
 func _update_interaction() -> void:
 	if in_hotel:
@@ -3724,7 +3833,7 @@ func _update_driving(delta: float) -> void:
 	var steer_input := Input.get_action_strength("ui_right") - Input.get_action_strength("ui_left")
 	var pedal_input := Input.get_action_strength("ui_up") - Input.get_action_strength("ui_down")
 	if absf(touch_move.x) > absf(steer_input): steer_input = touch_move.x
-	if absf(touch_move.y) > absf(pedal_input): pedal_input = -touch_move.y
+	if absf(touch_move.y) > absf(pedal_input): pedal_input = touch_move.y
 	var engine_level := int(upgrades.get("engine", 0))
 	var brake_level := int(upgrades.get("brakes", 0))
 	var suspension_level := int(upgrades.get("suspension", 0))
@@ -3923,32 +4032,53 @@ func _move_player(delta: float) -> void:
 		input_vector = input_vector.normalized()
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
-	var direction := (right * input_vector.x + forward * input_vector.y)
-	if direction.length_squared() > 0.001:
-		direction = direction.normalized()
-		var next_position := player_position + direction * WALK_SPEED * delta
+	# чуть отклонил — идёт, до конца — бежит
+	var push := input_vector.length()
+	var target := 0.0
+	if push > 0.12:
+		target = 6.8 if push > 0.93 else lerpf(1.3, 3.8, (push - 0.12) / 0.81)
+	var direction := (right * input_vector.x + forward * input_vector.y).normalized()
+	walk_velocity = walk_velocity.move_toward(direction * target, (16.0 if target > 0.0 else 24.0) * delta)
+	var speed := walk_velocity.length()
+	if speed > 0.01:
+		var next_position := player_position + walk_velocity * delta
 		next_position.x = clampf(next_position.x, -CITY_LIMIT, CITY_LIMIT)
 		next_position.z = clampf(next_position.z, -CITY_LIMIT, CITY_LIMIT)
-		var blocked := false
-		for rect in collision_rects:
-			if rect.has_point(Vector2(next_position.x, next_position.z)):
-				blocked = true
+		# упёрся в стену — скользим вдоль неё, а не встаём колом
+		if _walk_blocked(next_position):
+			var only_x := Vector3(next_position.x, player_position.y, player_position.z)
+			var only_z := Vector3(player_position.x, player_position.y, next_position.z)
+			if not _walk_blocked(only_x):
+				next_position = only_x; walk_velocity.z = 0.0
+			elif not _walk_blocked(only_z):
+				next_position = only_z; walk_velocity.x = 0.0
+			else:
+				next_position = player_position; walk_velocity = Vector3.ZERO
+		for car_data in moving_cars:
+			var traffic_car: Node3D = car_data.node
+			if not is_instance_valid(traffic_car):
+				continue
+			var car_gap := Vector2(next_position.x - traffic_car.position.x, next_position.z - traffic_car.position.z).length()
+			if car_gap < 3.0 and car_gap < Vector2(player_position.x - traffic_car.position.x, player_position.z - traffic_car.position.z).length():
+				next_position = player_position
+				walk_velocity = Vector3.ZERO
+				if city_collision_notice_cooldown <= 0.0:
+					if notice_label != null:
+						_show_notice("Автомобиль остановился рядом. Не выходите на проезжую часть.")
+					city_collision_notice_cooldown = 2.5
 				break
-		if not blocked:
-			for car_data in moving_cars:
-				var traffic_car: Node3D = car_data.node
-				if not is_instance_valid(traffic_car):
-					continue
-				var car_gap := Vector2(next_position.x - traffic_car.position.x, next_position.z - traffic_car.position.z).length()
-				if car_gap < 3.6:
-					blocked = true
-					if city_collision_notice_cooldown <= 0.0:
-						if notice_label != null:
-							_show_notice("Автомобиль остановился рядом. Не выходите на проезжую часть.")
-						city_collision_notice_cooldown = 2.5
-					break
-		if not blocked:
-			player_position = next_position
+		var moved := Vector2(next_position.x - player_position.x, next_position.z - player_position.z).length() / maxf(delta, 0.001)
+		player_position = next_position
+		if target > 0.0:
+			player_heading = lerp_angle(player_heading, atan2(direction.x, direction.z), 1.0 - exp(-14.0 * delta))
+			# камера мягко заходит за спину, пока идём вперёд и пальцем её не крутят
+			if third_person and touch_look_id < 0 and input_vector.y > 0.35:
+				yaw = lerp_angle(yaw, atan2(-direction.x, -direction.z), 1.0 - exp(-0.9 * delta))
+		speed = moved
+	if avatar != null:
+		avatar.position = player_position
+		avatar.rotation.y = player_heading if third_person else yaw + PI
+		avatar.animate(speed, delta)
 	_update_camera()
 
 func _input(event: InputEvent) -> void:
@@ -3965,26 +4095,30 @@ func _input(event: InputEvent) -> void:
 				touch_move_id = touch.index
 				touch_origin = touch.position
 				touch_move = Vector2.ZERO
+				_place_joystick(touch_origin, Vector2.ZERO)
 			elif touch_look_id < 0:
 				touch_look_id = touch.index
 		else:
 			if touch.index == touch_move_id:
 				touch_move_id = -1
 				touch_move = Vector2.ZERO
+				_rest_joystick()
 			if touch.index == touch_look_id:
 				touch_look_id = -1
 	elif event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
 		if drag.index == touch_move_id:
-			touch_move = (drag.position - touch_origin) / 64.0
+			touch_move = (drag.position - touch_origin) / JOY_RADIUS
 			if touch_move.length() > 1.0:
 				touch_move = touch_move.normalized()
+			_place_joystick(touch_origin, touch_move)
+			touch_move.y = -touch_move.y   # палец вверх — вперёд
 		elif drag.index == touch_look_id:
 			if driving_car_index >= 0:
 				drive_camera_orbit -= drag.relative.x * 0.0032
 			else:
 				yaw -= drag.relative.x * 0.0032
-			pitch = clampf(pitch - drag.relative.y * 0.0028, -0.65, 0.60)
+			pitch = clampf(pitch - drag.relative.y * 0.0028, -0.9 if third_person and driving_car_index < 0 else -0.65, 0.35 if third_person and driving_car_index < 0 else 0.60)
 			_update_camera()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		if driving_car_index >= 0: _exit_owned_car()
@@ -3998,6 +4132,15 @@ func persist_city_state() -> void:
 	Sim.persist()
 
 func _process(delta: float) -> void:
+	if joy_base != null:
+		joy_base.visible = not in_hotel
+		joy_knob.visible = not in_hotel
+		view_button.visible = not in_hotel and driving_car_index < 0
+		if touch_move_id < 0: _rest_joystick()
+		_hint_seconds -= delta
+		hint_label.visible = _hint_seconds > 0.0
+	if avatar != null and (in_hotel or driving_car_index >= 0):
+		avatar.visible = false
 	city_collision_notice_cooldown = maxf(0.0, city_collision_notice_cooldown - delta)
 	_update_city_police(delta)
 	if not in_hotel:

@@ -459,13 +459,13 @@ func _hub():
 	_art(start, "i_chevron", Rect2(108 + _text_w(head), 27, 26, 26))
 	_txt(start, "Испытание дня · %s" % ("Лучшая посадка %.2f м/с" % float(di.best) if di.best != null else "Ещё не пройдено"), Vector2(99, 66), 17, Color(1.0, 0.93, 0.76))
 	_animate_menu_item(start, 0.12, 22.0)
-	# Доступ к городу текущего аэропорта.
-	var city_card := _frost(st, "btn_green", Rect2(W - 580, 300, 538, 96), func(): city_request.emit())
+	# Доступ к городу текущего аэропорта — третья в левой колонке, самолёт не закрывает.
+	var city_card := _frost(st, "btn_green", Rect2(42, 416, 538, 96), func(): city_request.emit())
 	_cap(city_card, "cap_wide", Rect2(8, -8, 522, 24))
 	_art(city_card, "i_people", Rect2(24, 18, 60, 60))
 	_txt(city_card, "ГОРОД У АЭРОПОРТА", Vector2(100, 14), 28, Color(1.0, 0.98, 0.92), 0.8)
 	_txt(city_card, "Прогулки · кафе · магазины · гостиница", Vector2(101, 55), 17, Color(0.9, 0.96, 1.0))
-	_animate_menu_item(city_card, 0.2, 18.0)
+	_animate_menu_item(city_card, 0.22, 22.0)
 
 	var sl = Sim.g("story_list")
 	var story := _frost(st, "btn_red", Rect2(42, 300, 538, 96), func(): story_sc = -1; scr = "story"; _render())
@@ -477,8 +477,8 @@ func _hub():
 	_animate_menu_item(story, 0.18, 22.0)
 
 	if upd_url != "":
-		var ub := _frost(st, "btn_green", Rect2(42, 416, 538, 46), func(): pass) as Button
-		var ul := _txt(ub, "Обновление · сборка %d — скачать" % upd_num, Vector2(20, 10), 18, white, 0.6)
+		var ub := _frost(st, "btn_blue", Rect2(42, 524, 538, 44), func(): pass) as Button
+		var ul := _txt(ub, "Обновление · сборка %d — скачать" % upd_num, Vector2(20, 9), 18, white, 0.6)
 		ub.pressed.connect(func(): ul.text = str(upd_cb.call()))
 
 	# Нижние восемь кнопок: два ряда по четыре.
